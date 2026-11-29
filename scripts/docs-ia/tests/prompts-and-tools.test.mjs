@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDetachedPin } from '../models/pin.mjs';
 import { inspectPrompt, renderPrompt } from '../prompts/loader.mjs';
-import { indexSourceFile } from '../tools/ast-pins.mjs';
+import { classifyFileExclusion, indexSourceFile } from '../tools/ast-pins.mjs';
 import { traceBlastRadius } from '../tools/blast-radius.mjs';
 import { createToolCatalog } from '../tools/catalog.mjs';
 import { createMcpDispatcher } from '../tools/mcp-server.mjs';
@@ -71,6 +71,91 @@ describe('tools (AST pins, port linker, MDX soft-drift, blast radius, skill comp
       text: fourSpaceYaml,
     });
     expect(rvDefs.map(d => d.symbol)).toEqual(['vision-alerts-create', 'vision-scanners-draft']);
+  });
+
+  it('excludes Python test_*.py files while keeping real function/class defs in non-empty __init__.py', async () => {
+    expect(classifyFileExclusion('posthog-python', 'test_client.py').excluded).toBe(true);
+    expect(classifyFileExclusion('posthog', 'products/llm_analytics/backend/test_summarization.py').excluded).toBe(true);
+    expect(classifyFileExclusion('posthog', 'products/llm_analytics/backend/latest_events.py').excluded).toBe(false);
+
+    // 3-arg call (before reading content) and real-def __init__.py stay in scope; empty/re-export __init__.py are skipped
+    expect(classifyFileExclusion('posthog-python', 'posthog/ai/openai_agents/__init__.py').excluded).toBe(false);
+    expect(
+      classifyFileExclusion(
+        'posthog-python',
+        'posthog/ai/openai_agents/__init__.py',
+        {},
+        'def instrument(client=None):\n    return PostHogTracingProcessor(client)\n'
+      ).excluded
+    ).toBe(false);
+    expect(
+      classifyFileExclusion(
+        'posthog-python',
+        'posthog/ai/openai_agents/__init__.py',
+        {},
+        '@@ -22,3 +22,3 @@\n-    privacy_mode = False\n+    privacy_mode = True\n'
+      ).excluded
+    ).toBe(false);
+    expect(classifyFileExclusion('posthog-python', 'posthog/ai/__init__.py', {}, '').excluded).toBe(true);
+    expect(
+      classifyFileExclusion(
+        'posthog-python',
+        'posthog/ai/__init__.py',
+        {},
+        'from posthog.ai.prompts import Prompts\n\n__all__ = ["Prompts"]\n'
+      ).excluded
+    ).toBe(true);
+
+    // indexSourceFile drops empty, docstring-example, and re-export-only __init__.py
+    const reexportInit = [
+      '"""Example usage:',
+      'def fake_docstring_fn():',
+      '    pass',
+      '"""',
+      'from .openai import (',
+      '    OpenAI,',
+      '    AsyncOpenAI,',
+      ')',
+      '__all__ = ["OpenAI", "AsyncOpenAI"]',
+    ].join('\n');
+    expect(
+      await indexSourceFile({
+        repo: 'posthog-python',
+        commit: 'abc123',
+        path: 'posthog/ai/openai/__init__.py',
+        text: reexportInit,
+      })
+    ).toEqual([]);
+
+    // indexSourceFile keeps real function/class defs in __init__.py and strips __all__ / <module> boilerplate
+    const publicApiInit = [
+      'from posthog.ai.openai_agents.processor import PostHogTracingProcessor',
+      '',
+      '__all__ = ["PostHogTracingProcessor", "instrument"]',
+      '',
+      'def instrument(client=None, privacy_mode=False):',
+      '    return PostHogTracingProcessor(client=client, privacy_mode=privacy_mode)',
+    ].join('\n');
+    const initDefs = await indexSourceFile({
+      repo: 'posthog-python',
+      commit: 'abc123',
+      path: 'posthog/ai/openai_agents/__init__.py',
+      text: publicApiInit,
+    });
+    expect(initDefs.map(d => d.id)).toEqual(['posthog-python:posthog/ai/openai_agents/__init__.py#instrument']);
+
+    const initDefsWithAst = await indexSourceFile({
+      repo: 'posthog-python',
+      commit: 'abc123',
+      path: 'posthog/ai/openai_agents/__init__.py',
+      text: publicApiInit,
+      parseAst: async () => [
+        { symbol: '<module>', kind: 'module', ownLines: [1] },
+        { symbol: '__all__', kind: 'member', ownLines: [3] },
+        { symbol: 'instrument', kind: 'function', ownLines: [5, 6] },
+      ],
+    });
+    expect(initDefsWithAst.map(d => d.id)).toEqual(['posthog-python:posthog/ai/openai_agents/__init__.py#instrument']);
   });
 
   it('retrieves exact identifiers and cross-product seams via local SQLite FTS5 BM25', () => {
@@ -246,6 +331,16 @@ describe('tools (AST pins, port linker, MDX soft-drift, blast radius, skill comp
     expect(pieces.find(p => p.text.includes('Retention defaults to 14 days'))?.mappable).toBe(true);
     // Closing tags are structural, never glued onto paragraphs
     expect(pieces.filter(p => p.kind === 'paragraph' && /<\/(Step|Steps|MultiLanguage)>/.test(p.text))).toEqual([]);
+
+    // Code plainText retains SDK parameters well past 260 chars (up to 1200 chars)
+    expect(codePieces[0].plainText.length).toBeGreaterThan(600);
+    expect(codePieces[0].plainText.length).toBeLessThanOrEqual(1200);
+    expect(codePieces[0].plainText).toContain('const stepLine25 = 25;');
+
+    const over1200CodeMdx = ['```ts', 'x'.repeat(1500), '```'].join('\n');
+    const [overPiece] = splitMdxFile('contents/docs/ai-observability/long.mdx', over1200CodeMdx);
+    expect(overPiece.kind).toBe('code');
+    expect(overPiece.plainText).toHaveLength(1200);
   });
 
   it('traces blast radius and compiles surface-sliced UC skills with 0 broken anchors', () => {

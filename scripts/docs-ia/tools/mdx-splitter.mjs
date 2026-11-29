@@ -2,6 +2,8 @@
 import { normalizeQuoteForIdentity } from '../models/fact.mjs';
 import { normalizeLineEndings } from '../models/pin.mjs';
 
+const MAX_CODE_PLAIN_TEXT_CHARS = 1200;
+
 export function stripMdxMarkup(text) {
   return String(text ?? '')
     .replace(/<!--[\s\S]*?-->/g, ' ')
@@ -52,7 +54,7 @@ export function splitMdxFile(pagePath, rawText, { surfaceHints = [] } = {}) {
   const pushPiece = (kind, startLine, endLine, text, extra = {}) => {
     const trimmed = text.trim();
     if (!trimmed) return;
-    const plainText = kind === 'code' ? trimmed.slice(0, 260) : stripMdxMarkup(trimmed);
+    const plainText = kind === 'code' ? trimmed.slice(0, MAX_CODE_PLAIN_TEXT_CHARS) : stripMdxMarkup(trimmed);
     const headingPath = headingStack.map(h => h.title).join(' > ');
     const isMedia = /^(?:!\[[^\]]*\]\([^)]+\)|<(?:ProductScreenshot|ProductVideo|img|video)\b)/i.test(trimmed);
     const isStructural = kind === 'frontmatter' || kind === 'import' || kind === 'heading' || (!plainText && !isMedia);

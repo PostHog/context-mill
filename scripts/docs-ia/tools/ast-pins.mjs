@@ -13,7 +13,21 @@ const MEGA_DEF_LINES = 500;
 const WINDOW_LINES = 380;
 const WINDOW_OVERLAP = 20;
 
-const TEST_OR_GEN_RE = /(\/tests?\/|\/__tests__\/|\/__mocks__\/|\.test\.|\.spec\.|\.stories\.|\/migrations\/|__init__\.py$|(?<!\/tools)\/generated\/|\/harness\/|\/examples\/|\/testdata\/|_test\.go$|vitest\.config|tsconfig\.json|package\.json|turbo\.json|\.scss$|\.md$)/i;
+const TEST_OR_GEN_RE = /(\/tests?\/|\/__tests__\/|\/__mocks__\/|(\/|^)test_[^/]+\.py$|\.test\.|\.spec\.|\.stories\.|\/migrations\/|(?<!\/tools)\/generated\/|\/harness\/|\/examples\/|\/testdata\/|_test\.go$|vitest\.config|tsconfig\.json|package\.json|turbo\.json|\.scss$|\.md$)/i;
+const PYTHON_INIT_RE = /(\/|^)__init__\.py$/i;
+const UNIFIED_DIFF_RE = /^(?:diff --git |--- |\+\+\+ |@@ |\+|-)/m;
+
+/**
+ * Return true when a Python `__init__.py` file defines at least one real function or class
+ * outside docstrings and comments (as opposed to an empty or re-export-only package marker).
+ */
+export function hasPythonInitDefinitions(text) {
+  if (!text) return false;
+  const stripped = normalizeLineEndings(String(text))
+    .replace(/("""[\s\S]*?"""|'''[\s\S]*?''')/g, '')
+    .replace(/^[ \t]*#.*$/gm, '');
+  return /^[ \t]*(?:async[ \t]+)?def[ \t]+[A-Za-z_][A-Za-z0-9_]*\s*\(|^[ \t]*class[ \t]+[A-Za-z_][A-Za-z0-9_]*\b/m.test(stripped);
+}
 
 export function isWatchedManifest(repo, relPath, productConfig = {}, contentOrDiff = '') {
   for (const rule of productConfig.watched_manifests || []) {
@@ -29,8 +43,8 @@ export function isWatchedManifest(repo, relPath, productConfig = {}, contentOrDi
   return false;
 }
 
-export function classifyFileExclusion(repo, relPath, productConfig = {}, contentOrDiff = '') {
-  if (isWatchedManifest(repo, relPath, productConfig, contentOrDiff)) {
+export function classifyFileExclusion(repo, relPath, productConfig = {}, contentOrDiff = undefined) {
+  if (isWatchedManifest(repo, relPath, productConfig, contentOrDiff || '')) {
     return { excluded: false, decisionCode: null, reason: null };
   }
   if (TEST_OR_GEN_RE.test(relPath)) {
@@ -38,6 +52,18 @@ export function classifyFileExclusion(repo, relPath, productConfig = {}, content
       excluded: true,
       decisionCode: `${productConfig.code || 'IA'}-ALL-D-EXCL-001`,
       reason: 'Tests, migrations, generated schemas, build configs, and markdown files',
+    };
+  }
+  if (
+    PYTHON_INIT_RE.test(relPath) &&
+    typeof contentOrDiff === 'string' &&
+    !UNIFIED_DIFF_RE.test(contentOrDiff) &&
+    !hasPythonInitDefinitions(contentOrDiff)
+  ) {
+    return {
+      excluded: true,
+      decisionCode: `${productConfig.code || 'IA'}-ALL-D-EXCL-001`,
+      reason: 'Empty or re-export-only Python __init__.py',
     };
   }
   for (const rule of productConfig.exclusions || []) {
@@ -238,6 +264,10 @@ export async function indexSourceFile({
   if (text === null || text === undefined) return [];
   const norm = normalizeLineEndings(text);
   const ext = extname(relPath).toLowerCase();
+  const isPythonInit = PYTHON_INIT_RE.test(relPath);
+  if (isPythonInit && !hasPythonInitDefinitions(norm)) {
+    return [];
+  }
   const surface = surfaceForPath(repo, relPath, productConfig);
 
   if (ext === '.yml' || ext === '.yaml') {
@@ -268,6 +298,10 @@ export async function indexSourceFile({
   }
   if (!rawDefs) {
     rawDefs = extractHeuristicDecls(lines, ext);
+  }
+  if (isPythonInit) {
+    rawDefs = rawDefs.filter(d => d.kind === 'function' || d.kind === 'class');
+    if (!rawDefs.length) return [];
   }
 
   if (!rawDefs.length) {

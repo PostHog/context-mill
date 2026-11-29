@@ -75,7 +75,7 @@ export function openFactsDb(dbPath, { reset = false } = {}) {
       product UNINDEXED,
       content='facts',
       content_rowid='rowid',
-      tokenize="porter unicode61 tokenchars '_-$/.'"
+      tokenize="porter unicode61 tokenchars '_-$/'"
     );
   `);
   return db;
@@ -339,8 +339,17 @@ export async function withTempFactsDb(fn, { prefix = 'facts-sqlite-', dir = tmpd
   }
 }
 
+function stripMarkdownLinkUrls(text) {
+  return String(text || '')
+    .replace(
+      /(!?)\[([^\]]*)\]\(\s*<?(?:https?:\/\/|mailto:|\/|#|(?:\.\.?\/))(?:\([^)\n]*\)|[^)\n])*\)/gi,
+      (_match, bang, label) => (bang ? ' ' : label)
+    )
+    .replace(/\b(?:href|to)=["'](?:https?:\/\/[^"']*\/docs\/|\/docs\/)[^"']*["']/gi, ' ');
+}
+
 export function extractQueryTokens(rawText) {
-  const src = String(rawText || '');
+  const src = stripMarkdownLinkUrls(rawText);
   const exactIdentifiers = new Set();
 
   // High-value backticked code identifiers, routes, event names, numbers, and camelCase/snake_case/kebab-case names
@@ -351,17 +360,33 @@ export function extractQueryTokens(rawText) {
       if (clean.length >= 2 && /[a-zA-Z0-9_$]/.test(clean)) exactIdentifiers.add(clean);
     }
   }
+
+  // Multi-word `**Bold**` UI labels (2-5 words, e.g. `**Load more**`, `**Manage jobs**`, `**AI engineering > Evaluations**`)
+  for (const m of src.matchAll(/(?<!\*)\*{2,3}(?=\S)([^*\n]{1,80}?)(?<=\S)\*{2,3}(?!\*)/g)) {
+    if (m[1].includes('`')) continue;
+    for (const seg of m[1].split(/\s*(?:>|→)\s*/)) {
+      const trimmed = seg.replace(/^[^a-zA-Z0-9$]+|[^a-zA-Z0-9$]+$/g, '').trim();
+      const words = trimmed.split(/\s+/).filter(Boolean);
+      if (words.length >= 2 && words.length <= 5 && words.every(w => /[a-zA-Z0-9]/.test(w))) {
+        exactIdentifiers.add(words.join(' '));
+      }
+    }
+  }
+
   for (const m of src.matchAll(/\b[a-z][a-z0-9]*(?:-[a-z0-9]+){1,}\b/g)) exactIdentifiers.add(m[0]);
   for (const m of src.matchAll(/\$[a-z0-9_]{2,}/gi)) exactIdentifiers.add(m[0]);
-  for (const m of src.matchAll(/\/[a-z0-9_/:.-]{3,}/gi)) exactIdentifiers.add(m[0]);
+  for (const m of src.matchAll(/\/[a-z0-9_/:.-]{3,}/gi)) {
+    const route = m[0].replace(/[.:-]+$/, '');
+    if (route.length >= 4) exactIdentifiers.add(route);
+  }
   for (const m of src.matchAll(/\b[A-Z][a-zA-Z0-9]*[A-Z][a-zA-Z0-9]*\b/g)) exactIdentifiers.add(m[0]);
   for (const m of src.matchAll(/\b[a-z][a-z0-9]*[A-Z][a-zA-Z0-9]*\b/g)) exactIdentifiers.add(m[0]);
   for (const m of src.matchAll(/\b[a-z][a-z0-9]*_[a-z0-9_]+\b/gi)) exactIdentifiers.add(m[0]);
   for (const m of src.matchAll(/\b\d{2,}\b/g)) exactIdentifiers.add(m[0]);
 
   const generalTerms = new Set();
-  for (const tok of src.toLowerCase().replace(/[^a-z0-9_$/.-]+/g, ' ').split(/\s+/)) {
-    const clean = tok.replace(/^[./-]+|[./-]+$/g, '');
+  for (const tok of src.toLowerCase().replace(/[^a-z0-9_$/-]+/g, ' ').split(/\s+/)) {
+    const clean = tok.replace(/^[/-]+|[/-]+$/g, '');
     if (clean.length >= 3 && !STOP_WORDS.has(clean)) generalTerms.add(clean);
   }
 

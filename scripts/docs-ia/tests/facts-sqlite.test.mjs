@@ -10,6 +10,7 @@ import {
   closeAndCleanupFactsDb,
   exportFactsFromDb,
   exportFactsToFile,
+  extractQueryTokens,
   insertFactsIntoDb,
   openFactsDb,
   queryFactsForPieces,
@@ -347,6 +348,131 @@ describe('facts-sqlite roundtrip, lifecycle, and benchmark', () => {
       expect(existsSync(dbPath)).toBe(false);
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('matches dotted SDK calls, strips markdown link URLs before exact extraction, and quotes 2-5 word **Bold** UI labels', () => {
+    const tokens = extractQueryTokens([
+      'See the [evaluation reports guide](/docs/ai-evals/evaluation-reports) and <Link to="/docs/ai-evals/overview">overview</Link>.',
+      '![Architecture](/docs/ai-observability/arch.png)',
+      'Compute 2 ** 8, skip **x** and click **Load more** or open **AI engineering > Manage jobs** to inspect `/i/v1/traces`.',
+      '**Note:** **This bold sentence has way more than five words** and **`$ai_trace_id` header** stays code-only.',
+      'Invoke `callbacks[0](trace_id)` or `client.messages.create()` in Python.',
+    ].join('\n'));
+
+    // Markdown link target URLs must never leak into exactIdentifiers or generalTerms
+    expect(tokens.exactIdentifiers.some(t => t.includes('/docs/'))).toBe(false);
+    expect(tokens.exactIdentifiers).not.toContain('ai-evals');
+    expect(tokens.exactIdentifiers).not.toContain('evaluation-reports');
+    expect(tokens.generalTerms.some(t => t.includes('evaluation-reports'))).toBe(false);
+
+    // Real standalone routes and code array calls stay intact
+    expect(tokens.exactIdentifiers).toContain('/i/v1/traces');
+    expect(tokens.exactIdentifiers).toContain('trace_id');
+
+    // 2-5 word **Bold** UI labels become phrase terms; 1-word, >5-word, and backticked bold spans do not
+    expect(tokens.exactIdentifiers).toContain('Load more');
+    expect(tokens.exactIdentifiers).toContain('AI engineering');
+    expect(tokens.exactIdentifiers).toContain('Manage jobs');
+    expect(tokens.exactIdentifiers).not.toContain('Note');
+    expect(tokens.exactIdentifiers.some(t => t.startsWith('This bold sentence'))).toBe(false);
+    expect(tokens.exactIdentifiers.some(t => t.includes('header'))).toBe(false);
+
+    const db = openFactsDb(':memory:');
+    try {
+      insertFactsIntoDb(db, 'ai-observability', [
+        {
+          _idx: 0,
+          factCode: 'AIO-PY-F-00001',
+          leafKey: 'k0',
+          def: 'posthog-python:posthog/ai/anthropic/anthropic.py#WrappedMessages.create',
+          repo: 'posthog-python',
+          path: 'posthog/ai/anthropic/anthropic.py',
+          symbol: 'WrappedMessages.create',
+          surface: 'PY',
+          claim: 'Sync wrapper capturing generation telemetry.',
+          quote: 'def create(self, **kwargs):',
+        },
+        {
+          _idx: 1,
+          factCode: 'AIO-UI-F-00002',
+          leafKey: 'k1',
+          def: 'posthog:products/llm_analytics/frontend/constants.ts#EVAL_REPORTS_DOCS_URL',
+          repo: 'posthog',
+          path: 'products/llm_analytics/frontend/constants.ts',
+          symbol: 'EVAL_REPORTS_DOCS_URL',
+          surface: 'UI',
+          claim: 'Documentation URL constant pointing to /docs/ai-evals/evaluation-reports.',
+          quote: 'export const EVAL_REPORTS_DOCS_URL = "https://posthog.com/docs/ai-evals/evaluation-reports"',
+        },
+        {
+          _idx: 2,
+          factCode: 'AIO-API-F-00003',
+          leafKey: 'k2',
+          def: 'posthog:products/llm_analytics/backend/schedules.py#send_scheduled_summary',
+          repo: 'posthog',
+          path: 'products/llm_analytics/backend/schedules.py',
+          symbol: 'send_scheduled_summary',
+          surface: 'API',
+          claim: 'Sends scheduled evaluation summary notifications to Slack or email.',
+          quote: 'def send_scheduled_summary(report_id):',
+        },
+        {
+          _idx: 3,
+          factCode: 'AIO-UI-F-00004',
+          leafKey: 'k3',
+          def: 'posthog:products/llm_analytics/frontend/TraceList.tsx#TraceListPagination',
+          repo: 'posthog',
+          path: 'products/llm_analytics/frontend/TraceList.tsx',
+          symbol: 'TraceListPagination',
+          surface: 'UI',
+          claim: 'Renders pagination button at bottom of trace table.',
+          quote: '<LemonButton onClick={fetchNext}>Load more</LemonButton>',
+        },
+        {
+          _idx: 4,
+          factCode: 'AIO-UI-F-00005',
+          leafKey: 'k4',
+          def: 'posthog:products/llm_analytics/frontend/TraceView.tsx#TraceLoader',
+          repo: 'posthog',
+          path: 'products/llm_analytics/frontend/TraceView.tsx',
+          symbol: 'TraceLoader',
+          surface: 'UI',
+          claim: 'Loads initial trace metadata on mount.',
+          quote: 'async function loadTraceMetadata() {}',
+        },
+      ]);
+
+      // 1. Dotted `messages.create` matches `WrappedMessages.create` (no longer glued by `.` in tokenchars)
+      const dotted = queryFactsForPieces(
+        db,
+        [{ headingPath: 'Anthropic', text: 'Call `messages.create` with your prompt.', surfaceHint: 'PY' }],
+        { product: 'ai-observability', limit: 5 }
+      );
+      expect(dotted.inProductIndices[0]).toBe(0);
+      expect(searchFactsDb(db, '`messages.create`', { product: 'ai-observability' })[0].symbol).toBe('WrappedMessages.create');
+
+      // 2. Markdown link URL (/docs/ai-evals/evaluation-reports) does not hijack top slot for EVAL_REPORTS_DOCS_URL
+      const linked = queryFactsForPieces(
+        db,
+        [{
+          headingPath: 'Notifications',
+          text: 'Configure scheduled summary notifications in [evaluation reports](/docs/ai-evals/evaluation-reports) for Slack or email.',
+          surfaceHint: 'API',
+        }],
+        { product: 'ai-observability', limit: 5 }
+      );
+      expect(linked.inProductIndices[0]).toBe(2);
+
+      // 3. Multi-word **Load more** phrase ranks exact UI button fact #1 above generic `load` hits
+      const boldUi = queryFactsForPieces(
+        db,
+        [{ headingPath: 'Pagination', text: 'Click **Load more** to fetch older rows.', surfaceHint: 'UI' }],
+        { product: 'ai-observability', limit: 5 }
+      );
+      expect(boldUi.inProductIndices[0]).toBe(3);
+    } finally {
+      db.close();
     }
   });
 });
