@@ -218,5 +218,6 @@ describe('data-warehouse-source catalog hints step', () => {
         expect(CATALOG_HINTS).toMatch(/Send the corrected call one more time\. Never send it a third time\./);
         expect(CATALOG_HINTS).toMatch(/Report only what the tool saved/);
         expect(CATALOG_HINTS).toMatch(/Describe at most 50 tables for each source/);
+        expect(CATALOG_HINTS).toMatch(/Start from the tables, not from the files in your prompt/);
     });
 });

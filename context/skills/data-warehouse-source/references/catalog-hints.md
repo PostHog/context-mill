@@ -41,7 +41,7 @@ ORM and SQL signals:
 
 - **`Commit:`** Put this SHA in `commit_sha` for every description. When the line is absent, the project is not a git repository. Send `commit_sha` as an empty string.
 - **`Path prefix:`** The project is in this folder of the repository. Put the prefix in front of every `code_path`. For example, the file `app/models.py` gets the `code_path` `apps/api/app/models.py`. The signal paths and the files that you read do not have the prefix. When the line is absent, the project is at the repository root, or it is not in a git repository. Use the paths as they are.
-- **Each signal line** names an ORM and the file where the setup agent found it. Start your search at that file. Read the recipe for that ORM from the table below.
+- **Each signal line** names an ORM and one file where the setup agent found it. Read the recipe for that ORM from the table below. The list is short on purpose. It shows where the models live. It is not a full list of the model files, so step 4 searches the whole project.
 - **`No ORM models or SQL files found. Skip the catalog hints step.`** Skip the step. Write this line in the report: `Found no ORM models in the project, so no code descriptions were sent.`
 - **No `## Catalog hints` section.** An older setup agent wrote the prompt. Find the ORMs yourself with the markers in the table below. Send `commit_sha` as an empty string.
 
@@ -77,17 +77,22 @@ A current SQL schema file, such as `schema.sql` or `db/structure.sql`, is also a
 
 When you find no ORM and no SQL schema file, skip the step. Write this line in the report: `Found no ORM models in the project, so no code descriptions were sent.`
 
-## 4. Choose the tables
+## 4. Choose the tables and find their models
 
 `[STATUS] Reading models for <label>`
 
 The `external-data-sources-db-schema` listing for this source is the only list of valid tables. Each row has a `table` name and an `available_columns` list. Each item in that list has the column name in `field`.
 
+Start from the tables, not from the files in your prompt. Those files show where some models live. Most models are in other files.
+
 1. Keep only the tables that the create call set to sync. When the create call had no `schemas` array, keep the rows with `should_sync_default: true`.
-2. Map each model to its real table name with the recipe. Find that name in the `table` values. A listed name can have a schema prefix, such as `public.orders`. Compare the part after the last dot. Send the name exactly as the listing gives it.
-3. Drop each model that maps to no synced table.
-4. Describe at most 50 tables for each source. When more than 50 tables match, take the 50 with the highest `rows` count in the listing. When the listing has no `rows` count, take them in listing order. Do not read the fields of the other models.
-5. Keep a model only when more than half of its stored fields map to names in `available_columns`. A stored field is a field that has a column. A relation list or a computed property is not a stored field. A matching table name alone is not sufficient. A `User` model in one app can have the same name as a `users` table in a different database. When you drop a model in this check, you can take the next table in the order of item 4.
+2. Describe at most 50 tables for each source. When more than 50 tables sync, take the 50 with the highest `rows` count in the listing. When the listing has no `rows` count, take them in listing order. Do not read the models of the other tables.
+3. For each table that you took, find the model that maps to it. Search the whole project, not only the signal files:
+   - Search for the table name as a string. A model that sets its own table name states it, such as `db_table = "orders"` in Django or `@@map("orders")` in Prisma.
+   - Use the recipe's naming rule to get the model class name from the table name, and search for that class. For example, the Django table `shop_orderitem` comes from the class `OrderItem` in the app `shop`.
+   - A listed name can have a schema prefix, such as `public.orders`. Compare the part after the last dot. Send the table name exactly as the listing gives it.
+4. Skip a table when no model maps to it.
+5. Keep a model only when more than half of its stored fields map to names in `available_columns`. A stored field is a field that has a column. A relation list or a computed property is not a stored field. A matching table name alone is not sufficient. A `User` model in one app can have the same name as a `users` table in a different database. When you drop a model in this check, you can take the next table in the order of item 2.
 
 ## 5. Write the descriptions
 
@@ -101,7 +106,7 @@ Each description is one item of this exact shape:
 - **`column_name`**: the real column name exactly as `available_columns` gives it. This is often not the ORM field name. A camelCase field such as `createdAt` often maps to a snake_case column such as `created_at`. The recipe tells you how to find the real name. An empty string describes the whole table.
 - **`description`**: 1 or 2 sentences, 500 characters at most.
 - **`code_path`**: the path of the file that states the fact, relative to the repository root, with forward slashes. Add the `Path prefix:` from step 1 when your prompt has one.
-- **`code_line`**: the line where the fact starts, as an integer of 1 or more. Leave it out when you do not know the line.
+- **`code_line`**: the line where the fact starts, as an integer of 1 or more. Cite the line of the field, comment, or docstring sentence that states the fact, not the first line of the class. Leave it out when you do not know the line.
 - **`commit_sha`**: from step 1.
 
 Follow these rules for each description:
