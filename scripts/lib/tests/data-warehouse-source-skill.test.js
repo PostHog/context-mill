@@ -219,5 +219,7 @@ describe('data-warehouse-source catalog hints step', () => {
         expect(CATALOG_HINTS).toMatch(/Report only what the tool saved/);
         expect(CATALOG_HINTS).toMatch(/Describe at most 50 tables for each source/);
         expect(CATALOG_HINTS).toMatch(/Start from the tables, not from the files in your prompt/);
+        expect(CATALOG_HINTS).toMatch(/Write down the result before you read any model/);
+        expect(CATALOG_HINTS).toMatch(/checked \d+ synced tables, found a model for \d+, and described \d+/);
     });
 });

@@ -87,11 +87,11 @@ Start from the tables, not from the files in your prompt. Those files show where
 
 1. Keep only the tables that the create call set to sync. When the create call had no `schemas` array, keep the rows with `should_sync_default: true`.
 2. Describe at most 50 tables for each source. When more than 50 tables sync, take the 50 with the highest `rows` count in the listing. When the listing has no `rows` count, take them in listing order. Do not read the models of the other tables.
-3. For each table that you took, find the model that maps to it. Search the whole project, not only the signal files:
-   - Search for the table name as a string. A model that sets its own table name states it, such as `db_table = "orders"` in Django or `@@map("orders")` in Prisma.
-   - Use the recipe's naming rule to get the model class name from the table name, and search for that class. For example, the Django table `shop_orderitem` comes from the class `OrderItem` in the app `shop`.
+3. Find the model of every table that you took. Search the whole project, not only the signal files. Models are often in many folders, such as `app/models/` and `products/*/models/`. Use two searches:
+   - Search once for all the table names as strings. A model that sets its own table name states it, such as `db_table = "orders"` in Django or `@@map("orders")` in Prisma. Put every name in one pattern, such as `"(orders|order_items|customers)"`.
+   - For the tables that the first search did not find, search once for their model classes. Use the recipe's naming rule to turn each table name into a class name. For Django, drop the app prefix and search without case, such as `class (orderitem|customer)\(` for `shop_orderitem` and `shop_customer`. Django writes the class name in lowercase, so this search finds `class OrderItem(`.
    - A listed name can have a schema prefix, such as `public.orders`. Compare the part after the last dot. Send the table name exactly as the listing gives it.
-4. Skip a table when no model maps to it.
+4. Write down the result before you read any model: one line for each table, with the file of its model or `no model`. Then read the model of every table that has a file. Skip a table that has no model.
 5. Keep a model only when more than half of its stored fields map to names in `available_columns`. A stored field is a field that has a column. A relation list or a computed property is not a stored field. A matching table name alone is not sufficient. A `User` model in one app can have the same name as a `users` table in a different database. When you drop a model in this check, you can take the next table in the order of item 2.
 
 ## 5. Write the descriptions
@@ -148,6 +148,8 @@ Stop the step for this source when the tool answers with any other error. One ex
 ## 7. Report the result
 
 Report only what the tool saved. The count for a source is the sum of `saved` over its successful calls. Separate the count into column descriptions and table descriptions, from the items in those calls.
+
+For each source, also add a coverage line from your list in step 4, such as `Postgres: checked 41 synced tables, found a model for 39, and described 31.` A table counts as described when the tool saved at least one description for it.
 
 Add one line for each database source to the report and to the `complete_task` handoff. Examples:
 
