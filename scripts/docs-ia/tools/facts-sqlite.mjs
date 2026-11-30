@@ -75,7 +75,7 @@ export function openFactsDb(dbPath, { reset = false } = {}) {
       product UNINDEXED,
       content='facts',
       content_rowid='rowid',
-      tokenize="porter unicode61 tokenchars '_-$/'"
+      tokenize="porter unicode61 tokenchars '_-$'"
     );
   `);
   return db;
@@ -339,6 +339,10 @@ export async function withTempFactsDb(fn, { prefix = 'facts-sqlite-', dir = tmpd
   }
 }
 
+const TABLE_GENERIC_CELLS = new Set([
+  'yes', 'no', 'optional', 'required', 'default', 'string', 'number', 'boolean', 'object', 'array', 'n/a',
+]);
+
 function stripMarkdownLinkUrls(text) {
   return String(text || '')
     .replace(
@@ -348,16 +352,24 @@ function stripMarkdownLinkUrls(text) {
     .replace(/\b(?:href|to)=["'](?:https?:\/\/[^"']*\/docs\/|\/docs\/)[^"']*["']/gi, ' ');
 }
 
+function normalizeFormattedNumbers(text) {
+  return String(text || '')
+    .replace(/(?<![a-zA-Z0-9_.])[1-9]\d{0,2}(?:,\d{3})+(?![0-9_])/g, m => m.replace(/,/g, ''))
+    .replace(/(?<![a-zA-Z0-9_.])\d+(?:_\d+)+(?![a-zA-Z0-9_])/g, m => m.replace(/_/g, ''));
+}
+
 export function extractQueryTokens(rawText) {
-  const src = stripMarkdownLinkUrls(rawText);
+  const src = normalizeFormattedNumbers(stripMarkdownLinkUrls(rawText));
   const exactIdentifiers = new Set();
 
   // High-value backticked code identifiers, routes, event names, numbers, and camelCase/snake_case/kebab-case names
-  for (const m of src.matchAll(/`([^`\n]{2,80})`/g)) {
+  for (const m of src.matchAll(/`([^`\n]{1,80})`/g)) {
     const inner = m[1].trim();
     for (const part of inner.split(/[\s(),;:=]+/)) {
       const clean = part.replace(/^['"]|['"]$/g, '').trim();
-      if (clean.length >= 2 && /[a-zA-Z0-9_$]/.test(clean)) exactIdentifiers.add(clean);
+      if ((clean.length >= 2 && /[a-zA-Z0-9_$]/.test(clean)) || /^\d$/.test(clean)) {
+        exactIdentifiers.add(clean);
+      }
     }
   }
 
@@ -373,21 +385,81 @@ export function extractQueryTokens(rawText) {
     }
   }
 
+  // Unbolded first-column Markdown `table_row` keys (e.g. `| Capture Event | ... |`, `| Get ticket | ... |`)
+  const lines = src.split('\n');
+  let inFence = false;
+  for (let li = 0; li < lines.length; li++) {
+    const rawTrimmed = lines[li].trim();
+    if (/^(`{3,}|~{3,})/.test(rawTrimmed)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const line = rawTrimmed.replace(/\\\|/g, ' ');
+    if (!line.startsWith('|') || !line.endsWith('|')) continue;
+    if (/^\|\s*[:=-]+[\s|:=-]*\|$/.test(line)) continue;
+    if (li + 1 < lines.length && /^\s*\|\s*[:=-]+[\s|:=-]*\|\s*$/.test(lines[li + 1])) continue;
+    const cellMatch = /^\|([^|]+)\|/.exec(line);
+    if (!cellMatch) continue;
+    const cleanedCell = cellMatch[1]
+      .replace(/`[^`]*`/g, ' ')
+      .replace(/\([^)]*\)/g, ' ')
+      .replace(/\*+/g, ' ')
+      .trim();
+    if (!cleanedCell) continue;
+    for (const seg of cleanedCell.split(/\s*(?:>|→)\s*/)) {
+      const trimmed = seg.replace(/^[^a-zA-Z0-9$]+|[^a-zA-Z0-9$]+$/g, '').trim();
+      const words = trimmed.split(/\s+/).filter(Boolean);
+      if (words.length >= 2 && words.length <= 5 && words.every(w => /[a-zA-Z0-9]/.test(w))) {
+        exactIdentifiers.add(words.join(' '));
+      } else if (
+        words.length === 1 &&
+        words[0].length >= 3 &&
+        /[a-zA-Z]/.test(words[0]) &&
+        !STOP_WORDS.has(words[0].toLowerCase()) &&
+        !TABLE_GENERIC_CELLS.has(words[0].toLowerCase())
+      ) {
+        exactIdentifiers.add(words[0]);
+      }
+    }
+  }
+
   for (const m of src.matchAll(/\b[a-z][a-z0-9]*(?:-[a-z0-9]+){1,}\b/g)) exactIdentifiers.add(m[0]);
   for (const m of src.matchAll(/\$[a-z0-9_]{2,}/gi)) exactIdentifiers.add(m[0]);
-  for (const m of src.matchAll(/\/[a-z0-9_/:.-]{3,}/gi)) {
+  // Standalone leading-slash HTTP routes (e.g. `/i/v1/traces`, `/api/projects/:id/logs`), never mid-word `logs/metrics`
+  for (const m of src.matchAll(/(?<![a-z0-9_$:])\/[a-z0-9_/:.{}-]{3,}/gi)) {
     const route = m[0].replace(/[.:-]+$/, '');
     if (route.length >= 4) exactIdentifiers.add(route);
+  }
+  for (const m of src.matchAll(/https?:\/\/[^/\s'"`)]+(\/[a-z0-9_/:.{}-]{3,})/gi)) {
+    const route = m[1].replace(/[.:-]+$/, '');
+    if (route.length >= 4 && !/^\/docs(?:\/|$)/i.test(route)) exactIdentifiers.add(route);
+  }
+  for (const m of src.matchAll(/(?<![:/a-z0-9_])[a-z0-9_.-]+(?:\/[a-z0-9_.-]+){2,}\b/gi)) {
+    const relPath = m[0].replace(/[.:-]+$/, '');
+    if (relPath.length >= 6) exactIdentifiers.add(relPath);
   }
   for (const m of src.matchAll(/\b[A-Z][a-zA-Z0-9]*[A-Z][a-zA-Z0-9]*\b/g)) exactIdentifiers.add(m[0]);
   for (const m of src.matchAll(/\b[a-z][a-z0-9]*[A-Z][a-zA-Z0-9]*\b/g)) exactIdentifiers.add(m[0]);
   for (const m of src.matchAll(/\b[a-z][a-z0-9]*_[a-z0-9_]+\b/gi)) exactIdentifiers.add(m[0]);
-  for (const m of src.matchAll(/\b\d{2,}\b/g)) exactIdentifiers.add(m[0]);
+
+  const proseNoListMarkers = src.replace(/^\s*\d+[.)]\s+/gm, ' ');
+  for (const m of proseNoListMarkers.matchAll(/(?<![a-zA-Z0-9_])(?<!\d\.)\d{2,}(?!\.\d)(?![a-zA-Z0-9_])/g)) {
+    exactIdentifiers.add(m[0]);
+  }
+  for (const m of proseNoListMarkers.matchAll(/(?<![a-zA-Z0-9_.])\d+\.\d+(?![a-zA-Z0-9_.])/g)) {
+    exactIdentifiers.add(m[0]);
+  }
+  for (const m of proseNoListMarkers.matchAll(/(?<![a-zA-Z0-9_])(?<!\d\.)\d(?!\.\d)(?![a-zA-Z0-9_])/g)) {
+    exactIdentifiers.add(m[0]);
+  }
 
   const generalTerms = new Set();
-  for (const tok of src.toLowerCase().replace(/[^a-z0-9_$/-]+/g, ' ').split(/\s+/)) {
-    const clean = tok.replace(/^[/-]+|[/-]+$/g, '');
-    if (clean.length >= 3 && !STOP_WORDS.has(clean)) generalTerms.add(clean);
+  for (const tok of proseNoListMarkers.toLowerCase().replace(/[^a-z0-9_$-]+/g, ' ').split(/\s+/)) {
+    const clean = tok.replace(/^-+|-+$/g, '');
+    if ((clean.length >= 3 || /^\d+$/.test(clean)) && !STOP_WORDS.has(clean)) {
+      generalTerms.add(clean);
+    }
   }
 
   return {
@@ -400,15 +472,61 @@ function escapeFtsTerm(t) {
   return `"${String(t).replace(/"/g, '""')}"`;
 }
 
+function expandFtsTerm(t) {
+  const str = String(t);
+  if (/^[1-9]\d{3,12}$/.test(str)) {
+    const withUnderscores = str.replace(/\B(?=(\d{3})+(?!\d))/g, '_');
+    const withCommas = str.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return `${escapeFtsTerm(str)} OR ${escapeFtsTerm(withUnderscores)} OR ${escapeFtsTerm(withCommas)}`;
+  }
+  return escapeFtsTerm(str);
+}
+
+function extractRouteOrPathSubstrings(exactIdentifiers) {
+  const out = [];
+  for (const id of exactIdentifiers) {
+    if (!id.includes('/')) continue;
+    const clean = id.replace(/\/+$/, '').toLowerCase();
+    if (
+      (clean.startsWith('/') && clean.length >= 4) ||
+      /^@[a-z0-9_.-]+\/[a-z0-9_.-]+$/i.test(clean) ||
+      /^[a-z0-9_.-]+(?:\/[a-z0-9_.:{}-]+){2,}$/i.test(clean) ||
+      /^[a-z0-9_.-]+\/[a-z0-9_./-]+\.[a-z0-9]{1,6}$/i.test(clean)
+    ) {
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
+function computeRouteSubstringBoost(row, routeSubstrings) {
+  if (!routeSubstrings.length) return 0;
+  const portKey = (row.port_key || '').toLowerCase();
+  const path = (row.path || '').toLowerCase();
+  const quote = (row.quote || '').toLowerCase();
+  const claim = (row.claim || '').toLowerCase();
+  let boost = 0;
+  for (const sub of routeSubstrings) {
+    if (portKey && portKey.includes(sub)) boost = Math.max(boost, 22);
+    else if (path && path.includes(sub)) boost = Math.max(boost, 16);
+    else if ((quote && quote.includes(sub)) || (claim && claim.includes(sub))) boost = Math.max(boost, 12);
+  }
+  return boost;
+}
+
 /**
  * Retrieve top candidate facts for one or more documentation pieces using FTS5 BM25
  * (column weights: symbol=6, port_key=8, quote=4, claim=3, path=1.5, flags=1) plus
- * exact identifier/symbol hits and optional surface boosts.
+ * exact identifier/symbol hits, HTTP route/path substring boosts, and per-piece top-3 reservation.
  */
-export function queryFactsForPieces(db, pieces, { product, limit = 100, crossProduct = false, crossLimit = 28 } = {}) {
+export function queryFactsForPieces(
+  db,
+  pieces,
+  { product, limit = 100, perPieceReserve = 3, crossProduct = false, crossLimit = 28 } = {}
+) {
   // BM25 weights match FTS5 column order: symbol, port_key, quote, claim, path, feature_flags, product(unindexed)
   const inProdStmt = db.prepare(`
-    SELECT f.product, f.fact_idx, f.surface, f.symbol, f.port_key,
+    SELECT f.product, f.fact_idx, f.surface, f.symbol, f.port_key, f.path, f.quote, f.claim,
            bm25(facts_fts, 6.0, 8.0, 4.0, 3.0, 1.5, 1.0) AS score
     FROM facts_fts
     JOIN facts f ON f.rowid = facts_fts.rowid
@@ -417,7 +535,7 @@ export function queryFactsForPieces(db, pieces, { product, limit = 100, crossPro
     LIMIT ?
   `);
   const crossStmt = db.prepare(`
-    SELECT f.product, f.fact_idx, f.surface, f.symbol, f.port_key,
+    SELECT f.product, f.fact_idx, f.surface, f.symbol, f.port_key, f.path, f.quote, f.claim,
            bm25(facts_fts, 6.0, 8.0, 4.0, 3.0, 1.5, 1.0) AS score
     FROM facts_fts
     JOIN facts f ON f.rowid = facts_fts.rowid
@@ -426,7 +544,8 @@ export function queryFactsForPieces(db, pieces, { product, limit = 100, crossPro
     LIMIT ?
   `);
 
-  const inScores = new Map(); // fact_idx -> score
+  const inScores = new Map(); // fact_idx -> global pooled score
+  const perPieceTopLists = []; // Array<Array<[fact_idx, pieceScore]>>
   const crossScores = new Map(); // `${product}::${fact_idx}` -> { product, fact_idx, score }
 
   const addIn = (idx, boost) => inScores.set(idx, (inScores.get(idx) || 0) + boost);
@@ -440,21 +559,46 @@ export function queryFactsForPieces(db, pieces, { product, limit = 100, crossPro
   for (const p of pieces) {
     const text = `${p.headingPath || ''}\n${p.text || p.plainText || ''}`;
     const { exactIdentifiers, generalTerms } = extractQueryTokens(text);
+    const routeSubstrings = extractRouteOrPathSubstrings(exactIdentifiers);
+    const pieceScores = new Map();
+    const addPieceIn = (idx, boost) => {
+      pieceScores.set(idx, (pieceScores.get(idx) || 0) + boost);
+      addIn(idx, boost);
+    };
 
     // 1. Exact identifier query (high weight — ensures `vision-scanners-draft`, `isAvailable`, `1200`, `480`, `$ai_trace_id` always land)
     if (exactIdentifiers.length > 0) {
-      const exactExpr = exactIdentifiers.map(escapeFtsTerm).join(' OR ');
+      const exactExpr = exactIdentifiers.map(expandFtsTerm).join(' OR ');
+      const seenExact = new Set();
       try {
         const rows = inProdStmt.all(exactExpr, product, 24);
         rows.forEach((r, rank) => {
+          seenExact.add(r.fact_idx);
           const surfBonus = p.surfaceHint && p.surfaceHint !== 'ALL' && r.surface === p.surfaceHint ? 8 : 0;
-          addIn(r.fact_idx, 36 - rank + Math.min(20, -r.score) + surfBonus);
+          const routeBonus = computeRouteSubstringBoost(r, routeSubstrings);
+          addPieceIn(r.fact_idx, 36 - rank + Math.min(20, -r.score) + surfBonus + routeBonus);
         });
       } catch {}
+      if (routeSubstrings.length > 0 && exactIdentifiers.length > routeSubstrings.length) {
+        try {
+          const routeExpr = routeSubstrings.map(escapeFtsTerm).join(' OR ');
+          const rRows = inProdStmt.all(routeExpr, product, 12);
+          rRows.forEach((r, rank) => {
+            if (seenExact.has(r.fact_idx)) return;
+            const routeBonus = computeRouteSubstringBoost(r, routeSubstrings);
+            if (routeBonus <= 0) return;
+            const surfBonus = p.surfaceHint && p.surfaceHint !== 'ALL' && r.surface === p.surfaceHint ? 8 : 0;
+            addPieceIn(r.fact_idx, 32 - rank + Math.min(20, -r.score) + surfBonus + routeBonus);
+          });
+        } catch {}
+      }
       if (crossProduct) {
         try {
           const crows = crossStmt.all(exactExpr, product, 10);
-          crows.forEach((r, rank) => addCross(r.product, r.fact_idx, 26 - rank + Math.min(18, -r.score)));
+          crows.forEach((r, rank) => {
+            const routeBonus = computeRouteSubstringBoost(r, routeSubstrings);
+            addCross(r.product, r.fact_idx, 26 - rank + Math.min(18, -r.score) + routeBonus);
+          });
         } catch {}
       }
     }
@@ -462,27 +606,61 @@ export function queryFactsForPieces(db, pieces, { product, limit = 100, crossPro
     // 2. General BM25 query across heading + piece text
     const allTerms = [...new Set([...exactIdentifiers, ...generalTerms])].slice(0, 30);
     if (allTerms.length > 0) {
-      const expr = allTerms.map(escapeFtsTerm).join(' OR ');
+      const expr = allTerms.map(expandFtsTerm).join(' OR ');
       try {
         const rows = inProdStmt.all(expr, product, 24);
         rows.forEach((r, rank) => {
           const surfBonus = p.surfaceHint && p.surfaceHint !== 'ALL' && r.surface === p.surfaceHint ? 6 : 0;
-          addIn(r.fact_idx, 24 - rank + Math.min(15, -r.score) + surfBonus);
+          const routeBonus = computeRouteSubstringBoost(r, routeSubstrings);
+          addPieceIn(r.fact_idx, 24 - rank + Math.min(15, -r.score) + surfBonus + routeBonus);
         });
       } catch {}
       if (crossProduct) {
         try {
           const crows = crossStmt.all(expr, product, 8);
-          crows.forEach((r, rank) => addCross(r.product, r.fact_idx, 16 - rank + Math.min(12, -r.score)));
+          crows.forEach((r, rank) => {
+            const routeBonus = computeRouteSubstringBoost(r, routeSubstrings);
+            addCross(r.product, r.fact_idx, 16 - rank + Math.min(12, -r.score) + routeBonus);
+          });
         } catch {}
+      }
+    }
+
+    if (pieceScores.size > 0 && perPieceReserve > 0) {
+      const topForPiece = [...pieceScores.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+        .slice(0, perPieceReserve);
+      perPieceTopLists.push(topForPiece);
+    }
+  }
+
+  // Reserve up to top `perPieceReserve` (default 3) BM25 hits per piece (rank-first across pieces)
+  // before filling the remaining pool slots by global score so generic hub facts never crowd out single-piece facts.
+  const reservedSet = new Set();
+  if (perPieceReserve > 0 && limit > 0) {
+    for (let r = 0; r < perPieceReserve && reservedSet.size < limit; r++) {
+      const rankCandidates = [];
+      for (const topList of perPieceTopLists) {
+        if (r < topList.length) rankCandidates.push(topList[r]);
+      }
+      rankCandidates.sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+      for (const [idx] of rankCandidates) {
+        if (reservedSet.size >= limit) break;
+        reservedSet.add(idx);
       }
     }
   }
 
-  const inProductIndices = [...inScores.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, limit)
-    .map(e => e[0]);
+  const reservedIndices = [...reservedSet].sort(
+    (a, b) => (inScores.get(b) || 0) - (inScores.get(a) || 0) || a - b
+  );
+  const remainingIndices = [...inScores.entries()]
+    .filter(([idx]) => !reservedSet.has(idx))
+    .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+    .slice(0, Math.max(0, limit - reservedIndices.length))
+    .map(([idx]) => idx);
+
+  const inProductIndices = [...reservedIndices, ...remainingIndices];
 
   const crossHits = crossProduct
     ? [...crossScores.values()]
@@ -500,9 +678,17 @@ export function searchFactsDb(db, query, { product = null, limit = 25 } = {}) {
   const { exactIdentifiers, generalTerms } = extractQueryTokens(query);
   const terms = [...new Set([...exactIdentifiers, ...generalTerms])].slice(0, 20);
   if (!terms.length) return [];
-  const expr = terms.map(escapeFtsTerm).join(' OR ');
+  const routeSubstrings = extractRouteOrPathSubstrings(exactIdentifiers);
+  const expr = terms.map(expandFtsTerm).join(' OR ');
+  const fetchLimit = routeSubstrings.length > 0 ? Math.max(limit * 2, 30) : limit;
   const sql = product
     ? `SELECT f.*, bm25(facts_fts, 6.0, 8.0, 4.0, 3.0, 1.5, 1.0) AS rank FROM facts_fts JOIN facts f ON f.rowid = facts_fts.rowid WHERE facts_fts MATCH ? AND f.product = ? ORDER BY rank ASC LIMIT ?`
     : `SELECT f.*, bm25(facts_fts, 6.0, 8.0, 4.0, 3.0, 1.5, 1.0) AS rank FROM facts_fts JOIN facts f ON f.rowid = facts_fts.rowid WHERE facts_fts MATCH ? ORDER BY rank ASC LIMIT ?`;
-  return product ? db.prepare(sql).all(expr, product, limit) : db.prepare(sql).all(expr, limit);
+  const rows = product ? db.prepare(sql).all(expr, product, fetchLimit) : db.prepare(sql).all(expr, fetchLimit);
+  if (!routeSubstrings.length) return rows;
+  return rows
+    .map(r => ({ r, adjustedRank: r.rank - computeRouteSubstringBoost(r, routeSubstrings) }))
+    .sort((a, b) => a.adjustedRank - b.adjustedRank)
+    .slice(0, limit)
+    .map(x => x.r);
 }

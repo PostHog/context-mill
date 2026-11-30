@@ -475,4 +475,349 @@ describe('facts-sqlite roundtrip, lifecycle, and benchmark', () => {
       db.close();
     }
   });
+
+  it('splits slash-separated words (logs/metrics, input/output) while preserving exact HTTP route and path boosts', () => {
+    const tokens = extractQueryTokens(
+      'Correlate logs/metrics and input/output token counts when posting spans to `/i/v1/traces`.'
+    );
+    expect(tokens.generalTerms).toContain('logs');
+    expect(tokens.generalTerms).toContain('metrics');
+    expect(tokens.generalTerms).toContain('input');
+    expect(tokens.generalTerms).toContain('output');
+    expect(tokens.exactIdentifiers).not.toContain('/metrics');
+    expect(tokens.exactIdentifiers).not.toContain('/output');
+    expect(tokens.exactIdentifiers).toContain('/i/v1/traces');
+
+    const db = openFactsDb(':memory:');
+    try {
+      const ddl = db
+        .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'facts_fts'")
+        .get();
+      expect(ddl.sql).toContain("tokenchars '_-$'");
+      expect(ddl.sql).not.toContain("tokenchars '_-$/'");
+
+      insertFactsIntoDb(db, 'logs', [
+        {
+          _idx: 0,
+          factCode: 'LOG-UI-F-00001',
+          leafKey: 'k0',
+          def: 'posthog:products/logs/frontend/Overview.tsx#LogsMetricsToggle',
+          repo: 'posthog',
+          path: 'products/logs/frontend/Overview.tsx',
+          symbol: 'LogsMetricsToggle',
+          surface: 'UI',
+          claim: 'Switches between logs/metrics panels and shows input/output summary.',
+          quote: 'const label = "logs/metrics · input/output";',
+        },
+        {
+          _idx: 1,
+          factCode: 'LOG-PY-F-00002',
+          leafKey: 'k1',
+          def: 'posthog:products/logs/backend/usage.py#count_tokens',
+          repo: 'posthog',
+          path: 'products/logs/backend/usage.py',
+          symbol: 'count_tokens',
+          surface: 'API',
+          claim: 'Aggregates input and output token counts across span attributes.',
+          quote: 'def count_tokens(input_tokens, output_tokens):',
+        },
+        {
+          _idx: 2,
+          factCode: 'LOG-DEC-F-00003',
+          leafKey: 'k2',
+          def: 'posthog:products/logs/backend/schema.py#validate_trace_key',
+          repo: 'posthog',
+          path: 'products/logs/backend/schema.py',
+          symbol: 'validate_trace_key',
+          surface: 'API',
+          claim: 'Validates dotted config key i.v1.traces for legacy trace forwarding.',
+          quote: 'LEGACY_KEY = "i.v1.traces"',
+        },
+        {
+          _idx: 3,
+          factCode: 'LOG-API-F-00004',
+          leafKey: 'k3',
+          def: 'posthog:rust/capture/src/otel/ingest.rs#ingest_traces',
+          repo: 'posthog',
+          path: 'rust/capture/src/otel/ingest.rs',
+          symbol: 'ingest_traces',
+          surface: 'API',
+          port: { kind: 'http', dir: 'in', key: 'POST /i/v1/traces' },
+          claim: 'Accepts OTLP HTTP trace batches on /i/v1/traces.',
+          quote: 'Router::new().route("/i/v1/traces", post(ingest_traces))',
+        },
+      ]);
+
+      // Fact containing `logs/metrics` matches prose query with separate `logs` and `metrics`
+      const fromFactSlash = queryFactsForPieces(
+        db,
+        [{ headingPath: 'Panels', text: 'Switch between logs and metrics panels.', surfaceHint: 'UI' }],
+        { product: 'logs', limit: 5 }
+      );
+      expect(fromFactSlash.inProductIndices[0]).toBe(0);
+
+      // Query containing `input/output` matches fact with separate `input` and `output` words
+      const fromDocSlash = queryFactsForPieces(
+        db,
+        [{ headingPath: 'Token usage', text: 'Aggregates input/output token counts across span attributes.', surfaceHint: 'API' }],
+        { product: 'logs', limit: 5 }
+      );
+      expect(fromDocSlash.inProductIndices[0]).toBe(1);
+
+      // Exact HTTP route `/i/v1/traces` outranks non-slash `i.v1.traces` decoy that shares the same FTS5 sub-tokens
+      const routeRes = queryFactsForPieces(
+        db,
+        [{ headingPath: 'Ingestion', text: 'Send OTLP payloads to `/i/v1/traces`.', surfaceHint: 'API' }],
+        { product: 'logs', limit: 5 }
+      );
+      expect(routeRes.inProductIndices[0]).toBe(3);
+      expect(searchFactsDb(db, '`/i/v1/traces`', { product: 'logs' })[0].fact_code).toBe('LOG-API-F-00004');
+
+      // Exact multi-segment file path boost
+      const pathRes = queryFactsForPieces(
+        db,
+        [{ headingPath: 'Source', text: 'Implemented in rust/capture/src/otel/ingest.rs handler.', surfaceHint: 'API' }],
+        { product: 'logs', limit: 5 }
+      );
+      expect(pathRes.inProductIndices[0]).toBe(3);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('normalizes comma and underscore numbers (100,000 / 100_000 -> 100000) and keeps 1-digit numeric query terms', () => {
+    const tokens = extractQueryTokens([
+      '1. Batch up to 100,000 events or `100_000` rows per flush.',
+      'Flushes every 5 minutes on tier 5 when hitting `/i/v1/traces`.',
+    ].join('\n'));
+
+    expect(tokens.exactIdentifiers).toContain('100000');
+    expect(tokens.generalTerms).toContain('100000');
+    expect(tokens.exactIdentifiers).not.toContain('100');
+    expect(tokens.exactIdentifiers).not.toContain('000');
+    expect(tokens.exactIdentifiers).not.toContain('100_000');
+    expect(tokens.exactIdentifiers).toContain('5');
+    expect(tokens.generalTerms).toContain('5');
+    // Does not split `1` out of `/i/v1/traces` or markdown list marker `1.`
+    expect(tokens.exactIdentifiers).not.toContain('1');
+
+    const db = openFactsDb(':memory:');
+    try {
+      insertFactsIntoDb(db, 'workflows', [
+        {
+          _idx: 0,
+          factCode: 'WF-API-F-00001',
+          leafKey: 'k0',
+          def: 'posthog:products/workflows/limits.ts#MAX_BATCH_EVENTS',
+          repo: 'posthog',
+          path: 'products/workflows/limits.ts',
+          symbol: 'MAX_BATCH_EVENTS',
+          surface: 'API',
+          claim: 'Caps workflow batch size at 100000 events.',
+          quote: 'export const MAX_BATCH_EVENTS = 100000;',
+        },
+        {
+          _idx: 1,
+          factCode: 'WF-PY-F-00002',
+          leafKey: 'k1',
+          def: 'posthog:products/workflows/quota.py#MAX_QUEUE_ROWS',
+          repo: 'posthog',
+          path: 'products/workflows/quota.py',
+          symbol: 'MAX_QUEUE_ROWS',
+          surface: 'API',
+          claim: 'Caps queued rows at 50,000 per environment.',
+          quote: 'MAX_QUEUE_ROWS = 50_000',
+        },
+        {
+          _idx: 2,
+          factCode: 'WF-API-F-00003',
+          leafKey: 'k2',
+          def: 'posthog:products/workflows/flush.ts#FLUSH_TIER_15',
+          repo: 'posthog',
+          path: 'products/workflows/flush.ts',
+          symbol: 'FLUSH_TIER_15',
+          surface: 'API',
+          claim: 'Flushes queue every 15 minutes on tier 2.',
+          quote: 'export const FLUSH_MINUTES = 15; // tier 2',
+        },
+        {
+          _idx: 3,
+          factCode: 'WF-API-F-00004',
+          leafKey: 'k3',
+          def: 'posthog:products/workflows/flush.ts#FLUSH_TIER_5',
+          repo: 'posthog',
+          path: 'products/workflows/flush.ts',
+          symbol: 'FLUSH_TIER_5',
+          surface: 'API',
+          claim: 'Flushes queue every 5 minutes on tier 5.',
+          quote: 'export const FLUSH_MINUTES = 5; // tier 5',
+        },
+      ]);
+
+      const commaHit = queryFactsForPieces(
+        db,
+        [{ headingPath: 'Limits', text: 'Workflow batches support up to 100,000 events.', surfaceHint: 'API' }],
+        { product: 'workflows', limit: 5 }
+      );
+      expect(commaHit.inProductIndices[0]).toBe(0);
+
+      const underscoreHit = queryFactsForPieces(
+        db,
+        [{ headingPath: 'Limits', text: 'Set batch ceiling to `100_000` events.', surfaceHint: 'API' }],
+        { product: 'workflows', limit: 5 }
+      );
+      expect(underscoreHit.inProductIndices[0]).toBe(0);
+
+      // Plain `50000` query matches fact written with `50,000` in claim and `50_000` in quote
+      expect(searchFactsDb(db, '50000 queued rows', { product: 'workflows' })[0].fact_code).toBe('WF-PY-F-00002');
+
+      // 1-digit `5` distinguishes `5 minutes` / `tier 5` from `15 minutes` / `tier 2`
+      const singleDigitHit = queryFactsForPieces(
+        db,
+        [{ headingPath: 'Flush', text: 'Flushes queue every 5 minutes on tier 5.', surfaceHint: 'API' }],
+        { product: 'workflows', limit: 5 }
+      );
+      expect(singleDigitHit.inProductIndices[0]).toBe(3);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('extracts unbolded first-column Markdown table_row keys as phrase query terms', () => {
+    const tableTokens = extractQueryTokens([
+      '| Action | Description |',
+      '| --- | --- |',
+      '| Capture Event | Sends an analytics event to PostHog |',
+      '| Get ticket (beta) | Retrieves a conversation ticket by ID |',
+      '```rust',
+      '|lhs, rhs| lhs + rhs',
+      '```',
+    ].join('\n'));
+
+    expect(tableTokens.exactIdentifiers).toContain('Capture Event');
+    expect(tableTokens.exactIdentifiers).toContain('Get ticket');
+    expect(tableTokens.exactIdentifiers).not.toContain('Action');
+    expect(tableTokens.exactIdentifiers).not.toContain('lhs, rhs');
+
+    const db = openFactsDb(':memory:');
+    try {
+      insertFactsIntoDb(db, 'workflows', [
+        {
+          _idx: 0,
+          factCode: 'WF-GEN-F-00001',
+          leafKey: 'k0',
+          def: 'posthog:products/workflows/router.ts#dispatchPipeline',
+          repo: 'posthog',
+          path: 'products/workflows/router.ts',
+          symbol: 'dispatchPipeline',
+          surface: 'API',
+          claim: 'Dispatches event queues so workers get each ticket and capture status metrics.',
+          quote: 'function dispatchPipeline(event, ticket) { return getStatus(capture); }',
+        },
+        {
+          _idx: 1,
+          factCode: 'WF-ACT-F-00002',
+          leafKey: 'k1',
+          def: 'posthog:products/workflows/templates/capture.py#template_capture_event',
+          repo: 'posthog',
+          path: 'products/workflows/templates/capture.py',
+          symbol: 'template_capture_event',
+          surface: 'API',
+          claim: 'Built-in Capture Event workflow template sends custom PostHog events.',
+          quote: 'name="Capture Event"',
+        },
+        {
+          _idx: 2,
+          factCode: 'WF-MCP-F-00003',
+          leafKey: 'k2',
+          def: 'posthog:products/conversations/mcp/tools.yaml#tickets-get',
+          repo: 'posthog',
+          path: 'products/conversations/mcp/tools.yaml',
+          symbol: 'tickets-get',
+          surface: 'MCP',
+          claim: 'MCP tool Get ticket fetches a single support ticket record.',
+          quote: 'title: Get ticket',
+        },
+      ]);
+
+      const captureRow = queryFactsForPieces(
+        db,
+        [{ kind: 'table_row', headingPath: 'Templates', text: '| Capture Event | Sends a custom event |', surfaceHint: 'API' }],
+        { product: 'workflows', limit: 5 }
+      );
+      expect(captureRow.inProductIndices[0]).toBe(1);
+
+      const ticketRow = queryFactsForPieces(
+        db,
+        [{ kind: 'table_row', headingPath: 'Tools', text: '| Get ticket | Fetches a single ticket |', surfaceHint: 'MCP' }],
+        { product: 'workflows', limit: 5 }
+      );
+      expect(ticketRow.inProductIndices[0]).toBe(2);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('reserves up to top-3 BM25 hits per piece before filling remaining chunk pool slots by global score', () => {
+    const db = openFactsDb(':memory:');
+    try {
+      const facts = [];
+      // 110 generic hub facts that match shared vocabulary across 21 of the 22 pieces in the chunk
+      for (let i = 0; i < 110; i++) {
+        const group = i % 5;
+        facts.push({
+          _idx: i,
+          factCode: `WF-HUB-F-${String(i).padStart(5, '0')}`,
+          leafKey: `hub-${String(i).padStart(5, '0')}`,
+          def: `posthog:products/workflows/hub_${group}.ts#hubHandler${i}`,
+          repo: 'posthog',
+          path: `products/workflows/hub_${group}.ts`,
+          symbol: `workflowTriggerHubGroup${group}`,
+          surface: 'API',
+          claim: `Workflow trigger execution pipeline channel group${group} batch processor variant ${i}.`,
+          quote: `export const workflowTriggerChannel${group}_${i} = true;`,
+        });
+      }
+      // 3 single-piece leaf facts matching ONLY piece #21 (`hmac_sha256_signature` webhook verification)
+      for (let k = 0; k < 3; k++) {
+        const idx = 110 + k;
+        facts.push({
+          _idx: idx,
+          factCode: `WF-LEAF-F-0000${k + 1}`,
+          leafKey: `leaf-${k}`,
+          def: `posthog:products/workflows/webhook_hmac.ts#verifyHmac${k}`,
+          repo: 'posthog',
+          path: 'products/workflows/webhook_hmac.ts',
+          symbol: `verifyWebhookHmac${k}`,
+          surface: 'API',
+          claim: `Verifies hmac_sha256_signature header digest step ${k} for incoming webhook requests.`,
+          quote: `const sig = headers["hmac_sha256_signature"]; // step ${k}`,
+        });
+      }
+      insertFactsIntoDb(db, 'workflows', facts);
+
+      // 22-piece chunk: 21 pieces hit the 110 shared hub facts (giving all 110 hub facts huge multi-piece global scores),
+      // while piece #21 uniquely needs leaf facts 110, 111, 112.
+      const pieces = [
+        ...Array.from({ length: 21 }, (_, pIdx) => ({
+          headingPath: 'Workflow triggers',
+          text: `Configure \`workflowTriggerHubGroup${pIdx % 5}\` workflow trigger execution pipeline channel group${pIdx % 5} batch processor.`,
+          surfaceHint: 'API',
+        })),
+        {
+          headingPath: 'Webhook security',
+          text: 'Verify the `hmac_sha256_signature` header digest on incoming webhook requests.',
+          surfaceHint: 'API',
+        },
+      ];
+
+      const res = queryFactsForPieces(db, pieces, { product: 'workflows', limit: 95 });
+      expect(res.inProductIndices).toHaveLength(95);
+      expect(res.inProductIndices).toContain(110);
+      expect(res.inProductIndices).toContain(111);
+      expect(res.inProductIndices).toContain(112);
+    } finally {
+      db.close();
+    }
+  });
 });
