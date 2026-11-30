@@ -10,7 +10,7 @@ spiral.
 A plain HTML site, where the install step installed nothing and init added the
 HTML snippet, runs no package manager here: no install, no `npm ci`, and no
 check that needs one, even when a `package.json` lists dev tooling. Create no
-manifest or lockfile. Review the pages the snippet went into, skip Build and
+manifest or lockfile. Review every file the earlier steps changed, skip Build and
 verify, and say so in your handoff.
 
 Otherwise, detect the package manager from the project's lockfile and run its

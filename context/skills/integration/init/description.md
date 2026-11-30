@@ -21,7 +21,7 @@ environment.
 files as they are, so nothing can read an env var. A `package.json` that holds
 only dev tooling (a formatter, a linter, a local server) does not change that. Paste the HTML snippet from the JavaScript web docs
 under Reference into the `<head>` of the shared template, or of every
-top-level page when there is none, with the real project token and host.
+HTML page with a `<head>` when there is none, with the real project token and host.
 Write no `.env` or `.env.example` there, since nothing reads them, and say in
 your handoff that later steps reach PostHog through `window.posthog`.
 
