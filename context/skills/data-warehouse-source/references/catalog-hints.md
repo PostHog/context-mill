@@ -1,0 +1,156 @@
+---
+title: Catalog hints from the project's code
+description: Send table and column descriptions from the project's ORM models for a created database source
+---
+
+# Catalog hints from the project's code
+
+After a sync, PostHog's AI sees only the names and types of a table's columns. It guesses what `status = 3` or `amount` means. The project's code often states those facts. This step reads the code and sends the facts to PostHog with `external-data-sources-catalog-hints-create`. PostHog stores them now and applies them after the first sync. A description from code ranks above an AI draft. A canonical source description and a user's edit rank above it.
+
+You read code in this step. You do not change it.
+
+## When to run this step
+
+Run this step once for each source that meets all of these conditions:
+
+- `external-data-sources-create` returned success for it.
+- Its kind is an app database: `Postgres`, `Supabase`, `MySQL`, `MSSQL`, `CockroachDB`, or `Oracle`.
+
+Skip every other source. A SaaS source such as `Stripe` has canonical descriptions that are better than descriptions from code. A warehouse such as `Snowflake` or `BigQuery` rarely holds the tables that the project's models define.
+
+Skip the step for all sources in these cases:
+
+- You created no database source.
+- Your prompt has a `## Catalog hints` section that says `No ORM models or SQL files found. Skip the catalog hints step.`
+- The tool is not available. Step 2 tells you how to check.
+
+A skipped step is not a failure of the run. It never changes whether a source counts as created.
+
+## 1. Read the catalog hints section of your prompt
+
+The setup agent can add this section to your prompt:
+
+```
+## Catalog hints
+Commit: <full sha>
+Path prefix: apps/api/
+ORM and SQL signals:
+- Django: app/models.py
+- Prisma: prisma/schema.prisma
+```
+
+- **`Commit:`** Put this SHA in `commit_sha` for every description. When the line is absent, the project is not a git repository. Send `commit_sha` as an empty string.
+- **`Path prefix:`** The project is in this folder of the repository. Put the prefix in front of every `code_path`. For example, the file `app/models.py` gets the `code_path` `apps/api/app/models.py`. The signal paths and the files that you read do not have the prefix. When the line is absent, the project is at the repository root, or it is not in a git repository. Use the paths as they are.
+- **Each signal line** names an ORM and the file where the setup agent found it. Start your search at that file. Read the recipe for that ORM from the table below.
+- **`No ORM models or SQL files found. Skip the catalog hints step.`** Skip the step. Write this line in the report: `Found no ORM models in the project, so no code descriptions were sent.`
+- **No `## Catalog hints` section.** An older setup agent wrote the prompt. Find the ORMs yourself with the markers in the table below. Send `commit_sha` as an empty string.
+
+## 2. Check that the tool exists
+
+Run `info external-data-sources-catalog-hints-create` before you read any code. The tool is behind a feature flag, so most projects do not have it yet.
+
+Skip the step for every source when `exec` answers with one of these:
+
+- The tool is unknown.
+- The tool "exists, but it is not enabled on this PostHog connection".
+- The connection "is missing the required scope(s)".
+
+Do not search for another tool. Do not ask the user to reauthorize. Write this line in the report: `Code descriptions are not available for this project yet.`
+
+When a later `call` of the tool answers in one of these ways, stop the step for every source in the same way.
+
+## 3. Pick the recipe for each ORM
+
+| ORM | Markers | Recipe |
+|---|---|---|
+| Django | `manage.py`, `django` in the Python dependencies, `from django.db import models` | `references/catalog-hints-django.md` |
+| Rails (Active Record) | `rails` or `activerecord` in `Gemfile`, `app/models/`, `db/schema.rb` | `references/catalog-hints-rails.md` |
+| Prisma | a `schema.prisma` file or a `prisma/schema/` folder, `prisma` or `@prisma/client` in `package.json` | `references/catalog-hints-prisma.md` |
+| SQLAlchemy | `sqlalchemy`, `flask-sqlalchemy`, or `sqlmodel` in the Python dependencies, `__tablename__` | `references/catalog-hints-sqlalchemy.md` |
+| TypeORM | `typeorm` in `package.json`, `@Entity(` | `references/catalog-hints-typeorm.md` |
+| Drizzle | `drizzle-orm` in `package.json`, `drizzle.config.*`, `pgTable(` or `mysqlTable(` | `references/catalog-hints-drizzle.md` |
+| Sequelize | `sequelize` or `sequelize-typescript` in `package.json`, `Model.init(` or `sequelize.define(` | `references/catalog-hints-sequelize.md` |
+
+A project can use more than one ORM. Read only the recipes for the ORMs that you find.
+
+A current SQL schema file, such as `schema.sql` or `db/structure.sql`, is also a source of facts. Its `COMMENT ON TABLE`, `COMMENT ON COLUMN`, and `CHECK (status IN (...))` statements state facts. Its table and column names are the real names. A migration file is history, not the current schema. Do not use it.
+
+When you find no ORM and no SQL schema file, skip the step. Write this line in the report: `Found no ORM models in the project, so no code descriptions were sent.`
+
+## 4. Choose the tables
+
+`[STATUS] Reading models for <label>`
+
+The `external-data-sources-db-schema` listing for this source is the only list of valid tables. Each row has a `table` name and an `available_columns` list. Each item in that list has the column name in `field`.
+
+1. Keep only the tables that the create call set to sync. When the create call had no `schemas` array, keep the rows with `should_sync_default: true`.
+2. Map each model to its real table name with the recipe. Find that name in the `table` values. A listed name can have a schema prefix, such as `public.orders`. Compare the part after the last dot. Send the name exactly as the listing gives it.
+3. Drop each model that maps to no synced table.
+4. Describe at most 50 tables for each source. When more than 50 tables match, take the 50 with the highest `rows` count in the listing. When the listing has no `rows` count, take them in listing order. Do not read the fields of the other models.
+5. Keep a model only when more than half of its stored fields map to names in `available_columns`. A stored field is a field that has a column. A relation list or a computed property is not a stored field. A matching table name alone is not sufficient. A `User` model in one app can have the same name as a `users` table in a different database. When you drop a model in this check, you can take the next table in the order of item 4.
+
+## 5. Write the descriptions
+
+Each description is one item of this exact shape:
+
+```json
+{"table_name": "public.orders", "column_name": "status", "description": "Order state. 1 is paid, 2 is refunded.", "code_path": "app/models/order.py", "code_line": 42, "commit_sha": ""}
+```
+
+- **`table_name`**: the name exactly as the listing gives it.
+- **`column_name`**: the real column name exactly as `available_columns` gives it. This is often not the ORM field name. A camelCase field such as `createdAt` often maps to a snake_case column such as `created_at`. The recipe tells you how to find the real name. An empty string describes the whole table.
+- **`description`**: 1 or 2 sentences, 500 characters at most.
+- **`code_path`**: the path of the file that states the fact, relative to the repository root, with forward slashes. Add the `Path prefix:` from step 1 when your prompt has one.
+- **`code_line`**: the line where the fact starts, as an integer of 1 or more. Leave it out when you do not know the line.
+- **`commit_sha`**: from step 1.
+
+Follow these rules for each description:
+
+- **Write only what the code states.** Cite the file and line that state the fact. Do not guess from a name. When the code states nothing about a column except its name and type, send no description for that column.
+- **State enum values as the database stores them.** An integer enum stores the number, not the label. For an integer enum, write `1 is paid, 2 is refunded`, not `PAID or REFUNDED`. A string enum stores its value, and that value can differ from the label. The recipe tells you which value each ORM stores.
+- **State units.** When the code states a unit, such as cents, seconds, or a currency column, put the unit in the description.
+- **State soft-delete filters.** When the code hides rows by default, describe the filter in the table description. For example: `Rows with deleted_at set are deleted. The app's default query hides them.`
+- **Do not describe joins.** Do not write which table or column a foreign key points to, such as `orders.customer_id = customers.id`. Describe a foreign key column only when the code states a different fact about it.
+- **Do not repeat the type.** A description such as `A text column.` adds no fact. Send none.
+- **Never copy values from `.env` files, fixtures, seed data, or test data.** Never put a host, a password, a token, a key, or a connection string in a description. PostHog refuses text that looks like a credential.
+- **Skip code that does not define the current schema.** Skip tests, fixtures, factories, seed scripts, migration history, generated code, `node_modules`, `vendor`, and build output. Skip dead code, such as commented-out models and models in a folder that the app does not load.
+- **Send the fixed shape only.** Each item has the six keys above and no other keys. Write no other text in the tool call.
+
+## 6. Send the descriptions
+
+Call the tool with the source `id` from the create response and the `descriptions` array. Follow the schema that `info` returned. For example:
+
+```text
+exec({ "command": "call external-data-sources-catalog-hints-create {\"id\": \"<source id>\", \"descriptions\": [ ... ]}" })
+```
+
+- Send at most 500 descriptions in one call. Split a longer list into calls of 500 or fewer.
+- A success response is `{"saved": N}`. Add `N` to the count for this source.
+
+When the tool answers with a 400 error, it stored nothing from that call. The error detail names each refused item as `descriptions[i]` with a reason:
+
+- **The table is not in this source.** Remove the item.
+- **The column is not in the table.** Use the column name from `available_columns` when the item used the ORM field name. Otherwise remove the item.
+- **An earlier item describes the same table and column.** Remove the later item.
+- **The text looks like a credential.** Remove the item.
+
+The detail lists at most 20 refused items. Before you send the call again, check every remaining item against the listing. Send the corrected call one more time. Never send it a third time. When the second call also fails, count the items that it held as refused.
+
+Stop the step for this source when the tool answers with any other error. One example is a 400 error that names no `descriptions[i]` item, such as the limit of 5000 descriptions for each source. Another example is a 429 error for too many calls. Write the error in the report.
+
+`[STATUS] Sent <N> code descriptions for <label>`
+
+## 7. Report the result
+
+Report only what the tool saved. The count for a source is the sum of `saved` over its successful calls. Separate the count into column descriptions and table descriptions, from the items in those calls.
+
+Add one line for each database source to the report and to the `complete_task` handoff. Examples:
+
+- `Postgres: 42 column descriptions and 6 table descriptions from the code apply after the first sync.`
+- `Postgres: 38 column descriptions from the code apply after the first sync. PostHog refused 4 descriptions. The setup agent dropped them and sent the rest.`
+- `Postgres: described 50 of 120 synced tables. The step stops at 50 tables for each source.`
+- `Postgres: PostHog saved no code descriptions. <reason>`
+- `Code descriptions are not available for this project yet.`
+- `Found no ORM models in the project, so no code descriptions were sent.`
+
+A description applies only to a column that syncs. Do not say that descriptions are already visible in PostHog.

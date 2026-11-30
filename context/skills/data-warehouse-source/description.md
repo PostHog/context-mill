@@ -24,6 +24,7 @@ You have the PostHog MCP server and the wizard's local tools available. The Post
 - **`external-data-sources-wizard`** — returns the required fields per source type. **Always call this for a source kind before creating it** — never guess field names. **Pass `source_type` with the kind(s) you need** (e.g. `source_type: "Postgres"`, or comma-separated `"Postgres,Stripe"`). The unfiltered response describes every source and is hundreds of KB — large enough to blow your context budget — so never call it without `source_type`.
 - **`external-data-sources-db-schema`** — validates credentials and lists the tables available for sync. Use this for database sources before creating.
 - **`external-data-sources-create`** — creates the source. Follow its input schema exactly for the `payload` and `schemas` shape; the tool definition is the source of truth.
+- **`external-data-sources-catalog-hints-create`** — sends table and column descriptions from the project's code for a created database source. Only the catalog hints step uses it. `references/catalog-hints.md` tells you how. Most projects do not have this tool yet.
 - **`mcp__wizard-tools__check_env_keys`** — tells you which `.env` keys EXIST, and in which file. Call it with `keys` and **no `filePath`**. It then scans every `.env` file in the project, including `.env.local` and nested files such as `apps/api/.env`. Pass `filePath` only to limit the check to one file. It answers `{ "status": "present" | "missing", "foundIn": [file paths] }` for each key. It never returns values.
 - **`mcp__wizard-tools__wizard_ask`** — the ONLY way to obtain credential values from the user. It takes up to 8 `questions` and an optional `subject` tag. Always set `subject` to the source kind you are collecting for.
 
@@ -41,7 +42,7 @@ You have the PostHog MCP server and the wizard's local tools available. The Post
 
 6. **Report what you created, not what you attempted.** A browser deep link is a handoff, not a connected source. If you created no source in PostHog, say so plainly in your report and in your task status. Never report a run as done when `external-data-sources-create` never succeeded. The exact wording for each case is in **Report** and **Task status** below.
 
-7. **Don't modify project code.** This skill connects external data; it does not edit the user's application. Make no source-code changes.
+7. **Don't modify project code.** This skill connects external data; it does not edit the user's application. Make no source-code changes. The catalog hints step reads the project's models. Reading code is allowed. Changing it is not.
 
 ## Pre-flight: credential gotchas that cause most failures
 
@@ -80,7 +81,7 @@ Process each detected source in turn.
 4. Call `mcp__wizard-tools__wizard_ask` ONCE for this source. Request every required field in that one call, and set `subject` to this `kind`. If the user declines or cannot supply the fields, give this source the deep-link path below, then continue with the next source.
 5. For database sources, call `external-data-sources-db-schema` with the credentials to validate them and list tables. If validation fails, report the error and let the user correct it. Use one more `mcp__wizard-tools__wizard_ask` with the **same** `subject`, or fall back to deep-link.
 6. Build the create payload: `source_type` = the kind, the credential `payload`, `access_method` = `warehouse` (use `direct` only if the user explicitly wants live querying without import), and a `schemas` array selecting tables to sync (default: sync the tables the user wants; pick `incremental` sync with the detected incremental field when available, otherwise `full_refresh`). Follow the `external-data-sources-create` input schema for the exact shape.
-7. Call `external-data-sources-create`. On success: `[STATUS] Connected <label>`. On failure, report the error, give this source the deep-link path, and continue with the next source. Emit `[ABORT] Source creation failed` only when creation failed for every `in-cli` source and you created none.
+7. Call `external-data-sources-create`. On success: `[STATUS] Connected <label>`. Keep the source `id` from the response and the tables that you set to sync. The catalog hints step uses them. On failure, report the error, give this source the deep-link path, and continue with the next source. Emit `[ABORT] Source creation failed` only when creation failed for every `in-cli` source and you created none.
 
 ### For a `deep-link` source
 
@@ -89,6 +90,14 @@ Process each detected source in turn.
    `<host>/project/<projectId>/data-warehouse/new-source?kind=<kind>&utm_source=wizard&utm_campaign=warehouse-source`
    Keep the `utm_*` params exactly as written — they let PostHog attribute sources finished in the browser back to the wizard handoff.
 3. Tell the user to open that URL to finish connecting `<label>` (OAuth happens in the app). Include the URL in your report. Do not attempt credential collection.
+
+### Catalog hints for each created database source
+
+Run this step after you process every detected source. The user then answers all credential prompts before you start to read code.
+
+Run it once for each source that `external-data-sources-create` created with an app database kind: `Postgres`, `Supabase`, `MySQL`, `MSSQL`, `CockroachDB`, or `Oracle`. Skip SaaS sources such as `Stripe`, because their canonical descriptions are better than descriptions from code. Follow `references/catalog-hints.md`.
+
+Skip the step when you created no database source, or when the `## Catalog hints` section of your prompt says to skip it. When the tool is not available, skip the step and report `Code descriptions are not available for this project yet.` A skipped or refused catalog hints step is not a failure. It never changes the count of created sources, the abort cases, or the task status.
 
 ### Non-interactive / CI
 
@@ -107,12 +116,13 @@ Count a source as created only when `external-data-sources-create` returned succ
 - Which sources were created in PostHog (kind + which tables sync).
 - Which sources need browser setup, with their URLs.
 - Any source that was skipped, and why.
+- The catalog hints result for each created database source. Report only the counts that the tool saved, and say that they apply after the first sync. Say how many refused descriptions you dropped, and how many tables you described when the 50-table limit applied. For example: `Postgres: 42 column descriptions from the code apply after the first sync.` `references/catalog-hints.md` has the other lines.
 
 When you created no source, say so in the first line and give the reason. For example: `Created 0 of 5 detected sources in PostHog. The user cancelled the credential prompts, so all 5 need browser setup.` Do not describe the run as complete, successful, or set up.
 
 ## Status
 
-Report progress with `[STATUS]` prefixed messages (e.g. `Configuring Postgres`, `Connected Postgres`, `Stripe needs browser setup`).
+Report progress with `[STATUS]` prefixed messages (e.g. `Configuring Postgres`, `Connected Postgres`, `Stripe needs browser setup`, `Reading models for Postgres`, `Sent 42 code descriptions for Postgres`).
 
 Emit a final `[STATUS]` line that carries the same count as the report, e.g. `[STATUS] Created 2 of 5 sources; 3 need browser setup`.
 
@@ -125,6 +135,8 @@ When the wizard gives you a `complete_task` tool, pick the status from what you 
 - **`failed`** — you created no source because every creation attempt returned a tool error. Put the errors in the handoff. The wizard may retry the task, so use this only for an error a retry could clear — never for a user who declined.
 
 Without a `complete_task` tool, the report's first line carries this outcome instead.
+
+The catalog hints step never changes the status. Pick the status from the created sources only. Add the catalog hints result to the handoff, such as `42 code descriptions for Postgres apply after the first sync` or `Code descriptions are not available for this project yet`.
 
 ## Abort statuses
 
