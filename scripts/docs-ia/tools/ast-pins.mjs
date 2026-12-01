@@ -840,6 +840,36 @@ const GO_STDLIB_INTERFACE_METHODS = new Set([
   'String',
 ]);
 
+function hasDirectExportPrefix(src) {
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    while (i < n && /\s/.test(src[i])) i++;
+    if (src.startsWith('/*', i)) {
+      const end = src.indexOf('*/', i + 2);
+      if (end === -1) return false;
+      i = end + 2;
+      continue;
+    }
+    if (src.startsWith('//', i)) {
+      const nl = src.indexOf('\n', i + 2);
+      if (nl === -1) return false;
+      i = nl + 1;
+      continue;
+    }
+    if (src[i] === '@') {
+      const start = i + 1;
+      let j = start;
+      while (j < n && /[A-Za-z0-9_$.()]/.test(src[j])) j++;
+      if (j === start) break;
+      i = j;
+      continue;
+    }
+    break;
+  }
+  return /^export\b/.test(src.slice(i));
+}
+
 export function inferSdkSymbolVisibility({
   repo,
   path: relPath,
@@ -901,7 +931,7 @@ export function inferSdkSymbolVisibility({
       return 'public';
     }
     if (!/\bexport\b|\bmodule\.exports\b/.test(fileSrc)) return astVisibility;
-    const isDirectExport = /^\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*|@[A-Za-z0-9_$.()]+\s*)*export\b/.test(src);
+    const isDirectExport = hasDirectExportPrefix(src);
     const isNamedReExport = new RegExp(`export\\s+(?:type\\s+)?\\{[^}]*\\b${escSym(symbol)}\\b|export\\s+default\\s+${escSym(symbol)}\\b`).test(fileSrc);
     return isDirectExport || isNamedReExport ? 'public' : 'internal';
   }
