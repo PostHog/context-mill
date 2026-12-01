@@ -1,4 +1,3 @@
-# Pinned upstream repository commits for Docs IA extraction and drift checks.
 posthog:
   repo: PostHog/posthog
   commit: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d
@@ -14,12 +13,12 @@ posthog-android:
 posthog-flutter:
   repo: PostHog/posthog-flutter
   commit: df97547d612967e99784ccd8e2c6fb0dd6155a5b
+sdk-specs:
+  repo: PostHog/sdk-specs
+  commit: 44fe27abe379100a7430647e779d4fa2b93cbf75
+posthog-com:
+  repo: PostHog/posthog.com
+  commit: df6dfd15f13f31223ba3e00e1a267ffcf026d047
 posthog-python:
   repo: PostHog/posthog-python
   commit: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b
-posthog-rs:
-  repo: PostHog/posthog-rs
-  commit: 0e693d21351841bf13cfaa788d4b1a200d5e5773
-posthog-com:
-  repo: PostHog/posthog.com
-  commit: 433efe56a892ac53ab13573e79e22c7e72e5bafa
