@@ -149,7 +149,7 @@ export function verifyLocalSubscriptionAuth({ env = process.env, cwd = process.c
     throw new Error('Refusing Claude Agent SDK run: claude.ai status missing subscriptionType.');
   }
   if (status.apiKeySource && !ALLOWED_SUBSCRIPTION_KEY_SOURCES.has(status.apiKeySource)) {
-    throw new Error(`Refusing Claude Agent SDK run with paid/non-subscription apiKeySource=${JSON.stringify(status.apiKeySource)}.`);
+    throw new Error('Refusing Claude Agent SDK run with paid/non-subscription apiKeySource.');
   }
   return status;
 }
@@ -161,7 +161,7 @@ export function assertSubscriptionInit(initMsg, settingsCheck = { conflicts: [] 
   }
   const source = initMsg?.apiKeySource ?? '';
   if (!ALLOWED_SUBSCRIPTION_KEY_SOURCES.has(source)) {
-    throw new Error(`Refusing Claude Agent SDK run with non-subscription apiKeySource=${JSON.stringify(source)}.`);
+    throw new Error('Refusing Claude Agent SDK run with non-subscription apiKeySource.');
   }
   if (source === 'none') {
     if (
@@ -170,7 +170,7 @@ export function assertSubscriptionInit(initMsg, settingsCheck = { conflicts: [] 
       (accountInfo?.apiKeySource && accountInfo.apiKeySource !== 'none')
     ) {
       throw new Error(
-        `Refusing Claude Agent SDK run: apiKeySource="none" requires proven firstParty subscriptionType via accountInfo (got ${JSON.stringify(accountInfo ?? null)}).`
+        `Refusing Claude Agent SDK run: apiKeySource="none" requires proven firstParty subscriptionType via accountInfo (apiProvider=${JSON.stringify(accountInfo?.apiProvider ?? null)}, hasSubscription=${Boolean(accountInfo?.subscriptionType)}).`
       );
     }
   } else if (accountInfo) {
@@ -178,7 +178,7 @@ export function assertSubscriptionInit(initMsg, settingsCheck = { conflicts: [] 
       throw new Error(`Refusing Claude Agent SDK run with non-firstParty apiProvider=${JSON.stringify(accountInfo.apiProvider)}.`);
     }
     if (accountInfo.apiKeySource && accountInfo.apiKeySource !== 'oauth') {
-      throw new Error(`Refusing Claude Agent SDK run with non-subscription accountInfo.apiKeySource=${JSON.stringify(accountInfo.apiKeySource)}.`);
+      throw new Error('Refusing Claude Agent SDK run with non-subscription accountInfo.apiKeySource.');
     }
   }
 }

@@ -543,7 +543,7 @@ async function runSingleStatefulPr({ arm, ev, prData, docsMap, iaStore, parseAst
         assertSubscriptionInit(msg, settingsCheck, acct);
         initInfo = {
           model: msg.model ?? MODEL,
-          apiKeySource: msg.apiKeySource ?? null,
+          authMode: msg.apiKeySource === 'oauth' ? 'oauth' : msg.apiKeySource === 'none' ? 'none' : 'other',
           mcpServers: (msg.mcp_servers ?? []).map(s => ({ name: s.name, status: s.status })),
         };
       } else if (msg.type === 'assistant') {
