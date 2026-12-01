@@ -35,13 +35,14 @@ The setup agent can add this section to your prompt:
 Commit: <full sha>
 Path prefix: apps/api/
 ORM and SQL signals:
-- Django: app/models.py
-- Prisma: prisma/schema.prisma
+- Django
+- Prisma
+- SQL: db/structure.sql
 ```
 
 - **`Commit:`** Put this SHA in `commit_sha` for every description. When the line is absent, the project is not a git repository. Send `commit_sha` as an empty string.
-- **`Path prefix:`** The project is in this folder of the repository. Put the prefix in front of every `code_path`. For example, the file `app/models.py` gets the `code_path` `apps/api/app/models.py`. The signal paths and the files that you read do not have the prefix. When the line is absent, the project is at the repository root, or it is not in a git repository. Use the paths as they are.
-- **Each signal line** names an ORM and one file where the setup agent found it. Read the recipe for that ORM from the table below. The list is short on purpose. It shows where the models live. It is not a full list of the model files, so the subagents in step 5 search the whole project. Do not read only these files.
+- **`Path prefix:`** The project is in this folder of the repository. Put the prefix in front of every `code_path`. For example, the file `app/models.py` gets the `code_path` `apps/api/app/models.py`. The SQL file paths and the files that you read do not have the prefix. When the line is absent, the project is at the repository root, or it is not in a git repository. Use the paths as they are.
+- **Each signal line** names an ORM that the setup agent found, such as `- Django`. Read the recipe for that ORM from the table below. The subagents in step 5 search the whole project for the models. A `- SQL:` line also names a current SQL schema file.
 - **`No ORM models or SQL files found. Skip the catalog hints step.`** Skip the step. Write this line in the report: `Found no ORM models in the project, so no code descriptions were sent.`
 - **No `## Catalog hints` section.** An older setup agent wrote the prompt. Find the ORMs yourself with the markers in the table below. Send `commit_sha` as an empty string.
 
@@ -88,13 +89,14 @@ The `external-data-sources-db-schema` listing for this source is the only list o
 
 `[STATUS] Reading models for <label>`
 
-Do not read the models yourself, and do not start from the files in your prompt. Those files show where some models live. Most models are in other files. Subagents find and read the model of every table that you chose. One agent that reads 40 models in a row stops early and skips most of them.
+Do not read the models yourself. Subagents find, read, and describe the model of every table that you chose, and they send the descriptions. A subagent can send because it has `call_posthog_tool` or the PostHog `exec` tool. One agent that reads 40 models in a row stops early and skips most of them.
 
 1. Split the tables that you chose into batches of about 10 tables, in the order of step 4.
 2. Your next tool calls are the subagent calls: one `dispatch_agent` call for each batch, all in one message, so that they run at the same time. When your subagent tool is named `Agent`, use it.
 3. Write each subagent prompt from the template below. A subagent cannot see your prompt or the listing, so its prompt must hold every fact that it needs.
-4. Wait for all the subagents. Collect the items and the table lines from their answers.
-5. When a subagent fails or returns no JSON array, dispatch its batch one more time.
+4. Wait for all the subagents. Collect the saved counts and the table lines from their answers.
+5. When a subagent fails or returns no table lines, dispatch its batch one more time.
+6. When a subagent had no tool to send with, it returns a JSON array. Send that array yourself under step 7. Send every item, and do not choose a subset.
 
 When you have no subagent tool, do the batches yourself, one batch after the other. Finish every batch before you go to step 7. Reading only the files in your prompt does not finish the step.
 
@@ -108,7 +110,8 @@ Each batch has these steps:
 3. Read the model of each table that has a file. Read all of its fields, and the comments, docstrings, and enum classes that the model uses.
 4. Keep a model only when more than half of its stored fields map to names in the table's columns. A stored field is a field that has a column. A relation list or a computed property is not a stored field. A matching table name alone is not sufficient. A `User` model in one app can have the same name as a `users` table in a different database.
 5. Write the descriptions for each model that you kept, under the rules of step 6.
-6. Return the descriptions as one JSON array of items. After the array, write one line for each table in the batch: `<table> | <model file, or no model> | <number of descriptions, or the reason for none>`.
+6. Send the descriptions yourself under step 7, with the source id from your prompt. Use `call_posthog_tool` with the tool `external-data-sources-catalog-hints-create` and the input `{"id": "<source id>", "descriptions": [ ... ]}`. When you have the PostHog `exec` tool, you can use it instead. When you have neither tool, do not send.
+7. Answer with one line for each table in the batch: `<table> | <model file, or no model> | <number of descriptions saved, or the reason for none>`. Then write the total `saved` count. When you did not send, put the descriptions as one JSON array before the lines.
 
 Subagent prompt template:
 
@@ -122,15 +125,16 @@ Read these files first:
 Where the file says "from step 1", use these values:
 Commit: <the full sha, or "none">
 Path prefix: <the prefix, or "none">
+Source id: <the source id from the create response>
 
 Tables, one on each line: the name exactly as the source lists it | its column names.
 - public.shop_order | id, status, amount_cents, customer_id, created_at
 - public.shop_customer | id, email, tier, deleted_at
 
-Return the JSON array, then one line for each table.
+Send the descriptions yourself, then answer with one line for each table and the total saved count.
 ````
 
-Before you send, check each collected item. It has the six keys of step 6. Its `table_name` is in the listing. Its `column_name` is empty or is in that table's `available_columns`. Remove an item that fails. When two items describe the same table and column, remove the later item.
+Before you send a JSON array that a subagent returned, check each item. It has the six keys of step 6. Its `table_name` is in the listing. Its `column_name` is empty or is in that table's `available_columns`. Remove an item that fails. When two items describe the same table and column, remove the later item.
 
 ## 6. Write the descriptions
 
@@ -168,7 +172,7 @@ Call the tool with the source `id` from the create response and the `description
 exec({ "command": "call external-data-sources-catalog-hints-create {\"id\": \"<source id>\", \"descriptions\": [ ... ]}" })
 ```
 
-- Send every item that passed the check in step 5. Do not choose a subset, merge items, or shorten a description.
+- Send every description that you wrote, or every item that passed the check in step 5. Do not choose a subset, merge items, or shorten a description.
 - Send the items of each batch in a separate call. A call holds at most 500 descriptions.
 - A success response is `{"saved": N}`. Add `N` to the count for this source.
 
@@ -187,7 +191,7 @@ Stop the step for this source when the tool answers with any other error. One ex
 
 ## 8. Report the result
 
-Report only what the tool saved. The count for a source is the sum of `saved` over its successful calls. Separate the count into column descriptions and table descriptions, from the items in those calls.
+Report only what the tool saved. The count for a source is the sum of `saved` over its successful calls, from the subagents' answers and your own calls. Separate the count into column descriptions and table descriptions, from the items in those calls.
 
 For each source, also add a coverage line from the table lines that the subagents returned in step 5, such as `Postgres: checked 41 synced tables, found a model for 39, and described 31.` A table counts as described when the tool saved at least one description for it.
 

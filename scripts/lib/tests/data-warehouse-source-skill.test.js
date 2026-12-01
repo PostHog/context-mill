@@ -201,7 +201,9 @@ describe('data-warehouse-source catalog hints step', () => {
     });
 
     it('reads the catalog hints section the wizard writes into the prompt', () => {
-        expect(CATALOG_HINTS).toContain('## Catalog hints\nCommit: <full sha>\nPath prefix: apps/api/\nORM and SQL signals:');
+        expect(CATALOG_HINTS).toContain(
+            '## Catalog hints\nCommit: <full sha>\nPath prefix: apps/api/\nORM and SQL signals:\n- Django\n- Prisma\n- SQL: db/structure.sql',
+        );
         expect(CATALOG_HINTS).toContain('No ORM models or SQL files found. Skip the catalog hints step.');
         expect(CATALOG_HINTS).toMatch(/No `## Catalog hints` section\.\*\* An older setup agent/);
     });
@@ -218,7 +220,7 @@ describe('data-warehouse-source catalog hints step', () => {
         expect(CATALOG_HINTS).toMatch(/Send the corrected call one more time\. Never send it a third time\./);
         expect(CATALOG_HINTS).toMatch(/Report only what the tool saved/);
         expect(CATALOG_HINTS).toMatch(/Describe at most 50 tables for each source/);
-        expect(CATALOG_HINTS).toMatch(/Do not read the models yourself, and do not start from the files in your prompt/);
+        expect(CATALOG_HINTS).toMatch(/Do not read the models yourself\. Subagents find, read, and describe the model of every table/);
         expect(CATALOG_HINTS).toMatch(/Write down the result before you read any model/);
         for (const text of [DESCRIPTION, CATALOG_HINTS]) {
             expect(text).toMatch(/checked \d+ synced tables, found a model for \d+, and described \d+/);
@@ -235,7 +237,9 @@ describe('data-warehouse-source catalog hints step', () => {
         expect(CATALOG_HINTS).toMatch(/When you have no subagent tool, do the batches yourself/);
         expect(CATALOG_HINTS).toMatch(/Do the "Each batch has these steps" list of its step 5/);
         expect(CATALOG_HINTS).toMatch(/Do not change `exactly one` to `at most one`/);
-        // With 289 items from the subagents, the agent sent one item for each table.
-        expect(CATALOG_HINTS).toMatch(/Send every item that passed the check in step 5\. Do not choose a subset/);
+        // With 289 items from the subagents, the main agent sent one item for each table, so subagents send their own.
+        expect(CATALOG_HINTS).toMatch(/Use `call_posthog_tool` with the tool `external-data-sources-catalog-hints-create`/);
+        expect(CATALOG_HINTS).toMatch(/Source id: <the source id from the create response>/);
+        expect(CATALOG_HINTS).toMatch(/Do not choose a subset/);
     });
 });

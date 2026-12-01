@@ -95,7 +95,7 @@ Process each detected source in turn.
 
 Run this step after you process every detected source. The user then answers all credential prompts before you start to read code.
 
-Run it once for each source that `external-data-sources-create` created with an app database kind: `Postgres`, `Supabase`, `MySQL`, `MSSQL`, `CockroachDB`, or `Oracle`. Skip SaaS sources such as `Stripe`, because their canonical descriptions are better than descriptions from code. Follow `references/catalog-hints.md`. You choose the synced tables. Subagents find and read their models in batches of about 10 tables. The files in the `## Catalog hints` section of your prompt are only examples of where models live.
+Run it once for each source that `external-data-sources-create` created with an app database kind: `Postgres`, `Supabase`, `MySQL`, `MSSQL`, `CockroachDB`, or `Oracle`. Skip SaaS sources such as `Stripe`, because their canonical descriptions are better than descriptions from code. Follow `references/catalog-hints.md`. You choose the synced tables. Subagents find, read, and describe their models in batches of about 10 tables, and they send the descriptions.
 
 Skip the step when you created no database source, or when the `## Catalog hints` section of your prompt says to skip it. When the tool is not available, skip the step and report `Code descriptions are not available for this project yet.` A skipped or refused catalog hints step is not a failure. It never changes the count of created sources, the abort cases, or the task status.
 
