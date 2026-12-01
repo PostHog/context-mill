@@ -43,8 +43,12 @@ export function renderAppParts() {
         return html.slice(i + start.length, j);
     };
     const bodyStart = html.indexOf('<body>') + '<body>'.length;
-    const scriptStart = html.indexOf('<script>', bodyStart);
-    const script = between('<script>', '</script>', scriptStart);
+    const openTag = '<' + 'script>';
+    const closeTag = '</' + 'script>';
+    const scriptStart = html.indexOf(openTag, bodyStart);
+    const scriptEnd = scriptStart < 0 ? -1 : html.indexOf(closeTag, scriptStart + openTag.length);
+    if (scriptStart < 0 || scriptEnd < 0) throw new Error('renderAppParts: template script marker is missing');
+    const script = html.slice(scriptStart + openTag.length, scriptEnd);
     const dataLine = `const DATA = ${DATA_PLACEHOLDER};`;
     if (!script.includes(dataLine)) throw new Error('renderAppParts: the client DATA line is missing');
     return {
