@@ -89,7 +89,7 @@ Do not read the models yourself. Subagents find, read, and describe the model of
 
 1. Split the tables that you chose into batches of about 10 tables, in the order of step 4.
 2. Your next tool calls are the subagent calls: one `dispatch_agent` call for each batch, all in one message, so that they run at the same time. When your subagent tool is named `Agent`, use it.
-3. Write each subagent prompt from the template below. A subagent cannot see your prompt or the listing, so its prompt must hold every fact that it needs.
+3. Write each subagent prompt from the template below. A subagent cannot see your prompt or the listing, so its prompt must hold every fact that it needs. List every other source that you created in this run, with its id and the tables that it lists.
 4. Wait for all the subagents. Collect the saved counts and the table lines from their answers.
 5. When a subagent fails or returns no table lines, dispatch its batch one more time.
 6. When a subagent had no tool to send with, it returns a JSON array. Send that array yourself under step 7. Send every item, and do not choose a subset.
@@ -107,7 +107,8 @@ Each batch has these steps:
 4. Keep a model only when more than half of its stored fields map to names in the table's columns. A stored field is a field that has a column. A relation list or a computed property is not a stored field. A matching table name alone is not sufficient. A `User` model in one app can have the same name as a `users` table in a different database.
 5. Write the descriptions for each model that you kept, under the rules of step 6.
 6. Send the descriptions yourself under step 7, with the source id from your prompt. Use `call_posthog_tool` with the tool `external-data-sources-catalog-hints-create` and the input `{"id": "<source id>", "descriptions": [ ... ]}`. When you have the PostHog `exec` tool, you can use it instead. When you have neither tool, do not send.
-7. Answer with one line for each table in the batch: `<table> | <model file, or no model> | <number of descriptions saved, or the reason for none>`. Then write the total `saved` count. When you did not send, put the descriptions as one JSON array before the lines.
+7. Find and send the joins of the batch's tables, under "Joins in each batch" below.
+8. Answer with one line for each table in the batch: `<table> | <model file, or no model> | <number of descriptions saved, or the reason for none>`. Then write the total `saved` count of descriptions, and the `saved` count of joins. When you did not send, put the descriptions as one JSON array before the lines.
 
 Subagent prompt template:
 
@@ -120,12 +121,38 @@ Read these files first:
 
 Source id: <the source id from the create response>
 
+Other sources in this project, one on each line: kind | source id | its tables and their ID columns. Write "none" when there is no other source.
+- Stripe | <source id> | customer (id), invoice (id)
+
 Tables, one on each line: the name exactly as the source lists it | its column names.
 - public.shop_order | id, status, amount_cents, customer_id, created_at
 - public.shop_customer | id, email, tier, deleted_at
 
-Send the descriptions yourself, then answer with one line for each table and the total saved count.
+Send the descriptions and the joins yourself, then answer with one line for each table and the saved counts.
 ````
+
+### Joins in each batch
+
+After the descriptions, look for joins in the models that you kept. Send a join only when the code states it. Each join has one of three origins:
+
+- **`identify`**: the column whose value the code passes to the PostHog `identify` call, such as `posthog.identify(user.distinct_id)`. The target is persons. Search the whole project once for `identify(` to find the call.
+- **`vendor_id`**: a column that stores the ID of a record in another source of this project, and the code writes that ID into the column, such as `user.stripe_customer_id = customer.id`. The target is that source's table and its ID column, from the "Other sources" list in your prompt. A column name such as `stripe_customer_id` alone is not sufficient. Find the line that writes it.
+- **`orm`**: a relation that the model declares but the database does not enforce, such as `ForeignKey(..., db_constraint=False)` in Django, or an ID column that the code uses to read a row of another table of the same source. Skip a foreign key that the database enforces, because PostHog reads those from the database.
+
+Send the joins with `call_posthog_tool`, the tool `data-catalog-join-candidates-create`, and an input of this shape:
+
+```text
+{"source_id": "<source id>", "candidates": [
+  {"table_name": "public.shop_order", "column_name": "customer_id", "target_kind": "table", "target_source_id": "<source id>", "target_table_name": "public.shop_customer", "target_column_name": "id", "origin": "orm"},
+  {"table_name": "public.shop_customer", "column_name": "distinct_id", "target_kind": "persons", "origin": "identify"}
+]}
+```
+
+- Name each table and column exactly as the listing gives it. A join inside the same source uses the source id from your prompt as `target_source_id`.
+- A join to persons has no target source, table or column.
+- A 400 answer stores nothing and names each refused `candidates[i]` with the reason. Remove those items, and send the rest one more time.
+- When the tool is not available, skip the joins. A skipped join step does not change the descriptions.
+- PostHog checks each join against the synced data before it shows the join as a proposal. A person accepts or rejects each proposal.
 
 Before you send a JSON array that a subagent returned, check each item. It has the three keys of step 6. Its `table_name` is in the listing. Its `column_name` is empty or is in that table's `available_columns`. Remove an item that fails. When two items describe the same table and column, remove the later item.
 
@@ -184,6 +211,8 @@ Stop the step for this source when the tool answers with any other error. One ex
 Report only what the tool saved. The count for a source is the sum of `saved` over its successful calls, from the subagents' answers and your own calls. Separate the count into column descriptions and table descriptions, from the items in those calls.
 
 For each source, also add a coverage line from the table lines that the subagents returned in step 5, such as `Postgres: checked 41 synced tables, found a model for 39, and described 31.` A table counts as described when the tool saved at least one description for it.
+
+Add a join line for each source when the subagents saved joins, such as `Postgres: sent 12 joins from the code. PostHog checks them after the tables sync, and a person reviews each one.`
 
 Add one line for each database source to the report and to the `complete_task` handoff. Examples:
 

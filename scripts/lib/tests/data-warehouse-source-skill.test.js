@@ -235,6 +235,16 @@ describe('data-warehouse-source catalog hints step', () => {
         expect(CATALOG_HINTS).toMatch(/When you have no subagent tool, do the batches yourself/);
         expect(CATALOG_HINTS).toMatch(/Do the "Each batch has these steps" list of its step 5/);
         expect(CATALOG_HINTS).toMatch(/Do not change `exactly one` to `at most one`/);
+    });
+
+    it('sends the joins that the code states with the join candidates tool', () => {
+        expect(CATALOG_HINTS).toMatch(/`data-catalog-join-candidates-create`/);
+        for (const origin of ['identify', 'vendor_id', 'orm']) {
+            expect(CATALOG_HINTS).toContain(`**\`${origin}\`**`);
+        }
+        // A column name alone does not show that the column holds the vendor ID.
+        expect(CATALOG_HINTS).toMatch(/A column name such as `stripe_customer_id` alone is not sufficient/);
+        expect(CATALOG_HINTS).toMatch(/Other sources in this project/);
         // With 289 items from the subagents, the main agent sent one item for each table, so subagents send their own.
         expect(CATALOG_HINTS).toMatch(/Use `call_posthog_tool` with the tool `external-data-sources-catalog-hints-create`/);
         expect(CATALOG_HINTS).toMatch(/Source id: <the source id from the create response>/);
