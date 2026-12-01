@@ -1,55 +1,124 @@
-# Closed registries of public products, surfaces, and orthogonal concept tags.
+tools_source:
+  file: docmap/public-tools.yml
+  site_repo: PostHog/posthog.com
+  site_commit: df6dfd15f13f31223ba3e00e1a267ffcf026d047
 tools:
+  - slug: product-analytics
+    name: Product Analytics
+    docs_path: /docs/product-analytics
+    status: unknown
+  - slug: session-replay
+    name: Session Replay
+    docs_path: /docs/session-replay
+    status: unknown
+  - slug: feature-flags
+    name: Feature Flags
+    docs_path: /docs/feature-flags
+    status: unknown
   - slug: surveys
     name: Surveys
     code: SV
     docs_path: /docs/surveys
-    status: ga
-  - slug: mcp-analytics
-    name: MCP Analytics
-    code: MCPA
-    docs_path: /docs/mcp-analytics
+    status: unknown
+  - slug: data-warehouse
+    name: Warehouse
+    docs_path: /docs/context-warehouse/warehouse
     status: beta
-  - slug: product-analytics
-    name: Product Analytics
-    code: PA
-    docs_path: /docs/product-analytics
-    status: ga
-  - slug: feature-flags
-    name: Feature Flags
-    code: FF
-    docs_path: /docs/feature-flags
-    status: ga
-  - slug: session-replay
-    name: Session Replay
-    code: SR
-    docs_path: /docs/session-replay
-    status: ga
+  - slug: realtime-destinations
+    name: Realtime destinations
+    docs_path: null
+    status: unknown
+  - slug: error-tracking
+    name: Error Tracking
+    docs_path: /docs/error-tracking
+    status: unknown
+  - slug: cdp
+    name: CDP
+    docs_path: /docs/cdp
+    status: unknown
+  - slug: web-analytics
+    name: Web Analytics
+    docs_path: /docs/web-analytics
+    status: unknown
+  - slug: experiments
+    name: Experiments
+    docs_path: /docs/experiments
+    status: unknown
+  - slug: posthog-ai
+    name: PostHog AI
+    docs_path: /docs/ai
+    status: unknown
   - slug: ai-observability
     name: AI Observability
     code: AIO
     docs_path: /docs/ai-observability
-    status: ga
-
+    status: unknown
+  - slug: llm-evals
+    name: Evaluations
+    docs_path: /docs/ai-observability
+    status: beta
+  - slug: logs
+    name: Logs
+    docs_path: /docs/logs
+    status: unknown
+  - slug: workflows
+    name: Workflows
+    docs_path: /docs/workflows
+    status: unknown
+  - slug: inbox
+    name: Inbox
+    docs_path: null
+    status: beta
+  - slug: posthog-desktop
+    name: PostHog Desktop
+    docs_path: /docs/desktop
+    status: beta
+  - slug: endpoints
+    name: Endpoints
+    docs_path: /docs/endpoints
+    status: beta
+  - slug: replay-vision
+    name: Replay Vision
+    docs_path: /docs/replay-vision
+    status: unknown
+  - slug: tracing
+    name: Tracing
+    docs_path: /docs/distributed-tracing
+    status: unknown
+  - slug: support
+    name: Support
+    docs_path: /docs/support
+    status: unknown
+  - slug: mcp-analytics
+    name: MCP Analytics
+    docs_path: /docs/mcp-analytics
+    status: beta
+  - slug: group-analytics
+    name: Group Analytics
+    docs_path: /docs/group-analytics
+    status: unknown
 surfaces:
-  - UI
-  - API
-  - MCP
-  - WEB
-  - TS
-  - PY
-  - RS
-  - RN
-  - IOS
-  - AND
-  - FLT
-
+  - sdk:web
+  - sdk:node
+  - sdk:python
+  - sdk:react-native
+  - sdk:ios
+  - sdk:android
+  - sdk:flutter
+  - sdk:go
+  - sdk:rust
+  - sdk:kmp
+  - api
+  - mcp
+  - ui
 tags:
-  - capture
-  - identify
-  - groups
-  - flags
+  - identity
+  - person-profiles
+  - cohorts
+  - feature-flags
   - events
   - webhooks
+  - localization
+  - ai
   - privacy
   - access-control
