@@ -6,8 +6,8 @@ There are five SDKs and this skill handles all of them:
 - **TypeScript / JavaScript** — the [`@posthog/mcp`](https://posthog.com/docs/mcp-analytics) Node package.
 - **Python** — `posthog.mcp`, which ships inside the [`posthog`](https://posthog.com/docs/libraries/python) package (like `posthog.ai`).
 - **Go** — `posthogmcpsdk`, a module in the [`posthog-go`](https://posthog.com/docs/libraries/go) repository, for servers built on the official `github.com/modelcontextprotocol/go-sdk`.
-- **Ruby** — `PostHog::MCP`, which ships inside the [`posthog-ruby`](https://posthog.com/docs/libraries/ruby) gem, for servers built on the official `mcp` gem. Experimental (see the guardrail below).
-- **Rust** — `posthog_rs::mcp`, which ships inside the [`posthog-rs`](https://posthog.com/docs/libraries/rust) crate behind its `mcp` feature, for servers built on `rmcp`, the official Rust MCP SDK. Experimental (see the guardrail below).
+- **Ruby** — `PostHog::MCP`, which ships inside the [`posthog-ruby`](https://posthog.com/docs/libraries/ruby) gem, for servers built on the official `mcp` gem.
+- **Rust** — `posthog_rs::mcp`, which ships inside the [`posthog-rs`](https://posthog.com/docs/libraries/rust) crate behind its `mcp` feature, for servers built on `rmcp`, the official Rust MCP SDK.
 
 This is **not** about adding the PostHog MCP *server* to a coding agent (that's `wizard mcp add`). This skill instruments the user's *own* MCP server code so it reports analytics about itself.
 
@@ -15,9 +15,6 @@ This is **not** about adding the PostHog MCP *server* to a coding agent (that's 
 
 - **TypeScript / JavaScript, Python, Go, Ruby, and Rust are supported.** Detect the language in STEP 1 and follow the matching part of every step. If the MCP server is written in anything else (Java, C#, Kotlin, …), **stop**: emit `[ABORT] unsupported language for mcp analytics` on its own line and do nothing else.
 - **This must be an MCP server.** Search thoroughly before concluding there isn't one: check dependency manifests *and* source for the STEP 1 signals across the whole project, including monorepo workspace packages and subdirectories — a server is often under `packages/*`, `apps/*`, `server/`, or `src/`, not the repo root. Only after an exhaustive search finds nothing, **stop**: emit `[ABORT] no mcp server found` on its own line, and in the same message tell the user where you looked and to re-run the command from inside the package or directory that actually defines their MCP server. Do nothing else.
-- **Beta SDKs.** The TypeScript, Python, and Go SDKs are in beta and may ship breaking changes in minor releases. Pin a version (see STEP 3).
-- **The Ruby SDK is experimental and not officially supported.** The MCP Analytics team doesn't maintain `PostHog::MCP`, and its API and `$mcp_*` events may change in a minor `posthog-ruby` release. Still instrument Ruby servers. Say so plainly in `posthog-mcp-analytics-report.md` and in your closing summary, and never describe the Ruby setup as production-ready.
-- **The Rust SDK is experimental and not officially supported.** `posthog_rs::mcp` may change its API, options, and `$mcp_*` events in any `posthog-rs` release. Still instrument Rust servers. Say so plainly in `posthog-mcp-analytics-report.md` and in your closing summary, and never describe the Rust setup as production-ready.
 - **Minimal, additive changes only.** Add instrumentation alongside the existing server; do not restructure tool handlers or change their behavior. The wrapper is designed to be one line.
 
 ### Abort cases
@@ -540,7 +537,7 @@ The PostHog client batches events; the user owns the client's lifecycle.
 
 - **Long-running server (STDIO or persistent HTTP):** add `at_exit { posthog.shutdown }` right after creating the client. On the `posthog-rails` form, add nothing: `posthog-rails` already shuts `PostHog.client` down at exit.
 - **Short-lived request handlers (path R2, serverless):** call `posthog.flush` at the end of each request.
-- **STDIO transports specifically:** stdout is the protocol channel — never `puts`, `p`, or `print` to it. Never suppress the gem's experimental warning: it goes to stderr, so it can't corrupt the stream. Don't set `$VERBOSE = nil`, override `Warning` or `Kernel.warn`, or redirect stderr.
+- **STDIO transports specifically:** stdout is the protocol channel — never `puts`, `p`, or `print` to it. Never silence the gem's stderr output (releases before 3.38.0 print a notice there): stderr can't corrupt the stream. Don't set `$VERBOSE = nil`, override `Warning` or `Kernel.warn`, or redirect stderr.
 
 **Rust:**
 
@@ -558,7 +555,7 @@ The PostHog client batches events; the user owns the client's lifecycle.
 - Only if you can exercise the server without starting it for real (an existing test suite or in-memory client): check that `tools/list` advertises `llm_model`, the handler doesn't receive it, and the call lands on `$mcp_tool_call` with a `$mcp_llm_model` (its `$mcp_llm_model_source` is `self_reported` or `client_metadata`). On a `2026-07-28` path, check the first tool call captures without an initialize request.
 - The TypeScript, Python, and Ruby wrappers emit `$mcp_resources_list` and `$mcp_resource_read`, never the resource body. Only Ruby emits `$mcp_prompts_list` and `$mcp_prompt_get`. Go emits no resource events; instead of `$mcp_tool_call`, it sends `$mcp_unknown_tool` for a call to an unregistered tool and `$mcp_input_required` for each `2026-07-28` `input_required` round. Rust emits no resource events either; it sends `$mcp_tools_list`, `$mcp_initialize`, `$mcp_unknown_tool`, and `$mcp_input_required`.
 - Check every event name in the final report against `events.md`. Failed tools remain `$mcp_tool_call` events with `$mcp_is_error = true` and can emit a sibling `$exception`; there is no `$mcp_tool_failed` event.
-- Summarize for the user: which path you used, the files you changed, the env vars to set, and that they'll see `$mcp_*` events in PostHog once the server handles its next request. Link them to https://posthog.com/docs/mcp-analytics for the dashboard and event reference. For Ruby and Rust, include the experimental notice from the guardrails.
+- Summarize for the user: which path you used, the files you changed, the env vars to set, and that they'll see `$mcp_*` events in PostHog once the server handles its next request. Link them to https://posthog.com/docs/mcp-analytics for the dashboard and event reference.
 
 ## Reference files
 
@@ -573,4 +570,4 @@ The PostHog client batches events; the user owns the client's lifecycle.
 - **Env, never hardcode.** The project token comes from an environment variable; so does the host, except in Go, Ruby, and Rust, where it's set in code.
 - **Additive only.** Don't change tool behavior or restructure the server — just wrap/capture.
 - **Don't break STDIO.** No `console.*` (JS), `print()` (Python), stdout writes (Go), `puts` (Ruby), or `println!` (Rust) on STDIO transports; use a `logger` (or stderr in Go, Ruby, and Rust) instead.
-- **Pin the SDK at or above the STEP 3 floor** and tell the user the TypeScript, Python, and Go SDKs are in beta (Ruby and Rust: see the guardrails).
+- **Pin the SDK at or above the STEP 3 floor.**

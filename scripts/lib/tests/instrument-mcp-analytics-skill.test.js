@@ -139,10 +139,7 @@ describe('mcp-analytics instructions', () => {
     });
 
     it.each([
-        ['Ruby is reported as experimental', 'experimental and not officially supported'],
-        ['the notice goes in the wizard report', REPORT_FILE],
-        ['Ruby is never called production-ready', 'never describe the Ruby setup as production-ready'],
-        ['the Ruby warning stays on', "Never suppress the gem's experimental warning"],
+        ['the Ruby stderr notice stays on', "Never silence the gem's stderr output"],
         ['Ruby reads the token without raising', 'ENV["POSTHOG_PROJECT_TOKEN"]'],
         ['Python P2 prepares each call', 'posthog.prepare_tool_call(name, arguments)'],
         ['Python P2 delivers the conversation handle', 'posthog.prepare_tool_result(result, prepared)'],
@@ -156,11 +153,14 @@ describe('mcp-analytics instructions', () => {
         ['TypeScript takes versions from the install doc', 'keeping the `@` version it puts on each name'],
         ['Python raises a declared posthog pin', 'raise that declaration to `posthog>=7.62.0`'],
         ['Rust reports an rmcp bump from cargo add', 'say in the report that `cargo add` raised `rmcp`'],
-        ['Rust is reported as experimental', 'The Rust SDK is experimental'],
         ['Rust reads the token without exiting', 'std::env::var("POSTHOG_PROJECT_TOKEN").unwrap_or_default()'],
         ['Rust drains events on shutdown', 'posthog.shutdown().await'],
         ['Ruby 3.4+ gets the gems posthog-ruby requires but does not declare', 'bundle add logger base64'],
     ])('%s', (_claim, needle) => {
         expect(text).toContain(needle);
+    });
+
+    it.each([/\bbeta\b/i, /\bexperimental\b/i, /not officially supported/i])('never calls an SDK %s', (label) => {
+        expect(text).not.toMatch(label);
     });
 });
