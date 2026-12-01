@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'fs';
 import { join } from 'path';
 
 import { expandSkillGroups, loadSkillsConfig } from '../skill-generator.js';
@@ -159,8 +160,22 @@ describe('mcp-analytics instructions', () => {
     ])('%s', (_claim, needle) => {
         expect(text).toContain(needle);
     });
+});
 
-    it.each([/\bbeta\b/i, /\bexperimental\b/i, /not officially supported/i])('never calls an SDK %s', (label) => {
-        expect(text).not.toMatch(label);
-    });
+// MCP Analytics is GA and every SDK is supported, so nothing the wizard agent reads may say otherwise.
+describe('mcp-analytics GA wording', () => {
+    const anySdkStatus = [/\bbeta\b/i, /\bexperimental\b/i, /not officially supported/i];
+    // The report skill is shared with other products, so it bans only the MCP SDK wording.
+    const files = {
+        'skills/mcp-analytics/description.md': anySdkStatus,
+        'skills/mcp-analytics/config.yaml': anySdkStatus,
+        'skills/integration/report/description.md': [/SDK is\s+experimental/i, /not\s+officially\s+supported/i],
+    };
+
+    it.each(Object.entries(files).flatMap(([file, labels]) => labels.map((label) => [file, label])))(
+        '%s never calls an SDK %s',
+        (file, label) => {
+            expect(readFileSync(join(CONFIG_DIR, file), 'utf8')).not.toMatch(label);
+        },
+    );
 });
