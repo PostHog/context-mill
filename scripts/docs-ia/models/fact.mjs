@@ -150,6 +150,91 @@ export function validatePort(p) {
   return null;
 }
 
+export function detectCodeCommentConflict(fact, defText) {
+  const src = String(defText ?? '');
+  const quote = String(fact?.quote ?? '');
+  const claim = String(fact?.claim ?? '');
+  const fp = String(fact?.path ?? '');
+  if (!src || !quote.trim()) return null;
+
+  const isFlaggedDrift = /\bcode-comment-conflict\b/i.test(claim);
+  if (isFlaggedDrift) return null;
+
+  const lines = src.split('\n');
+  const hitIdx = lines.findIndex(ln => ln.includes(quote) || ln.includes(quote.trim()));
+  const hitLine = hitIdx >= 0 ? lines[hitIdx] : quote;
+  const contextBefore = hitIdx >= 0 ? lines.slice(Math.max(0, hitIdx - 4), hitIdx + 1).join('\n') : hitLine;
+
+  const isMarkdown = /\.(?:md|mdx)$/i.test(fp);
+  const isPureCommentLine = !isMarkdown && /^\s*(?:\/\/|\/\*|\*(?:\s|$)|#(?:\s|$))/.test(hitLine);
+  const isSchemaDescriptionLine = /\b(?:description|help_text)\s*[:=]/.test(contextBefore);
+
+  // Executable throw on HTTP status >= 400 (including 409) overrides stale skip comments/descriptions in the same slice.
+  const hasExecutableThrowOn4xx =
+    /\bresponse\.status\s*>=\s*400[\s\S]{0,180}\bthrow\s+(?:new\s+)?Error\b/.test(src) ||
+    /\bif\s*\(\s*status\s*>=\s*400\s*\)[\s\S]{0,120}\bthrow\b/.test(src);
+  const claimsSkipInsteadOfError =
+    /\b(?:new runs are skipped|graceful skip|step should skip on|skips?\s+new\s+runs)\b/i.test(`${claim} ${quote}`) &&
+    !/\b(?:throw|fails?\s+the\s+step|step\s+fails|error)\b/i.test(claim);
+
+  if (hasExecutableThrowOn4xx && claimsSkipInsteadOfError && (isPureCommentLine || isSchemaDescriptionLine)) {
+    return {
+      conflict: true,
+      diagnostic: 'code-comment-conflict',
+      reason:
+        'code-comment-conflict: comment or schema description claims skip behavior contradicted by executable throw on response.status >= 400 in the same definition',
+    };
+  }
+
+  if (
+    isPureCommentLine &&
+    /\b(?:graceful skip|step should skip on,?\s*not fail|turns a 409[\s\S]*into a graceful skip)\b/i.test(
+      `${hitLine} ${claim}`
+    )
+  ) {
+    return {
+      conflict: true,
+      diagnostic: 'code-comment-conflict',
+      reason:
+        'code-comment-conflict: quote cites a non-executable code comment claiming 409 skip behavior instead of executable control flow',
+    };
+  }
+
+  return null;
+}
+
+export function normalizeHogqlFactClaim(fact, def) {
+  if (!fact || !def?.hogqlTable) return fact;
+  const canonical = String(def.hogqlTable).trim();
+  const shortCanonical = canonical.replace(/^posthog\./, '');
+  if (!canonical) return fact;
+
+  const wrongNames = new Set();
+  const stemMatch = /(?:^|\/)([a-z0-9_]+)\.py$/i.exec(String(def.path || ''));
+  if (stemMatch && stemMatch[1] !== canonical && stemMatch[1] !== shortCanonical) {
+    wrongNames.add(stemMatch[1]);
+  }
+  const src = String(def.sliceText || '');
+  for (const m of src.matchAll(/def\s+to_printed_(?:clickhouse|hogql)\b[\s\S]{0,120}?return\s+["']([a-z0-9_]+)["']/g)) {
+    if (m[1] && m[1] !== canonical && m[1] !== shortCanonical) {
+      wrongNames.add(m[1]);
+    }
+  }
+  if (wrongNames.size === 0) return fact;
+
+  let claim = String(fact.claim || '');
+  let port = fact.port ? { ...fact.port } : fact.port;
+  for (const wrong of wrongNames) {
+    const escaped = wrong.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`(?<![a-zA-Z0-9_./])(${escaped})(?!\\.py\\b|[a-zA-Z0-9_])`, 'g');
+    claim = claim.replace(re, canonical);
+    if (port?.kind === 'query' && typeof port.key === 'string') {
+      port.key = port.key.replace(re, canonical);
+    }
+  }
+  return port !== fact.port || claim !== fact.claim ? { ...fact, claim, ...(port ? { port } : {}) } : fact;
+}
+
 export function validateFact(fact, defText, defLines = null) {
   if (!fact || typeof fact !== 'object') return 'fact must be an object';
   if (!FACT_TYPES.includes(fact.type)) return `type must be one of ${FACT_TYPES.join(', ')}`;
@@ -175,6 +260,8 @@ export function validateFact(fact, defText, defLines = null) {
       return `quote ${JSON.stringify(trimmedQ)} matches ${matches} lines; quote a more distinctive line`;
     }
   }
+  const commentConflict = detectCodeCommentConflict(fact, defText);
+  if (commentConflict) return commentConflict.reason;
   const ports = factPorts(fact);
   if (fact.type === 'port' && ports.length === 0) return 'type "port" requires a port object';
   for (const p of ports) {
