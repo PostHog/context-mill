@@ -32,19 +32,15 @@ The setup agent can add this section to your prompt:
 
 ```
 ## Catalog hints
-Commit: <full sha>
-Path prefix: apps/api/
 ORM and SQL signals:
 - Django
 - Prisma
 - SQL: db/structure.sql
 ```
 
-- **`Commit:`** Put this SHA in `commit_sha` for every description. When the line is absent, the project is not a git repository. Send `commit_sha` as an empty string.
-- **`Path prefix:`** The project is in this folder of the repository. Put the prefix in front of every `code_path`. For example, the file `app/models.py` gets the `code_path` `apps/api/app/models.py`. The SQL file paths and the files that you read do not have the prefix. When the line is absent, the project is at the repository root, or it is not in a git repository. Use the paths as they are.
 - **Each signal line** names an ORM that the setup agent found, such as `- Django`. Read the recipe for that ORM from the table below. The subagents in step 5 search the whole project for the models. A `- SQL:` line also names a current SQL schema file.
 - **`No ORM models or SQL files found. Skip the catalog hints step.`** Skip the step. Write this line in the report: `Found no ORM models in the project, so no code descriptions were sent.`
-- **No `## Catalog hints` section.** An older setup agent wrote the prompt. Find the ORMs yourself with the markers in the table below. Send `commit_sha` as an empty string.
+- **No `## Catalog hints` section.** An older setup agent wrote the prompt. Find the ORMs yourself with the markers in the table below.
 
 ## 2. Check that the tool exists
 
@@ -122,9 +118,6 @@ Read these files first:
 - <the path of this file, such as .claude/skills/data-warehouse-source-setup/references/catalog-hints.md>. Do the "Each batch has these steps" list of its step 5, and follow its rules in step 6.
 - <the path of each recipe that you read, such as .claude/skills/data-warehouse-source-setup/references/catalog-hints-django.md>.
 
-Where the file says "from step 1", use these values:
-Commit: <the full sha, or "none">
-Path prefix: <the prefix, or "none">
 Source id: <the source id from the create response>
 
 Tables, one on each line: the name exactly as the source lists it | its column names.
@@ -134,26 +127,23 @@ Tables, one on each line: the name exactly as the source lists it | its column n
 Send the descriptions yourself, then answer with one line for each table and the total saved count.
 ````
 
-Before you send a JSON array that a subagent returned, check each item. It has the six keys of step 6. Its `table_name` is in the listing. Its `column_name` is empty or is in that table's `available_columns`. Remove an item that fails. When two items describe the same table and column, remove the later item.
+Before you send a JSON array that a subagent returned, check each item. It has the three keys of step 6. Its `table_name` is in the listing. Its `column_name` is empty or is in that table's `available_columns`. Remove an item that fails. When two items describe the same table and column, remove the later item.
 
 ## 6. Write the descriptions
 
 Each description is one item of this exact shape:
 
 ```json
-{"table_name": "public.orders", "column_name": "status", "description": "Order state. 1 is paid, 2 is refunded.", "code_path": "app/models/order.py", "code_line": 42, "commit_sha": ""}
+{"table_name": "public.orders", "column_name": "status", "description": "Order state. 1 is paid, 2 is refunded."}
 ```
 
 - **`table_name`**: the name exactly as the listing gives it.
 - **`column_name`**: the real column name exactly as `available_columns` gives it. This is often not the ORM field name. A camelCase field such as `createdAt` often maps to a snake_case column such as `created_at`. The recipe tells you how to find the real name. An empty string describes the whole table.
 - **`description`**: 1 or 2 sentences, 500 characters at most.
-- **`code_path`**: the path of the file that states the fact, relative to the repository root, with forward slashes. Add the `Path prefix:` from step 1 when your prompt has one.
-- **`code_line`**: the line where the fact starts, as an integer of 1 or more. Cite the line of the field, comment, or docstring sentence that states the fact, not the first line of the class. Leave it out when you do not know the line.
-- **`commit_sha`**: from step 1.
 
 Follow these rules for each description:
 
-- **Write only what the code states.** Cite the file and line that state the fact. Do not guess from a name. When the code states nothing about a column except its name and type, send no description for that column.
+- **Write only what the code states.** Do not guess from a name. When the code states nothing about a column except its name and type, send no description for that column.
 - **Keep the strength of a rule that the code states.** Use the code's own words for counts and conditions, such as `exactly one`, `at most one`, `required`, or `unique`. Do not change `exactly one` to `at most one`.
 - **State enum values as the database stores them.** An integer enum stores the number, not the label. For an integer enum, write `1 is paid, 2 is refunded`, not `PAID or REFUNDED`. A string enum stores its value, and that value can differ from the label. The recipe tells you which value each ORM stores.
 - **State units.** When the code states a unit, such as cents, seconds, or a currency column, put the unit in the description.
@@ -162,7 +152,7 @@ Follow these rules for each description:
 - **Do not repeat the type.** A description such as `A text column.` adds no fact. Send none.
 - **Never copy values from `.env` files, fixtures, seed data, or test data.** Never put a host, a password, a token, a key, or a connection string in a description. PostHog refuses text that looks like a credential.
 - **Skip code that does not define the current schema.** Skip tests, fixtures, factories, seed scripts, migration history, generated code, `node_modules`, `vendor`, and build output. Skip dead code, such as commented-out models and models in a folder that the app does not load.
-- **Send the fixed shape only.** Each item has the six keys above and no other keys. Write no other text in the tool call.
+- **Send the fixed shape only.** Each item has the three keys above and no other keys. Write no other text in the tool call.
 
 ## 7. Send the descriptions
 

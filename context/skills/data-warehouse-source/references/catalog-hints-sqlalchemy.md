@@ -79,7 +79,7 @@ The table is `orders`. The columns are `id`, `status`, and `total_cents`. The `s
 
 ```json
 [
-  {"table_name": "orders", "column_name": "status", "description": "Order state, stored as PAID or REFUNDED.", "code_path": "app/models/order.py", "code_line": 18, "commit_sha": ""},
-  {"table_name": "orders", "column_name": "total_cents", "description": "Order total in cents.", "code_path": "app/models/order.py", "code_line": 19, "commit_sha": ""}
+  {"table_name": "orders", "column_name": "status", "description": "Order state, stored as PAID or REFUNDED."},
+  {"table_name": "orders", "column_name": "total_cents", "description": "Order total in cents."}
 ]
 ```

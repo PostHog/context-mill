@@ -68,8 +68,8 @@ end
 
 ```json
 [
-  {"table_name": "orders", "column_name": "", "description": "Rows with deleted_at set are deleted. The app's default scope hides them.", "code_path": "app/models/order.rb", "code_line": 4, "commit_sha": ""},
-  {"table_name": "orders", "column_name": "status", "description": "Order state. 0 is pending, 1 is paid, 2 is refunded.", "code_path": "app/models/order.rb", "code_line": 2, "commit_sha": ""},
-  {"table_name": "orders", "column_name": "total_cents", "description": "Order total in cents.", "code_path": "app/models/order.rb", "code_line": 3, "commit_sha": ""}
+  {"table_name": "orders", "column_name": "", "description": "Rows with deleted_at set are deleted. The app's default scope hides them."},
+  {"table_name": "orders", "column_name": "status", "description": "Order state. 0 is pending, 1 is paid, 2 is refunded."},
+  {"table_name": "orders", "column_name": "total_cents", "description": "Order total in cents."}
 ]
 ```

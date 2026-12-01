@@ -63,7 +63,7 @@ The table is `orders`. The columns are `id`, `status`, and `total_cents`:
 
 ```json
 [
-  {"table_name": "orders", "column_name": "status", "description": "Order state, stored as pending, paid, or refunded.", "code_path": "src/db/schema.ts", "code_line": 3, "commit_sha": ""},
-  {"table_name": "orders", "column_name": "total_cents", "description": "Order total in cents.", "code_path": "src/db/schema.ts", "code_line": 8, "commit_sha": ""}
+  {"table_name": "orders", "column_name": "status", "description": "Order state, stored as pending, paid, or refunded."},
+  {"table_name": "orders", "column_name": "total_cents", "description": "Order total in cents."}
 ]
 ```

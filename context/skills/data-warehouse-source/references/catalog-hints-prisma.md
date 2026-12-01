@@ -68,8 +68,8 @@ The table is `orders`. The columns are `id`, `total`, `status`, and `customer_id
 
 ```json
 [
-  {"table_name": "orders", "column_name": "", "description": "One order that a customer placed.", "code_path": "prisma/schema.prisma", "code_line": 1, "commit_sha": ""},
-  {"table_name": "orders", "column_name": "total", "description": "Order total in cents.", "code_path": "prisma/schema.prisma", "code_line": 4, "commit_sha": ""},
-  {"table_name": "orders", "column_name": "status", "description": "Order state, stored as PAID or REFUNDED.", "code_path": "prisma/schema.prisma", "code_line": 12, "commit_sha": ""}
+  {"table_name": "orders", "column_name": "", "description": "One order that a customer placed."},
+  {"table_name": "orders", "column_name": "total", "description": "Order total in cents."},
+  {"table_name": "orders", "column_name": "status", "description": "Order state, stored as PAID or REFUNDED."}
 ]
 ```

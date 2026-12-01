@@ -184,7 +184,7 @@ describe('data-warehouse-source catalog hints step', () => {
     });
 
     it('keeps every example description inside the tool contract', () => {
-        const keys = ['code_line', 'code_path', 'column_name', 'commit_sha', 'description', 'table_name'];
+        const keys = ['column_name', 'description', 'table_name'];
         const examples = ['catalog-hints', ...ORM_RECIPES.map((orm) => `catalog-hints-${orm}`)].flatMap((name) =>
             [...readFileSync(join(REFERENCES_DIR, `${name}.md`), 'utf8').matchAll(/```json\n(.*?)```/gs)]
                 .flatMap(([, block]) => [JSON.parse(block)].flat())
@@ -195,14 +195,12 @@ describe('data-warehouse-source catalog hints step', () => {
         for (const { name, example } of examples) {
             expect(Object.keys(example).sort(), name).toEqual(keys);
             expect(example.description.length, name).toBeLessThanOrEqual(500);
-            expect(example.commit_sha, name).toMatch(/^([0-9a-f]{7,40})?$/);
-            expect(Number.isInteger(example.code_line) && example.code_line >= 1, name).toBe(true);
         }
     });
 
     it('reads the catalog hints section the wizard writes into the prompt', () => {
         expect(CATALOG_HINTS).toContain(
-            '## Catalog hints\nCommit: <full sha>\nPath prefix: apps/api/\nORM and SQL signals:\n- Django\n- Prisma\n- SQL: db/structure.sql',
+            '## Catalog hints\nORM and SQL signals:\n- Django\n- Prisma\n- SQL: db/structure.sql',
         );
         expect(CATALOG_HINTS).toContain('No ORM models or SQL files found. Skip the catalog hints step.');
         expect(CATALOG_HINTS).toMatch(/No `## Catalog hints` section\.\*\* An older setup agent/);

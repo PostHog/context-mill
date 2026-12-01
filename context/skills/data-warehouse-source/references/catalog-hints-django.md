@@ -74,7 +74,7 @@ The table is `shop_order`. The columns are `status`, `total`, and `customer_id`.
 
 ```json
 [
-  {"table_name": "shop_order", "column_name": "status", "description": "Order state. 1 is paid, 2 is refunded.", "code_path": "shop/models.py", "code_line": 5, "commit_sha": ""},
-  {"table_name": "shop_order", "column_name": "total", "description": "Order total in cents.", "code_path": "shop/models.py", "code_line": 10, "commit_sha": ""}
+  {"table_name": "shop_order", "column_name": "status", "description": "Order state. 1 is paid, 2 is refunded."},
+  {"table_name": "shop_order", "column_name": "total", "description": "Order total in cents."}
 ]
 ```

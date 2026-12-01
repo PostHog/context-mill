@@ -69,8 +69,8 @@ The table is `orders`. The columns are `id`, `status`, `total_cents`, `created_a
 
 ```json
 [
-  {"table_name": "orders", "column_name": "", "description": "Rows with deleted_at set are deleted. The app's queries hide them by default.", "code_path": "models/order.js", "code_line": 10, "commit_sha": ""},
-  {"table_name": "orders", "column_name": "status", "description": "Order state, stored as pending, paid, or refunded.", "code_path": "models/order.js", "code_line": 7, "commit_sha": ""},
-  {"table_name": "orders", "column_name": "total_cents", "description": "Order total in cents.", "code_path": "models/order.js", "code_line": 8, "commit_sha": ""}
+  {"table_name": "orders", "column_name": "", "description": "Rows with deleted_at set are deleted. The app's queries hide them by default."},
+  {"table_name": "orders", "column_name": "status", "description": "Order state, stored as pending, paid, or refunded."},
+  {"table_name": "orders", "column_name": "total_cents", "description": "Order total in cents."}
 ]
 ```
