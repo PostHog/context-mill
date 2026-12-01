@@ -128,6 +128,7 @@ describe('mcp-analytics instructions', () => {
         ['posthogmcpsdk', /posthogmcpsdk[^\d\n]{0,12}(\d+\.\d+\.\d+)/g, '1.34.0'],
         ['posthog-ruby', /posthog-ruby[^\d\n]{0,12}(\d+\.\d+\.\d+)/g, '3.38.0'],
         ['posthog (Rust)', /`posthog` crate[^\d\n]{0,12}(\d+\.\d+\.\d+)/g, '1.0.0'],
+        ['posthog-rs', /posthog-rs[^\d\n]{0,12}(\d+\.\d+\.\d+)/g, '1.0.0'],
     ])('states one floor for %s', (_sdk, pattern, floor) => {
         expect([...new Set([...text.matchAll(pattern)].map(([, version]) => version))]).toEqual([floor]);
     });
