@@ -7,10 +7,18 @@
 //   4. [agent]  connect-seams        -> Neon classification of cross-team boundaries onto pinned platform seams
 //   5. [agent]  assemble-procedures  -> Neon 1-surface procedure assembly citing verified facts
 //   6. [script] assign-codes         -> Dewey v3 permanent append-only register with commit-free stable keys
-import { isConnectCandidate, stableFactKey, validateFact } from '../models/fact.mjs';
+//   7. [script] validate-completeness -> Deterministic completeness gates (procedures, steps, cited facts, use cases)
+import { validateToolCompleteness } from '../models/completeness.mjs';
+import { isConnectCandidate, normalizeHogqlFactClaim, stableFactKey, validateFact } from '../models/fact.mjs';
 import { assignDeweyCodesV3 } from '../models/register.mjs';
 import { agentStep, defineWorkflow, scriptStep } from '../models/workflow.mjs';
-import { classifyFileExclusion, indexSourceFile, planSymbolBatches } from '../tools/ast-pins.mjs';
+import {
+  classifyFileExclusion,
+  classifySymbolExternalExclusion,
+  indexSourceFile,
+  parseHogqlDatabaseRegistrations,
+  planSymbolBatches,
+} from '../tools/ast-pins.mjs';
 import { wireDeterministicPorts } from '../tools/port-linker.mjs';
 
 async function runInventorySymbols(ctx) {
@@ -18,36 +26,57 @@ async function runInventorySymbols(ctx) {
   if (Array.isArray(ctx.state.defs) && ctx.state.defs.length > 0 && !ctx.state.sourceFiles) {
     ctx.state.defsById = new Map(ctx.state.defs.map(d => [d.id, d]));
     ctx.state.anchors = Object.fromEntries(ctx.state.defs.map(d => [d.id, d]));
-    return { defs: ctx.state.defs.length, excludedFiles: 0 };
+    return { defs: ctx.state.defs.length, excludedFiles: 0, excludedSymbols: 0 };
   }
 
   const defs = [];
   const excludedFiles = [];
+  const excludedSymbols = [];
   const sourceFiles = ctx.state.sourceFiles || [];
 
+  let hogqlRegistrations = ctx.product?.hogqlRegistrations || null;
+  if (!hogqlRegistrations) {
+    const dbFile = sourceFiles.find(f => f.repo === 'posthog' && f.path === 'posthog/hogql/database/database.py');
+    const posthogCommit = sourceFiles.find(f => f.repo === 'posthog')?.commit;
+    const dbText =
+      dbFile?.text ??
+      (posthogCommit ? ctx.git?.readFileAtCommit('posthog', posthogCommit, 'posthog/hogql/database/database.py') : null);
+    if (dbText) hogqlRegistrations = parseHogqlDatabaseRegistrations(dbText);
+  }
+  const effectiveProduct = hogqlRegistrations ? { ...ctx.product, hogqlRegistrations } : ctx.product;
+
   for (const file of sourceFiles) {
-    const excl = classifyFileExclusion(file.repo, file.path, ctx.product);
+    if (file.repo === 'posthog' && file.path === 'posthog/hogql/database/database.py') continue;
+    const text = file.text ?? ctx.git?.readFileAtCommit(file.repo, file.commit, file.path) ?? null;
+    const excl = classifyFileExclusion(file.repo, file.path, effectiveProduct, text ?? undefined);
     if (excl.excluded) {
       excludedFiles.push({ ...file, ...excl });
       continue;
     }
-    const text = file.text ?? ctx.git?.readFileAtCommit(file.repo, file.commit, file.path) ?? null;
     const fileDefs = await indexSourceFile({
       repo: file.repo,
       commit: file.commit,
       path: file.path,
       text,
-      productConfig: ctx.product,
+      productConfig: effectiveProduct,
       parseAst: ctx.parseAst,
     });
-    defs.push(...fileDefs);
+    for (const d of fileDefs) {
+      const symExcl = classifySymbolExternalExclusion(d, effectiveProduct);
+      if (symExcl) {
+        excludedSymbols.push({ ...d, ...symExcl });
+      } else {
+        defs.push(d);
+      }
+    }
   }
 
   ctx.state.defs = defs;
   ctx.state.defsById = new Map(defs.map(d => [d.id, d]));
   ctx.state.anchors = Object.fromEntries(defs.map(d => [d.id, d]));
   ctx.state.excludedFiles = excludedFiles;
-  return { defs: defs.length, excludedFiles: excludedFiles.length };
+  ctx.state.excludedSymbols = excludedSymbols;
+  return { defs: defs.length, excludedFiles: excludedFiles.length, excludedSymbols: excludedSymbols.length };
 }
 
 function buildExtractBatches(ctx) {
@@ -57,7 +86,18 @@ function buildExtractBatches(ctx) {
     defs: b.defs,
     vars: {
       definitionsBlock: b.defs
-        .map(d => `### DEF: ${d.id} (surface=${d.surface}, lines=${d.start}-${d.end})\n\`\`\`\n${d.sliceText}\n\`\`\``)
+        .map(d => {
+          const extra = [
+            d.hogqlTable ? `hogql_table=${d.hogqlTable}` : '',
+            d.unexpandedTool
+              ? `mcp_tool=${d.symbol} (confirmed_action ${d.confirmedActionPhase}; unexpanded "${d.unexpandedTool}" is NOT exposed at runtime)`
+              : '',
+            d.featureFlag ? `feature_flag=${d.featureFlag}` : '',
+          ]
+            .filter(Boolean)
+            .join(', ');
+          return `### DEF: ${d.id} (surface=${d.surface}, role=${d.internalExecution ? 'internal-execution-outward-behavior-only' : 'public-entrypoint'}${extra ? `, ${extra}` : ''}, lines=${d.start}-${d.end})\n\`\`\`\n${d.sliceText}\n\`\`\``;
+        })
         .join('\n\n'),
     },
   }));
@@ -80,9 +120,10 @@ function applyExtractedFacts(ctx, outputs) {
         rejected.push({ fact: raw, error: `Unknown def: ${raw.def}` });
         continue;
       }
-      const err = validateFact({ ...raw, path: def.path }, def.sliceText);
+      const normalizedRaw = normalizeHogqlFactClaim(raw, def);
+      const err = validateFact({ ...normalizedRaw, path: def.path }, def.sliceText);
       if (err) {
-        rejected.push({ fact: raw, error: err });
+        rejected.push({ fact: normalizedRaw, error: err });
         continue;
       }
       const id = `F-${seq++}`;
@@ -93,11 +134,12 @@ function applyExtractedFacts(ctx, outputs) {
         path: def.path,
         surface: def.surface,
         pin: def.pin,
-        type: raw.type,
-        claim: raw.claim,
-        quote: raw.quote,
-        ...(raw.port ? { port: raw.port } : {}),
-        ...(raw.ports ? { ports: raw.ports } : {}),
+        type: normalizedRaw.type,
+        claim: normalizedRaw.claim,
+        quote: normalizedRaw.quote,
+        ...(def.featureFlag ? { featureFlag: def.featureFlag } : {}),
+        ...(normalizedRaw.port ? { port: normalizedRaw.port } : {}),
+        ...(normalizedRaw.ports ? { ports: normalizedRaw.ports } : {}),
       });
     }
   }
@@ -236,9 +278,38 @@ function runAssignCodes(ctx) {
       facts: (st.facts || []).map(fid => codeByRef.get(fid) || fid),
     })),
   }));
+  if (assigned.outline.length) ctx.state.outline = assigned.outline;
+  if (assigned.useCases.length) ctx.state.useCases = assigned.useCases;
   ctx.state.register = assigned.register;
   ctx.state.ucRegister = assigned.ucRegister;
   return assigned.stats;
+}
+
+function runValidateCompleteness(ctx) {
+  const report = validateToolCompleteness(
+    {
+      slug: ctx.product?.slug || ctx.product?.code || 'tool',
+      chapters: ctx.state.outline || ctx.state.chapters || [],
+      facts: ctx.state.facts || [],
+      procedures: ctx.state.procedures || [],
+      useCases: ctx.state.useCases || ctx.state.use_cases || [],
+      droppedProcedureFactRefs: ctx.state.droppedProcedureFactRefs || [],
+    },
+    {
+      allowEmptyUseCases: Boolean(ctx.state.allowEmptyUseCases),
+    }
+  );
+  ctx.state.completeness = report;
+  if (!report.ok && !ctx.state.allowIncompleteIa) {
+    const detail = report.violations.map(v => `[${v.gate}] ${v.message}`).join('; ');
+    throw new Error(`IA completeness gate failed (${report.violations.length} violation(s)): ${detail}`);
+  }
+  return {
+    ok: report.ok,
+    violations: report.violations.length,
+    procedures: report.stats.procedures,
+    useCases: report.stats.useCases,
+  };
 }
 
 export const buildIaWorkflow = defineWorkflow({
@@ -300,6 +371,12 @@ export const buildIaWorkflow = defineWorkflow({
       id: 'assign-codes',
       description: 'Mint or relocate permanent Dewey v3 codes with commit-free stable keys (0 LLM)',
       run: runAssignCodes,
+    }),
+    scriptStep({
+      id: 'validate-completeness',
+      description: 'Enforce deterministic IA completeness gates (procedures, steps, cited facts, use-case paths) (0 LLM)',
+      when: ctx => !ctx.dryRun,
+      run: runValidateCompleteness,
     }),
   ],
 });

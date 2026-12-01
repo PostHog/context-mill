@@ -123,6 +123,8 @@ describe('top-level workflows & co-located tool/MCP config bindings', () => {
     expect(built.state.portLinks).toHaveLength(1);
     expect(built.state.portLinks[0].key).toBe('$mcp_tool_call');
     expect(built.state.facts[0].code).toBe('MCPA-TS-F-000001');
+    expect(built.state.completeness.ok).toBe(true);
+    expect(built.trace.find(t => t.stepId === 'validate-completeness').status).toBe('done');
 
     // 2. Map live docs
     const mapped = await runWorkflow(mapDocsWorkflow, {
@@ -192,5 +194,89 @@ describe('top-level workflows & co-located tool/MCP config bindings', () => {
     expect(extractTrace.status).toBe('dry_run');
     expect(extractTrace.tools).toContain('verify_verbatim_quote');
     expect(extractTrace.mcpServers).toEqual(['docs-ia-tools']);
+    expect(res.trace.find(t => t.stepId === 'validate-completeness').status).toBe('skipped');
+  });
+
+  it('fails build-ia deterministically when procedures are empty, facts are unknown, or use cases resolve to 0 procedures', async () => {
+    const product = { slug: 'mcp-analytics', name: 'MCP Analytics', code: 'MCPA', surfaces: ['TS'] };
+    const tsCode = 'export function wrapMcpServer(apiKey) {\n  return capture("$mcp_tool_call", { apiKey, limit: 100 });\n}';
+    const extractResult = {
+      data: {
+        facts: [
+          {
+            def: 'posthog-js:packages/ai/src/mcp/wrap.ts#wrapMcpServer',
+            type: 'fact',
+            claim: 'Wrapping an MCP server captures $mcp_tool_call events with a 100 property limit.',
+            quote: 'return capture("$mcp_tool_call", { apiKey, limit: 100 });',
+          },
+        ],
+      },
+    };
+
+    // 1. Empty procedures -> fails completeness gate
+    await expect(
+      runWorkflow(buildIaWorkflow, {
+        product,
+        initialState: {
+          sourceFiles: [{ repo: 'posthog-js', commit: 'js1', path: 'packages/ai/src/mcp/wrap.ts', text: tsCode }],
+          useCases: [{ key: 'uc-ts', title: 'Instrument TS', procedures: ['MCPA-TS-PR-001'] }],
+        },
+        agentExecutor: async ({ step }) => (step.id === 'extract-facts' ? extractResult : { data: { procedures: [] } }),
+      })
+    ).rejects.toThrow(/IA completeness gate failed.*missing-procedures/);
+
+    // 2. Procedure citing unknown fact -> fails completeness gate even after applyProcedures strips it
+    await expect(
+      runWorkflow(buildIaWorkflow, {
+        product,
+        initialState: {
+          sourceFiles: [{ repo: 'posthog-js', commit: 'js1', path: 'packages/ai/src/mcp/wrap.ts', text: tsCode }],
+          useCases: [{ key: 'uc-ts', title: 'Instrument TS', procedures: ['MCPA-TS-PR-001'] }],
+        },
+        agentExecutor: async ({ step }) =>
+          step.id === 'extract-facts'
+            ? extractResult
+            : {
+                data: {
+                  procedures: [
+                    {
+                      id: 'proc-wrap',
+                      goal: 'Instrument TS server',
+                      actor: 'developer',
+                      entry: 'wrapMcpServer',
+                      steps: [{ text: 'Call wrapMcpServer.', facts: ['F-1', 'F-999'] }],
+                    },
+                  ],
+                },
+              },
+      })
+    ).rejects.toThrow(/IA completeness gate failed.*unknown-fact-citation.*F-999/);
+
+    // 3. Empty use case path -> fails completeness gate
+    await expect(
+      runWorkflow(buildIaWorkflow, {
+        product,
+        initialState: {
+          sourceFiles: [{ repo: 'posthog-js', commit: 'js1', path: 'packages/ai/src/mcp/wrap.ts', text: tsCode }],
+          useCases: [{ key: 'uc-empty', title: 'Empty path UC', path: [] }],
+        },
+        agentExecutor: async ({ step }) =>
+          step.id === 'extract-facts'
+            ? extractResult
+            : {
+                data: {
+                  procedures: [
+                    {
+                      id: 'proc-wrap',
+                      goal: 'Instrument TS server',
+                      actor: 'developer',
+                      entry: 'wrapMcpServer',
+                      steps: [{ text: 'Call wrapMcpServer.', facts: ['F-1'] }],
+                    },
+                  ],
+                },
+              },
+      })
+    ).rejects.toThrow(/IA completeness gate failed.*empty-use-case/);
   });
 });
