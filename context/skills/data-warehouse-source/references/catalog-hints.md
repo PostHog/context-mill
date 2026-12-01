@@ -41,7 +41,7 @@ ORM and SQL signals:
 
 - **`Commit:`** Put this SHA in `commit_sha` for every description. When the line is absent, the project is not a git repository. Send `commit_sha` as an empty string.
 - **`Path prefix:`** The project is in this folder of the repository. Put the prefix in front of every `code_path`. For example, the file `app/models.py` gets the `code_path` `apps/api/app/models.py`. The signal paths and the files that you read do not have the prefix. When the line is absent, the project is at the repository root, or it is not in a git repository. Use the paths as they are.
-- **Each signal line** names an ORM and one file where the setup agent found it. Read the recipe for that ORM from the table below. The list is short on purpose. It shows where the models live. It is not a full list of the model files, so step 4 searches the whole project.
+- **Each signal line** names an ORM and one file where the setup agent found it. Read the recipe for that ORM from the table below. The list is short on purpose. It shows where the models live. It is not a full list of the model files, so the subagents in step 5 search the whole project. Do not read only these files.
 - **`No ORM models or SQL files found. Skip the catalog hints step.`** Skip the step. Write this line in the report: `Found no ORM models in the project, so no code descriptions were sent.`
 - **No `## Catalog hints` section.** An older setup agent wrote the prompt. Find the ORMs yourself with the markers in the table below. Send `commit_sha` as an empty string.
 
@@ -77,59 +77,57 @@ A current SQL schema file, such as `schema.sql` or `db/structure.sql`, is also a
 
 When you find no ORM and no SQL schema file, skip the step. Write this line in the report: `Found no ORM models in the project, so no code descriptions were sent.`
 
-## 4. Choose the tables and find their models
-
-`[STATUS] Reading models for <label>`
+## 4. Choose the tables
 
 The `external-data-sources-db-schema` listing for this source is the only list of valid tables. Each row has a `table` name and an `available_columns` list. Each item in that list has the column name in `field`.
 
-Start from the tables, not from the files in your prompt. Those files show where some models live. Most models are in other files.
-
 1. Keep only the tables that the create call set to sync. When the create call had no `schemas` array, keep the rows with `should_sync_default: true`.
-2. Describe at most 50 tables for each source. When more than 50 tables sync, take the 50 with the highest `rows` count in the listing. When the listing has no `rows` count, take them in listing order. Do not read the models of the other tables.
-3. Find the model of every table that you took. Search the whole project, not only the signal files. Models are often in many folders, such as `app/models/` and `products/*/models/`. Use two searches:
-   - Search once for all the table names as strings. A model that sets its own table name states it, such as `db_table = "orders"` in Django or `@@map("orders")` in Prisma. Put every name in one pattern, such as `"(orders|order_items|customers)"`.
-   - For the tables that the first search did not find, search once for their model classes. Use the recipe's naming rule to turn each table name into a class name. For Django, drop the app prefix and search without case, such as `class (orderitem|customer)\(` for `shop_orderitem` and `shop_customer`. Django writes the class name in lowercase, so this search finds `class OrderItem(`.
-   - A listed name can have a schema prefix, such as `public.orders`. Compare the part after the last dot. Send the table name exactly as the listing gives it.
-4. Write down the result before you read any model: one line for each table, with the file of its model or `no model`. Skip a table that has no model.
+2. Describe at most 50 tables for each source. When more than 50 tables sync, take the 50 with the highest `rows` count in the listing. When the listing has no `rows` count, take them in listing order.
 
-## 5. Read the models in batches
+## 5. Give the tables to subagents in batches
 
-One agent that reads 40 models in a row stops early and skips most of them. So split the reading into batches, and give each batch to a subagent.
+`[STATUS] Reading models for <label>`
 
-1. Put the tables that have a model into batches of about 10 tables. Put the tables of one model file in the same batch.
-2. Dispatch one subagent for each batch with your subagent tool, such as `dispatch_agent` or `Agent`. Make all the calls in one message, so that they run at the same time.
+Do not read the models yourself, and do not start from the files in your prompt. Those files show where some models live. Most models are in other files. Subagents find and read the model of every table that you chose. One agent that reads 40 models in a row stops early and skips most of them.
+
+1. Split the tables that you chose into batches of about 10 tables, in the order of step 4.
+2. Your next tool calls are the subagent calls: one `dispatch_agent` call for each batch, all in one message, so that they run at the same time. When your subagent tool is named `Agent`, use it.
 3. Write each subagent prompt from the template below. A subagent cannot see your prompt or the listing, so its prompt must hold every fact that it needs.
-4. Wait for all the subagents. Collect the items from their answers into one list.
-5. When a subagent fails or returns no JSON array, do its batch yourself. Do this one time only.
+4. Wait for all the subagents. Collect the items and the table lines from their answers.
+5. When a subagent fails or returns no JSON array, dispatch its batch one more time.
 
-When you have no subagent tool, do the batches yourself, one batch after the other. Finish every batch before you go to step 7.
+When you have no subagent tool, do the batches yourself, one batch after the other. Finish every batch before you go to step 7. Reading only the files in your prompt does not finish the step.
 
 Each batch has these steps:
 
-1. Read the model of each table in the batch. Read all of its fields, and the comments, docstrings, and enum classes that the model uses.
-2. Keep a model only when more than half of its stored fields map to names in the table's columns. A stored field is a field that has a column. A relation list or a computed property is not a stored field. A matching table name alone is not sufficient. A `User` model in one app can have the same name as a `users` table in a different database.
-3. Write the descriptions for each model that you kept, under the rules of step 6.
-4. Return the descriptions as one JSON array of items. After the array, write one line for each table that has no description, with the reason.
+1. Find the model of each table in the batch. Search the whole project, not only the files that a prompt names. Models are often in many folders, such as `app/models/` and `products/*/models/`. Use two searches:
+   - Search once for all the table names as strings. A model that sets its own table name states it, such as `db_table = "orders"` in Django or `@@map("orders")` in Prisma. Put every name in one pattern, such as `"(orders|order_items|customers)"`.
+   - For the tables that the first search did not find, search once for their model classes. Use the recipe's naming rule to turn each table name into a class name. For Django, drop the app prefix and search without case, such as `class (orderitem|customer)\(` for `shop_orderitem` and `shop_customer`. Django writes the class name in lowercase, so this search finds `class OrderItem(`.
+   - A listed name can have a schema prefix, such as `public.orders`. Compare the part after the last dot. Send the table name exactly as the listing gives it.
+2. Write down the result before you read any model: one line for each table, with the file of its model or `no model`.
+3. Read the model of each table that has a file. Read all of its fields, and the comments, docstrings, and enum classes that the model uses.
+4. Keep a model only when more than half of its stored fields map to names in the table's columns. A stored field is a field that has a column. A relation list or a computed property is not a stored field. A matching table name alone is not sufficient. A `User` model in one app can have the same name as a `users` table in a different database.
+5. Write the descriptions for each model that you kept, under the rules of step 6.
+6. Return the descriptions as one JSON array of items. After the array, write one line for each table in the batch: `<table> | <model file, or no model> | <number of descriptions, or the reason for none>`.
 
 Subagent prompt template:
 
 ````text
-You read ORM models and write column descriptions. Do not change any file.
+You find and read ORM models and write column descriptions. Do not change any file.
 
 Read these files first:
 - <the path of this file, such as .claude/skills/data-warehouse-source-setup/references/catalog-hints.md>. Do the "Each batch has these steps" list of its step 5, and follow its rules in step 6.
-- <the path of the recipe that you read, such as .claude/skills/data-warehouse-source-setup/references/catalog-hints-django.md>.
+- <the path of each recipe that you read, such as .claude/skills/data-warehouse-source-setup/references/catalog-hints-django.md>.
 
 Where the file says "from step 1", use these values:
 Commit: <the full sha, or "none">
 Path prefix: <the prefix, or "none">
 
-Tables, one on each line: the name exactly as the source lists it | the file of its model | its column names.
-- public.shop_order | shop/models.py | id, status, amount_cents, customer_id, created_at
-- public.shop_customer | shop/models.py | id, email, tier, deleted_at
+Tables, one on each line: the name exactly as the source lists it | its column names.
+- public.shop_order | id, status, amount_cents, customer_id, created_at
+- public.shop_customer | id, email, tier, deleted_at
 
-Return the JSON array, then one line for each table that has no description, with the reason.
+Return the JSON array, then one line for each table.
 ````
 
 Before you send, check each collected item. It has the six keys of step 6. Its `table_name` is in the listing. Its `column_name` is empty or is in that table's `available_columns`. Remove an item that fails. When two items describe the same table and column, remove the later item.
@@ -170,7 +168,8 @@ Call the tool with the source `id` from the create response and the `description
 exec({ "command": "call external-data-sources-catalog-hints-create {\"id\": \"<source id>\", \"descriptions\": [ ... ]}" })
 ```
 
-- Send at most 500 descriptions in one call. Split a longer list into calls of 500 or fewer.
+- Send every item that passed the check in step 5. Do not choose a subset, merge items, or shorten a description.
+- Send the items of each batch in a separate call. A call holds at most 500 descriptions.
 - A success response is `{"saved": N}`. Add `N` to the count for this source.
 
 When the tool answers with a 400 error, it stored nothing from that call. The error detail names each refused item as `descriptions[i]` with a reason:
@@ -190,7 +189,7 @@ Stop the step for this source when the tool answers with any other error. One ex
 
 Report only what the tool saved. The count for a source is the sum of `saved` over its successful calls. Separate the count into column descriptions and table descriptions, from the items in those calls.
 
-For each source, also add a coverage line from your list in step 4, such as `Postgres: checked 41 synced tables, found a model for 39, and described 31.` A table counts as described when the tool saved at least one description for it.
+For each source, also add a coverage line from the table lines that the subagents returned in step 5, such as `Postgres: checked 41 synced tables, found a model for 39, and described 31.` A table counts as described when the tool saved at least one description for it.
 
 Add one line for each database source to the report and to the `complete_task` handoff. Examples:
 
