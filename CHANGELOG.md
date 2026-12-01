@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.70.0](https://github.com/PostHog/context-mill/compare/v1.69.0...v1.70.0) (2026-12-01)
+
+
+### Features
+
+* **skills:** let an omnibus skill say who it is for ([#561](https://github.com/PostHog/context-mill/issues/561)) ([b0d33ca](https://github.com/PostHog/context-mill/commit/b0d33caf563aae4e6e8422978ab83b7d10122066))
+* **skills:** publish SDK skills per major for projects on an older SDK ([#546](https://github.com/PostHog/context-mill/issues/546)) ([e5f3562](https://github.com/PostHog/context-mill/commit/e5f35624bd90ae750f63ff9b9e44ecd89cde2bd4))
+
+
+### Bug Fixes
+
+* **examples:** make the example apps follow the install rules they teach ([#567](https://github.com/PostHog/context-mill/issues/567)) ([b67f4ec](https://github.com/PostHog/context-mill/commit/b67f4eccb365ccf710da55c96468db9a578840bd))
+* **integration:** plain HTML sites get the HTML snippet, not a package install ([#566](https://github.com/PostHog/context-mill/issues/566)) ([553f9ca](https://github.com/PostHog/context-mill/commit/553f9ca4a6055d44305be9a429fb70a258ed8b34))
+* **self-driving:** describe GA usage-based billing, not beta pricing ([#557](https://github.com/PostHog/context-mill/issues/557)) ([5a52866](https://github.com/PostHog/context-mill/commit/5a528664514d910688e1ce4c425633cb85647457))
+
 ## [1.69.0](https://github.com/PostHog/context-mill/compare/v1.68.0...v1.69.0) (2026-11-26)
 
 
