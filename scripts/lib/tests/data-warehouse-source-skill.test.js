@@ -220,6 +220,17 @@ describe('data-warehouse-source catalog hints step', () => {
         expect(CATALOG_HINTS).toMatch(/Describe at most 50 tables for each source/);
         expect(CATALOG_HINTS).toMatch(/Start from the tables, not from the files in your prompt/);
         expect(CATALOG_HINTS).toMatch(/Write down the result before you read any model/);
-        expect(CATALOG_HINTS).toMatch(/checked \d+ synced tables, found a model for \d+, and described \d+/);
+        for (const text of [DESCRIPTION, CATALOG_HINTS]) {
+            expect(text).toMatch(/checked \d+ synced tables, found a model for \d+, and described \d+/);
+        }
+    });
+
+    it('reads the models in subagent batches with a self-contained prompt', () => {
+        // A single agent that reads every model in a row stops after a few tables.
+        expect(CATALOG_HINTS).toMatch(/batches of about 10 tables/);
+        expect(CATALOG_HINTS).toMatch(/Make all the calls in one message/);
+        expect(CATALOG_HINTS).toMatch(/When you have no subagent tool, do the batches yourself/);
+        expect(CATALOG_HINTS).toMatch(/Do the "Each batch has these steps" list of its step 5/);
+        expect(CATALOG_HINTS).toMatch(/Do not change `exactly one` to `at most one`/);
     });
 });

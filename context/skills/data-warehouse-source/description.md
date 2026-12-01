@@ -116,7 +116,7 @@ Count a source as created only when `external-data-sources-create` returned succ
 - Which sources were created in PostHog (kind + which tables sync).
 - Which sources need browser setup, with their URLs.
 - Any source that was skipped, and why.
-- The catalog hints result for each created database source. Report only the counts that the tool saved, and say that they apply after the first sync. Say how many refused descriptions you dropped, and how many tables you described when the 50-table limit applied. For example: `Postgres: 42 column descriptions from the code apply after the first sync.` `references/catalog-hints.md` has the other lines.
+- The catalog hints result for each created database source. Report only the counts that the tool saved, and say that they apply after the first sync. Say how many refused descriptions you dropped, and how many tables you described when the 50-table limit applied. Add a coverage line for each source. For example: `Postgres: 42 column descriptions from the code apply after the first sync.` and `Postgres: checked 41 synced tables, found a model for 39, and described 31.` `references/catalog-hints.md` has the other lines.
 
 When you created no source, say so in the first line and give the reason. For example: `Created 0 of 5 detected sources in PostHog. The user cancelled the credential prompts, so all 5 need browser setup.` Do not describe the run as complete, successful, or set up.
 

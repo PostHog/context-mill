@@ -91,10 +91,50 @@ Start from the tables, not from the files in your prompt. Those files show where
    - Search once for all the table names as strings. A model that sets its own table name states it, such as `db_table = "orders"` in Django or `@@map("orders")` in Prisma. Put every name in one pattern, such as `"(orders|order_items|customers)"`.
    - For the tables that the first search did not find, search once for their model classes. Use the recipe's naming rule to turn each table name into a class name. For Django, drop the app prefix and search without case, such as `class (orderitem|customer)\(` for `shop_orderitem` and `shop_customer`. Django writes the class name in lowercase, so this search finds `class OrderItem(`.
    - A listed name can have a schema prefix, such as `public.orders`. Compare the part after the last dot. Send the table name exactly as the listing gives it.
-4. Write down the result before you read any model: one line for each table, with the file of its model or `no model`. Then read the model of every table that has a file. Skip a table that has no model.
-5. Keep a model only when more than half of its stored fields map to names in `available_columns`. A stored field is a field that has a column. A relation list or a computed property is not a stored field. A matching table name alone is not sufficient. A `User` model in one app can have the same name as a `users` table in a different database. When you drop a model in this check, you can take the next table in the order of item 2.
+4. Write down the result before you read any model: one line for each table, with the file of its model or `no model`. Skip a table that has no model.
 
-## 5. Write the descriptions
+## 5. Read the models in batches
+
+One agent that reads 40 models in a row stops early and skips most of them. So split the reading into batches, and give each batch to a subagent.
+
+1. Put the tables that have a model into batches of about 10 tables. Put the tables of one model file in the same batch.
+2. Dispatch one subagent for each batch with your subagent tool, such as `dispatch_agent` or `Agent`. Make all the calls in one message, so that they run at the same time.
+3. Write each subagent prompt from the template below. A subagent cannot see your prompt or the listing, so its prompt must hold every fact that it needs.
+4. Wait for all the subagents. Collect the items from their answers into one list.
+5. When a subagent fails or returns no JSON array, do its batch yourself. Do this one time only.
+
+When you have no subagent tool, do the batches yourself, one batch after the other. Finish every batch before you go to step 7.
+
+Each batch has these steps:
+
+1. Read the model of each table in the batch. Read all of its fields, and the comments, docstrings, and enum classes that the model uses.
+2. Keep a model only when more than half of its stored fields map to names in the table's columns. A stored field is a field that has a column. A relation list or a computed property is not a stored field. A matching table name alone is not sufficient. A `User` model in one app can have the same name as a `users` table in a different database.
+3. Write the descriptions for each model that you kept, under the rules of step 6.
+4. Return the descriptions as one JSON array of items. After the array, write one line for each table that has no description, with the reason.
+
+Subagent prompt template:
+
+````text
+You read ORM models and write column descriptions. Do not change any file.
+
+Read these files first:
+- <the path of this file, such as .claude/skills/data-warehouse-source-setup/references/catalog-hints.md>. Do the "Each batch has these steps" list of its step 5, and follow its rules in step 6.
+- <the path of the recipe that you read, such as .claude/skills/data-warehouse-source-setup/references/catalog-hints-django.md>.
+
+Where the file says "from step 1", use these values:
+Commit: <the full sha, or "none">
+Path prefix: <the prefix, or "none">
+
+Tables, one on each line: the name exactly as the source lists it | the file of its model | its column names.
+- public.shop_order | shop/models.py | id, status, amount_cents, customer_id, created_at
+- public.shop_customer | shop/models.py | id, email, tier, deleted_at
+
+Return the JSON array, then one line for each table that has no description, with the reason.
+````
+
+Before you send, check each collected item. It has the six keys of step 6. Its `table_name` is in the listing. Its `column_name` is empty or is in that table's `available_columns`. Remove an item that fails. When two items describe the same table and column, remove the later item.
+
+## 6. Write the descriptions
 
 Each description is one item of this exact shape:
 
@@ -112,6 +152,7 @@ Each description is one item of this exact shape:
 Follow these rules for each description:
 
 - **Write only what the code states.** Cite the file and line that state the fact. Do not guess from a name. When the code states nothing about a column except its name and type, send no description for that column.
+- **Keep the strength of a rule that the code states.** Use the code's own words for counts and conditions, such as `exactly one`, `at most one`, `required`, or `unique`. Do not change `exactly one` to `at most one`.
 - **State enum values as the database stores them.** An integer enum stores the number, not the label. For an integer enum, write `1 is paid, 2 is refunded`, not `PAID or REFUNDED`. A string enum stores its value, and that value can differ from the label. The recipe tells you which value each ORM stores.
 - **State units.** When the code states a unit, such as cents, seconds, or a currency column, put the unit in the description.
 - **State soft-delete filters.** When the code hides rows by default, describe the filter in the table description. For example: `Rows with deleted_at set are deleted. The app's default query hides them.`
@@ -121,7 +162,7 @@ Follow these rules for each description:
 - **Skip code that does not define the current schema.** Skip tests, fixtures, factories, seed scripts, migration history, generated code, `node_modules`, `vendor`, and build output. Skip dead code, such as commented-out models and models in a folder that the app does not load.
 - **Send the fixed shape only.** Each item has the six keys above and no other keys. Write no other text in the tool call.
 
-## 6. Send the descriptions
+## 7. Send the descriptions
 
 Call the tool with the source `id` from the create response and the `descriptions` array. Follow the schema that `info` returned. For example:
 
@@ -145,7 +186,7 @@ Stop the step for this source when the tool answers with any other error. One ex
 
 `[STATUS] Sent <N> code descriptions for <label>`
 
-## 7. Report the result
+## 8. Report the result
 
 Report only what the tool saved. The count for a source is the sum of `saved` over its successful calls. Separate the count into column descriptions and table descriptions, from the items in those calls.
 
