@@ -59,6 +59,15 @@ function* ancestors(nodes, n) {
 
 function isStandaloneNode(n) {
   if (n.symbol === MODULE_SYMBOL || !n.symbol.includes('.')) return true;
+  if (
+    n.visibility !== undefined &&
+    n.repo &&
+    n.repo !== 'posthog' &&
+    n.repo !== 'posthog-com' &&
+    isCallableKind(n.kind, n.path)
+  ) {
+    return (n.ownLines?.length ?? 0) >= 1;
+  }
   const threshold = isCallableKind(n.kind, n.path) ? STANDALONE_CALLABLE_LINES : STANDALONE_MEMBER_LINES;
   return (n.ownLines?.length ?? 0) >= threshold;
 }
@@ -103,6 +112,7 @@ export function foldMembers(nodes) {
         path: base.path,
         symbol: base.symbol,
         kind: base.kind,
+        ...(base.visibility ? { visibility: base.visibility } : {}),
         inScope: Boolean(base.inScope),
         start: base.lines?.[0] ?? base.ownLines?.[0] ?? 1,
         end: base.lines?.[1] ?? null,
@@ -246,7 +256,11 @@ function classifyNodeDeclaration(node, language, scopes) {
       const okParent = ['class_body', 'interface_body'].includes(parent?.type) ||
         (['object', 'object_type'].includes(parent?.type) && scope?.objectNode?.id === parent.id);
       if (!okParent) return null;
-      return { name: nameOf(node), scope: type === 'method_definition', kind: type === 'method_definition' ? 'function' : 'member' };
+      const val = node.childForFieldName?.('value');
+      const isCallable =
+        type === 'method_definition' ||
+        (type === 'public_field_definition' && ['arrow_function', 'function_expression'].includes(val?.type));
+      return { name: nameOf(node), scope: isCallable, kind: isCallable ? 'function' : 'member' };
     }
     if (type === 'pair' && node.parent?.type === 'object' && scopes.at(-1)?.objectNode?.id === node.parent.id) {
       const key = node.childForFieldName('key');
@@ -384,6 +398,100 @@ function classifyNodeDeclaration(node, language, scopes) {
   return null;
 }
 
+function inferAstNodeVisibility(node, language, scopes) {
+  const parentVis = scopes.at(-1)?.visibility;
+  if (parentVis && parentVis !== 'public') return 'internal';
+
+  if (language === 'typescript' || language === 'tsx') {
+    const hasPrivateId = (node.namedChildren || []).some(c => c.type === 'private_property_identifier');
+    if (hasPrivateId) return 'private';
+    const acc = (node.children || []).find(c => c.type === 'accessibility_modifier');
+    if (acc) {
+      const t = acc.text.trim();
+      if (t === 'private' || t === 'protected') return t;
+    }
+    if (scopes.length === 0) {
+      let cur = node;
+      while (cur.parent && ['lexical_declaration', 'variable_declaration'].includes(cur.parent.type)) {
+        cur = cur.parent;
+      }
+      if (cur.parent?.type === 'export_statement') return 'public';
+      return undefined;
+    }
+    return 'public';
+  }
+
+  if (language === 'c_sharp') {
+    const parentIsInterface = scopes.at(-1)?.kind === 'interface';
+    const header = String(node.text || '').split(/[({=;]/)[0] || '';
+    if (/\bprivate\b/.test(header)) return 'private';
+    if (/\binternal\b/.test(header)) return 'internal';
+    if (/\bprotected\b/.test(header) && !/\bpublic\b/.test(header)) return 'protected';
+    if (/\bpublic\b/.test(header)) return 'public';
+    return parentIsInterface ? 'public' : (scopes.length > 0 ? 'private' : 'internal');
+  }
+
+  if (language === 'swift') {
+    const header = String(node.text || '').split(/[{]/)[0] || '';
+    if (/\b(?:private|fileprivate)\b/.test(header)) return 'private';
+    if (/\binternal\b/.test(header)) return 'internal';
+    if (/\b(?:public|open)\b/.test(header)) return 'public';
+    if (scopes.at(-1)?.node?.type === 'protocol_declaration' && scopes.at(-1)?.visibility === 'public') {
+      return 'public';
+    }
+    return 'internal';
+  }
+
+  if (language === 'rust') {
+    const header = String(node.text || '').split(/[{;(]/)[0] || '';
+    if (node.type === 'impl_item') {
+      if (/\bimpl(?:\s*<[^>]*>)?\s+[A-Za-z0-9_:<>]+\s+for\s+/.test(String(node.text || '').split('{')[0] || '')) {
+        return 'internal';
+      }
+      return 'public';
+    }
+    if (/\bpub\s*\(/.test(header)) return 'internal';
+    if (/\bpub\b/.test(header)) return 'public';
+    return 'private';
+  }
+
+  if (language === 'go') {
+    const nm = nameOf(node);
+    if (!nm) return undefined;
+    if (node.type === 'method_declaration') {
+      const recv = node.childForFieldName('receiver');
+      const recvType = firstDescendant(recv, new Set(['type_identifier']))?.text;
+      if (recvType && /^[a-z_]/.test(recvType)) return 'private';
+    }
+    return /^[A-Z]/.test(nm) ? 'public' : 'private';
+  }
+
+  if (language === 'kotlin') {
+    const header = String(node.text || '').split(/[{=]/)[0] || '';
+    if (/@PostHogInternal\b|@VisibleForTesting\b|\binternal\b/.test(header)) return 'internal';
+    if (/\b(?:private|protected)\b/.test(header)) return 'private';
+    return 'public';
+  }
+
+  if (language === 'ruby') {
+    return 'public';
+  }
+
+  if (language === 'python' || language === 'dart') {
+    const nm = nameOf(node);
+    if (!nm) return undefined;
+    return nm.startsWith('_') && !/^__(init|call)__$/.test(nm) ? 'private' : 'public';
+  }
+
+  if (language === 'php') {
+    const header = String(node.text || '').split(/[{;]/)[0] || '';
+    if (/\b(?:private|protected)\b/.test(header)) return 'private';
+    return 'public';
+  }
+
+  return undefined;
+}
+
 export function indexTreeSitterDeclarations(root, language) {
   const declarations = [];
   function visit(node, scopes) {
@@ -401,8 +509,10 @@ export function indexTreeSitterDeclarations(root, language) {
           while (segments[0] === 'super') { prefix = prefix.split('.').slice(0, -1).join('.'); segments.shift(); }
         }
       }
+      const visibility = inferAstNodeVisibility(node, language, scopes);
       const record = {
         ...candidate,
+        ...(visibility ? { visibility } : {}),
         node,
         ...unitBounds(node, language),
         symbol: [prefix, ...segments].filter(Boolean).join('.'),
@@ -460,6 +570,7 @@ export function foldRawDeclarationsToDefs({ repo, path: relPath, lines, declarat
         path: relPath,
         symbol: d.symbol,
         kind: d.kind,
+        ...(d.visibility ? { visibility: d.visibility } : {}),
         inScope: true,
         lines: [startRow, endRow],
         ownLines: own,
@@ -497,7 +608,12 @@ export function foldRawDeclarationsToDefs({ repo, path: relPath, lines, declarat
       return t && !/^(import\s|export\s+\*\s+from\s|from\s+\S+\s+import\s|use\s+\w)/.test(t);
     });
     if (def.symbol === MODULE_SYMBOL && nonImportLines.length === 0) continue;
-    out.push({ symbol: def.symbol, kind: def.kind, ownLines: def.ownLines });
+    out.push({
+      symbol: def.symbol,
+      kind: def.kind,
+      ownLines: def.ownLines,
+      ...(def.visibility ? { visibility: def.visibility } : {}),
+    });
   }
   return out;
 }

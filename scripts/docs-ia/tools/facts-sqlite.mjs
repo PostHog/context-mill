@@ -55,6 +55,7 @@ export function openFactsDb(dbPath, { reset = false } = {}) {
       port_key TEXT,
       feature_flags TEXT,
       feature_flags_json TEXT,
+      search_terms TEXT DEFAULT '',
       lines TEXT,
       pin TEXT,
       pin_json TEXT
@@ -72,13 +73,30 @@ export function openFactsDb(dbPath, { reset = false } = {}) {
       claim,
       path,
       feature_flags,
+      search_terms,
       product UNINDEXED,
       content='facts',
       content_rowid='rowid',
       tokenize="porter unicode61 tokenchars '_-$'"
     );
   `);
+  try {
+    db.exec(`ALTER TABLE facts ADD COLUMN search_terms TEXT DEFAULT '';`);
+  } catch {}
   return db;
+}
+
+export function splitCompoundWords(raw) {
+  const words = new Set();
+  const expanded = String(raw || '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ');
+  for (const w of expanded.split(/\s+/)) {
+    if (w.length >= 3 && !STOP_WORDS.has(w)) words.add(w);
+  }
+  return [...words];
 }
 
 function serializeFeatureFlags(featureFlags) {
@@ -114,12 +132,12 @@ export function insertFactsIntoDb(db, product, facts, { inTransaction = false } 
     INSERT INTO facts (
       product, fact_idx, fact_code, leaf_key, def_id, repo, path, symbol, surface,
       section_key, fact_type, claim, quote, port_kind, port_dir, port_key,
-      feature_flags, feature_flags_json, lines, pin, pin_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      feature_flags, feature_flags_json, search_terms, lines, pin, pin_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const insFts = db.prepare(`
-    INSERT INTO facts_fts (rowid, symbol, port_key, quote, claim, path, feature_flags, product)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO facts_fts (rowid, symbol, port_key, quote, claim, path, feature_flags, search_terms, product)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   if (!inTransaction) db.exec('BEGIN');
@@ -129,6 +147,9 @@ export function insertFactsIntoDb(db, product, facts, { inTransaction = false } 
       const ff = serializeFeatureFlags(f.featureFlags);
       const pinInfo = serializePin(f);
       const portKey = f.port?.key ? String(f.port.key) : '';
+      const searchTerms = splitCompoundWords(
+        `${f.symbol || ''} ${portKey} ${f.path || ''} ${f.quote || ''} ${f.claim || ''}`
+      ).join(' ');
       const info = ins.run(
         product,
         typeof f._idx === 'number' ? f._idx : i,
@@ -148,6 +169,7 @@ export function insertFactsIntoDb(db, product, facts, { inTransaction = false } 
         portKey,
         ff.text,
         ff.json,
+        searchTerms,
         formatLinesValue(f.lines),
         pinInfo.text,
         pinInfo.json
@@ -160,6 +182,7 @@ export function insertFactsIntoDb(db, product, facts, { inTransaction = false } 
         f.claim || '',
         f.path || '',
         ff.text,
+        searchTerms,
         product
       );
     }
@@ -461,10 +484,13 @@ export function extractQueryTokens(rawText) {
       generalTerms.add(clean);
     }
   }
+  for (const sub of splitCompoundWords(proseNoListMarkers)) {
+    generalTerms.add(sub);
+  }
 
   return {
     exactIdentifiers: [...exactIdentifiers].slice(0, 24),
-    generalTerms: [...generalTerms].slice(0, 28),
+    generalTerms: [...generalTerms].slice(0, 36),
   };
 }
 
@@ -524,10 +550,10 @@ export function queryFactsForPieces(
   pieces,
   { product, limit = 100, perPieceReserve = 3, crossProduct = false, crossLimit = 28 } = {}
 ) {
-  // BM25 weights match FTS5 column order: symbol, port_key, quote, claim, path, feature_flags, product(unindexed)
+  // BM25 weights match FTS5 column order: symbol, port_key, quote, claim, path, feature_flags, search_terms, product(unindexed)
   const inProdStmt = db.prepare(`
     SELECT f.product, f.fact_idx, f.surface, f.symbol, f.port_key, f.path, f.quote, f.claim,
-           bm25(facts_fts, 6.0, 8.0, 4.0, 3.0, 1.5, 1.0) AS score
+           bm25(facts_fts, 6.0, 8.0, 4.0, 3.0, 1.5, 1.0, 2.5) AS score
     FROM facts_fts
     JOIN facts f ON f.rowid = facts_fts.rowid
     WHERE facts_fts MATCH ? AND f.product = ?
@@ -536,7 +562,7 @@ export function queryFactsForPieces(
   `);
   const crossStmt = db.prepare(`
     SELECT f.product, f.fact_idx, f.surface, f.symbol, f.port_key, f.path, f.quote, f.claim,
-           bm25(facts_fts, 6.0, 8.0, 4.0, 3.0, 1.5, 1.0) AS score
+           bm25(facts_fts, 6.0, 8.0, 4.0, 3.0, 1.5, 1.0, 2.5) AS score
     FROM facts_fts
     JOIN facts f ON f.rowid = facts_fts.rowid
     WHERE facts_fts MATCH ? AND f.product != ?
@@ -682,8 +708,8 @@ export function searchFactsDb(db, query, { product = null, limit = 25 } = {}) {
   const expr = terms.map(expandFtsTerm).join(' OR ');
   const fetchLimit = routeSubstrings.length > 0 ? Math.max(limit * 2, 30) : limit;
   const sql = product
-    ? `SELECT f.*, bm25(facts_fts, 6.0, 8.0, 4.0, 3.0, 1.5, 1.0) AS rank FROM facts_fts JOIN facts f ON f.rowid = facts_fts.rowid WHERE facts_fts MATCH ? AND f.product = ? ORDER BY rank ASC LIMIT ?`
-    : `SELECT f.*, bm25(facts_fts, 6.0, 8.0, 4.0, 3.0, 1.5, 1.0) AS rank FROM facts_fts JOIN facts f ON f.rowid = facts_fts.rowid WHERE facts_fts MATCH ? ORDER BY rank ASC LIMIT ?`;
+    ? `SELECT f.*, bm25(facts_fts, 6.0, 8.0, 4.0, 3.0, 1.5, 1.0, 2.5) AS rank FROM facts_fts JOIN facts f ON f.rowid = facts_fts.rowid WHERE facts_fts MATCH ? AND f.product = ? ORDER BY rank ASC LIMIT ?`
+    : `SELECT f.*, bm25(facts_fts, 6.0, 8.0, 4.0, 3.0, 1.5, 1.0, 2.5) AS rank FROM facts_fts JOIN facts f ON f.rowid = facts_fts.rowid WHERE facts_fts MATCH ? ORDER BY rank ASC LIMIT ?`;
   const rows = product ? db.prepare(sql).all(expr, product, fetchLimit) : db.prepare(sql).all(expr, fetchLimit);
   if (!routeSubstrings.length) return rows;
   return rows
