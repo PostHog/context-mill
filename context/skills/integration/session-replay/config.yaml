@@ -5,6 +5,8 @@ template: description.md
 description: Make session replay record on server and client
 category: integration-steps
 tags: [orchestrator, replay-vision, session-replay]
+# `hog setup` names every product's setup skill `instrument-<product>`.
+aliases: [instrument-session-replay]
 cli:
   role: internal
 shared_docs:

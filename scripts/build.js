@@ -17,6 +17,7 @@ import {
     loadDocsConfig,
     zipSkillToBuffer,
     createBundledArchive,
+    writeAliasSkills,
     writeManifestAndMenu,
 } from './lib/build-phases.js';
 import { checkSkillResolvability, absentMessage, missingMessage } from './lib/skill-resolvability.js';
@@ -68,10 +69,11 @@ async function main() {
 
         console.log('\nCreating skill ZIPs...');
         const skillZips = {};
-        for (const skill of skills) {
-            const skillDir = path.join(tempDir, skill.id);
+        const zipIds = [...skills.map(skill => skill.id), ...writeAliasSkills({ skills, skillsDir: tempDir })];
+        for (const id of zipIds) {
+            const skillDir = path.join(tempDir, id);
             const buffer = await zipSkillToBuffer(skillDir);
-            const filename = `${skill.id}.zip`;
+            const filename = `${id}.zip`;
             skillZips[filename] = buffer;
 
             fs.writeFileSync(path.join(skillsDir, filename), buffer);

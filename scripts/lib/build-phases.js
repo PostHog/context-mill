@@ -71,6 +71,41 @@ async function zipSkillToBuffer(skillDir) {
     });
 }
 
+const FRONTMATTER = /^---\n([\s\S]*?)\n---\n/;
+
+/**
+ * Write a copy of each aliased skill's generated folder under each of its alias
+ * names, so a client that installs an alias by id, such as a released wizard that
+ * pins a skill's former name, gets the folder it always got. The copy's SKILL.md
+ * names the alias, since a skill's name matches its folder, and lists no aliases.
+ * Returns the alias ids written.
+ */
+function writeAliasSkills({ skills, skillsDir }) {
+    const written = [];
+    for (const skill of skills) {
+        for (const alias of skill.aliases ?? []) {
+            const source = path.join(skillsDir, skill.id);
+            const target = path.join(skillsDir, alias.id);
+            fs.rmSync(target, { recursive: true, force: true });
+            fs.cpSync(source, target, { recursive: true });
+
+            const skillFile = path.join(target, 'SKILL.md');
+            const text = fs.readFileSync(skillFile, 'utf8');
+            const match = FRONTMATTER.exec(text);
+            if (!match) throw new Error(`Skill "${skill.id}": SKILL.md has no frontmatter to give alias "${alias.id}"`);
+            const frontmatter = yaml.load(match[1]);
+            frontmatter.name = alias.id;
+            delete frontmatter.metadata?.aliases;
+            fs.writeFileSync(skillFile, '---\n' + yaml.dump(frontmatter) + '---\n' + text.slice(match[0].length));
+            written.push(alias.id);
+        }
+    }
+    return written;
+}
+
+/** Every alias id the skills declare. */
+const aliasIds = skills => skills.flatMap(skill => (skill.aliases ?? []).map(alias => alias.id));
+
 /**
  * Stream a bundled archive (manifest.json plus the per-skill ZIP buffers) to disk.
  * Used only by full builds.
@@ -154,6 +189,8 @@ function generateManifest({ resources, uriSchema, version, docContents = {} }) {
             const downloadUrl = `${baseDownloadUrl}/${skill.id}.zip`;
             return {
                 ...base,
+                // A consumer resolves these names to this skill, and lists only the skill's own id.
+                ...(skill.aliases?.length ? { aliases: skill.aliases.map(alias => alias.id) } : {}),
                 file: `${skill.id}.zip`,
                 downloadUrl,
                 resource: {
@@ -229,6 +266,19 @@ function writeManifestAndMenu({ allSkills, docContents, distDir, configDir, vers
         if (skill.frameworkReferences) entry.frameworkReferences = skill.frameworkReferences;
         Object.assign(entry, menuMetadata(skill, group));
         skillsByCategory[cat].push(entry);
+    }
+
+    // The wizard resolves a menu id exactly, and loads a category by name, so each alias gets an entry of
+    // its own under the category the skill had before its rename. It installs the alias's own zip.
+    const baseDownloadUrl = resolveBaseDownloadUrl(version);
+    for (const skill of allSkills) {
+        for (const alias of skill.aliases ?? []) {
+            skillsByCategory[alias.group] ??= [];
+            const entry = { id: alias.id, name: skill.name, downloadUrl: `${baseDownloadUrl}/${alias.id}.zip` };
+            if (skill.frameworkReferences) entry.frameworkReferences = skill.frameworkReferences;
+            Object.assign(entry, menuMetadata(skill, alias.group));
+            skillsByCategory[alias.group].push(entry);
+        }
     }
 
     // The CLI entries are the lookup table the wizard's runtime resolver uses
@@ -328,7 +378,7 @@ function reconcileOrphans({ allSkills, distDir, log = () => {} }) {
     const skillsDir = path.join(distDir, 'skills');
     if (!fs.existsSync(skillsDir)) return [];
 
-    const validIds = new Set(allSkills.map(s => s.id));
+    const validIds = new Set([...allSkills.map(s => s.id), ...aliasIds(allSkills)]);
     const removed = [];
 
     for (const entry of fs.readdirSync(skillsDir, { withFileTypes: true })) {
@@ -380,10 +430,14 @@ async function partialRebuild({
             version,
         });
 
-        for (const skill of rebuiltSkills) {
-            const skillTempDir = path.join(tempDir, skill.id);
+        const rebuiltIds = [
+            ...rebuiltSkills.map(skill => skill.id),
+            ...writeAliasSkills({ skills: rebuiltSkills, skillsDir: tempDir }),
+        ];
+        for (const id of rebuiltIds) {
+            const skillTempDir = path.join(tempDir, id);
             const buffer = await zipSkillToBuffer(skillTempDir);
-            const filename = `${skill.id}.zip`;
+            const filename = `${id}.zip`;
             fs.writeFileSync(path.join(skillsDir, filename), buffer);
             log(`  ✓ ${filename} (${(buffer.length / 1024).toFixed(1)} KB)`);
         }
@@ -404,6 +458,7 @@ export {
     createBundledArchive,
     generateManifest,
     generateCliEntries,
+    writeAliasSkills,
     writeManifestAndMenu,
     reconcileOrphans,
     partialRebuild,

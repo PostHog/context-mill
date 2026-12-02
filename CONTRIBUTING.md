@@ -203,6 +203,10 @@ The base path is the same regardless of the skill's CLI role:
 6. Run `npm test && npm run build`. The build emits the new skill into
    `dist/skills/<your-skill>.zip` and lists it in the manifest.
 
+To rename a skill, keep its old name working with `aliases:`, as the README's
+[Renaming a skill](README.md#renaming-a-skill) describes. Released clients,
+such as the wizard, keep asking for the old name.
+
 ## Adding a new command
 
 When you've decided your skill meets the `role: command` criterion:
