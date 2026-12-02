@@ -212,6 +212,8 @@ describe('data-warehouse-source catalog hints step', () => {
         }
         expect(CATALOG_HINTS).toMatch(/Do not ask the user to reauthorize/);
         expect(DESCRIPTION).toMatch(/The catalog hints step never changes the status/);
+        // A live-query source never syncs, so its descriptions would be stored and never shown.
+        expect(CATALOG_HINTS).toMatch(/Skip a `direct` source, because it never syncs/);
     });
 
     it('resends a refused batch once at most and reports only what the tool saved', () => {

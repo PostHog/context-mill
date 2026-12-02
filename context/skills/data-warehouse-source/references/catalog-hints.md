@@ -15,6 +15,7 @@ Run this step once for each source that meets all of these conditions:
 
 - `external-data-sources-create` returned success for it.
 - Its kind is an app database: `Postgres`, `Supabase`, `MySQL`, `MSSQL`, `CockroachDB`, or `Oracle`.
+- You created it with `access_method` `warehouse`. Skip a `direct` source, because it never syncs, and PostHog applies descriptions and checks joins only after a sync.
 
 Skip every other source. A SaaS source such as `Stripe` has canonical descriptions that are better than descriptions from code. A warehouse such as `Snowflake` or `BigQuery` rarely holds the tables that the project's models define.
 
