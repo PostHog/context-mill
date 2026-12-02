@@ -1,28 +1,19 @@
-# Aggregated web analytics skill - every web platform in one skill
+# Aggregated web analytics skill - all platforms in one skill
 type: skill
 template: description.md
 category: web-analytics
-description: Set up PostHog web analytics for a website or web app. Explains how pageviews, page leaves, sessions, referrers, UTM tags, and device and location properties become visitors, bounce rate, and session duration, then configures posthog-js so those numbers are right - single-page app pageviews without double counting, page leaves, web vitals, consent and cookieless mode, subdomains, bots, and server-side pageviews when there is no browser SDK. Also handles the initial posthog-js install if it is not set up yet.
-tags: [web-analytics, sdk-install, javascript, javascript_web]
+description: Add PostHog web analytics to track visitors, pageviews, sessions, and traffic sources. Use when setting up a website or web app, or when its web analytics numbers look wrong, to ensure pageviews, page leaves, and web vitals are captured once and correctly. Also handles initial PostHog SDK setup if not yet installed.
+tags: [web-analytics, sdk-install, javascript_web]
 audience: customer
 shared_docs:
-  - https://posthog.com/docs/web-analytics.md
-  - https://posthog.com/docs/web-analytics/start-here.md
-  - https://posthog.com/docs/web-analytics/installation.md
-  - https://posthog.com/docs/web-analytics/dashboard.md
   - https://posthog.com/docs/web-analytics/troubleshooting.md
   - https://posthog.com/docs/web-analytics/web-vitals.md
   - https://posthog.com/docs/libraries/js/config.md
   - https://posthog.com/docs/data/sessions.md
-  - https://posthog.com/docs/data/channel-type.md
-  - https://posthog.com/docs/data/utm-segmentation.md
   - https://posthog.com/docs/privacy/data-collection.md
   - https://posthog.com/docs/data/test-accounts.md
   - https://posthog.com/docs/health-checks/authorized-urls.md
-  - https://posthog.com/docs/web-analytics/managing-bot-traffic.md
-  - https://posthog.com/docs/web-analytics/sending-http-logs.md
   - https://posthog.com/docs/product-analytics/capture-events.md
-  - https://posthog.com/docs/advanced/proxy.md
 variants:
   - id: all
     display_name: all supported web platforms
