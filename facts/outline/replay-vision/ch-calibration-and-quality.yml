@@ -1,0 +1,1742 @@
+key: ch-calibration-and-quality
+title: Calibrating accuracy and quality
+status: stable
+prereqs:
+  - ch-creating-scanners
+  - ch-observations-and-discovery
+intro: >-
+  Rate scanner accuracy on real observations, turn team feedback into learned rulesets applied to future analyses, and
+  run labeling benchmarks to measure scanner reliability.
+sections:
+  - key: sec-rating-and-feedback
+    title: Rating observations and capturing team feedback
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-setup-and-drafting
+      - sec-observation-review
+    prereq_codes:
+      - RV-UI-P-06
+      - RV-API-P-06
+      - RV-MCP-P-06
+    summary: >-
+      Covers marking observations as correct or incorrect with optional normalized feedback notes shared across the
+      team, emitting rating events only on actual changes, and sorting or filtering observations by label.
+    procedures:
+      - code: RV-UI-PR-14
+        id: ui-rate-observation
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Rate an observation as correct or incorrect and capture optional team-shared feedback notes in the PostHog web
+          app.
+        entry: Observation detail view (ObservationLabelControl)
+        steps:
+          - text: >-
+              Rate the observation as correct or incorrect using the thumbs-up
+              (data-attr="replay-vision-label-thumbs-up") or thumbs-down (data-attr="replay-vision-label-thumbs-down")
+              buttons in ObservationLabelControl, or press 'y' (correct) or 'n' (incorrect) via RatingHotkeys when
+              enabled.
+            facts:
+              - RV-UI-F-000316
+              - RV-UI-F-000318
+          - text: >-
+              In non-compact mode, once the label is saved, enter optional explanation notes in the 'Add a note'
+              popover's FeedbackEditor (placeholder: 'Optional: what did it get right or wrong, and why? The scanner
+              learns from this.') and click 'Done' (data-attr="replay-vision-label-feedback-done"); feedback autosaves
+              per observation as a team-shared rating.
+            facts:
+              - RV-UI-F-000317
+              - RV-UI-F-000312
+              - RV-UI-F-000321
+          - text: >-
+              Click the currently active thumb button again to clear the team-shared rating via
+              visionObservationsLabelDestroy.
+            facts:
+              - RV-UI-F-000316
+              - RV-UI-F-000321
+        facts:
+          - RV-UI-F-000316
+          - RV-UI-F-000318
+          - RV-UI-F-000317
+          - RV-UI-F-000312
+          - RV-UI-F-000321
+      - code: RV-API-PR-27
+        id: api-rate-and-clear-observation-label
+        surface: api
+        surface_code: API
+        goal: Create, update, or remove a team-shared observation rating and optional feedback note via the REST API.
+        entry: POST /.../observations/{id}/label and DELETE /.../observations/{id}/label (ReplayObservationViewSet.label)
+        steps:
+          - text: >-
+              Send a POST request to the observation's `label` action with `is_correct` (boolean) and optional
+              `feedback` (string, blank allowed, default "", max length 5000) to create or update the team-shared label.
+            facts:
+              - RV-API-F-000212
+              - RV-API-F-000237
+          - text: >-
+              Verify that `replay_vision_observation_rated` is emitted only when `is_correct` or `feedback` changed, and
+              that the observation's `label` field returns `{"is_correct": ..., "feedback": ...}` when labeled or `None`
+              when unlabeled.
+            facts:
+              - RV-API-F-000237
+              - RV-API-F-000218
+          - text: >-
+              Send a DELETE request to the observation's `label` action to remove the shared label, which emits
+              `replay_vision_observation_rating_removed` when a label was deleted.
+            facts:
+              - RV-API-F-000239
+        facts:
+          - RV-API-F-000212
+          - RV-API-F-000237
+          - RV-API-F-000218
+          - RV-API-F-000239
+      - code: RV-API-PR-28
+        id: api-inspect-label-stats-and-order
+        surface: api
+        surface_code: API
+        goal: Sort observations by label and inspect team rating totals and daily rating trends via the REST API.
+        entry: ReplayObservationViewSet (ordering and ObservationStatsSerializer)
+        steps:
+          - text: >-
+              Order observation list queries by `label` (or other supported keys such as `created_at`, `status`,
+              `result_score`, `result_verdict`, `result_confidence`, or `scanner_version`) to sort observations by their
+              rating.
+            facts:
+              - RV-API-F-000149
+          - text: >-
+              Read the `labels` aggregate in `ObservationStatsSerializer` to inspect `up_total` and `down_total` counts
+              for the filtered observation set.
+            facts:
+              - RV-API-F-000183
+              - RV-API-F-000169
+          - text: >-
+              Inspect `by_day` (UTC scan day) and `by_rating_day` (day the rating was last set or changed) over the last
+              `recent_days` days, along with `version_markers` for scanner versions.
+            facts:
+              - RV-API-F-000168
+              - RV-API-F-000170
+              - RV-API-F-000171
+              - RV-API-F-000172
+        facts:
+          - RV-API-F-000149
+          - RV-API-F-000183
+          - RV-API-F-000169
+          - RV-API-F-000168
+          - RV-API-F-000170
+          - RV-API-F-000171
+          - RV-API-F-000172
+      - code: RV-MCP-PR-10
+        id: mcp-rate-and-clear-observation
+        surface: mcp
+        surface_code: MCP
+        goal: Set, update, or remove a team-wide observation rating and feedback note via PostHog MCP tools.
+        entry: MCP tools vision-observations-label-create and vision-observations-label-delete
+        steps:
+          - text: >-
+              Call `vision-observations-label-create` with `is_correct` (boolean) and optional `feedback` text to set or
+              update the team-wide shared rating (last-write-wins), feeding scanner accuracy stats and future session
+              judgment.
+            facts:
+              - RV-MCP-F-000042
+          - text: >-
+              Call `vision-observations-label-delete` to remove the shared team-wide rating and feedback from the
+              observation, returning it to unrated.
+            facts:
+              - RV-MCP-F-000044
+              - RV-MCP-F-000215
+        facts:
+          - RV-MCP-F-000042
+          - RV-MCP-F-000044
+          - RV-MCP-F-000215
+    unsupported_surfaces: []
+    refs:
+      - code: RV-API-F-000149
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: _ALL_ORDER_KEYS
+        lines: 665-665
+        claim_type: input
+        claim: >-
+          Observations support ordering by `created_at`, `started_at`, `completed_at`, `status`, `result_score`,
+          `result_verdict`, `result_confidence`, `scanner_version`, `recording_subject_email`, and `label`.
+        quote: _ALL_ORDER_KEYS = OBSERVATION_ORDER_FIELDS + _JSONB_ORDER_KEYS + ("recording_subject_email", "label")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d8d4304ba402c1e3a25f3f83b0c144df
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d8d4304ba402c1e3a25f3f83b0c144df
+      - code: RV-API-F-000169
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: ObservationLabelStatsSerializer
+        lines: 601-624
+        claim_type: schema
+        claim: >-
+          ObservationLabelStatsSerializer exposes `up_total` and `down_total` integer counts of thumbs-up and
+          thumbs-down observations in the filtered set.
+        quote: '    up_total = serializers.IntegerField(help_text="Observations in the filtered set labeled correct (thumbs up).")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9c72b041f8cd4620bfb767d4b27d5c95
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9c72b041f8cd4620bfb767d4b27d5c95
+      - code: RV-MCP-F-000042
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-observations-label-create
+        lines: 239-259
+        claim_type: fact
+        claim: >-
+          Sets or updates (team-wide, last-write-wins) a shared rating on an observation via `is_correct` (boolean) and
+          optional `feedback` text, feeding the scanner's accuracy stats and future session judgment.
+        quote: '            `feedback` explaining why (applies to both directions). One shared rating per observation, team-wide, last'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-810bf52ff54260e1779ab480aac9bebf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-810bf52ff54260e1779ab480aac9bebf
+      - code: RV-MCP-F-000044
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-observations-label-delete
+        lines: 260-273
+        claim_type: fact
+        claim: Removes the shared team-wide rating and feedback from an observation, returning it to unrated.
+        quote: '            Remove the shared thumbs up/down rating (and its feedback) from a replay scanner observation, returning it'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9135f3691cde67428aeea4d2c4c196b9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9135f3691cde67428aeea4d2c4c196b9
+      - code: RV-MCP-F-000215
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionObservationsLabelDelete
+        lines: 515-529
+        claim_type: port
+        claim: Exposes MCP tool `vision-observations-label-delete`.
+        quote: '    name: ''vision-observations-label-delete'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-eec6d4ec1193b4f660292595ad4112cb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-eec6d4ec1193b4f660292595ad4112cb
+      - code: RV-UI-F-000044
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/components/ObservationPrompt.tsx
+        symbol: <module>
+        lines: 1-8
+        claim_type: control
+        claim: >-
+          The observation prompt view displays the question the scan answered with a clickable control on the heading to
+          open the full prompt modal.
+        quote: /** The question the scan answered, with the full prompt a click away from the heading. */
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-480c317c3ee6704974fa72a11f553554
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-480c317c3ee6704974fa72a11f553554
+      - code: RV-UI-F-000288
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/observations/ConfidenceBadge.tsx
+        symbol: <module>
+        lines: 1-6
+        claim_type: fact
+        claim: Displays the model's confidence in an observation result as a colored tag.
+        quote: /** The model's confidence in an observation's result, as a colored tag. */
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-99f792d9a4c49b9726e386c744ff6290
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-99f792d9a4c49b9726e386c744ff6290
+      - code: RV-UI-F-000289
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/observations/ConfidenceBadge.tsx
+        symbol: ConfidenceBadge
+        lines: 7-18
+        claim_type: fact
+        claim: >-
+          ConfidenceBadge renders nothing when readConfidence(observation) is null, otherwise renders a small LemonTag
+          (data-attr="vision-observation-confidence") showing "<label> confidence · <percent>%".
+        quote: '{`${label} confidence · ${Math.round(confidence * 100)}%`}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3faefb14848f722f274a3e96c02ef81e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3faefb14848f722f274a3e96c02ef81e
+      - code: RV-UI-F-000312
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/observations/ObservationLabelControl.tsx
+        symbol: FEEDBACK_PLACEHOLDER
+        lines: 25-25
+        claim_type: default
+        claim: >-
+          The observation label feedback text area uses the placeholder 'Optional: what did it get right or wrong, and
+          why? The scanner learns from this.'.
+        quote: >-
+          const FEEDBACK_PLACEHOLDER = 'Optional: what did it get right or wrong, and why? The scanner learns from
+          this.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e611200801767e19ae20bcd00766fdf0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e611200801767e19ae20bcd00766fdf0
+      - code: RV-UI-F-000316
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/observations/ObservationLabelControl.tsx
+        symbol: ObservationLabelControl
+        lines: 86-214
+        claim_type: control
+        claim: >-
+          ObservationLabelControl renders thumbs-up (data-attr="replay-vision-label-thumbs-up") and thumbs-down
+          (data-attr="replay-vision-label-thumbs-down") buttons; clicking the active thumb clears the rating, while
+          clicking an unselected thumb saves the rating with the current feedbackDraft.
+        quote: if (label?.is_correct === isCorrect) {
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5dae39f726902248d1fdf4eda3c06c81
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5dae39f726902248d1fdf4eda3c06c81
+      - code: RV-UI-F-000317
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/observations/ObservationLabelControl.tsx
+        symbol: ObservationLabelControl
+        lines: 86-214
+        claim_type: control
+        claim: >-
+          In non-compact mode, selecting a thumb rating opens an 'Add a note' popover (once label is saved) containing
+          FeedbackEditor and a 'Done' button (data-attr="replay-vision-label-feedback-done").
+        quote: visible={feedbackOpen && !!label}
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5dae39f726902248d1fdf4eda3c06c81
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5dae39f726902248d1fdf4eda3c06c81
+      - code: RV-UI-F-000318
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/observations/ObservationLabelControl.tsx
+        symbol: RatingHotkeys
+        lines: 73-79
+        claim_type: control
+        claim: >-
+          RatingHotkeys binds keyboard shortcuts 'y' (correct / thumbs up) and 'n' (incorrect / thumbs down) when not
+          disabled.
+        quote: 'y: { action: () => onThumb(true), disabled },'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d9b7aeb65488d614f970046edc925cb6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d9b7aeb65488d614f970046edc925cb6
+      - code: RV-UI-F-000321
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/observations/observationLabelLogic.ts
+        symbol: <module>
+        lines: 1-85
+        claim_type: port
+        claim: >-
+          Manages a team-shared thumbs up/down rating with feedback autosave per observation via
+          visionObservationsLabelCreate and visionObservationsLabelDestroy.
+        quote: import { visionObservationsLabelCreate, visionObservationsLabelDestroy } from '../generated/api'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5787196d23883bc58225e35114376ad2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5787196d23883bc58225e35114376ad2
+      - code: RV-UI-F-000729
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerAlertsTab.tsx
+        symbol: ScannerAlertsTabContent
+        lines: 27-181
+        claim_type: fact
+        claim: >-
+          The scanner Alerts tab renders a table ('vision-alerts-table') with Name (labeled 'Every match' or 'Metric
+          threshold'), Condition, Status, Last checked ('Continuous' for match alerts, timestamp or 'Not yet' for metric
+          alerts), Created by, and an Enabled switch.
+        quote: 'alert.kind === ''match'' ? ''Every match'' : ''Metric threshold'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-93cd0a7315b6af93103e5cb6da5e0210
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-93cd0a7315b6af93103e5cb6da5e0210
+      - code: RV-UI-F-000859
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerScoutRow.tsx
+        symbol: <module>
+        lines: 1-27
+        claim_type: fact
+        claim: >-
+          Each row on the scanner's Scouts tab displays the scout's name, cadence (with project timezone hint and next
+          run label), and an on/off toggle gated by getReplayVisionEditDisabledReason.
+        quote: '/** One scout on the scanner''s Scouts tab: name, cadence, the on/off switch, its'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e0e850fdd2f909003c86695c8a60b17e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e0e850fdd2f909003c86695c8a60b17e
+      - code: RV-UI-F-000873
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerScoutsTab.tsx
+        symbol: ScoutTemplateCard
+        lines: 46-103
+        claim_type: branch
+        claim: >-
+          ScoutTemplateCard labels its action button (data-attr='vision-scout-template-${template.key}') 'Create' for
+          the 'scratch' template, 'Use template' for other templates, and 'Open scout' when alreadySetUp is true.
+        quote: '{alreadySetUp ? ''Open scout'' : template.key === ''scratch'' ? ''Create'' : ''Use template''}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-58d1f408c5573de88bb143c6b3120d25
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-58d1f408c5573de88bb143c6b3120d25
+      - code: RV-UI-F-000880
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerSelfDrivingCard.tsx
+        symbol: Funnel
+        lines: 103-138
+        claim_type: port
+        claim: >-
+          Renders a 4-stage self-driving funnel ("Signals emitted", "Report"/"Reports", "PRs opened", "PRs merged")
+          where report items navigate to urls.inboxReport('reports', report.id) with fallback label "Untitled report".
+        quote: 'to: urls.inboxReport(''reports'', report.id),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-79e4c75b9cad3f66c11bc216a304754d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-79e4c75b9cad3f66c11bc216a304754d
+      - code: RV-UI-F-001512
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/scannerScoutDelivery.ts
+        symbol: scoutWebhookDestinationPayload
+        lines: 67-109
+        claim_type: fact
+        claim: >-
+          Names the webhook destination `${SCOUT_DESTINATION_NAME_PREFIX}${scoutLabel}` and describes it as sending each
+          digest the named Replay Vision scout files to a webhook.
+        quote: '        name: `${SCOUT_DESTINATION_NAME_PREFIX}${scoutLabel}`,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5a6cec32e15b647b53a3d057f93b9a0f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5a6cec32e15b647b53a3d057f93b9a0f
+      - code: RV-API-F-000168
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: ObservationLabelDayCountSerializer
+        lines: 566-569
+        claim_type: schema
+        claim: >-
+          ObservationLabelDayCountSerializer exposes `date` (DateField, UTC scan day), `up` (integer thumbs-up count),
+          and `down` (integer thumbs-down count).
+        quote: '    date = serializers.DateField(help_text="Day (UTC) the observed sessions were scanned.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-785bffdf5e78dd37f2609ad0f1218c14
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-785bffdf5e78dd37f2609ad0f1218c14
+      - code: RV-API-F-000170
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: ObservationLabelStatsSerializer
+        lines: 601-624
+        claim_type: schema
+        claim: >-
+          ObservationLabelStatsSerializer exposes `by_day` (list of ObservationLabelDayCountSerializer) over the last
+          `recent_days` days bucketed by session scan day, omitting days without labels.
+        quote: '    by_day = ObservationLabelDayCountSerializer('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9c72b041f8cd4620bfb767d4b27d5c95
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9c72b041f8cd4620bfb767d4b27d5c95
+      - code: RV-API-F-000171
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: ObservationLabelStatsSerializer
+        lines: 601-624
+        claim_type: schema
+        claim: >-
+          ObservationLabelStatsSerializer exposes `by_rating_day` (list of ObservationLabelDayCountSerializer) over the
+          last `recent_days` days bucketed by the day the rating was last set or changed, omitting days without rating
+          changes.
+        quote: '    by_rating_day = ObservationLabelDayCountSerializer('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9c72b041f8cd4620bfb767d4b27d5c95
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9c72b041f8cd4620bfb767d4b27d5c95
+      - code: RV-API-F-000172
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: ObservationLabelStatsSerializer
+        lines: 601-624
+        claim_type: schema
+        claim: >-
+          ObservationLabelStatsSerializer exposes `version_markers` (list of ObservationVersionMarkerSerializer) for
+          every scanner version that produced observations all-time.
+        quote: '    version_markers = ObservationVersionMarkerSerializer('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9c72b041f8cd4620bfb767d4b27d5c95
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9c72b041f8cd4620bfb767d4b27d5c95
+      - code: RV-API-F-000183
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: ObservationStatsSerializer
+        lines: 627-646
+        claim_type: schema
+        claim: ObservationStatsSerializer exposes `status_counts`, `coverage`, and `labels` aggregates for observations.
+        quote: '    status_counts = ObservationStatusCountsSerializer(help_text="Counts of observations by terminal status.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e2407678b520187a995288f6f134c8ce
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e2407678b520187a995288f6f134c8ce
+      - code: RV-API-F-000212
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: ReplayObservationLabelSerializer
+        lines: 193-208
+        claim_type: input
+        claim: >-
+          ReplayObservationLabelSerializer accepts is_correct (boolean) and optional feedback (string, allow_blank=True,
+          default "", max length 5000).
+        quote: '    is_correct = serializers.BooleanField('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0853fbff8f8b4f66eede5041b0d31eaf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0853fbff8f8b4f66eede5041b0d31eaf
+      - code: RV-API-F-000218
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: ReplayObservationSerializer.get_label
+        lines: 386-392
+        claim_type: schema
+        claim: 'Observation `label` returns `{"is_correct": ..., "feedback": ...}` when labeled, or `None` when unlabeled.'
+        quote: 'return {"is_correct": label.is_correct, "feedback": label.feedback}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-60bf0a29fbe0e9dd140b414f802e2c67
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-60bf0a29fbe0e9dd140b414f802e2c67
+      - code: RV-API-F-000237
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: ReplayObservationViewSet.label
+        lines: 1484-1586
+        claim_type: port
+        claim: >-
+          `POST label` creates or updates the team-shared label (`is_correct`, optional `feedback`) and emits
+          `replay_vision_observation_rated` only if `is_correct` or `feedback` changed.
+        quote: '"replay_vision_observation_rated",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a426647adbacd1a2e2500505925e4cd9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a426647adbacd1a2e2500505925e4cd9
+      - code: RV-API-F-000239
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: ReplayObservationViewSet.label
+        lines: 1484-1586
+        claim_type: port
+        claim: >-
+          `DELETE label` removes the observation's shared label and emits `replay_vision_observation_rating_removed`
+          when a label was deleted.
+        quote: '                    "replay_vision_observation_rating_removed",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a426647adbacd1a2e2500505925e4cd9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a426647adbacd1a2e2500505925e4cd9
+      - code: RV-API-F-000623
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/consensus.py
+        symbol: cell_consensus
+        lines: 43-57
+        claim_type: branch
+        claim: >-
+          cell_consensus returns None when fewer than MIN_LABELS labels are present or no majority answer is found;
+          otherwise it returns CellConsensus with questionId, type, agreement, and label_count.
+        quote: '    if len(labels) < MIN_LABELS:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-59b46bfa52f9060d6283cf91dcd41ee7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-59b46bfa52f9060d6283cf91dcd41ee7
+      - code: RV-API-F-000624
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/consensus.py
+        symbol: MIN_LABELS
+        lines: 15-15
+        claim_type: limit
+        claim: Benchmark cell consensus requires a minimum of MIN_LABELS = 2 labels.
+        quote: MIN_LABELS = 2
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-32ba776f40066ee3a6961e9e4417f7a9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-32ba776f40066ee3a6961e9e4417f7a9
+      - code: RV-API-F-000644
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/layout.py
+        symbol: BenchmarkLayout
+        lines: 22-56
+        claim_type: storage
+        claim: >-
+          BenchmarkLayout exposes manifest_key, questions_key, labels_key, and cases_key properties at
+          {root}/manifest.json, {root}/questions.json, {root}/labels.jsonl, and {root}/cases.jsonl.
+        quote: '        return f"{self.root}/manifest.json"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b574ea98ad21057b963bc6c60fba8b22
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b574ea98ad21057b963bc6c60fba8b22
+      - code: RV-API-F-000672
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/built_in_scans.py
+        symbol: BuiltInScanKey
+        lines: 16-17
+        claim_type: schema
+        claim: >-
+          BuiltInScanKey defines the choice SUMMARIZE_RECORDING with value "summarize_recording" and label "Summarize
+          recording".
+        quote: '    SUMMARIZE_RECORDING = "summarize_recording", "Summarize recording"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ea4111a5ddc5fcad7c6e2cefc74300bc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ea4111a5ddc5fcad7c6e2cefc74300bc
+      - code: RV-API-F-000759
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/gemini_client.py
+        symbol: _AsyncGatewayModels
+        lines: 103-108
+        claim_type: limit
+        claim: >-
+          Asynchronous Gemini gateway calls stream every request because buffered gateway calls are cut at 290s and long
+          scans exceed that limit.
+        quote: '    """Streams every call: the gateway cuts a buffered call at 290s and long scans run past that."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b33ee6f815826f116f12121399e0e2d8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b33ee6f815826f116f12121399e0e2d8
+      - code: RV-API-F-000760
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/gemini_client.py
+        symbol: _AsyncGatewayModels.generate_content
+        lines: 110-128
+        claim_type: wiring
+        claim: >-
+          `_AsyncGatewayModels.generate_content` invokes `generate_content_stream` with `_gateway_config(...,
+          self._base_properties)` and folds all streamed chunks via `assemble_stream`.
+        quote: stream = await self._models.generate_content_stream(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4af8e20fe930a2aedd533dcfcac987ef
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4af8e20fe930a2aedd533dcfcac987ef
+      - code: RV-API-F-000762
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/gemini_client.py
+        symbol: _SyncGatewayModels.generate_content
+        lines: 86-100
+        claim_type: wiring
+        claim: >-
+          `_SyncGatewayModels.generate_content` forwards `model`, `contents`, `config`, `posthog_distinct_id`,
+          `posthog_trace_id`, and `posthog_properties` through `_gateway_config` to
+          `self._client.models.generate_content`.
+        quote: config=_gateway_config(config, posthog_distinct_id, posthog_trace_id, posthog_properties),
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-74b520526e2548a7fa11c07fb8e7a36b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-74b520526e2548a7fa11c07fb8e7a36b
+      - code: RV-API-F-000763
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/gemini_client.py
+        symbol: <module>
+        lines: 1-12
+        claim_type: fact
+        claim: All Replay Vision Gemini API calls are routed through the AI gateway with no direct route to Google.
+        quote: >-
+          """Replay Vision's Gemini client. Every call goes through the AI gateway; there is no direct route to
+          Google."""
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d7b23c02c5d61cd4b8907dc514b1a11a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d7b23c02c5d61cd4b8907dc514b1a11a
+      - code: RV-API-F-000764
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/gemini_client.py
+        symbol: AI_PRODUCT
+        lines: 14-14
+        claim_type: default
+        claim: Replay Vision identifies itself to the AI gateway with `AI_PRODUCT = "replay_vision"`.
+        quote: AI_PRODUCT = "replay_vision"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-01ce63d725503da461243715b061b393
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-01ce63d725503da461243715b061b393
+      - code: RV-API-F-000765
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/gemini_client.py
+        symbol: assemble_stream
+        lines: 131-162
+        claim_type: error
+        claim: >-
+          `assemble_stream` raises `errors.ServerError` with HTTP 503 and message `"Gemini stream ended with no chunks"`
+          when the stream yields no chunks.
+        quote: 'raise errors.ServerError(503, {"error": {"code": 503, "message": "Gemini stream ended with no chunks"}})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ee218d6f418b1b933aaaa848effe4f42
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ee218d6f418b1b933aaaa848effe4f42
+      - code: RV-API-F-000766
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/gemini_client.py
+        symbol: assemble_stream
+        lines: 131-162
+        claim_type: fact
+        claim: >-
+          `assemble_stream` retains only candidate index `None` or `0`, concatenates `content.parts` in arrival order,
+          defaults candidate role to `"model"`, and preserves `usage_metadata` and `prompt_feedback` (returning no
+          candidates when a prompt is blocked).
+        quote: 'if candidate.index not in (None, 0):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ee218d6f418b1b933aaaa848effe4f42
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ee218d6f418b1b933aaaa848effe4f42
+      - code: RV-API-F-000767
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/gemini_client.py
+        symbol: gemini_files_client
+        lines: 28-30
+        claim_type: wiring
+        claim: >-
+          `gemini_files_client()` creates a raw GenAI client via `_gateway_client()` without `privacy_mode` or gateway
+          labels for deleting uploaded files.
+        quote: return _gateway_client()
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-75b8a3801ba5d1ca72f8dea65001bf5f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-75b8a3801ba5d1ca72f8dea65001bf5f
+      - code: RV-API-F-000769
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/gemini_client.py
+        symbol: replay_gemini_client
+        lines: 17-20
+        claim_type: wiring
+        claim: >-
+          `replay_gemini_client` routes Gemini calls through the AI gateway with `privacy_mode=True` and gateway labels
+          derived from `properties`.
+        quote: client = _gateway_client(properties=_gateway_labels(base_properties), privacy_mode=True)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6d86fb150d6d596b1a3f1df7059c7142
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6d86fb150d6d596b1a3f1df7059c7142
+      - code: RV-API-F-000770
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/gemini_client.py
+        symbol: ReplayGemini
+        lines: 45-55
+        claim_type: fact
+        claim: >-
+          ReplayGemini(raw, models) exposes raw (RawGenAIClient for files and caches) and models (_AsyncGatewayModels)
+          and provides async def aclose() to close both raw and raw.aio.
+        quote: '    async def aclose(self) -> None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0eb8abde97e90695b662f9430ed753bf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0eb8abde97e90695b662f9430ed753bf
+      - code: RV-API-F-000945
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: LABEL_OBSERVATION_TOOL_DESCRIPTION
+        lines: 2001-2011
+        claim_type: fact
+        claim: >-
+          Saves the team's shared verdict on an observation with optional written feedback, costing nothing and
+          triggering no rescan.
+        quote: Saves the team's shared verdict on that observation, with optional written context. It's how a scanner's
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4e6cff32485f170cc2d98c9bdd1853d0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4e6cff32485f170cc2d98c9bdd1853d0
+  - key: sec-learned-rules
+    title: Team learned rulesets and prompt refinement
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-setup-and-drafting
+      - sec-rating-and-feedback
+    summary: >-
+      Describes refreshing team learned rulesets from rated observations, filtering out URLs, emails, and UUID
+      identifiers from generated rules, and preserving existing rules if model calls time out or fail.
+    procedures:
+      - code: RV-API-PR-29
+        id: api-refresh-team-learned-rules
+        surface: api
+        surface_code: API
+        goal: Synthesize and persist updated project-wide and per-scanner learned rulesets from settled observation ratings.
+        entry: products/replay_vision/backend/learned_rules.py#refresh_team_learned_rules
+        steps:
+          - text: >-
+              Select eligible teams via due_teams where is_ai_data_processing_approved=True, no run occurred within
+              MIN_RUN_INTERVAL (30 minutes), and ratings newer than learned_rules_watermark (or FIRST_RUN_LOOKBACK of 90
+              days) have passed the 20-minute RATING_SETTLE_DELAY or reached RATING_BURST_SIZE (25).
+            facts:
+              - RV-API-F-000844
+              - RV-API-F-000845
+              - RV-API-F-000846
+              - RV-API-F-000856
+              - RV-API-F-000858
+              - RV-API-F-000860
+          - text: >-
+              Query up to MAX_NEW_RATINGS_PER_RUN (150) new ratings with a 1-minute RATING_COMMIT_GRACE window and up to
+              MAX_CONTEXT_RATINGS_PER_SCANNER (20) context ratings per scanner, truncating feedback to 600 chars,
+              reasoning to 2000 chars, and scanner prompts to 1200 chars.
+            facts:
+              - RV-API-F-000833
+              - RV-API-F-000836
+              - RV-API-F-000838
+              - RV-API-F-000851
+              - RV-API-F-000852
+              - RV-API-F-000859
+          - text: >-
+              Call gemini-3.8-flash (_RULES_MODEL) via gemini_text_models with privacy_mode=True and
+              _MODEL_CALL_TIMEOUT_MS (120,000 ms) to synthesize single-sentence rules under MAX_RULE_CHARS (300), capped
+              at 12 project rules and 12 rules per scanner.
+            facts:
+              - RV-API-F-000768
+              - RV-API-F-000835
+              - RV-API-F-000837
+              - RV-API-F-000853
+              - RV-API-F-000854
+              - RV-API-F-000855
+          - text: >-
+              Filter out personal data, URLs, emails, and UUID prefixes matching _IDENTIFIER as well as built-in scan
+              rules, while preserving existing rules with support of at least 3 ratings (PROTECTED_SUPPORT) and carrying
+              over evidence and contradicted_by observation IDs.
+            facts:
+              - RV-API-F-000834
+              - RV-API-F-000840
+              - RV-API-F-000847
+              - RV-API-F-000848
+              - RV-API-F-000849
+              - RV-API-F-000857
+          - text: >-
+              On success, atomically write the updated project and scanner ReplayVisionLearnedRuleset versions in
+              refresh_team_learned_rules and advance learned_rules_watermark to the last processed rating's updated_at.
+            facts:
+              - RV-API-F-000863
+        facts:
+          - RV-API-F-000844
+          - RV-API-F-000845
+          - RV-API-F-000846
+          - RV-API-F-000856
+          - RV-API-F-000858
+          - RV-API-F-000860
+          - RV-API-F-000833
+          - RV-API-F-000836
+          - RV-API-F-000838
+          - RV-API-F-000851
+          - RV-API-F-000852
+          - RV-API-F-000859
+          - RV-API-F-000768
+          - RV-API-F-000835
+          - RV-API-F-000837
+          - RV-API-F-000853
+          - RV-API-F-000854
+          - RV-API-F-000855
+          - RV-API-F-000834
+          - RV-API-F-000840
+          - RV-API-F-000847
+          - RV-API-F-000848
+          - RV-API-F-000849
+          - RV-API-F-000857
+          - RV-API-F-000863
+      - code: RV-API-PR-30
+        id: api-apply-learned-rules-to-scans
+        surface: api
+        surface_code: API
+        goal: >-
+          Snapshot active learned ruleset IDs on observations and inject formatted project and scanner rules into
+          subsequent scan prompts.
+        entry: products/replay_vision/backend/learned_rules.py#load_scan_rules
+        steps:
+          - text: >-
+              Call current_ruleset_ids when creating new observations to snapshot the latest project-level and
+              scanner-level learned ruleset IDs for the team and scanner.
+            facts:
+              - RV-API-F-000843
+              - RV-API-F-002207
+          - text: >-
+              Call load_scan_rules with the team and ruleset_ids to query canonical ReplayVisionLearnedRuleset rows and
+              partition rendered rules into project-wide and scanner-specific lists.
+            facts:
+              - RV-API-F-000839
+              - RV-API-F-000850
+          - text: >-
+              Inject the resulting frozen ScanRules lists—formatted as 'Encourage: …' or 'Avoid: …' lines—into
+              subsequent scan prompts to refine how the scanner question is applied without exposing rules to users.
+            facts:
+              - RV-API-F-000842
+              - RV-API-F-000864
+        facts:
+          - RV-API-F-000843
+          - RV-API-F-002207
+          - RV-API-F-000839
+          - RV-API-F-000850
+          - RV-API-F-000842
+          - RV-API-F-000864
+    unsupported_surfaces: []
+    refs:
+      - code: RV-API-F-000839
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: _SYSTEM_PROMPT
+        lines: 160-200
+        claim_type: branch
+        claim: >-
+          Learned rules are placed at project level when they apply to the product or multiple scanners, and at scanner
+          level when specific to one scanner's question; rules refine how a question is applied without changing it.
+        quote: '- Put a rule at project level when it is about the team''s product or holds for several scanners, such as how \'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-de466ebce28d8d202c62165fe5d3d06e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-de466ebce28d8d202c62165fe5d3d06e
+      - code: RV-API-F-000840
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: _SYSTEM_PROMPT
+        lines: 160-200
+        claim_type: guard
+        claim: >-
+          Learned rules exclude personal data, names, emails, IDs, URLs, session-specific values, and built-in scan
+          rules (such as masked/unrecorded canvas, iframes, or video, and unknown outcomes when recordings end early).
+        quote: '- Never put names, emails, ids, URLs, quotes of personal data, or session-specific values in a rule.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-de466ebce28d8d202c62165fe5d3d06e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-de466ebce28d8d202c62165fe5d3d06e
+      - code: RV-API-F-000841
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: _SYSTEM_PROMPT
+        lines: 160-200
+        claim_type: limit
+        claim: >-
+          Learned rules are capped at `MAX_PROJECT_RULES` at project level and `MAX_SCANNER_RULES` per scanner, and each
+          rule is a single imperative sentence of at most `MAX_RULE_CHARS` characters.
+        quote: '- Each rule is one imperative sentence of at most {MAX_RULE_CHARS} characters that a scanner can apply to a \'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-de466ebce28d8d202c62165fe5d3d06e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-de466ebce28d8d202c62165fe5d3d06e
+      - code: RV-API-F-000842
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: <module>
+        lines: 1-44
+        claim_type: fact
+        claim: >-
+          Learned rules distill team observation ratings (thumbs up/down and optional notes) into hidden project-wide
+          and per-scanner rulesets injected into later scan prompts without user visibility.
+        quote: 'Nobody reviews or sees the rules: the ratings are the only input a person gives.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8db1b32da34e72197ad5976e020ce659
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8db1b32da34e72197ad5976e020ce659
+      - code: RV-API-F-000845
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: due_teams
+        lines: 288-314
+        claim_type: schedule
+        claim: >-
+          A team becomes due for learned-rules refresh when it has ratings newer than its `learned_rules_watermark` (or
+          `FIRST_RUN_LOOKBACK` if unset) and either the newest rating is older than `RATING_SETTLE_DELAY` or pending
+          ratings reach `RATING_BURST_SIZE`, ordered by highest pending count first.
+        quote: .filter(Q(newest__lt=now - RATING_SETTLE_DELAY) | Q(pending__gte=RATING_BURST_SIZE))
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c6f06e2f03257b33a777b547fdac69ef
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c6f06e2f03257b33a777b547fdac69ef
+      - code: RV-API-F-000849
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: LearnedRule
+        lines: 92-106
+        claim_type: storage
+        claim: >-
+          LearnedRule evidence and contradicted_by lists store observation IDs that carry over across versions, and
+          re-rating an observation moves it between the lists.
+        quote: '    # Observation ids. A rating belongs to its observation, so a re-rated observation moves between the lists.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-15c4297bc77e717c109b515f09521e53
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-15c4297bc77e717c109b515f09521e53
+      - code: RV-API-F-000850
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: load_scan_rules
+        lines: 258-265
+        claim_type: storage
+        claim: >-
+          Scan rule loading queries canonical `ReplayVisionLearnedRuleset` rows for the team by `ruleset_ids` and
+          partitions rendered rules into project rules and scanner rules.
+        quote: rows = ReplayVisionLearnedRuleset.objects.for_team(team_id, canonical=True).filter(id__in=ruleset_ids)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a83e61f8b03f1ae6e9c4c7b0c721159a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a83e61f8b03f1ae6e9c4c7b0c721159a
+      - code: RV-API-F-000857
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: PROTECTED_SUPPORT
+        lines: 73-73
+        claim_type: limit
+        claim: Learned rules with support of at least 3 ratings are protected.
+        quote: PROTECTED_SUPPORT = 3
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7ac4313e4723ef6fd90dfe1f5016d5cc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7ac4313e4723ef6fd90dfe1f5016d5cc
+      - code: RV-API-F-000863
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: refresh_team_learned_rules
+        lines: 320-420
+        claim_type: storage
+        claim: >-
+          On success, `refresh_team_learned_rules` atomically writes updated project and scanner ruleset versions and
+          advances `learned_rules_watermark` to the last processed rating's `updated_at`.
+        quote: stamp_run(team.id, watermark=watermark)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f06f5c0dba3bfc841d43676d8bb86935
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f06f5c0dba3bfc841d43676d8bb86935
+      - code: RV-API-F-000864
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: ScanRules
+        lines: 228-233
+        claim_type: schema
+        claim: >-
+          ScanRules is a frozen class containing project and scanner rule text lists, formatted as 'Encourage: …' or
+          'Avoid: …' lines during scans.
+        quote: '    """The rule texts a scan includes, rendered as `Encourage: …` / `Avoid: …` lines."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-357f5bcb9ed96c2ea9c60ee722800de8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-357f5bcb9ed96c2ea9c60ee722800de8
+      - code: RV-API-F-002080
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/constants.py
+        symbol: ON_DEMAND_RESERVED_SCANNER_SLOTS
+        lines: 196-196
+        claim_type: limit
+        claim: 25 of each scanner's in-flight apply slots are reserved for on-demand admission.
+        quote: ON_DEMAND_RESERVED_SCANNER_SLOTS = 25
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-71c5654eedc3f1dc8592837f605fd075
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-71c5654eedc3f1dc8592837f605fd075
+      - code: RV-API-F-002081
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/constants.py
+        symbol: ON_DEMAND_RESERVED_TEAM_SLOTS
+        lines: 197-197
+        claim_type: limit
+        claim: 50 of each team's in-flight apply slots are reserved for on-demand admission.
+        quote: ON_DEMAND_RESERVED_TEAM_SLOTS = 50
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-519d3cad00825736e01e6dcd91b3e931
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-519d3cad00825736e01e6dcd91b3e931
+      - code: RV-API-F-002207
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/learned_rules.py
+        symbol: <module>
+        lines: 1-35
+        claim_type: schedule
+        claim: Observation ratings are periodically distilled into hidden rules included in subsequent scans.
+        quote: '"""Periodic distillation of observation ratings into the hidden rules scans include."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e207b02489d97435fb157c14ac5e7098
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e207b02489d97435fb157c14ac5e7098
+      - code: RV-API-F-002234
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/media_types.py
+        symbol: <module>
+        lines: 1-7
+        claim_type: fact
+        claim: >-
+          Each succeeded observation produces a thumbnail image, and summary chapters produce one frame image per
+          chapter.
+        quote: >-
+          """Types for the observation media workflow: a thumbnail per succeeded observation, plus a frame per summary
+          chapter."""
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-db82a067e156c2aaaf2451d69a64d4f8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-db82a067e156c2aaaf2451d69a64d4f8
+      - code: RV-API-F-002603
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/types.py
+        symbol: EmitObservationSignalInputs
+        lines: 319-325
+        claim_type: input
+        claim: >-
+          EmitObservationSignalInputs is a frozen Pydantic BaseModel taking team_id: int, observation_id: UUID,
+          exported_asset_id: int, and signals: list[SignalFinding] to emit PostHog Signals.
+        quote: '    """Input to the side-effect activity that emits the side-mission findings as PostHog Signals."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-28af12c82e91a74e816ea5b11c03570f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-28af12c82e91a74e816ea5b11c03570f
+      - code: RV-UI-F-000242
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/logics/observationRetry.ts
+        symbol: requestObservationRetry
+        lines: 9-27
+        claim_type: port
+        claim: >-
+          Calls visionObservationsRetryCreate(teamId, observationId), refreshes vision quota, and shows success toast
+          (default 'Retrying scan — the new observation will appear shortly.') or error toast 'Failed to retry
+          observation' with detail on failure.
+        quote: '        await visionObservationsRetryCreate(String(teamId), observationId)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-381fa63e24bf05ab63ff89535ae54f97
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-381fa63e24bf05ab63ff89535ae54f97
+      - code: RV-API-F-000001
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/activity_log_config.py
+        symbol: FIELD_EXCLUSIONS
+        lines: 49-60
+        claim_type: schema
+        claim: >-
+          Activity log diffs for ReplayScanner exclude machine-managed fields (replay_scanner_machine_fields) and
+          reverse relations observations, backfills, learned_rulesets, and alerts.
+        quote: '    "ReplayScanner": ['
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4bf7807b90bc779395648e58f352f98a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4bf7807b90bc779395648e58f352f98a
+      - code: RV-API-F-000641
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/layout.py
+        symbol: BenchmarkCase
+        lines: 8-19
+        claim_type: schema
+        claim: >-
+          BenchmarkCase is a frozen Pydantic BaseModel with fields case_id (UUID string matching
+          ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$), split (str | None), domain (str | None),
+          team_id (int), session_id (str), and product_context (str, defaulting to "").
+        quote: 'class BenchmarkCase(BaseModel, frozen=True):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3626d3a4bd69b38fe38d685eb3b8c8e5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3626d3a4bd69b38fe38d685eb3b8c8e5
+      - code: RV-API-F-000761
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/gemini_client.py
+        symbol: _SyncGatewayModels
+        lines: 79-84
+        claim_type: limit
+        claim: >-
+          Synchronous Gemini gateway calls use buffered responses and rely on text calls finishing within the gateway's
+          290s timeout.
+        quote: '    """Buffered, unlike the async path: text calls finish far inside the gateway''s 290s cut."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b824b6a832318030d95be980d1ce585e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b824b6a832318030d95be980d1ce585e
+      - code: RV-API-F-000768
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/gemini_client.py
+        symbol: gemini_text_models
+        lines: 23-25
+        claim_type: wiring
+        claim: >-
+          `gemini_text_models(timeout_ms=...)` creates a synchronous AI gateway client for text-only calls with
+          `privacy_mode=True` and the given `timeout_ms`.
+        quote: return _SyncGatewayModels(_gateway_client(privacy_mode=True, timeout_ms=timeout_ms))
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ec1d34e7de9a9ab592f8448aaed15b00
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ec1d34e7de9a9ab592f8448aaed15b00
+      - code: RV-API-F-000833
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: _FEEDBACK_CHARS
+        lines: 62-62
+        claim_type: limit
+        claim: User feedback text used for learned rules is limited to 600 characters (_FEEDBACK_CHARS).
+        quote: _FEEDBACK_CHARS = 600
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3bd72b5fff0b203b7c42be3968b4c49c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3bd72b5fff0b203b7c42be3968b4c49c
+      - code: RV-API-F-000834
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: _IDENTIFIER
+        lines: 85-85
+        claim_type: guard
+        claim: >-
+          Learned rules identifier filter matches HTTP/HTTPS URLs, www domains, email-like `@` addresses, and UUID
+          prefixes.
+        quote: _IDENTIFIER = re.compile(r"https?://|www\.|@|\b[0-9a-f]{8}-[0-9a-f]{4}-")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d7c358a114979c0bcdb2b744edf791cc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d7c358a114979c0bcdb2b744edf791cc
+      - code: RV-API-F-000835
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: _MODEL_CALL_TIMEOUT_MS
+        lines: 50-50
+        claim_type: limit
+        claim: Learned rules model calls time out after 120,000 ms.
+        quote: _MODEL_CALL_TIMEOUT_MS = 120_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-95efa35a18b3c1cfb10fea08d14992c1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-95efa35a18b3c1cfb10fea08d14992c1
+      - code: RV-API-F-000836
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: _REASONING_CHARS
+        lines: 61-61
+        claim_type: limit
+        claim: Observation reasoning text used for learned rules is limited to 2000 characters (_REASONING_CHARS).
+        quote: _REASONING_CHARS = 2000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-65b646435224aa6f7914e49be91b5ab2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-65b646435224aa6f7914e49be91b5ab2
+      - code: RV-API-F-000837
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: _RULES_MODEL
+        lines: 49-49
+        claim_type: default
+        claim: Learned rules synthesis uses the gemini-3.8-flash model.
+        quote: _RULES_MODEL = "gemini-3.8-flash"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-af252093047490f349a2641469feeb5a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-af252093047490f349a2641469feeb5a
+      - code: RV-API-F-000838
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: _SCANNER_PROMPT_CHARS
+        lines: 59-59
+        claim_type: limit
+        claim: Scanner prompt text used for learned rules is limited to 1200 characters (_SCANNER_PROMPT_CHARS).
+        quote: _SCANNER_PROMPT_CHARS = 1200
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b86cdf05f6406370c0884daf759edfd5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b86cdf05f6406370c0884daf759edfd5
+      - code: RV-API-F-000843
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: current_ruleset_ids
+        lines: 253-255
+        claim_type: storage
+        claim: >-
+          New observations snapshot the IDs of the latest project-level and scanner-level learned rulesets for the team
+          and scanner.
+        quote: '"""Ids of the project and scanner rulesets a new observation should run with, frozen into its snapshot."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fb53eaeb6759e8ed23550e2518617703
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fb53eaeb6759e8ed23550e2518617703
+      - code: RV-API-F-000844
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: due_teams
+        lines: 288-314
+        claim_type: guard
+        claim: >-
+          Learned-rules refresh only selects teams whose organization has `is_ai_data_processing_approved=True` and that
+          have not run within `MIN_RUN_INTERVAL`.
+        quote: .filter(updated_at__gt=now - FIRST_RUN_LOOKBACK, team__organization__is_ai_data_processing_approved=True)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c6f06e2f03257b33a777b547fdac69ef
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c6f06e2f03257b33a777b547fdac69ef
+      - code: RV-API-F-000846
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: FIRST_RUN_LOOKBACK
+        lines: 64-64
+        claim_type: limit
+        claim: The initial learned-rules run for a team looks back 90 days for ratings.
+        quote: FIRST_RUN_LOOKBACK = dt.timedelta(days=90)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4c632c147c8dcd12e85cfa3b37722421
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4c632c147c8dcd12e85cfa3b37722421
+      - code: RV-API-F-000847
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: LearnedRule
+        lines: 92-106
+        claim_type: fact
+        claim: LearnedRule.support returns the integer count of observation IDs in evidence.
+        quote: '    def support(self) -> int:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-15c4297bc77e717c109b515f09521e53
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-15c4297bc77e717c109b515f09521e53
+      - code: RV-API-F-000848
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: LearnedRule
+        lines: 92-106
+        claim_type: schema
+        claim: >-
+          LearnedRule is a frozen Pydantic model with id, text, kind ('encourage' | 'avoid'), basis ('written' |
+          'pattern'), evidence (list[str], default []), and contradicted_by (list[str], default []).
+        quote: '    kind: Literal["encourage", "avoid"]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-15c4297bc77e717c109b515f09521e53
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-15c4297bc77e717c109b515f09521e53
+      - code: RV-API-F-000851
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: MAX_CONTEXT_RATINGS_PER_SCANNER
+        lines: 58-58
+        claim_type: limit
+        claim: At most 20 context ratings per scanner are included in a learned-rules synthesis run.
+        quote: MAX_CONTEXT_RATINGS_PER_SCANNER = 20
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-837627e2b5b9db70720362c60f8445ac
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-837627e2b5b9db70720362c60f8445ac
+      - code: RV-API-F-000852
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: MAX_NEW_RATINGS_PER_RUN
+        lines: 56-56
+        claim_type: limit
+        claim: At most 150 new ratings are processed in a single learned-rules synthesis run.
+        quote: MAX_NEW_RATINGS_PER_RUN = 150
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ad76d765bd93a90219257416c4913376
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ad76d765bd93a90219257416c4913376
+      - code: RV-API-F-000853
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: MAX_PROJECT_RULES
+        lines: 52-52
+        claim_type: limit
+        claim: At most 12 project-wide learned rules are kept per team.
+        quote: MAX_PROJECT_RULES = 12
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-33e7ae1b96c300bed3441c66bcf7b4e5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-33e7ae1b96c300bed3441c66bcf7b4e5
+      - code: RV-API-F-000854
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: MAX_RULE_CHARS
+        lines: 54-54
+        claim_type: limit
+        claim: Each learned rule is limited to 300 characters.
+        quote: MAX_RULE_CHARS = 300
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5dd84c08ac54a394a64866f0181ff786
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5dd84c08ac54a394a64866f0181ff786
+      - code: RV-API-F-000855
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: MAX_SCANNER_RULES
+        lines: 53-53
+        claim_type: limit
+        claim: At most 12 learned rules are kept per scanner.
+        quote: MAX_SCANNER_RULES = 12
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e2f12f0814f9138db7fce8a16210605f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e2f12f0814f9138db7fce8a16210605f
+      - code: RV-API-F-000856
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: MIN_RUN_INTERVAL
+        lines: 70-70
+        claim_type: schedule
+        claim: Learned-rules synthesis runs at most once every 30 minutes per team.
+        quote: MIN_RUN_INTERVAL = dt.timedelta(minutes=30)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-199467f9a20f97f77d641d1649ed9085
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-199467f9a20f97f77d641d1649ed9085
+      - code: RV-API-F-000858
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: RATING_BURST_SIZE
+        lines: 67-67
+        claim_type: limit
+        claim: A burst of 25 ratings triggers learned-rules synthesis.
+        quote: RATING_BURST_SIZE = 25
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2fac4f56633b42393af35779c69ce8c8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2fac4f56633b42393af35779c69ce8c8
+      - code: RV-API-F-000859
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: RATING_COMMIT_GRACE
+        lines: 68-68
+        claim_type: limit
+        claim: Learned-rules synthesis allows a 1-minute commit grace window when querying ratings.
+        quote: RATING_COMMIT_GRACE = dt.timedelta(minutes=1)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-09b15fb4176f469894eb2ef6da437b2c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-09b15fb4176f469894eb2ef6da437b2c
+      - code: RV-API-F-000860
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/learned_rules.py
+        symbol: RATING_SETTLE_DELAY
+        lines: 66-66
+        claim_type: schedule
+        claim: Ratings wait through a 20-minute settle delay before learned-rules synthesis processes them.
+        quote: RATING_SETTLE_DELAY = dt.timedelta(minutes=20)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-78fdfd0708cd1eef472e8c6c2c592681
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-78fdfd0708cd1eef472e8c6c2c592681
+  - key: sec-benchmarks
+    title: Accuracy benchmarks and labeling exports
+    kind: workflow
+    status: stable
+    prereqs: []
+    summary: >-
+      Covers fetching labeled question snapshots from the labeling export API, skipping recordings that fail
+      rasterization due to missing snapshots or excessive size, and writing benchmark evaluation manifests.
+    procedures:
+      - code: RV-API-PR-31
+        id: api-fetch-labeling-snapshot
+        surface: api
+        surface_code: API
+        goal: >-
+          Fetch labeled questions and recording snapshots from the labeling export API and build version-matched
+          consensus benchmarks.
+        entry: >-
+          LabelingExportClient.snapshot (GET /v1/admin/exports/benchmark/questions, GET
+          /v1/admin/exports/benchmark/recordings)
+        steps:
+          - text: >-
+              Initialize LabelingExportClient targeting '<base_url>/v1/admin/exports/benchmark' using
+              REPLAY_VISION_BENCHMARK_LABELING_URL, Bearer authentication, user-agent 'posthog-replay-vision-benchmark',
+              a 10-second connect timeout and 300-second read timeout, and automatic HTTP 429 retries (up to 4 times
+              with exponential backoff starting at 5 seconds).
+            facts:
+              - RV-API-F-000633
+              - RV-API-F-000627
+              - RV-API-F-000634
+          - text: >-
+              Call LabelingExportClient.snapshot to fetch GET /questions and paginate GET /recordings with limit=200
+              (_PAGE_SIZE) and the after cursor until next is None, verifying that every response schemaVersion equals
+              EXPORT_SCHEMA_VERSION (1).
+            facts:
+              - RV-API-F-000638
+              - RV-API-F-000637
+              - RV-API-F-000626
+              - RV-API-F-000630
+              - RV-API-F-000635
+          - text: >-
+              Build the snapshot with build_snapshot, skipping recordings unless idKind is 'real', teamRef is numeric,
+              and sessionRef is non-empty, and pooling only labels whose questionVersion matches the current question
+              version using SPAN_JOIN_TOLERANCE_MS = 2000 milliseconds.
+            facts:
+              - RV-API-F-000628
+              - RV-API-F-000629
+              - RV-API-F-000625
+        facts:
+          - RV-API-F-000633
+          - RV-API-F-000627
+          - RV-API-F-000634
+          - RV-API-F-000638
+          - RV-API-F-000637
+          - RV-API-F-000626
+          - RV-API-F-000630
+          - RV-API-F-000635
+          - RV-API-F-000628
+          - RV-API-F-000629
+          - RV-API-F-000625
+      - code: RV-API-PR-32
+        id: api-build-benchmark-manifest
+        surface: api
+        surface_code: API
+        goal: >-
+          Stream playable benchmark recordings, rasterize eligible cases into S3, and write the benchmark evaluation
+          manifest.
+        entry: LabelingExportClient.playable (GET /recordings/{recording_id}/playable) and write_benchmark_manifest_activity
+        steps:
+          - text: >-
+              Initialize BenchmarkLayout(version) from settings.REPLAY_VISION_BENCHMARK_BUCKET and
+              '{settings.REPLAY_VISION_BENCHMARK_PREFIX}/{version}', validating that each BenchmarkCase has a lowercase
+              hyphenated UUID case_id and optional product_context (default "").
+            facts:
+              - RV-API-F-000643
+              - RV-API-F-000642
+              - RV-API-F-000640
+              - RV-API-F-000639
+          - text: >-
+              Call LabelingExportClient.playable to stream GET /recordings/{recording_id}/playable, reading
+              x-benchmark-image-refs and x-benchmark-images-resolved headers (default 0) and decompressing the gzipped
+              body in 1 MiB increments via GzipBody.read (which raises OSError if the stream ends before its gzip
+              trailer).
+            facts:
+              - RV-API-F-000636
+              - RV-API-F-000631
+              - RV-API-F-000632
+          - text: >-
+              Build RasterizationActivityInput via benchmark_render_input with output_format="mp4", source_s3_uri set to
+              layout.events_uri(case_id), and BENCHMARK_RENDER_TEAM_ID = 1.
+            facts:
+              - RV-API-F-001805
+              - RV-API-F-001806
+          - text: >-
+              Handle skipped or already-built cases ('BenchmarkCaseSkipped', 'BenchmarkCaseAlreadyBuilt') and ineligible
+              sessions (such as no_snapshots, too_large, no_recording, too_short, too_inactive, too_long, no_events),
+              then write the benchmark manifest with built_at recorded in ISO 8601 format via
+              write_benchmark_manifest_activity.
+            facts:
+              - RV-API-F-001988
+              - RV-API-F-001989
+              - RV-API-F-001180
+              - RV-API-F-000705
+              - RV-API-F-001811
+        facts:
+          - RV-API-F-000643
+          - RV-API-F-000642
+          - RV-API-F-000640
+          - RV-API-F-000639
+          - RV-API-F-000636
+          - RV-API-F-000631
+          - RV-API-F-000632
+          - RV-API-F-001805
+          - RV-API-F-001806
+          - RV-API-F-001988
+          - RV-API-F-001989
+          - RV-API-F-001180
+          - RV-API-F-000705
+          - RV-API-F-001811
+    unsupported_surfaces: []
+    refs:
+      - code: RV-API-F-000704
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/error_kinds.py
+        symbol: IneligibleSessionKind
+        lines: 6-29
+        claim_type: control
+        claim: >-
+          Sessions with IneligibleSessionKind.NO_SNAPSHOTS ("no_snapshots") are accepted by the retry endpoint and
+          offered a retry in the UI.
+        quote: '    # backfill landing late), so the retry endpoint accepts ineligible rows and the UI offers a retry here.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-31937cb9bb20c4983ab7921be6986fcc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-31937cb9bb20c4983ab7921be6986fcc
+      - code: RV-API-F-001180
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/observation_requests.py
+        symbol: _INELIGIBLE_REASONS
+        lines: 648-656
+        claim_type: error
+        claim: >-
+          Ineligible sessions report distinct reasons for NO_RECORDING, NO_SNAPSHOTS, TOO_SHORT, TOO_INACTIVE, TOO_LONG,
+          TOO_LARGE, and NO_EVENTS.
+        quote: 'IneligibleSessionKind.NO_RECORDING: "No recording was found for this session.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b4d0ce2479db7ed0da20a57efdb85958
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b4d0ce2479db7ed0da20a57efdb85958
+      - code: RV-API-F-000625
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/consensus.py
+        symbol: SPAN_JOIN_TOLERANCE_MS
+        lines: 17-17
+        claim_type: limit
+        claim: Benchmark span consensus uses a join tolerance of SPAN_JOIN_TOLERANCE_MS = 2000 milliseconds.
+        quote: SPAN_JOIN_TOLERANCE_MS = 2_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b4f7243ec774399dfcc6b5046a3b1cd5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b4f7243ec774399dfcc6b5046a3b1cd5
+      - code: RV-API-F-000626
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/labeling_api.py
+        symbol: _PAGE_SIZE
+        lines: 27-27
+        claim_type: default
+        claim: LabelingExportClient paginates /recordings with a default page size of _PAGE_SIZE = 200.
+        quote: _PAGE_SIZE = 200
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-440a6e2707f605d4e7ea3b4af35853ac
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-440a6e2707f605d4e7ea3b4af35853ac
+      - code: RV-API-F-000627
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/labeling_api.py
+        symbol: _TIMEOUT
+        lines: 29-29
+        claim_type: default
+        claim: LabelingExportClient uses a 10-second connect timeout and 300-second read timeout.
+        quote: _TIMEOUT = (10, 300)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-34ea56a99a6f52481e2b74e7c0d0d6ab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-34ea56a99a6f52481e2b74e7c0d0d6ab
+      - code: RV-API-F-000628
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/labeling_api.py
+        symbol: build_snapshot
+        lines: 136-187
+        claim_type: guard
+        claim: >-
+          Benchmark snapshot building skips recordings unless idKind is 'real', teamRef is numeric, and sessionRef is
+          non-empty.
+        quote: '        if recording["idKind"] != "real" or not (recording["teamRef"] or "").isdigit() or not recording["sessionRef"]:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ae1763bc49c00fbc7d89dea661496b6a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ae1763bc49c00fbc7d89dea661496b6a
+      - code: RV-API-F-000629
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/labeling_api.py
+        symbol: build_snapshot
+        lines: 136-187
+        claim_type: guard
+        claim: Benchmark snapshot consensus only pools labels whose questionVersion matches the current question version.
+        quote: '            if question is not None and label["questionVersion"] == question.version:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ae1763bc49c00fbc7d89dea661496b6a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ae1763bc49c00fbc7d89dea661496b6a
+      - code: RV-API-F-000630
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/labeling_api.py
+        symbol: EXPORT_SCHEMA_VERSION
+        lines: 26-26
+        claim_type: limit
+        claim: LabelingExportClient requires labeling export API responses to use EXPORT_SCHEMA_VERSION = 1.
+        quote: EXPORT_SCHEMA_VERSION = 1
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0c05042c05b2d643417149796e06cdf3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0c05042c05b2d643417149796e06cdf3
+      - code: RV-API-F-000631
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/labeling_api.py
+        symbol: GzipBody
+        lines: 43-55
+        claim_type: error
+        claim: GzipBody decodes a gzipped export stream as it is read and fails if the stream ends before its gzip trailer.
+        quote: '    """A gzip response body, decoded as it is read, that fails on one ending before its trailer.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f401dea1c962cb1b8f91ada114771c9b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f401dea1c962cb1b8f91ada114771c9b
+      - code: RV-API-F-000632
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/labeling_api.py
+        symbol: GzipBody.read
+        lines: 57-68
+        claim_type: error
+        claim: >-
+          GzipBody.read streams and decompresses playable recording chunks in 1 MiB increments and raises OSError if the
+          stream ends before the gzip trailer.
+        quote: '                raise OSError("the playable export ended before its gzip trailer")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cb7945a3a24a97ffa103e7b4b4f153e3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cb7945a3a24a97ffa103e7b4b4f153e3
+      - code: RV-API-F-000633
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/labeling_api.py
+        symbol: LabelingExportClient
+        lines: 79-88
+        claim_type: wiring
+        claim: >-
+          LabelingExportClient targets '<base_url>/v1/admin/exports/benchmark' with Bearer authentication and user-agent
+          'posthog-replay-vision-benchmark', requiring REPLAY_VISION_BENCHMARK_LABELING_URL and
+          REPLAY_VISION_BENCHMARK_LABELING_TOKEN settings in from_settings().
+        quote: '        self.base = base_url.rstrip("/") + "/v1/admin/exports/benchmark"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6ab220fef3414840ca95234152a22e68
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6ab220fef3414840ca95234152a22e68
+      - code: RV-API-F-000634
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/labeling_api.py
+        symbol: LabelingExportClient._get
+        lines: 90-100
+        claim_type: control
+        claim: >-
+          LabelingExportClient._get retries HTTP 429 responses up to 4 times with exponential backoff starting at 5
+          seconds.
+        quote: '            if response.status_code != 429 or attempt == _BUSY_RETRIES:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-40b197734d57cdf3204ba38fce7d1b88
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-40b197734d57cdf3204ba38fce7d1b88
+      - code: RV-API-F-000635
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/labeling_api.py
+        symbol: LabelingExportClient._json
+        lines: 102-108
+        claim_type: guard
+        claim: >-
+          LabelingExportClient._json raises ValueError if the response schemaVersion does not equal
+          EXPORT_SCHEMA_VERSION (1).
+        quote: '        if body.get("schemaVersion") != EXPORT_SCHEMA_VERSION:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-129bfbc7b2343f8fcdaafdab7bb0d970
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-129bfbc7b2343f8fcdaafdab7bb0d970
+      - code: RV-API-F-000636
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/labeling_api.py
+        symbol: LabelingExportClient.playable
+        lines: 122-133
+        claim_type: port
+        claim: >-
+          LabelingExportClient.playable streams GET /recordings/{recording_id}/playable as a gzipped body and reads
+          x-benchmark-image-refs and x-benchmark-images-resolved headers (default 0).
+        quote: '        response = self._get(f"/recordings/{recording_id}/playable", stream=True)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ab425c52f0158c2c0b728d097607078e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ab425c52f0158c2c0b728d097607078e
+      - code: RV-API-F-000637
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/labeling_api.py
+        symbol: LabelingExportClient.snapshot
+        lines: 110-120
+        claim_type: port
+        claim: LabelingExportClient.snapshot paginates GET /recordings using limit=200 and after cursor until next is None.
+        quote: '            page = self._json("/recordings", params)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-965d4e6abd92c3b8a852abe72fc23246
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-965d4e6abd92c3b8a852abe72fc23246
+      - code: RV-API-F-000638
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/labeling_api.py
+        symbol: LabelingExportClient.snapshot
+        lines: 110-120
+        claim_type: port
+        claim: LabelingExportClient.snapshot fetches GET /questions from the labeling export API.
+        quote: '        questions = self._json("/questions")["questions"]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-965d4e6abd92c3b8a852abe72fc23246
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-965d4e6abd92c3b8a852abe72fc23246
+      - code: RV-API-F-000639
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/layout.py
+        symbol: BenchmarkCase
+        lines: 8-19
+        claim_type: default
+        claim: BenchmarkCase.product_context defaults to an empty string "".
+        quote: '    product_context: str = ""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3626d3a4bd69b38fe38d685eb3b8c8e5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3626d3a4bd69b38fe38d685eb3b8c8e5
+      - code: RV-API-F-000640
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/layout.py
+        symbol: BenchmarkCase
+        lines: 8-19
+        claim_type: guard
+        claim: >-
+          BenchmarkCase.case_id only accepts lowercase hyphenated UUID strings matching
+          ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$.
+        quote: '    case_id: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3626d3a4bd69b38fe38d685eb3b8c8e5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3626d3a4bd69b38fe38d685eb3b8c8e5
+      - code: RV-API-F-000642
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/layout.py
+        symbol: BenchmarkLayout
+        lines: 22-56
+        claim_type: storage
+        claim: >-
+          BenchmarkLayout provides case_prefix(case_id) returning {root}/cases/{case_id}, plus events_key, inputs_key,
+          status_key, and events_uri(case_id) returning s3://{bucket}/{events_key(case_id)}.
+        quote: '        return f"s3://{self.bucket}/{self.events_key(case_id)}"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b574ea98ad21057b963bc6c60fba8b22
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b574ea98ad21057b963bc6c60fba8b22
+      - code: RV-API-F-000643
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/benchmark/layout.py
+        symbol: BenchmarkLayout
+        lines: 22-56
+        claim_type: storage
+        claim: >-
+          BenchmarkLayout(version) initializes bucket from settings.REPLAY_VISION_BENCHMARK_BUCKET and root as
+          "{settings.REPLAY_VISION_BENCHMARK_PREFIX}/{version}".
+        quote: '        self.root = f"{settings.REPLAY_VISION_BENCHMARK_PREFIX}/{version}"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b574ea98ad21057b963bc6c60fba8b22
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b574ea98ad21057b963bc6c60fba8b22
+      - code: RV-API-F-000705
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/error_kinds.py
+        symbol: IneligibleSessionKind
+        lines: 6-29
+        claim_type: error
+        claim: >-
+          IneligibleSessionKind defines non-failure session exclusion reasons: "no_recording", "too_short",
+          "too_inactive", "too_long", "no_events", "no_snapshots", "too_large", "not_exposed", and
+          "experiment_unresolved".
+        quote: 'class IneligibleSessionKind(StrEnum):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-31937cb9bb20c4983ab7921be6986fcc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-31937cb9bb20c4983ab7921be6986fcc
+      - code: RV-API-F-001805
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/benchmark.py
+        symbol: benchmark_render_input
+        lines: 49-58
+        claim_type: input
+        claim: >-
+          Constructs RasterizationActivityInput for a benchmark case with output_format="mp4" and source_s3_uri set to
+          layout.events_uri(case_id).
+        quote: output_format="mp4",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4b54aa2a57775bd0b21d9f9b8ab2e4ea
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4b54aa2a57775bd0b21d9f9b8ab2e4ea
+      - code: RV-API-F-001806
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/benchmark.py
+        symbol: BENCHMARK_RENDER_TEAM_ID
+        lines: 39-39
+        claim_type: default
+        claim: Uses team ID 1 (BENCHMARK_RENDER_TEAM_ID) for benchmark recording renders.
+        quote: BENCHMARK_RENDER_TEAM_ID = 1
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a1738758090d2ab466adab44c898aa82
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a1738758090d2ab466adab44c898aa82
+      - code: RV-API-F-001811
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/benchmark.py
+        symbol: write_benchmark_manifest_activity
+        lines: 195-199
+        claim_type: fact
+        claim: >-
+          Records built_at using the Temporal activity's current_attempt_scheduled_time in ISO 8601 format when writing
+          the benchmark manifest.
+        quote: built_at = activity.info().current_attempt_scheduled_time.isoformat()
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-45db4a6718327c7d408b1328f6ab5937
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-45db4a6718327c7d408b1328f6ab5937
+      - code: RV-API-F-001988
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/benchmark_types.py
+        symbol: BENCHMARK_CASE_ALREADY_BUILT_ERROR_TYPE
+        lines: 17-17
+        claim_type: error
+        claim: Benchmark case already-built error type identifier is "BenchmarkCaseAlreadyBuilt".
+        quote: BENCHMARK_CASE_ALREADY_BUILT_ERROR_TYPE = "BenchmarkCaseAlreadyBuilt"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-85f89a3df38621dcfc121086d593787e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-85f89a3df38621dcfc121086d593787e
+      - code: RV-API-F-001989
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/benchmark_types.py
+        symbol: BENCHMARK_CASE_SKIPPED_ERROR_TYPE
+        lines: 15-15
+        claim_type: error
+        claim: Benchmark case skipped error type identifier is "BenchmarkCaseSkipped".
+        quote: BENCHMARK_CASE_SKIPPED_ERROR_TYPE = "BenchmarkCaseSkipped"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a569672bc775e9bec72bde1cd8288d98
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a569672bc775e9bec72bde1cd8288d98

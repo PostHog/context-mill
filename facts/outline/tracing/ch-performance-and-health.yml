@@ -1,0 +1,1310 @@
+key: ch-performance-and-health
+title: Service Health, Latency & Code Performance
+status: stable
+prereqs:
+  - ch-instrumentation-and-ingestion
+intro: >-
+  Monitor service regressions against baseline periods, analyze latency distributions with percentiles and heatmaps, and
+  measure code-level symbol timings.
+sections:
+  - key: sec-service-health-and-regressions
+    title: Service Health & Operation Aggregations
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-otlp-setup-and-ingestion
+      - sec-sdk-span-lifecycle-and-export
+    summary: >-
+      Evaluate service throughput, error rates, p50/p95/p99 latency, and regression statuses (silent, regressed,
+      degraded, recovered, improved) against previous periods, days, or weeks across UI, API, and MCP tools.
+    procedures:
+      - code: TR-API-PR-17
+        id: api-query-span-aggregations
+        surface: api
+        surface_code: API
+        goal: Query aggregated span performance metrics and regression health statuses across services and endpoints.
+        entry: TraceSpansAggregationQueryRunner (TraceSpansAggregationQuery)
+        steps:
+          - text: >-
+              Configure TraceSpansAggregationQuery with dateRange (evaluated in UTC at a 1-minute IntervalType.MINUTE),
+              optional filterGroup and serviceNames, and optional compareFilter for parallel comparison-window
+              execution.
+            facts:
+              - TR-API-F-000003
+              - TR-API-F-000008
+              - TR-API-F-000006
+          - text: >-
+              Set pagination using limit (clamped between 1 and _ROW_LIMIT, defaulting to _ROW_LIMIT) and offset (at
+              least 0), and set groupByEndpoint to true to scope and group results by endpoint name instead of raw span
+              name.
+            facts:
+              - TR-API-F-000013
+              - TR-API-F-000014
+              - TR-API-F-000015
+          - text: >-
+              Enable includeHealth to assign each AggregatedSpanRow a SpanHealthStatus (health_status) and
+              health_reason; if compareFilter is omitted, the runner uses the previous period as the baseline, sets
+              response compare to None, and restricts the baseline query to the current page's (service_name, name)
+              pairs.
+            facts:
+              - TR-API-F-000018
+              - TR-API-F-000020
+              - TR-API-F-000021
+              - TR-API-F-000023
+          - text: >-
+              Execute the query against Workload.LOGS and read TraceSpansAggregationQueryResponse (results, compare, and
+              resolved_date_range); async status checks use TRACING_QUERY_STATUS_LABEL ("tracing-spans") to re-verify
+              tracing access.
+            facts:
+              - TR-API-F-000002
+              - TR-API-F-000005
+              - TR-API-F-000009
+              - TR-API-F-000019
+              - TR-API-F-000150
+        facts:
+          - TR-API-F-000003
+          - TR-API-F-000008
+          - TR-API-F-000006
+          - TR-API-F-000013
+          - TR-API-F-000014
+          - TR-API-F-000015
+          - TR-API-F-000018
+          - TR-API-F-000020
+          - TR-API-F-000021
+          - TR-API-F-000023
+          - TR-API-F-000002
+          - TR-API-F-000005
+          - TR-API-F-000009
+          - TR-API-F-000019
+          - TR-API-F-000150
+      - code: TR-API-PR-18
+        id: api-run-service-health-query
+        surface: api
+        surface_code: API
+        goal: >-
+          Run a service health query via the tracing facade to rank services or entry spans by status, error rate, p95
+          latency, throughput, or error count.
+        entry: 'run_service_health_query(*, team, params: ServiceHealthParams)'
+        steps:
+          - text: >-
+              Construct a frozen ServiceHealthParams instance with optional date_from (default "-1h"), date_to (default
+              None), environment, and service_names filters.
+            facts:
+              - TR-API-F-000145
+              - TR-API-F-000146
+              - TR-API-F-000149
+          - text: >-
+              Set span_scope (default ServiceHealthSpanScope.ENTRY), limit (default 25), and order_by (default
+              ServiceHealthOrderBy.STATUS; options: "status", "error_rate", "p95", "throughput", "error_count").
+            facts:
+              - TR-API-F-000147
+              - TR-API-F-000153
+          - text: >-
+              Configure compare using ServiceHealthCompare (default PREVIOUS_PERIOD; modes: "none", "previous_period",
+              "previous_day", "previous_week", "custom") along with optional compare_date_from and compare_date_to
+              strings or ServiceHealthBaseline modes.
+            facts:
+              - TR-API-F-000148
+              - TR-API-F-000151
+              - TR-API-F-000152
+          - text: >-
+              Call run_service_health_query(*, team, params=...) to execute the query and use
+              service_health_byte_cap_message(*, team, params=...) when formatting byte-cap messages.
+            facts:
+              - TR-API-F-000141
+              - TR-API-F-000143
+        facts:
+          - TR-API-F-000145
+          - TR-API-F-000146
+          - TR-API-F-000149
+          - TR-API-F-000147
+          - TR-API-F-000153
+          - TR-API-F-000148
+          - TR-API-F-000151
+          - TR-API-F-000152
+          - TR-API-F-000141
+          - TR-API-F-000143
+    unsupported_surfaces: []
+    refs:
+      - code: TR-API-F-000006
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: _SpanAggregationMixin._run_with_compare
+        lines: 157-176
+        claim_type: fact
+        claim: >-
+          When a comparison window is configured, span aggregation queries execute the primary and comparison period
+          queries in parallel.
+        quote: '"""Run primary window, and comparison window in parallel when configured."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7e3ae0da88f91aaab1b4fc1c124505d0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7e3ae0da88f91aaab1b4fc1c124505d0
+      - code: TR-UI-F-000715
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/TracingScene.tsx
+        symbol: TracingSceneContents
+        lines: 97-458
+        claim_type: fact
+        claim: >-
+          The Tracing scene renders title "Tracing" with description "Monitor and analyze distributed traces to
+          understand service performance and debug issues." and "Feedback" and "Documentation" action buttons.
+        quote: description="Monitor and analyze distributed traces to understand service performance and debug issues."
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c84e54975a673310a109b44fc2eda90d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c84e54975a673310a109b44fc2eda90d
+      - code: TR-API-F-000002
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: _SpanAggregationMixin
+        lines: 75-207
+        claim_type: guard
+        claim: query_status_labels returns [TRACING_QUERY_STATUS_LABEL] so async result retrieval re-checks tracing access.
+        quote: return [TRACING_QUERY_STATUS_LABEL]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-570bb69d97880fb643b2062bf8481b8c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-570bb69d97880fb643b2062bf8481b8c
+      - code: TR-API-F-000003
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: _SpanAggregationMixin
+        lines: 75-207
+        claim_type: input
+        claim: >-
+          Span aggregation query runners accept shared query fields dateRange, compareFilter, filterGroup, and
+          serviceNames.
+        quote: (``dateRange``, ``compareFilter``, ``filterGroup``, ``serviceNames``) and that
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-570bb69d97880fb643b2062bf8481b8c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-570bb69d97880fb643b2062bf8481b8c
+      - code: TR-API-F-000005
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: _SpanAggregationMixin._run_period
+        lines: 178-191
+        claim_type: port
+        claim: Span aggregation queries execute against Workload.LOGS using the query's kind as query_type.
+        quote: workload=Workload.LOGS,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a8bbf4012879d523ad2d98431e6ca2a0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a8bbf4012879d523ad2d98431e6ca2a0
+      - code: TR-API-F-000008
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: _SpanAggregationMixin.query_date_range
+        lines: 108-117
+        claim_type: default
+        claim: Span aggregation queries evaluate dateRange in UTC with a 1-minute interval (IntervalType.MINUTE).
+        quote: interval=IntervalType.MINUTE,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-59120a58a300c19c7305421f9ce216d5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-59120a58a300c19c7305421f9ce216d5
+      - code: TR-API-F-000009
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: _SpanAggregationMixin.settings
+        lines: 142-150
+        claim_type: default
+        claim: >-
+          Span aggregation queries run without a max_bytes_to_read cap or read_overflow_mode, and disable
+          allow_experimental_object_type, allow_experimental_join_condition, and transform_null_in.
+        quote: max_bytes_to_read=None,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-edf520661fecf2a3f1a46110d1b95b2a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-edf520661fecf2a3f1a46110d1b95b2a
+      - code: TR-API-F-000013
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansAggregationQueryRunner
+        lines: 210-234
+        claim_type: port
+        claim: >-
+          TraceSpansAggregationQueryRunner handles TraceSpansAggregationQuery, caches
+          CachedTraceSpansAggregationQueryResponse, and includes limit and offset in get_cache_payload().
+        quote: 'return {**super().get_cache_payload(), "limit": self._limit, "offset": self._offset}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-96ea364dd0e456052f836769ba22685b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-96ea364dd0e456052f836769ba22685b
+      - code: TR-API-F-000014
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansAggregationQueryRunner.__init__
+        lines: 214-230
+        claim_type: limit
+        claim: >-
+          TraceSpansAggregationQueryRunner clamps limit between 1 and _ROW_LIMIT (defaulting to _ROW_LIMIT), clamps
+          offset to at least 0, disables convertToProjectTimezone, and uses PropertyGroupsMode.OPTIMIZED.
+        quote: self._limit = _ROW_LIMIT if limit is None else max(1, min(limit, _ROW_LIMIT))
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7ab360213e038db299356e7baa929f14
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7ab360213e038db299356e7baa929f14
+      - code: TR-API-F-000015
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansAggregationQueryRunner._build_query
+        lines: 293-369
+        claim_type: branch
+        claim: >-
+          When groupByEndpoint is true on TraceSpansAggregationQuery, results are scoped to endpoint spans and grouped
+          by endpoint name instead of raw span name.
+        quote: 'if self.query.groupByEndpoint:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0191b89132d7d08ce3df57a8f508abd2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0191b89132d7d08ce3df57a8f508abd2
+      - code: TR-API-F-000018
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansAggregationQueryRunner._calculate
+        lines: 261-273
+        claim_type: branch
+        claim: >-
+          When includeHealth is enabled without compareFilter.compare, TraceSpansAggregationQueryResponse sets compare
+          to None.
+        quote: 'if not (self.query.compareFilter and self.query.compareFilter.compare):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6300ecc6d0c09e4ced29b2b3256e5d4d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6300ecc6d0c09e4ced29b2b3256e5d4d
+      - code: TR-API-F-000019
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansAggregationQueryRunner._calculate
+        lines: 261-273
+        claim_type: schema
+        claim: >-
+          TraceSpansAggregationQueryRunner returns TraceSpansAggregationQueryResponse containing results, compare, and
+          resolved_date_range (date_from, date_to).
+        quote: return TraceSpansAggregationQueryResponse(
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6300ecc6d0c09e4ced29b2b3256e5d4d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6300ecc6d0c09e4ced29b2b3256e5d4d
+      - code: TR-API-F-000020
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansAggregationQueryRunner._classify
+        lines: 275-291
+        claim_type: fact
+        claim: >-
+          When includeHealth is enabled, each AggregatedSpanRow receives a SpanHealthStatus (health_status) and
+          health_reason compared against the baseline; silent status never fires for aggregated rows.
+        quote: row.health_status = SpanHealthStatus(status.value)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f62c98d5bd0ede07a23b32c2279bd04f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f62c98d5bd0ede07a23b32c2279bd04f
+      - code: TR-API-F-000021
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansAggregationQueryRunner._compare_query_date_range
+        lines: 236-247
+        claim_type: branch
+        claim: >-
+          When includeHealth is true on TraceSpansAggregationQuery and no compareFilter is set, the runner automatically
+          uses the previous period as the health baseline.
+        quote: 'if compare_range is None and self.query.includeHealth:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-db3d032602002af6646ec35afe8719ed
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-db3d032602002af6646ec35afe8719ed
+      - code: TR-API-F-000023
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansAggregationQueryRunner._run_with_compare
+        lines: 249-259
+        claim_type: branch
+        claim: >-
+          When includeHealth is true, TraceSpansAggregationQueryRunner fetches the current page first and restricts the
+          baseline query to only the (service_name, name) pairs present on that page.
+        quote: self._baseline_keys = [(row.service_name, row.name) for row in current_rows]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-87235df226cc4700ec448082e5345a8a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-87235df226cc4700ec448082e5345a8a
+      - code: TR-API-F-000141
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: run_service_health_query
+        lines: 311-312
+        claim_type: fact
+        claim: 'Tracing facade exposes run_service_health_query(*, team, params: ServiceHealthParams) -> dict[str, Any].'
+        quote: 'def run_service_health_query(*, team: "Team", params: ServiceHealthParams) -> dict[str, Any]:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-13168d712a37eca37c6a39da00465aa3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-13168d712a37eca37c6a39da00465aa3
+      - code: TR-API-F-000143
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: service_health_byte_cap_message
+        lines: 315-316
+        claim_type: fact
+        claim: 'Tracing facade exposes service_health_byte_cap_message(*, team, params: ServiceHealthParams) -> str.'
+        quote: 'def service_health_byte_cap_message(*, team: "Team", params: ServiceHealthParams) -> str:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b813d676684160e7f35b85d12f5ae963
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b813d676684160e7f35b85d12f5ae963
+      - code: TR-API-F-000145
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/contracts.py
+        symbol: <module>
+        lines: 1-17
+        claim_type: fact
+        claim: >-
+          products.tracing.backend.facade.contracts defines framework-free, immutable (frozen=True) dataclasses exposed
+          by the tracing facade.
+        quote: Stable, framework-free frozen dataclasses that define what this
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1f85edd233d57298543747503c50bba3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1f85edd233d57298543747503c50bba3
+      - code: TR-API-F-000146
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/contracts.py
+        symbol: ServiceHealthParams
+        lines: 20-31
+        claim_type: default
+        claim: ServiceHealthParams defaults date_from to "-1h" and date_to to None.
+        quote: '    date_from: str = "-1h"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-27589c2e2fb5e925602b0ca02100a074
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-27589c2e2fb5e925602b0ca02100a074
+      - code: TR-API-F-000147
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/contracts.py
+        symbol: ServiceHealthParams
+        lines: 20-31
+        claim_type: default
+        claim: >-
+          ServiceHealthParams defaults span_scope to ServiceHealthSpanScope.ENTRY, order_by to
+          ServiceHealthOrderBy.STATUS, and limit to 25.
+        quote: '    limit: int = 25'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-27589c2e2fb5e925602b0ca02100a074
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-27589c2e2fb5e925602b0ca02100a074
+      - code: TR-API-F-000148
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/contracts.py
+        symbol: ServiceHealthParams
+        lines: 20-31
+        claim_type: default
+        claim: >-
+          ServiceHealthParams defaults compare to ServiceHealthCompare.PREVIOUS_PERIOD and accepts optional
+          compare_date_from and compare_date_to strings.
+        quote: '    compare: enums.ServiceHealthCompare = enums.ServiceHealthCompare.PREVIOUS_PERIOD'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-27589c2e2fb5e925602b0ca02100a074
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-27589c2e2fb5e925602b0ca02100a074
+      - code: TR-API-F-000149
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/contracts.py
+        symbol: ServiceHealthParams
+        lines: 20-31
+        claim_type: input
+        claim: >-
+          ServiceHealthParams accepts optional environment: str | None = None and service_names: tuple[str, ...] = ()
+          filters.
+        quote: '    service_names: tuple[str, ...] = ()'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-27589c2e2fb5e925602b0ca02100a074
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-27589c2e2fb5e925602b0ca02100a074
+      - code: TR-API-F-000150
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/contracts.py
+        symbol: TRACING_QUERY_STATUS_LABEL
+        lines: 34-34
+        claim_type: fact
+        claim: TRACING_QUERY_STATUS_LABEL is "tracing-spans".
+        quote: TRACING_QUERY_STATUS_LABEL = "tracing-spans"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2d6ffc3de0f18c7cfd66411314e8f072
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2d6ffc3de0f18c7cfd66411314e8f072
+      - code: TR-API-F-000151
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/enums.py
+        symbol: ServiceHealthBaseline
+        lines: 26-30
+        claim_type: schema
+        claim: ServiceHealthBaseline defines baseline modes "none", "previous_period", "previous_day", and "previous_week".
+        quote: '    PREVIOUS_PERIOD = "previous_period"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4791952ca47f0067eba116e74014a5cf
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4791952ca47f0067eba116e74014a5cf
+      - code: TR-API-F-000152
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/enums.py
+        symbol: ServiceHealthCompare
+        lines: 18-23
+        claim_type: schema
+        claim: >-
+          ServiceHealthCompare defines comparison modes "none", "previous_period", "previous_day", "previous_week", and
+          "custom".
+        quote: '    PREVIOUS_PERIOD = "previous_period"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-70cf7ee75473664f23925aa970404ed7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-70cf7ee75473664f23925aa970404ed7
+      - code: TR-API-F-000153
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/enums.py
+        symbol: ServiceHealthOrderBy
+        lines: 38-43
+        claim_type: schema
+        claim: ServiceHealthOrderBy defines sort fields "status", "error_rate", "p95", "throughput", and "error_count".
+        quote: '    ERROR_RATE = "error_rate"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e0ff9a9fed18f643cb65ba8c18d52e95
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e0ff9a9fed18f643cb65ba8c18d52e95
+  - key: sec-latency-percentiles-and-heatmaps
+    title: Latency Percentiles, Histograms & Heatmaps
+    kind: api
+    status: stable
+    prereqs:
+      - sec-otlp-setup-and-ingestion
+    summary: >-
+      Plot entry-span and root-span p50/p95/p99 latency timeseries, nanosecond duration histograms by service, and
+      brushable time-by-duration latency heatmaps across UI and MCP.
+    procedures:
+      - code: TR-UI-PR-08
+        id: ui-filter-duration-buckets
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Interpret and select 1-2-5 nanosecond duration buckets to filter latency histograms and heatmaps in the
+          PostHog web app.
+        entry: PostHog Tracing duration histogram and latency heatmap bucket controls
+        steps:
+          - text: >-
+              Read bucket labels formatted from nanosecond thresholds as ns (< 1,000), µs (< 1,000,000), ms (<
+              1,000,000,000), or s (>= 1,000,000,000) along the 1-2-5 mantissa series (such as 2ms, 500ms, and 1s).
+            facts:
+              - TR-UI-F-000382
+              - TR-UI-F-000384
+              - TR-UI-F-000387
+          - text: >-
+              Select a range across consecutive 1-2-5 buckets between minBucket and maxBucket inclusive to filter by a
+              half-open [minNs, maxNs) nanosecond interval, where the exclusive upper bound is the next value in the
+              1-2-5 series.
+            facts:
+              - TR-UI-F-000383
+              - TR-UI-F-000385
+              - TR-UI-F-000386
+        facts:
+          - TR-UI-F-000382
+          - TR-UI-F-000384
+          - TR-UI-F-000387
+          - TR-UI-F-000383
+          - TR-UI-F-000385
+          - TR-UI-F-000386
+      - code: TR-API-PR-19
+        id: api-query-latency-metrics
+        surface: api
+        surface_code: API
+        goal: >-
+          Query p50/p95/p99 latency percentiles, duration histograms, and time-by-duration heatmaps via the Tracing
+          backend API.
+        entry: POST SpansViewSet.latency_percentiles (and TraceSpansDurationHistogramQuery / TraceSpansLatencyHeatmapQuery)
+        steps:
+          - text: >-
+              Send a POST request to the latency_percentiles action with the tracing:read scope and optional dateRange,
+              serviceNames, statusCodes, and filterGroup fields (invalid filterGroup values are ignored as None) to
+              compute per-bucket p50_ns, p95_ns, p99_ns, count, and UTC ISO-8601 time over entry spans (falling back to
+              root spans).
+            facts:
+              - TR-API-F-000454
+              - TR-API-F-000453
+              - TR-API-F-000140
+              - TR-API-F-000182
+              - TR-API-F-000185
+          - text: >-
+              Run TraceSpansDurationHistogramQuery on Workload.LOGS to retrieve duration histogram rows with bucket_ns
+              (nanosecond lower bound), service, and count, capped at the top 10 services per bucket_ns and 10,000 total
+              rows.
+            facts:
+              - TR-API-F-000119
+              - TR-API-F-000120
+              - TR-API-F-000375
+          - text: >-
+              Run TraceSpansLatencyHeatmapQuery on Workload.LOGS to retrieve gap-filled time-by-duration cells (~50 time
+              buckets, up to 40 1-2-5 duration buckets per time column and 10,000 total rows) containing UTC ISO-8601
+              time, bucket_ns, and count, with {time, bucket_ns: 0, count: 0} sentinel rows for empty time buckets.
+            facts:
+              - TR-API-F-000177
+              - TR-API-F-000178
+              - TR-API-F-000179
+              - TR-API-F-000180
+              - TR-API-F-000388
+        facts:
+          - TR-API-F-000454
+          - TR-API-F-000453
+          - TR-API-F-000140
+          - TR-API-F-000182
+          - TR-API-F-000185
+          - TR-API-F-000119
+          - TR-API-F-000120
+          - TR-API-F-000375
+          - TR-API-F-000177
+          - TR-API-F-000178
+          - TR-API-F-000179
+          - TR-API-F-000180
+          - TR-API-F-000388
+      - code: TR-MCP-PR-05
+        id: mcp-query-latency-heatmap
+        surface: mcp
+        surface_code: MCP
+        goal: >-
+          Retrieve time-by-duration span latency heatmap results for a project using the apm-spans-latency-heatmap MCP
+          tool.
+        entry: MCP tool apm-spans-latency-heatmap
+        steps:
+          - text: >-
+              Ensure the tracing feature flag is enabled and the caller has the tracing:read scope, then invoke the
+              read-only, idempotent apm-spans-latency-heatmap MCP tool with an optional query body parameter (POST
+              /api/projects/{projectId}/tracing/spans/latency-heatmap/).
+            facts:
+              - TR-MCP-F-000026
+              - TR-MCP-F-000073
+              - TR-MCP-F-000074
+          - text: >-
+              Consume the returned results field, which is filtered from the endpoint response to only the results
+              payload.
+            facts:
+              - TR-MCP-F-000075
+        facts:
+          - TR-MCP-F-000026
+          - TR-MCP-F-000073
+          - TR-MCP-F-000074
+          - TR-MCP-F-000075
+    unsupported_surfaces: []
+    refs:
+      - code: TR-API-F-000119
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/duration_histogram_query_runner.py
+        symbol: TraceSpansDurationHistogramQueryRunner._calculate
+        lines: 77-99
+        claim_type: port
+        claim: >-
+          Executes TraceSpansDurationHistogramQuery on Workload.LOGS and returns rows with bucket_ns (int), service, and
+          count.
+        quote: '            query_type="TraceSpansDurationHistogramQuery",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-33f9b63a135ee2802de3ce123eae06bd
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-33f9b63a135ee2802de3ce123eae06bd
+      - code: TR-API-F-000120
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/duration_histogram_query_runner.py
+        symbol: TraceSpansDurationHistogramQueryRunner.to_query
+        lines: 101-125
+        claim_type: limit
+        claim: >-
+          Limits duration histogram results to the top 10 services per duration bucket (LIMIT 10 BY bucket_ns) and
+          10,000 total rows.
+        quote: '            LIMIT 10 BY bucket_ns'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d9217e56a51bf49602f8f19399ca6646
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d9217e56a51bf49602f8f19399ca6646
+      - code: TR-API-F-000140
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: run_latency_percentiles_query
+        lines: 239-254
+        claim_type: fact
+        claim: >-
+          `run_latency_percentiles_query` computes p50/p95/p99 span duration per time bucket over a service's entry
+          spans, falling back to root spans, with optional `service_names`, `status_codes`, and `filter_group` filters.
+        quote: '    """Run p50/p95/p99 span duration per time bucket over a service''s entry spans, root spans as the fallback."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e8be3a44b1ff6ac1960dbb5e2c668773
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e8be3a44b1ff6ac1960dbb5e2c668773
+      - code: TR-API-F-000177
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_heatmap_query_runner.py
+        symbol: TraceSpansLatencyHeatmapQueryRunner
+        lines: 26-39
+        claim_type: schema
+        claim: >-
+          TraceSpansLatencyHeatmapQueryRunner returns span counts per gap-filled time bucket (~50 buckets) and
+          logarithmic 1-2-5 duration bucket, emitting {time, bucket_ns: 0, count: 0} for empty time buckets.
+        quote: '    enumerated: a bucket with no matching spans comes back as a single `{time, bucket_ns: 0,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cf62518a466c0ee78e4b7146d2d9e4e9
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cf62518a466c0ee78e4b7146d2d9e4e9
+      - code: TR-API-F-000178
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_heatmap_query_runner.py
+        symbol: TraceSpansLatencyHeatmapQueryRunner._calculate
+        lines: 41-63
+        claim_type: port
+        claim: '`TraceSpansLatencyHeatmapQueryRunner._calculate` executes `TraceSpansLatencyHeatmapQuery` on `Workload.LOGS`.'
+        quote: '            query_type="TraceSpansLatencyHeatmapQuery",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-926f3fc7670381b7189cd734fe40d27a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-926f3fc7670381b7189cd734fe40d27a
+      - code: TR-API-F-000179
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_heatmap_query_runner.py
+        symbol: TraceSpansLatencyHeatmapQueryRunner._calculate
+        lines: 41-63
+        claim_type: schema
+        claim: >-
+          `TraceSpansLatencyHeatmapQueryRunner._calculate` returns rows containing UTC ISO-8601 `time`, integer
+          `bucket_ns`, and integer `count`.
+        quote: '                    "time": row[0].replace(tzinfo=ZoneInfo("UTC")).isoformat(),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-926f3fc7670381b7189cd734fe40d27a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-926f3fc7670381b7189cd734fe40d27a
+      - code: TR-API-F-000180
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_heatmap_query_runner.py
+        symbol: TraceSpansLatencyHeatmapQueryRunner.to_query
+        lines: 65-117
+        claim_type: limit
+        claim: >-
+          `TraceSpansLatencyHeatmapQueryRunner.to_query` caps duration buckets per time column at 40 (`LIMIT 40 BY
+          time`) and total returned rows at 10,000 (`LIMIT 10000`), filling empty time buckets with `bucket_ns=0` and
+          `count=0`.
+        quote: '                LIMIT 40 BY time'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-dbc7173c74caeb3c4bfc615d0da969e3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-dbc7173c74caeb3c4bfc615d0da969e3
+      - code: TR-API-F-000182
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_percentiles_query_runner.py
+        symbol: run_latency_percentiles_query
+        lines: 137-151
+        claim_type: port
+        claim: >-
+          run_latency_percentiles_query constructs a TraceSpansQuery with dateRange, serviceNames, statusCodes, and
+          filterGroup and runs TraceSpansLatencyPercentilesQueryRunner in CALCULATE_BLOCKING_ALWAYS mode.
+        quote: runner = TraceSpansLatencyPercentilesQueryRunner(query, team)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a8cf651d910426025bf675c9e9c17159
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a8cf651d910426025bf675c9e9c17159
+      - code: TR-API-F-000184
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_percentiles_query_runner.py
+        symbol: TraceSpansLatencyPercentilesQueryRunner._calculate
+        lines: 42-66
+        claim_type: port
+        claim: >-
+          `TraceSpansLatencyPercentilesQueryRunner._calculate` executes `TraceSpansLatencyPercentilesQuery` on
+          `Workload.LOGS`.
+        quote: '            query_type="TraceSpansLatencyPercentilesQuery",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5e00137cf435f96b35552665cfa3ccfc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5e00137cf435f96b35552665cfa3ccfc
+      - code: TR-API-F-000185
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_percentiles_query_runner.py
+        symbol: TraceSpansLatencyPercentilesQueryRunner._calculate
+        lines: 42-66
+        claim_type: schema
+        claim: >-
+          `TraceSpansLatencyPercentilesQueryRunner._calculate` returns rows with UTC ISO-8601 `time`, integer `count`,
+          and integer `p50_ns`, `p95_ns`, and `p99_ns` (set to `None` when `count` is 0).
+        quote: '                    "p50_ns": int(p50) if count else None,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5e00137cf435f96b35552665cfa3ccfc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5e00137cf435f96b35552665cfa3ccfc
+      - code: TR-API-F-000375
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingDurationHistogramRowSerializer
+        lines: 1127-1130
+        claim_type: schema
+        claim: >-
+          Duration histogram row returns `bucket_ns` (integer lower bound in nanoseconds), `service` (string), and
+          `count` (integer).
+        quote: '    bucket_ns = serializers.IntegerField(help_text="Lower bound of the duration bucket in nanoseconds.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3ba1796169b53d2d052e8b885033c1fa
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3ba1796169b53d2d052e8b885033c1fa
+      - code: TR-API-F-000388
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingLatencyHeatmapCellSerializer
+        lines: 363-376
+        claim_type: schema
+        claim: >-
+          _TracingLatencyHeatmapCellSerializer returns time (ISO 8601 UTC bucket start), bucket_ns (1-2-5 series
+          duration bucket lower edge in nanoseconds, or 0 on sentinel rows), and count (0 only on sentinel rows).
+        quote: '            "Lower edge of the 1-2-5 series duration bucket in nanoseconds (1ms, 2ms, 5ms, 10ms, ...). "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-76b86895ce8d7fa59b3a6063869fee3e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-76b86895ce8d7fa59b3a6063869fee3e
+      - code: TR-API-F-000453
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.latency_percentiles
+        lines: 1923-1950
+        claim_type: input
+        claim: >-
+          Accepts `dateRange`, `filterGroup`, `serviceNames`, and `statusCodes` in the request body; invalid
+          `filterGroup` values (`ValidationError`, `ValueError`, `ParseError`) are ignored as `None`.
+        quote: '        except (ValidationError, ValueError, ParseError):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6dded04fc8f6ca9d9be79cdf5e8dc01b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6dded04fc8f6ca9d9be79cdf5e8dc01b
+      - code: TR-API-F-000454
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.latency_percentiles
+        lines: 1923-1950
+        claim_type: port
+        claim: >-
+          Exposes POST latency_percentiles action requiring the `tracing:read` scope and returning `{"results": ...}`
+          with HTTP 200.
+        quote: '    @action(detail=False, methods=["POST"], required_scopes=["tracing:read"])'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6dded04fc8f6ca9d9be79cdf5e8dc01b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6dded04fc8f6ca9d9be79cdf5e8dc01b
+      - code: TR-MCP-F-000026
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: apm-spans-latency-heatmap
+        lines: 152-166
+        claim_type: port
+        claim: >-
+          Exposes read-only, non-destructive, idempotent MCP tool apm-spans-latency-heatmap (operation
+          tracing_spans_latency_heatmap_create), gated by feature flag tracing and scope tracing:read, returning
+          results.
+        quote: '        operation: tracing_spans_latency_heatmap_create'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4cd82d366bb9a9e1cfd1b9754716b518
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4cd82d366bb9a9e1cfd1b9754716b518
+      - code: TR-MCP-F-000073
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/tracing.ts
+        symbol: apmSpansLatencyHeatmap
+        lines: 246-266
+        claim_type: port
+        claim: >-
+          apm-spans-latency-heatmap sends a POST request to /api/projects/{projectId}/tracing/spans/latency-heatmap/
+          with an optional query body parameter.
+        quote: '            path: `/api/projects/${encodeURIComponent(String(projectId))}/tracing/spans/latency-heatmap/`,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0726d6b592eabd851a2b6fb9a2527711
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0726d6b592eabd851a2b6fb9a2527711
+      - code: TR-MCP-F-000074
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/tracing.ts
+        symbol: apmSpansLatencyHeatmap
+        lines: 246-266
+        claim_type: port
+        claim: Exposes the apm-spans-latency-heatmap MCP tool.
+        quote: '    name: ''apm-spans-latency-heatmap'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0726d6b592eabd851a2b6fb9a2527711
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0726d6b592eabd851a2b6fb9a2527711
+      - code: TR-MCP-F-000075
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/tracing.ts
+        symbol: apmSpansLatencyHeatmap
+        lines: 246-266
+        claim_type: schema
+        claim: apm-spans-latency-heatmap filters the response to only the results field.
+        quote: '        const filtered = pickResponseFields(result, [''results'']) as typeof result'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0726d6b592eabd851a2b6fb9a2527711
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0726d6b592eabd851a2b6fb9a2527711
+      - code: TR-UI-F-000382
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/durationBuckets.ts
+        symbol: <module>
+        lines: 18-196
+        claim_type: fact
+        claim: >-
+          Duration buckets use exact 1-2-5 series values so bucket labels render as clean integers (such as "2ms",
+          "500ms", and "1s").
+        quote: /** Buckets are exact 1-2-5 values, so labels stay clean integers ("2ms", "500ms", "1s"). */
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-07548242d7ebfe3634cfcdb49da78376
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-07548242d7ebfe3634cfcdb49da78376
+      - code: TR-UI-F-000383
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/durationBuckets.ts
+        symbol: <module>
+        lines: 18-196
+        claim_type: schema
+        claim: Duration selection and filtering represent ranges as half-open [minNs, maxNs) intervals in nanoseconds.
+        quote: /** A `[minNs, maxNs)` duration range in nanoseconds — the shared currency of selection and filtering. */
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-07548242d7ebfe3634cfcdb49da78376
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-07548242d7ebfe3634cfcdb49da78376
+      - code: TR-UI-F-000384
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/durationBuckets.ts
+        symbol: BUCKET_MANTISSAS
+        lines: 26-26
+        claim_type: default
+        claim: Duration histogram/filter buckets use mantissas [1, 2, 5].
+        quote: const BUCKET_MANTISSAS = [1, 2, 5]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5eaca87b8dc87854077acb29a192fbc1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5eaca87b8dc87854077acb29a192fbc1
+      - code: TR-UI-F-000385
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/durationBuckets.ts
+        symbol: bucketUpperBound
+        lines: 172-174
+        claim_type: fact
+        claim: Computes the exclusive upper bound of a 1-2-5 bucket as the next value in the 1-2-5 series.
+        quote: return fillBucketSeries(bucketNs, bucketNs * 10)[1]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-def70fc418854a3592b3bf20699001ef
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-def70fc418854a3592b3bf20699001ef
+      - code: TR-UI-F-000386
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/durationBuckets.ts
+        symbol: fillBucketSeries
+        lines: 43-58
+        claim_type: fact
+        claim: Generates every 1-2-5 series bucket value between minBucket and maxBucket inclusive.
+        quote: const bucket = Math.round(decade * mantissa)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cb38ae1f9e6d59e9ed50ece62ef5884d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cb38ae1f9e6d59e9ed50ece62ef5884d
+      - code: TR-UI-F-000387
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/durationBuckets.ts
+        symbol: formatBucketLabel
+        lines: 61-72
+        claim_type: branch
+        claim: >-
+          Formats nanosecond bucket labels as ns (< 1,000), µs (< 1,000,000), ms (< 1,000,000,000), or s (>=
+          1,000,000,000).
+        quote: if (ns < 1_000_000_000) {
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-16cd9a976aa72ecfef909e95394bab58
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-16cd9a976aa72ecfef909e95394bab58
+  - key: sec-code-level-symbol-stats
+    title: Code-Level Symbol Performance Stats
+    kind: api
+    status: stable
+    prereqs:
+      - sec-otlp-setup-and-ingestion
+      - sec-sdk-span-lifecycle-and-export
+    summary: >-
+      Query span counts, error rates, total duration, and busy-time p50/p95/p99 percentiles with period-over-period
+      percentage changes mapped to source file line ranges and symbol definitions.
+    procedures:
+      - code: TR-API-PR-20
+        id: api-query-symbol-stats
+        surface: api
+        surface_code: API
+        goal: >-
+          Query per-line or per-symbol latency statistics and complementary span metrics with prior-period comparisons
+          via the tracing facade.
+        entry: products/tracing/backend/facade/api.py#run_symbol_stats_query
+        steps:
+          - text: >-
+              Call run_symbol_stats_query with file_path and date_range, leaving symbols as None to compute per-line
+              latency stats or passing symbols to compute per-symbol stats compared against the prior period.
+            facts:
+              - TR-API-F-000142
+          - text: >-
+              Run complementary scalar span or trace counts via run_count_query with team, date_range, and optional
+              service_names, filter_group, and status_codes (OpenTelemetry span status codes 0 Unset, 1 OK, 2 Error, not
+              HTTP status codes).
+            facts:
+              - TR-API-F-000136
+              - TR-API-F-000364
+          - text: >-
+              Inspect span duration distributions via run_duration_histogram_query (defaults to root_spans=True; set
+              root_spans=False to bucket every matching span into 1-2-5 logarithmic buckets) or query time-bucketed p50,
+              p95, and p99 latency quantiles via TraceSpansLatencyPercentilesQueryRunner (uses entry spans kind IN (2,
+              5) with fallback to is_root_span, limited to 1000 rows).
+            facts:
+              - TR-API-F-000137
+              - TR-API-F-000118
+              - TR-API-F-000183
+              - TR-API-F-000186
+              - TR-API-F-000188
+        facts:
+          - TR-API-F-000142
+          - TR-API-F-000136
+          - TR-API-F-000364
+          - TR-API-F-000137
+          - TR-API-F-000118
+          - TR-API-F-000183
+          - TR-API-F-000186
+          - TR-API-F-000188
+      - code: TR-API-PR-21
+        id: api-configure-service-health-window
+        surface: api
+        surface_code: API
+        goal: >-
+          Configure service health query filters, time windows, and period-over-period comparison baselines using the
+          service health request serializer.
+        entry: products/tracing/backend/presentation/service_health_serializers.py#ServiceHealthRequestSerializer
+        steps:
+          - text: >-
+              Send a request containing a required query object (all inner fields optional) with optional serviceNames
+              (up to 100 strings, default []), limit (1 to 200, default 25), and environment (blank-allowed string
+              matched case-insensitively on deployment.environment.name, deployment.environment, then env).
+            facts:
+              - TR-API-F-000298
+              - TR-API-F-000290
+              - TR-API-F-000289
+              - TR-API-F-000288
+          - text: >-
+              Set query.dateRange (defaults to the last hour, -1h) using relative (-30m, -6h, -7d) or ISO 8601 strings
+              for date_from and date_to, where omitting date_to or passing null means now.
+            facts:
+              - TR-API-F-000285
+              - TR-API-F-000281
+              - TR-API-F-000282
+              - TR-API-F-000296
+          - text: >-
+              Select a comparison mode via query.compare (defaults to previous_period; supports previous_day,
+              previous_week, and none) or pass baselineDateRange to override query.compare and force
+              ServiceHealthCompare.CUSTOM.
+            facts:
+              - TR-API-F-000284
+              - TR-API-F-000297
+              - TR-API-F-000296
+          - text: >-
+              Read the UTC-normalized current and nullable baseline time ranges (date_from inclusive, date_to exclusive)
+              and use any prefilled follow-up calls returned in tool, why, and query.
+            facts:
+              - TR-API-F-000294
+              - TR-API-F-000295
+              - TR-API-F-000283
+              - TR-API-F-000280
+        facts:
+          - TR-API-F-000298
+          - TR-API-F-000290
+          - TR-API-F-000289
+          - TR-API-F-000288
+          - TR-API-F-000285
+          - TR-API-F-000281
+          - TR-API-F-000282
+          - TR-API-F-000296
+          - TR-API-F-000284
+          - TR-API-F-000297
+          - TR-API-F-000294
+          - TR-API-F-000295
+          - TR-API-F-000283
+          - TR-API-F-000280
+    unsupported_surfaces: []
+    refs:
+      - code: TR-API-F-000137
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: run_duration_histogram_query
+        lines: 191-212
+        claim_type: default
+        claim: >-
+          `run_duration_histogram_query` defaults to `root_spans=True` (trace duration distribution stacked by service);
+          setting `root_spans=False` buckets every matching span, with optional `service_names`, `status_codes`, and
+          `filter_group` filters.
+        quote: '    root_spans: bool = True,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5440eeab45e8821378061819bec4b27d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5440eeab45e8821378061819bec4b27d
+      - code: TR-API-F-000364
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingCountBodySerializer
+        lines: 1204-1222
+        claim_type: input
+        claim: >-
+          The count query body accepts an optional statusCodes list of integers for OpenTelemetry span status codes (0
+          Unset, 1 OK, 2 Error), not HTTP status codes.
+        quote: '        help_text="Filter by OTel span status codes (0 Unset, 1 OK, 2 Error) — not HTTP status codes. Use [2] to select error spans.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4daf16a658c269d8863f2fd8e0a4b0ee
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4daf16a658c269d8863f2fd8e0a4b0ee
+      - code: TR-API-F-000028
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansTreeQueryRunner._row_from_clickhouse
+        lines: 538-554
+        claim_type: schema
+        claim: >-
+          SpanTreeNode exposes parent_service, parent_name (defaulting to '<ROOT>'), service_name, name, count,
+          total/avg/p50/p95/p99/p999 durations, error_count, and avg_start_offset_nano.
+        quote: avg_start_offset_nano=float(row[9] or 0),
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2fc13f0a0425df34159b8c4453925b01
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2fc13f0a0425df34159b8c4453925b01
+      - code: TR-API-F-000033
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/check_query.py
+        symbol: <module>
+        lines: 1-29
+        claim_type: fact
+        claim: >-
+          Traces alert checks define a request as an entry span (trace root, server, or consumer span) to match the
+          tracing scene's service health metrics.
+        quote: 'A request is an entry span: a trace root, or a server or consumer span. That is the tracing scene''s'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e8d503fe4ea483597256e025f4cbe216
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e8d503fe4ea483597256e025f4cbe216
+      - code: TR-API-F-000080
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/source_config.py
+        symbol: TracesPlatformAlertCondition
+        lines: 54-70
+        claim_type: schema
+        claim: >-
+          TracesPlatformAlertCondition accepts measure (count, error count, error share, or latency percentile over
+          trace root, server, or consumer spans), optional percentile, threshold >= 0 (count for
+          request_count/error_count, 0..1 fraction for error_rate, ms for latency), threshold_operator, and
+          window_minutes.
+        quote: 'threshold: float = Field('
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0616b884eb3066f912710bbacacdab48
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0616b884eb3066f912710bbacacdab48
+      - code: TR-API-F-000118
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/duration_histogram_query_runner.py
+        symbol: TraceSpansDurationHistogramQueryRunner
+        lines: 61-75
+        claim_type: schema
+        claim: >-
+          TraceSpansDurationHistogramQueryRunner returns non-empty logarithmic 1-2-5 duration buckets (1ms, 2ms, 5ms,
+          10ms, ...) of trace counts stacked by service.
+        quote: buckets (1ms, 2ms, 5ms, 10ms, ...), bars = count of traces whose ROOT span falls in the
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ec73acb5082ab1b757b80b6403d07f34
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ec73acb5082ab1b757b80b6403d07f34
+      - code: TR-API-F-000136
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: run_count_query
+        lines: 111-126
+        claim_type: wiring
+        claim: >-
+          Exposes run_count_query on the tracing facade module for other products to run scalar span/trace counts with
+          team, date_range, and optional service_names, status_codes, and filter_group.
+        quote: '    """Run a cheap scalar count of trace spans matching the given filters."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c20c8a09cdeba799764ba51bb2bbfa50
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c20c8a09cdeba799764ba51bb2bbfa50
+      - code: TR-API-F-000142
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: run_symbol_stats_query
+        lines: 175-188
+        claim_type: branch
+        claim: >-
+          `run_symbol_stats_query` computes per-line latency stats when `symbols` is `None` or per-symbol stats when
+          `symbols` is provided for `file_path` over `date_range` compared to the prior period.
+        quote: '    """Run per-line (no symbols) or per-symbol latency stats for one source file, vs the prior period."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b4a629409d727c29bcdfe49637dfcee7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b4a629409d727c29bcdfe49637dfcee7
+      - code: TR-API-F-000181
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_percentiles_query_runner.py
+        symbol: _ENVIRONMENT
+        lines: 26-30
+        claim_type: fact
+        claim: >-
+          Latency percentiles resolve a span's environment from `resource_attributes` in priority order
+          `deployment.environment.name`, `deployment.environment`, `env`, `k8s.cluster.name`, falling back to `''`.
+        quote: '    "coalesce(nullIf(resource_attributes[''deployment.environment.name''], ''''), "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b93a9e9ddd5a37887266f623aba2a512
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b93a9e9ddd5a37887266f623aba2a512
+      - code: TR-API-F-000183
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_percentiles_query_runner.py
+        symbol: TraceSpansLatencyPercentilesQueryRunner
+        lines: 33-40
+        claim_type: fact
+        claim: >-
+          TraceSpansLatencyPercentilesQueryRunner computes p50, p95, and p99 span duration per time bucket for server
+          and consumer spans, falling back to root spans when neither exists in the window.
+        quote: '    """p50, p95 and p99 span duration per time bucket, on the sparkline''s time axis.'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d127f9b4ff93f1cbee39f49afd177e79
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d127f9b4ff93f1cbee39f49afd177e79
+      - code: TR-API-F-000186
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_percentiles_query_runner.py
+        symbol: TraceSpansLatencyPercentilesQueryRunner.to_query
+        lines: 68-134
+        claim_type: branch
+        claim: >-
+          Per (service_name, environment), uses entry spans (kind IN (2, 5)) when any exist in the query window and
+          falls back to is_root_span spans otherwise.
+        quote: sum(entry_count) OVER (PARTITION BY service_name, environment) > 0 AS use_entry
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fd4d27c26877d6462bf5cdec4812d55d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fd4d27c26877d6462bf5cdec4812d55d
+      - code: TR-API-F-000188
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_percentiles_query_runner.py
+        symbol: TraceSpansLatencyPercentilesQueryRunner.to_query
+        lines: 68-134
+        claim_type: schema
+        claim: >-
+          Computes count and p50, p95, and p99 latency quantiles over duration_nano per time bucket, ordered ascending
+          by time and limited to 1000 rows.
+        quote: quantilesMerge(0.5, 0.95, 0.99)(if(use_entry, entry_quantiles, root_quantiles)) AS quantiles
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fd4d27c26877d6462bf5cdec4812d55d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fd4d27c26877d6462bf5cdec4812d55d
+      - code: TR-API-F-000280
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/service_health_serializers.py
+        symbol: _NextQueryField
+        lines: 153-155
+        claim_type: schema
+        claim: _NextQueryField represents a JSON object with additionalProperties enabled.
+        quote: '@extend_schema_field({"type": "object", "additionalProperties": True})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-35c6e04acb26d71f0dd98269196843aa
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-35c6e04acb26d71f0dd98269196843aa
+      - code: TR-API-F-000281
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/service_health_serializers.py
+        symbol: _ServiceHealthDateRangeSerializer
+        lines: 22-26
+        claim_type: schema
+        claim: >-
+          _ServiceHealthDateRangeSerializer accepts optional nullable string date_from in relative (-30m, -6h, -7d) or
+          ISO 8601 format.
+        quote: '        required=False, allow_null=True, help_text="Relative (-30m, -6h, -7d) or ISO 8601."'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d5a712ae5d9659067b0cfa35eaf9aeb8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d5a712ae5d9659067b0cfa35eaf9aeb8
+      - code: TR-API-F-000282
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/service_health_serializers.py
+        symbol: _ServiceHealthDateRangeSerializer
+        lines: 22-26
+        claim_type: schema
+        claim: >-
+          _ServiceHealthDateRangeSerializer accepts optional nullable string date_to in relative or ISO 8601 format,
+          where omitting or passing null means "now".
+        quote: '    date_to = serializers.CharField(required=False, allow_null=True, help_text=''Same format. Omit or null for "now".'')'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d5a712ae5d9659067b0cfa35eaf9aeb8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d5a712ae5d9659067b0cfa35eaf9aeb8
+      - code: TR-API-F-000283
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/service_health_serializers.py
+        symbol: _ServiceHealthNextCallSerializer
+        lines: 158-161
+        claim_type: schema
+        claim: _ServiceHealthNextCallSerializer returns tool (string), why (string), and query (prefilled JSON object).
+        quote: '    query = _NextQueryField(help_text="The prefilled query argument.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-af6da27d6ac0fe073684ef2eba148bf7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-af6da27d6ac0fe073684ef2eba148bf7
+      - code: TR-API-F-000284
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/service_health_serializers.py
+        symbol: _ServiceHealthQuerySerializer
+        lines: 29-60
+        claim_type: default
+        claim: >-
+          Service health query compare defaults to ServiceHealthBaseline.PREVIOUS_PERIOD and supports previous_day,
+          previous_week, and none, unless overridden by baselineDateRange.
+        quote: '        default=ServiceHealthBaseline.PREVIOUS_PERIOD,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fe4f9082b77b77cb2dc5744aa7656663
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fe4f9082b77b77cb2dc5744aa7656663
+      - code: TR-API-F-000285
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/service_health_serializers.py
+        symbol: _ServiceHealthQuerySerializer
+        lines: 29-60
+        claim_type: default
+        claim: Service health query dateRange is optional and defaults to the last hour.
+        quote: '        required=False, help_text="The window to score. Defaults to the last hour."'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fe4f9082b77b77cb2dc5744aa7656663
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fe4f9082b77b77cb2dc5744aa7656663
+      - code: TR-API-F-000288
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/service_health_serializers.py
+        symbol: _ServiceHealthQuerySerializer
+        lines: 29-60
+        claim_type: input
+        claim: >-
+          Service health query environment is an optional, nullable, blank-allowed string matched case-insensitively on
+          deployment.environment.name, then deployment.environment, then env.
+        quote: '        help_text="Only this environment, matched without case on deployment.environment.name, then deployment.environment, then env.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fe4f9082b77b77cb2dc5744aa7656663
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fe4f9082b77b77cb2dc5744aa7656663
+      - code: TR-API-F-000289
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/service_health_serializers.py
+        symbol: _ServiceHealthQuerySerializer
+        lines: 29-60
+        claim_type: limit
+        claim: Service health query limit is an integer defaulting to 25 with min_value=1 and max_value=200.
+        quote: '    limit = serializers.IntegerField(default=25, min_value=1, max_value=200, help_text="Max service rows, 1-200.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fe4f9082b77b77cb2dc5744aa7656663
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fe4f9082b77b77cb2dc5744aa7656663
+      - code: TR-API-F-000290
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/service_health_serializers.py
+        symbol: _ServiceHealthQuerySerializer
+        lines: 29-60
+        claim_type: limit
+        claim: >-
+          Service health query serviceNames is an optional list of strings defaulting to an empty list with a max_length
+          of 100.
+        quote: '        child=serializers.CharField(), required=False, default=list, max_length=100, help_text="Only these services."'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fe4f9082b77b77cb2dc5744aa7656663
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fe4f9082b77b77cb2dc5744aa7656663
+      - code: TR-API-F-000294
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/service_health_serializers.py
+        symbol: _ServiceHealthTimeRangeSerializer
+        lines: 103-105
+        claim_type: schema
+        claim: >-
+          _ServiceHealthTimeRangeSerializer returns date_from (inclusive) and date_to (exclusive) as ISO 8601 UTC
+          strings.
+        quote: '    date_from = serializers.CharField(help_text="Start, ISO 8601 UTC, inclusive.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1f773190eba67644f9a251c4b93393d4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1f773190eba67644f9a251c4b93393d4
+      - code: TR-API-F-000295
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/service_health_serializers.py
+        symbol: _ServiceHealthWindowSerializer
+        lines: 108-115
+        claim_type: schema
+        claim: >-
+          _ServiceHealthWindowSerializer returns current and nullable baseline time ranges (null when compare is none)
+          and timezone always set to UTC.
+        quote: '        allow_null=True, help_text="The baseline window. Null when compare is none."'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6ff18c612adb3121cebbc2f61c4f3a0d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6ff18c612adb3121cebbc2f61c4f3a0d
+      - code: TR-API-F-000296
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/service_health_serializers.py
+        symbol: service_health_params
+        lines: 83-100
+        claim_type: branch
+        claim: >-
+          Providing baselineDateRange in a service health request forces compare mode to ServiceHealthCompare.CUSTOM;
+          date_from defaults to '-1h' and blank environment strings normalize to None.
+        quote: '    compare = ServiceHealthCompare.CUSTOM if baseline else ServiceHealthCompare(data["compare"])'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8428cd365dd4ef2c9b0801c1b5c97cd1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8428cd365dd4ef2c9b0801c1b5c97cd1
+      - code: TR-API-F-000297
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/service_health_serializers.py
+        symbol: ServiceHealthRequestSerializer
+        lines: 63-67
+        claim_type: input
+        claim: ServiceHealthRequestSerializer accepts an optional baselineDateRange object that overrides query.compare.
+        quote: '        required=False, help_text="An explicit baseline window. Overrides query.compare."'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8ba75d645b858dd4ffd8de430bcd1828
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8ba75d645b858dd4ffd8de430bcd1828
+      - code: TR-API-F-000298
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/service_health_serializers.py
+        symbol: ServiceHealthRequestSerializer
+        lines: 63-67
+        claim_type: schema
+        claim: ServiceHealthRequestSerializer requires a query object whose inner fields are all optional.
+        quote: '    query = _ServiceHealthQuerySerializer(help_text="The service health query. Every field is optional.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8ba75d645b858dd4ffd8de430bcd1828
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8ba75d645b858dd4ffd8de430bcd1828

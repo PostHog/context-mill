@@ -1,0 +1,968 @@
+key: ch-setup-and-ingestion
+title: Setup, OTLP ingestion, and data governance
+status: stable
+prereqs: []
+intro: >-
+  Configure OpenTelemetry OTLP or PostHog SDK instrumentation, map span attributes to PostHog users and sessions, and
+  manage trace retention rules with audit logging.
+sections:
+  - key: sec-otlp-ingestion-and-setup
+    title: OTLP ingestion and onboarding detection
+    kind: workflow
+    status: stable
+    prereqs: []
+    summary: >-
+      Send spans to /i/v1/traces from PostHog Node.js/Python SDKs or any OTLP client using environment or Kubernetes
+      snippets, and automatically transition out of the empty state once the first span is ingested.
+    refs:
+      - code: TR-API-F-000111
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/has_spans_query_runner.py
+        symbol: otel_trace_id
+        lines: undefined-undefined
+        claim_type: input
+        claim: >-
+          `otel_trace_id` parses 32-character hex or hyphenated UUID trace IDs into lowercase 32-character hex,
+          returning `None` for invalid UUIDs or the all-zeros OpenTelemetry no-ID value.
+        quote: '    return value.hex if value.int else None'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-0f5a54f28baf29c91064d274493ce010
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-0f5a54f28baf29c91064d274493ce010
+      - code: TR-API-F-000112
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/has_spans_query_runner.py
+        symbol: find_stored_trace_id
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          `find_stored_trace_id` normalizes `trace_id` via `otel_trace_id` and executes `TracingStoredTraceIdQuery` on
+          `Workload.LOGS` without a date bound, returning the lowercase hex ID if any span is stored or `None`.
+        quote: '        query_type="TracingStoredTraceIdQuery", query=query, team=team, workload=Workload.LOGS'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-1fa96964ac428f0ac315bdb531d28e0a
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-1fa96964ac428f0ac315bdb531d28e0a
+      - code: TR-UI-F-000485
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingEmptyState.tsx
+        symbol: tracingEmptyState
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          The Tracing empty state for ProductKey.TRACING displays the needs-setup headline "See where every request
+          spends its time" and describes sending spans from PostHog Node.js/Python SDKs or any OTLP-compatible client.
+        quote: '                headline: ''See where every request spends its time'','
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6e222e1c7cc0a0aedf271e8b2fed25a3
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6e222e1c7cc0a0aedf271e8b2fed25a3
+      - code: TR-UI-F-000487
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSetupLogic.ts
+        symbol: TOKEN_PLACEHOLDER
+        lines: undefined-undefined
+        claim_type: default
+        claim: Tracing OTLP snippets fall back to "<your project token>" when the current team's API token is unavailable.
+        quote: const TOKEN_PLACEHOLDER = '<your project token>'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-57dde33e685159f945512427657f3c4f
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-57dde33e685159f945512427657f3c4f
+      - code: TR-UI-F-000491
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSnippets.ts
+        symbol: TRACING_SETUP_PLATFORMS
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          Tracing OTLP setup supports four platform tabs: sdk ("OpenTelemetry SDK"), collector ("OTel Collector"),
+          kubernetes ("Kubernetes"), and docker ("Docker").
+        quote: '    { key: ''sdk'', label: ''OpenTelemetry SDK'' },'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-008f5d2e986c5541952faaf19995016b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-008f5d2e986c5541952faaf19995016b
+      - code: TR-UI-F-000493
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSnippets.ts
+        symbol: envVars
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          OTLP environment variable snippets configure OTEL_EXPORTER_OTLP_TRACES_ENDPOINT to ${host}/i/v1/traces,
+          OTEL_EXPORTER_OTLP_TRACES_HEADERS to Authorization=Bearer ${token}, OTEL_EXPORTER_OTLP_TRACES_PROTOCOL to
+          http/protobuf, and OTEL_SERVICE_NAME to my-service.
+        quote: '        [''OTEL_EXPORTER_OTLP_TRACES_ENDPOINT'', `${host}/i/v1/traces`],'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-88716335c7634f1de841254badaf92e7
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-88716335c7634f1de841254badaf92e7
+      - code: TR-UI-F-000495
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSnippets.ts
+        symbol: collectorSnippet
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          The OTel Collector YAML snippet configures OTLP receivers on 0.0.0.0:4318 (HTTP) and 0.0.0.0:4317 (gRPC) and
+          exports via otlphttp/posthog to ${host}/i/v1/traces with a Bearer authorization header.
+        quote: '        `    traces_endpoint: "${host}/i/v1/traces"`,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-24bbd2aaae875999c3abc21b286557fb
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-24bbd2aaae875999c3abc21b286557fb
+      - code: TR-UI-F-000499
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSnippets.ts
+        symbol: sdkSnippet
+        lines: undefined-undefined
+        claim_type: fact
+        claim: The OpenTelemetry SDK setup snippet formats OTLP environment variables as shell export statements.
+        quote: '        .map(([name, value]) => `export ${name}="${value}"`)'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-64bed35872a075e875bb18c6113b8bfa
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-64bed35872a075e875bb18c6113b8bfa
+      - code: TR-API-F-000108
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/has_spans_query_runner.py
+        symbol: HAS_SPANS_CACHE_TTL
+        lines: undefined-undefined
+        claim_type: limit
+        claim: '`HAS_SPANS_CACHE_TTL` caches positive `team_has_spans` lookups for 7 days (`dt.timedelta(days=7)`).'
+        quote: HAS_SPANS_CACHE_TTL = int(dt.timedelta(days=7).total_seconds())
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-abe76121d0d8def1746015b9a7ba1830
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-abe76121d0d8def1746015b9a7ba1830
+      - code: TR-API-F-000109
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/has_spans_query_runner.py
+        symbol: HasSpansQueryRunner.run
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          `HasSpansQueryRunner.run` executes HogQL query `HasSpansQuery` (`SELECT 1 FROM posthog.trace_spans LIMIT 1`)
+          on `Workload.LOGS` and returns `True` if any span exists.
+        quote: '            query_type="HasSpansQuery",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-c013eb9db57fc40829d864ff3f36ca76
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-c013eb9db57fc40829d864ff3f36ca76
+      - code: TR-API-F-000110
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/has_spans_query_runner.py
+        symbol: team_has_spans
+        lines: undefined-undefined
+        claim_type: storage
+        claim: >-
+          `team_has_spans` caches `True` in `team:{team.id}:has_spans` for `HAS_SPANS_CACHE_TTL` (7 days) when spans
+          exist, and does not cache `False`.
+        quote: '    if has_spans:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-376db3ed30168b5382f878b5656c0512
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-376db3ed30168b5382f878b5656c0512
+      - code: TR-API-F-000221
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.has_spans
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          `GET has_spans` requires the `tracing:read` scope and returns `{hasSpans}` indicating whether the team has any
+          stored spans.
+        quote: '    @action(detail=False, methods=["GET"], url_path="has_spans", required_scopes=["tracing:read"])'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-49365781701e5648a3835be61d4d7c4e
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-49365781701e5648a3835be61d4d7c4e
+      - code: TR-API-F-000222
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.has_spans
+        lines: undefined-undefined
+        claim_type: port
+        claim: '`GET has_spans` emits the `tracing has_spans checked` user action event with `{has_spans}`.'
+        quote: '            "tracing has_spans checked",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-49365781701e5648a3835be61d4d7c4e
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-49365781701e5648a3835be61d4d7c4e
+      - code: TR-UI-F-000479
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/TracingOtlpSetup.tsx
+        symbol: TracingOtlpSetup
+        lines: undefined-undefined
+        claim_type: input
+        claim: >-
+          Tracing OTLP setup provides an optional Environment text input with placeholder "production (optional)" and
+          data-attr "tracing-setup-environment".
+        quote: '                    placeholder="production (optional)"'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-a143e1cb0a980838a06a165845f6922a
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-a143e1cb0a980838a06a165845f6922a
+      - code: TR-UI-F-000480
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/TracingOtlpSetup.tsx
+        symbol: TracingOtlpSetup
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          Tracing OTLP setup renders the code snippet with YAML syntax highlighting for "collector" and "kubernetes"
+          tabs and Bash syntax highlighting for all other platforms.
+        quote: '                            language={key === ''collector'' || key === ''kubernetes'' ? Language.YAML : Language.Bash}'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-a143e1cb0a980838a06a165845f6922a
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-a143e1cb0a980838a06a165845f6922a
+      - code: TR-UI-F-000481
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/TracingOtlpSetup.tsx
+        symbol: TracingOtlpSetup
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          Tracing OTLP setup instructs users to restart services after applying settings and states the page switches to
+          traces as soon as the first span arrives.
+        quote: '                Restart your services after applying this, so the SDK picks up the new settings. This page switches to'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-a143e1cb0a980838a06a165845f6922a
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-a143e1cb0a980838a06a165845f6922a
+      - code: TR-UI-F-000486
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingEmptyState.tsx
+        symbol: tracingEmptyState
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          The Tracing empty state renders a listening indicator for "span" data with a "Go to Tracing" destination
+          linking to urls.tracing().
+        quote: '                destination={{ label: ''Go to Tracing'', url: urls.tracing() }}'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6e222e1c7cc0a0aedf271e8b2fed25a3
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6e222e1c7cc0a0aedf271e8b2fed25a3
+      - code: TR-UI-F-000488
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSetupLogic.ts
+        symbol: tracingOtlpSetupLogic
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          Tracing OTLP setup defaults platform to "sdk" and environment to an empty string (normalized on change via
+          normalizeEnvironment).
+        quote: '        platform: [''sdk'' as TracingSetupPlatform, { setPlatform: (_, { platform }) => platform }],'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-cccc8f05da06c2fc6aa880d8ef982e3b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-cccc8f05da06c2fc6aa880d8ef982e3b
+      - code: TR-UI-F-000489
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSetupLogic.ts
+        symbol: tracingOtlpSetupLogic
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Copying the tracing setup snippet emits the "tracing setup snippet copied" analytics event with properties
+          platform and has_environment.
+        quote: '            posthog.capture(''tracing setup snippet copied'', {'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-cccc8f05da06c2fc6aa880d8ef982e3b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-cccc8f05da06c2fc6aa880d8ef982e3b
+      - code: TR-UI-F-000490
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSetupLogic.ts
+        symbol: tracingOtlpSetupLogic
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: >-
+          The tracing OTLP snippet selector populates the token from currentTeam?.api_token (or TOKEN_PLACEHOLDER) and
+          the host from apiHostOrigin(getBackendHost() || window.location.origin).
+        quote: '                    token: currentTeam?.api_token || TOKEN_PLACEHOLDER,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-cccc8f05da06c2fc6aa880d8ef982e3b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-cccc8f05da06c2fc6aa880d8ef982e3b
+      - code: TR-UI-F-000492
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSnippets.ts
+        symbol: normalizeEnvironment
+        lines: undefined-undefined
+        claim_type: input
+        claim: >-
+          Environment names in tracing setup are normalized by replacing whitespace runs with "-" and stripping
+          characters outside [A-Za-z0-9._-].
+        quote: '    return value.replace(/\s+/g, ''-'').replace(/[^A-Za-z0-9._-]/g, '''')'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-cbfa9f2748f158dd7bf30a54d9b780eb
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-cbfa9f2748f158dd7bf30a54d9b780eb
+      - code: TR-UI-F-000494
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSnippets.ts
+        symbol: envVars
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          When a non-empty environment is provided, OTLP snippets add OTEL_RESOURCE_ATTRIBUTES set to
+          deployment.environment.name=${environment}.
+        quote: '        vars.push([''OTEL_RESOURCE_ATTRIBUTES'', `deployment.environment.name=${environment}`])'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-88716335c7634f1de841254badaf92e7
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-88716335c7634f1de841254badaf92e7
+      - code: TR-UI-F-000496
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSnippets.ts
+        symbol: collectorSnippet
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          When an environment is set, the OTel Collector snippet adds a resource/environment processor that upserts
+          deployment.environment.name before the batch processor.
+        quote: '      - key: deployment.environment.name'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-24bbd2aaae875999c3abc21b286557fb
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-24bbd2aaae875999c3abc21b286557fb
+      - code: TR-UI-F-000497
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSnippets.ts
+        symbol: kubernetesSnippet
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          The Kubernetes setup snippet formats OTLP environment variables as a container env YAML list under
+          spec.template.spec.containers[].
+        quote: '        ''# In your Deployment, under spec.template.spec.containers[]:'','
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-0ba676bf72f2354bae4ac4d0231430da
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-0ba676bf72f2354bae4ac4d0231430da
+      - code: TR-UI-F-000498
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSnippets.ts
+        symbol: dockerSnippet
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          The Docker setup snippet formats OTLP environment variables as -e flags on a docker run -d command for
+          your-app-image.
+        quote: '        ''docker run -d \\'','
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-66bfa3b230be87b64db2f3fd79b8581a
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-66bfa3b230be87b64db2f3fd79b8581a
+      - code: TR-UI-F-000500
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSnippets.ts
+        symbol: buildTracingSnippet
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          buildTracingSnippet dispatches snippet generation across "collector", "kubernetes", "docker", and "sdk"
+          platforms.
+        quote: 'export function buildTracingSnippet(platform: TracingSetupPlatform, params: TracingSnippetParams): string {'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-7db6bc3be579f69cd218cf3fb8b083b5
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-7db6bc3be579f69cd218cf3fb8b083b5
+      - code: TR-UI-F-000501
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingSetupLogic.ts
+        symbol: tracingSetupLogic
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Tracing setup detection calls api.tracing.hasSpans() with up to 3 retry attempts to determine whether state is
+          "has-data" or "needs-setup".
+        quote: '        const hasSpans = await retryWithBackoff(() => api.tracing.hasSpans(), { maxAttempts: 3 })'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-3fb87381a72ee9bac19c24c0f14c2e7f
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-3fb87381a72ee9bac19c24c0f14c2e7f
+      - code: TR-UI-F-000502
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingSetupLogic.ts
+        symbol: tracingSetupLogic
+        lines: undefined-undefined
+        claim_type: schedule
+        claim: Tracing setup detection polls every 5000 ms and caches the "has-data" result once detected.
+        quote: '    pollIntervalMs: 5000,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-3fb87381a72ee9bac19c24c0f14c2e7f
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-3fb87381a72ee9bac19c24c0f14c2e7f
+  - key: sec-identity-and-correlation-config
+    title: User and session identity attribute configuration
+    kind: setting
+    status: stable
+    prereqs: []
+    summary: >-
+      Configure project-level span and resource attribute keys for distinct ID and session ID correlation alongside
+      built-in PostHog naming conventions, powering user/session coverage and cross-product links.
+    refs:
+      - code: TR-UI-F-000593
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/traceIdentity.ts
+        symbol: resolveSpanSessionId
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          resolveSpanSessionId extracts a span's sessionId from span.attributes and span.resource_attributes using
+          configuredSessionIdKeys, returning null if absent.
+        quote: return getSessionIdWithKey(span.attributes, span.resource_attributes, configuredSessionIdKeys)?.value ?? null
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-b7df81e53c6b7652e0367f3aacea370a
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-b7df81e53c6b7652e0367f3aacea370a
+      - code: TR-API-F-000187
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: DEFAULT_TRACING_DISTINCT_ID_ATTRIBUTE_KEYS
+        lines: undefined-undefined
+        claim_type: default
+        claim: Default tracing distinct ID attribute key list is ['posthogDistinctId'].
+        quote: DEFAULT_TRACING_DISTINCT_ID_ATTRIBUTE_KEYS = ["posthogDistinctId"]
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6ec9907b1420f3fd4e6ed7c9c38c2b04
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6ec9907b1420f3fd4e6ed7c9c38c2b04
+      - code: TR-API-F-000188
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: DEFAULT_TRACING_SESSION_ID_ATTRIBUTE_KEYS
+        lines: undefined-undefined
+        claim_type: default
+        claim: Default tracing session ID attribute key list is ['sessionId'].
+        quote: DEFAULT_TRACING_SESSION_ID_ATTRIBUTE_KEYS = ["sessionId"]
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-634a9c90d17b85c8500f09c3703a6c86
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-634a9c90d17b85c8500f09c3703a6c86
+      - code: TR-API-F-000189
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: DISTINCT_ID_ATTRIBUTE_KEY_CONVENTIONS
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          Built-in distinct ID attribute key conventions recognized by tracing are distinct.id, distinct_id, distinctId,
+          distinctID, posthogDistinctId, posthogDistinctID, posthog_distinct_id, posthog.distinct.id, and
+          posthog.distinct_id.
+        quote: DISTINCT_ID_ATTRIBUTE_KEY_CONVENTIONS = [
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-cb2613f280a9634e6538cd7311cc634e
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-cb2613f280a9634e6538cd7311cc634e
+      - code: TR-API-F-000293
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/span_identity.py
+        symbol: str_attr_field
+        lines: undefined-undefined
+        claim_type: storage
+        claim: >-
+          Reads span string attributes via attributes.<key>__str so the property-group resolver rewrites it to a typed
+          Map read.
+        quote: return ast.Field(chain=["attributes", f"{key}__str"])
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-2f2186811517296dff7fee805ff2dcf0
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-2f2186811517296dff7fee805ff2dcf0
+      - code: TR-UI-F-000244
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDialog/TraceDialog.tsx
+        symbol: TraceDialog
+        lines: undefined-undefined
+        claim_type: control
+        claim: >-
+          TraceDialog renders a TraceViewDrawer with an 'Open in Tracing' footer button
+          (data-attr="trace-dialog-open-in-tracing") linking to traceUrl(trace), and configures TraceIdentityChips to
+          open session recordings in a new tab (RecordingPlayerType.NewTab).
+        quote: '                    data-attr="trace-dialog-open-in-tracing"'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-22f4a7e2e697e0842d5af9a3553a8144
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-22f4a7e2e697e0842d5af9a3553a8144
+      - code: TR-UI-F-000326
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDrawer/TraceIdentityChips.tsx
+        symbol: TraceIdentityChips
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          TraceIdentityChips renders nothing (returns null) when both identity.distinctId and identity.sessionId are
+          absent.
+        quote: '    if (!identity.distinctId && !identity.sessionId) {'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-76236791791dc3c5927215935f2fc796
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-76236791791dc3c5927215935f2fc796
+      - code: TR-UI-F-000327
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDrawer/TraceIdentityChips.tsx
+        symbol: TraceIdentityChips
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          TraceIdentityChips renders a PersonDisplay chip for identity.distinctId inside
+          [data-attr="tracing-trace-identity"].
+        quote: '        <div className="flex items-center gap-2 flex-wrap pb-2" data-attr="tracing-trace-identity">'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-76236791791dc3c5927215935f2fc796
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-76236791791dc3c5927215935f2fc796
+      - code: TR-UI-F-000328
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDrawer/TraceIdentityChips.tsx
+        symbol: TraceIdentityChips
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          When identity.sessionId is present, TraceIdentityChips renders a ViewRecordingButton
+          (data-attr="tracing-trace-view-recording") with checkRecordingExists enabled and openRecordingIn defaulting to
+          RecordingPlayerType.Modal.
+        quote: '    openRecordingIn = RecordingPlayerType.Modal,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-76236791791dc3c5927215935f2fc796
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-76236791791dc3c5927215935f2fc796
+      - code: TR-UI-F-000397
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/tracingRetentionConfigLogic.ts
+        symbol: tracingRetentionConfigLogic
+        lines: undefined-undefined
+        claim_type: port
+        claim: Tracing retention configuration is loaded on mount from `GET api/projects/:team_id/tracing_config/`.
+        quote: return await api.get(`api/projects/${teamLogic.values.currentTeamId}/tracing_config/`)
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-61ff5dfb1343efa27d86755ae9e5f714
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-61ff5dfb1343efa27d86755ae9e5f714
+      - code: TR-UI-F-000398
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/tracingRetentionConfigLogic.ts
+        symbol: tracingRetentionConfigLogic
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Updating tracing retention sends `{ retention_days }` to `api/projects/:team_id/tracing_config/` and shows a
+          `'Traces retention updated'` success toast.
+        quote: lemonToast.success('Traces retention updated')
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-61ff5dfb1343efa27d86755ae9e5f714
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-61ff5dfb1343efa27d86755ae9e5f714
+      - code: TR-UI-F-000515
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/identityCoverage.ts
+        symbol: formatIdentityCoverage
+        lines: undefined-undefined
+        claim_type: branch
+        claim: formatIdentityCoverage returns '0%' when covered is falsy/undefined or total is zero.
+        quote: '    if (!covered || !total) {'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-3fad097d0fc6465a2eadfbd491c2c16d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-3fad097d0fc6465a2eadfbd491c2c16d
+      - code: TR-UI-F-000516
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/identityCoverage.ts
+        symbol: formatIdentityCoverage
+        lines: undefined-undefined
+        claim_type: limit
+        claim: formatIdentityCoverage returns '<1%' when covered / total is strictly less than 0.005 (0.5%).
+        quote: '    if (fraction < 0.005) {'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-3fad097d0fc6465a2eadfbd491c2c16d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-3fad097d0fc6465a2eadfbd491c2c16d
+      - code: TR-UI-F-000517
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/identityCoverage.ts
+        symbol: formatIdentityCoverage
+        lines: undefined-undefined
+        claim_type: limit
+        claim: formatIdentityCoverage returns '>99%' when covered / total is at least 0.995 and less than 1.
+        quote: '    if (fraction >= 0.995 && fraction < 1) {'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-3fad097d0fc6465a2eadfbd491c2c16d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-3fad097d0fc6465a2eadfbd491c2c16d
+      - code: TR-UI-F-000590
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/traceIdentity.ts
+        symbol: EMPTY_TRACE_IDENTITY
+        lines: undefined-undefined
+        claim_type: default
+        claim: EMPTY_TRACE_IDENTITY defaults both distinctId and sessionId to null.
+        quote: 'export const EMPTY_TRACE_IDENTITY: TraceIdentity = { distinctId: null, sessionId: null }'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-264541bff36a0f2c8b64f95a07a10cea
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-264541bff36a0f2c8b64f95a07a10cea
+      - code: TR-UI-F-000591
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/traceIdentity.ts
+        symbol: singleValueAcrossSpans
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Trace-level identity resolution returns null if spans within the trace resolve to more than one distinct
+          identity value.
+        quote: if (resolved !== null && resolved !== value) {
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-439457fded9918525d4ec2319966b6e5
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-439457fded9918525d4ec2319966b6e5
+      - code: TR-UI-F-000592
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/traceIdentity.ts
+        symbol: resolveTraceIdentity
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          resolveTraceIdentity returns EMPTY_TRACE_IDENTITY when spans is empty, and otherwise resolves distinctId and
+          sessionId consistently across all spans.
+        quote: if (spans.length === 0) {
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-2eddd2bc65ee6caac52389f45599b976
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-2eddd2bc65ee6caac52389f45599b976
+      - code: TR-UI-F-000630
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/tracingCorrelationConfigLogic.ts
+        symbol: DEFAULT_TRACING_DISTINCT_ID_ATTRIBUTE_KEYS
+        lines: undefined-undefined
+        claim_type: default
+        claim: Default tracing distinct ID attribute key is 'posthogDistinctId'.
+        quote: export const DEFAULT_TRACING_DISTINCT_ID_ATTRIBUTE_KEYS = ['posthogDistinctId']
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-ecde7da73d00dbe9da7e85fdd7e18295
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-ecde7da73d00dbe9da7e85fdd7e18295
+      - code: TR-UI-F-000631
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/tracingCorrelationConfigLogic.ts
+        symbol: DEFAULT_TRACING_SESSION_ID_ATTRIBUTE_KEYS
+        lines: undefined-undefined
+        claim_type: default
+        claim: Default tracing session ID attribute key is 'sessionId'.
+        quote: export const DEFAULT_TRACING_SESSION_ID_ATTRIBUTE_KEYS = ['sessionId']
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-8d7169c08fff413461326a0e765725ad
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-8d7169c08fff413461326a0e765725ad
+      - code: TR-UI-F-000632
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/tracingCorrelationConfigLogic.ts
+        symbol: tracingCorrelationConfigLogic
+        lines: undefined-undefined
+        claim_type: port
+        claim: Loads project tracing correlation config on mount from GET api/projects/:team_id/tracing_config/.
+        quote: '                    return await api.get(`api/projects/${values.currentTeamId}/tracing_config/`)'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-30cf8004347ef795acfd269b167879a9
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-30cf8004347ef795acfd269b167879a9
+      - code: TR-UI-F-000633
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/tracingCorrelationConfigLogic.ts
+        symbol: tracingCorrelationConfigLogic
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Updates project tracing correlation config (tracing_distinct_id_attribute_keys and
+          tracing_session_id_attribute_keys) via api/projects/:team_id/tracing_config/.
+        quote: '                    return await api.update(`api/projects/${values.currentTeamId}/tracing_config/`, patch)'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-30cf8004347ef795acfd269b167879a9
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-30cf8004347ef795acfd269b167879a9
+      - code: TR-UI-F-000634
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/tracingCorrelationConfigLogic.ts
+        symbol: tracingCorrelationConfigLogic
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Session error badges on the span list and the trace drawer Errors tab are gated on ErrorTracking Viewer
+          access.
+        quote: '            (): boolean => userHasAccess(AccessControlResourceType.ErrorTracking, AccessControlLevel.Viewer),'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-30cf8004347ef795acfd269b167879a9
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-30cf8004347ef795acfd269b167879a9
+  - key: sec-retention-rules-and-settings
+    title: Retention periods, retention rules, and audit logging
+    kind: setting
+    status: stable
+    prereqs: []
+    summary: >-
+      Update forward-looking default trace retention periods, create and edit filtered span retention rules, and emit
+      organization activity logs whenever retention rules change.
+    refs:
+      - code: TR-API-F-000001
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/activity_logging.py
+        symbol: handle_traces_retention_rule_activity
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: >-
+          Changes to TracesRetentionRule models emit activity log entries containing organization_id, team_id, user,
+          was_impersonated, item_id, scope, activity, field diff, and rule name.
+        quote: '@mutable_receiver(model_activity_signal, sender=TracesRetentionRule)'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-79e8555a90be8d65398447f5bb1c6803
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-79e8555a90be8d65398447f5bb1c6803
+      - code: TR-UI-F-000391
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/TracingRetentionSettings.tsx
+        symbol: TracingRetentionSettings
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Custom traces retention period selection in LogsRetentionPeriodPicker is gated by the
+          TracingFeatureFlagKeys.customRetention feature flag.
+        quote: const allowCustomRetention = useFeatureFlag(TracingFeatureFlagKeys.customRetention)
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-59b29579a0da39b56af72e2c1c15fc39
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-59b29579a0da39b56af72e2c1c15fc39
+      - code: TR-UI-F-000392
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/TracingRetentionSettings.tsx
+        symbol: TracingRetentionSettings
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Changing traces retention requires Project Admin membership (TeamMembershipLevel.Admin) and Editor access on
+          AccessControlResourceType.Tracing, and is disabled while loading or throttled.
+        quote: resourceType={AccessControlResourceType.Tracing}
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-59b29579a0da39b56af72e2c1c15fc39
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-59b29579a0da39b56af72e2c1c15fc39
+      - code: TR-UI-F-000393
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/TracingRetentionSettings.tsx
+        symbol: TracingRetentionSettings
+        lines: undefined-undefined
+        claim_type: control
+        claim: >-
+          Selecting a different traces retention period opens a confirmation dialog ('Change traces retention period?')
+          warning that changes only affect spans from that point forwards.
+        quote: 'title: ''Change traces retention period?'','
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-59b29579a0da39b56af72e2c1c15fc39
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-59b29579a0da39b56af72e2c1c15fc39
+      - code: TR-UI-F-000394
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/TracingRetentionSettings.tsx
+        symbol: TracingRetentionSettings
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          TracingRetentionSettings displays any backend-accepted retentionDays value (even if its feature flag is off)
+          and falls back to TRACES_RETENTION_DEFAULT_DAYS if invalid.
+        quote: const currentRetention = isValidLogsRetentionDays(retentionDays, true)
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-59b29579a0da39b56af72e2c1c15fc39
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-59b29579a0da39b56af72e2c1c15fc39
+      - code: TR-UI-F-000395
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/TracingRetentionSettings.tsx
+        symbol: TracingRetentionSettingsBlock
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          TracingRetentionSettingsBlock renders RetentionRulesSection for TRACES_RETENTION_PRODUCT only when the
+          TracingFeatureFlagKeys.retentionRules feature flag is enabled.
+        quote: '{rulesEnabled && <RetentionRulesSection product={TRACES_RETENTION_PRODUCT} />}'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-11ae6b4f07544df3e2dc551a811d017a
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-11ae6b4f07544df3e2dc551a811d017a
+      - code: TR-UI-F-000396
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/tracingRetentionConfigLogic.ts
+        symbol: TRACES_RETENTION_DEFAULT_DAYS
+        lines: undefined-undefined
+        claim_type: default
+        claim: The default traces retention period in the frontend is 14 days (TRACES_RETENTION_DEFAULT_DAYS = 14).
+        quote: export const TRACES_RETENTION_DEFAULT_DAYS = 14
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-69f85aea68fd26a414eaa7080628dff4
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-69f85aea68fd26a414eaa7080628dff4
+      - code: TR-UI-F-000399
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/tracingRetentionConfigLogic.ts
+        symbol: tracingRetentionConfigLogic
+        lines: undefined-undefined
+        claim_type: error
+        claim: >-
+          Failed retention updates show an error toast using `err.detail`, `err.message`, or the fallback `'Failed to
+          update retention'`.
+        quote: lemonToast.error(err?.detail ?? err?.message ?? 'Failed to update retention')
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-61ff5dfb1343efa27d86755ae9e5f714
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-61ff5dfb1343efa27d86755ae9e5f714
+      - code: TR-UI-F-000400
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/tracingRetentionConfigLogic.ts
+        symbol: tracingRetentionConfigLogic
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          `retentionDays` defaults to `TRACES_RETENTION_DEFAULT_DAYS` when `tracingConfig.retention_days` is null or
+          undefined.
+        quote: tracingConfig?.retention_days ?? TRACES_RETENTION_DEFAULT_DAYS,
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-61ff5dfb1343efa27d86755ae9e5f714
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-61ff5dfb1343efa27d86755ae9e5f714
+      - code: TR-UI-F-000401
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/tracingRetentionProduct.ts
+        symbol: TRACES_RETENTION_PRODUCT
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          Tracing retention rules target `source: 'spans'` (`span` / `spans`) with taxonomic filters for `Spans`,
+          `SpanResourceAttributes`, and `SpanAttributes`.
+        quote: 'source: ''spans'','
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6aafd10759cf01fe7bbbc9e1717677f5
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6aafd10759cf01fe7bbbc9e1717677f5
+      - code: TR-UI-F-000402
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/tracingRetentionProduct.ts
+        symbol: TRACES_RETENTION_PRODUCT
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          Tracing retention rules disable bytes-volume preview (`showVolumePreview: false`) because no bytes-volume
+          preview endpoint exists.
+        quote: 'showVolumePreview: false,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6aafd10759cf01fe7bbbc9e1717677f5
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6aafd10759cf01fe7bbbc9e1717677f5
+      - code: TR-UI-F-000403
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/tracingRetentionProduct.ts
+        symbol: TRACES_RETENTION_PRODUCT
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Tracing retention rule CRUD, reorder, and name-suggestion actions use `tracingRetentionRules*` endpoints and
+          navigate via `urls.tracingRetentionNew()`, `urls.tracingRetentionDetail(id)`, and
+          `tracingRetentionSettingsUrl()`.
+        quote: 'newRule: () => urls.tracingRetentionNew(),'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6aafd10759cf01fe7bbbc9e1717677f5
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6aafd10759cf01fe7bbbc9e1717677f5
+      - code: TR-UI-F-000539
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionDetailScene/TracingRetentionDetailScene.tsx
+        symbol: scene
+        lines: undefined-undefined
+        claim_type: port
+        claim: TracingRetentionDetailScene scene export binds route parameter id to tracingRetentionDetailSceneLogic.
+        quote: '    paramsToProps: ({ params: { id } }) => ({ id }),'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-284e892ea3b3561931390682731617ad
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-284e892ea3b3561931390682731617ad
+      - code: TR-UI-F-000540
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionDetailScene/TracingRetentionDetailScene.tsx
+        symbol: TracingRetentionDetailScene
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          TracingRetentionDetailScene renders 'Retention rule not found.' when rule is missing and not loading, and
+          'Loading…' while rule is loading.
+        quote: '                <div className="p-8 text-muted text-center">Retention rule not found.</div>'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-43e8263b852589463524972e640e0d1a
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-43e8263b852589463524972e640e0d1a
+      - code: TR-UI-F-000541
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionDetailScene/TracingRetentionDetailScene.tsx
+        symbol: TracingRetentionDetailScene
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: >-
+          When a retention rule is loaded, TracingRetentionDetailScene binds logsRetentionFormLogic with product
+          TRACES_RETENTION_PRODUCT.
+        quote: '        <BindLogic logic={logsRetentionFormLogic} props={{ rule, product: TRACES_RETENTION_PRODUCT }}>'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-43e8263b852589463524972e640e0d1a
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-43e8263b852589463524972e640e0d1a
+      - code: TR-UI-F-000542
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionDetailScene/TracingRetentionDetailScene.tsx
+        symbol: TracingRetentionDetailFormBody
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          The Delete button on the tracing retention detail page uses the TODAY_RAIL_NAV feature flag to switch between
+          a destructive-outline Button and a secondary danger LemonButton.
+        quote: const todayRailNav = useFeatureFlag('TODAY_RAIL_NAV')
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-b119798fae14d3716a1886a19ae9b101
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-b119798fae14d3716a1886a19ae9b101
+      - code: TR-UI-F-000543
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionDetailScene/TracingRetentionDetailScene.tsx
+        symbol: TracingRetentionDetailFormBody
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          Clicking Delete opens a confirmation dialog titled 'Delete retention rule?' warning that 'In-flight ingestion
+          workers may briefly still use a cached copy of the rule.' with 'Delete' and 'Cancel' actions.
+        quote: 'title: ''Delete retention rule?'','
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-b119798fae14d3716a1886a19ae9b101
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-b119798fae14d3716a1886a19ae9b101
+      - code: TR-UI-F-000544
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionDetailScene/TracingRetentionDetailScene.tsx
+        symbol: TracingRetentionDetailFormBody
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          The 'Save changes' submit button is disabled with the reason returned by
+          retentionFormSaveDisabledReason(retentionForm), and the rule name is inline-editable with renameDebounceMs=0.
+        quote: disabledReason={saveDisabledReason ?? undefined}
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-b119798fae14d3716a1886a19ae9b101
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-b119798fae14d3716a1886a19ae9b101
+      - code: TR-UI-F-000545
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionDetailScene/tracingRetentionDetailSceneLogic.ts
+        symbol: tracingRetentionDetailSceneLogic
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: >-
+          Mounting TracingRetentionDetailScene loads the retention rule for currentTeamId and props.id via
+          TRACES_RETENTION_PRODUCT.api.retrieve and resets the retention form with its defaults.
+        quote: 'loadRule: async () => TRACES_RETENTION_PRODUCT.api.retrieve(String(values.currentTeamId), props.id),'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-bb7fb3121ba47efac05777cca3d2cede
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-bb7fb3121ba47efac05777cca3d2cede
+      - code: TR-UI-F-000546
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionDetailScene/tracingRetentionDetailSceneLogic.ts
+        symbol: tracingRetentionDetailSceneLogic
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Confirming deletion calls TRACES_RETENTION_PRODUCT.api.destroy for currentTeamId and props.id, shows a 'Rule
+          deleted' success toast, and navigates to tracingRetentionSettingsUrl().
+        quote: router.actions.push(tracingRetentionSettingsUrl())
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-bb7fb3121ba47efac05777cca3d2cede
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-bb7fb3121ba47efac05777cca3d2cede
+      - code: TR-UI-F-000547
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionDetailScene/tracingRetentionDetailSceneLogic.ts
+        symbol: tracingRetentionDetailSceneLogic
+        lines: undefined-undefined
+        claim_type: error
+        claim: >-
+          If deleting a tracing retention rule fails, an error toast displays e?.detail, e?.message, or the fallback
+          'Failed to delete'.
+        quote: lemonToast.error(e?.detail ?? e?.message ?? 'Failed to delete')
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-bb7fb3121ba47efac05777cca3d2cede
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-bb7fb3121ba47efac05777cca3d2cede
+      - code: TR-UI-F-000548
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionNewScene/TracingRetentionNewScene.tsx
+        symbol: TracingRetentionNewScene
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          The new tracing retention rule page defaults its editable title to 'New retention rule' when
+          retentionForm.name is empty.
+        quote: name={retentionForm.name || 'New retention rule'}
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-dddcea54b729959ef5b61ec35887d340
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-dddcea54b729959ef5b61ec35887d340
+      - code: TR-UI-F-000549
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionNewScene/TracingRetentionNewScene.tsx
+        symbol: TracingRetentionNewScene
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          The 'Save retention rule' submit button is disabled with the reason returned by
+          retentionFormSaveDisabledReason(retentionForm).
+        quote: disabledReason={saveDisabledReason ?? undefined}
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-dddcea54b729959ef5b61ec35887d340
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-dddcea54b729959ef5b61ec35887d340
+      - code: TR-UI-F-000550
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionNewScene/tracingRetentionNewSceneLogic.ts
+        symbol: tracingRetentionNewSceneLogic
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          TracingRetentionNewScene displays breadcrumbs 'Tracing' (linking to tracingRetentionSettingsUrl()) followed by
+          'New retention rule'.
+        quote: '{ key: Scene.TracingRetentionNew, name: ''New retention rule'', iconType: ''tracing'' },'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-df3f3b004a2ee57d51f3bab1c27fc564
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-df3f3b004a2ee57d51f3bab1c27fc564

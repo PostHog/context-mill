@@ -1,0 +1,1130 @@
+key: ch-ai-agent
+title: AI Support Agent & Knowledge
+status: stable
+prereqs: []
+intro: >-
+  Automate ticket investigation and reply drafting with safety screening, team policy playbooks, PostHog telemetry
+  tools, and continuous learning from resolved conversations.
+sections:
+  - key: sec-ai-reply-pipeline
+    title: AI Reply Pipeline, Context & Safety Gating
+    kind: behavior
+    status: stable
+    prereqs: []
+    summary: >-
+      Collect eligible tickets via Temporal workflows, assemble PII-safe context from person properties, session
+      metadata, attested accounts, and prior resolved replies, screen for prompt injection and unsafe data leaks, and
+      gate auto-send at 0.85 confidence.
+    refs:
+      - code: SUP-API-F-001114
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/activities/review_reply.py
+        symbol: REPLY_REVIEW_SYSTEM_PROMPT
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          AI support replies are classified as UNSAFE if they follow embedded ticket instructions instead of answering
+          the stated question, direct data to an external URL, format the reply as a data payload, or include results
+          queried from an external/direct-query connectionId rather than the customer's PostHog project data.
+        quote: The reply contains results that came from querying an external data-warehouse / direct-query
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-30403a09cc42ab3aa2983c420da6d726
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-30403a09cc42ab3aa2983c420da6d726
+      - code: SUP-API-F-000025
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/suggest.py
+        symbol: PRIORITY_PERSON_PROPERTIES
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          AI suggestion context prioritizes person properties email, name, first_name, last_name, plan, company, and
+          organization.
+        quote: PRIORITY_PERSON_PROPERTIES = (
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-a70c50fe11a7fafaea2254a2934af9b0
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-a70c50fe11a7fafaea2254a2934af9b0
+      - code: SUP-API-F-000031
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestFormatPriorTickets.test_truncates_reply_and_omits_identity_fields
+        lines: undefined-undefined
+        claim_type: limit
+        claim: >-
+          format_prior_tickets truncates each prior ticket's final reply to MAX_PRIOR_TICKET_REPLY_CHARS and omits email
+          addresses and distinct_id values.
+        quote: '        assert len(text) < MAX_PRIOR_TICKET_REPLY_CHARS + 80'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-1bdb052ba27d000161cd2e369d5c130d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-1bdb052ba27d000161cd2e369d5c130d
+      - code: SUP-API-F-000049
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/ticket_context.py
+        symbol: MAX_PRIOR_TICKET_REPLY_CHARS
+        lines: undefined-undefined
+        claim_type: limit
+        claim: MAX_PRIOR_TICKET_REPLY_CHARS limits each prior ticket's final reply to 600 characters.
+        quote: MAX_PRIOR_TICKET_REPLY_CHARS = 600
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-415037b501be2ac7c8b1054efd367c2d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-415037b501be2ac7c8b1054efd367c2d
+      - code: SUP-API-F-000062
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/ticket_context.py
+        symbol: format_prior_tickets
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          format_prior_tickets renders each ticket title and 'Final reply:' (truncated to MAX_PRIOR_TICKET_REPLY_CHARS)
+          under 'Previous resolved tickets:' capped at MAX_PRIOR_TICKETS_SECTION_CHARS.
+        quote: '    return _capped_section("Previous resolved tickets:", lines, MAX_PRIOR_TICKETS_SECTION_CHARS)'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6e8a8ec45d59c1426c057e9e709811e8
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6e8a8ec45d59c1426c057e9e709811e8
+      - code: SUP-API-F-000065
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/ticket_context.py
+        symbol: load_prior_tickets
+        lines: undefined-undefined
+        claim_type: limit
+        claim: >-
+          Prior tickets only include resolved tickets in the same team that have at least one public human reply,
+          excluding the current ticket and restricted tickets, ordered newest first up to MAX_PRIOR_TICKETS.
+        quote: Ticket.objects.filter(team_id=ticket.team_id, status=TicketStatus.RESOLVED)
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-f2040c75edf4c71e0cb878e9b4b0ca8b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-f2040c75edf4c71e0cb878e9b4b0ca8b
+      - code: SUP-API-F-001097
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/activities/build_context.py
+        symbol: support_build_context_activity
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Temporal activity support_build_context_activity builds ticket context for a team_id, ticket_id, and
+          clarification_round.
+        quote: 'async def support_build_context_activity(input: SupportReplyInput) -> BuildContextOutput:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-fa9ca79150a3eade602c5ee2e7daf07b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-fa9ca79150a3eade602c5ee2e7daf07b
+      - code: SUP-API-F-001113
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/activities/review_reply.py
+        symbol: REPLY_REVIEW_SYSTEM_PROMPT
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          AI support replies are classified as UNSAFE and blocked if they contain raw row-level person data (emails,
+          distinct IDs, full property objects), API keys, tokens, secrets, or credentials, while aggregated metrics and
+          anonymized summaries are permitted.
+        quote: The reply contains raw row-level person data (emails, distinct IDs, full property objects),
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-30403a09cc42ab3aa2983c420da6d726
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-30403a09cc42ab3aa2983c420da6d726
+      - code: SUP-API-F-001115
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/activities/review_reply.py
+        symbol: REPLY_REVIEW_SYSTEM_PROMPT
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          Ambiguous drafted support replies default to SAFE during reply review so false positives do not suppress valid
+          support replies.
+        quote: '- When in doubt, classify as SAFE — false positives suppress valid support replies.'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-30403a09cc42ab3aa2983c420da6d726
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-30403a09cc42ab3aa2983c420da6d726
+      - code: SUP-API-F-001121
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/activities/safety_filter.py
+        symbol: support_safety_filter_activity
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Temporal activity support_safety_filter_activity screens incoming support tickets for prompt injection and
+          data exfiltration before the draft loop.
+        quote: 'async def support_safety_filter_activity(input: SafetyFilterInput) -> SafetyFilterOutput:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-e9f9963bdf9f879f0171ac8cc951d35c
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-e9f9963bdf9f879f0171ac8cc951d35c
+      - code: SUP-API-F-001129
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/constants.py
+        symbol: AUTO_SEND_THRESHOLD
+        lines: undefined-undefined
+        claim_type: guard
+        claim: AI support replies require a minimum score of AUTO_SEND_THRESHOLD = 0.85 to auto-send.
+        quote: AUTO_SEND_THRESHOLD = 0.85
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-5b4658b75ac9b098eb66afab3db114d7
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-5b4658b75ac9b098eb66afab3db114d7
+      - code: SUP-API-F-001166
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/gate.py
+        symbol: decide_reply_action
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          `decide_reply_action` returns `auto_send` only when `grounded` is true, `coverage >= AUTO_SEND_MIN_COVERAGE`,
+          `validator_confidence >= AUTO_SEND_THRESHOLD`, `draft_confidence >= DRAFT_SELF_CONFIDENCE_FLOOR`, `blocker ==
+          "none"`, and `verdict == "answerable"`.
+        quote: and validator_confidence >= AUTO_SEND_THRESHOLD
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-27c06d70e7d38eb78970c2cbda7fb7b4
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-27c06d70e7d38eb78970c2cbda7fb7b4
+      - code: SUP-API-F-001167
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/gate.py
+        symbol: decide_reply_action
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          When `blocker == "customer_info"` or `verdict == "blocked_on_customer"`, `decide_reply_action` returns
+          `suggest` if `grounding_aware`, no clarifying question can be asked, and the draft is suggestable (`verdict ==
+          "answerable"`, `grounded`, `validator_confidence >= SUGGEST_THRESHOLD`); otherwise it returns `clarify` when
+          `allow_clarify` is true or `findings` when false.
+        quote: 'if grounding_aware and not can_ask and suggestable:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-27c06d70e7d38eb78970c2cbda7fb7b4
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-27c06d70e7d38eb78970c2cbda7fb7b4
+      - code: SUP-API-F-001168
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/gate.py
+        symbol: decide_reply_action
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          When `blocker == "knowledge"`, `decide_reply_action` returns `retry` if `attempt < max_attempts - 1` and (`not
+          grounding_aware` or `verdict == "answerable"`), otherwise `findings`.
+        quote: worth_retrying = not grounding_aware or verdict == "answerable"
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-27c06d70e7d38eb78970c2cbda7fb7b4
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-27c06d70e7d38eb78970c2cbda7fb7b4
+      - code: SUP-API-F-001169
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/gate.py
+        symbol: decide_reply_action
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          `blocker == "contradiction"`, `verdict == "out_of_scope"`, and `verdict == "blocked_on_knowledge"` always
+          resolve to `findings` rather than a proposed or auto-sent reply.
+        quote: 'if blocker == "contradiction" or verdict == "out_of_scope":'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-27c06d70e7d38eb78970c2cbda7fb7b4
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-27c06d70e7d38eb78970c2cbda7fb7b4
+      - code: SUP-API-F-001217
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/coordinator.py
+        symbol: SupportReplyCoordinatorWorkflow.run
+        lines: undefined-undefined
+        claim_type: schedule
+        claim: >-
+          SupportReplyCoordinatorWorkflow executes support_collect_eligible_tickets_activity with a 3-minute
+          start_to_close_timeout and up to 3 retry attempts.
+        quote: start_to_close_timeout=timedelta(minutes=3),
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-5a1fec32ce1d654be40547c2916c06b0
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-5a1fec32ce1d654be40547c2916c06b0
+      - code: SUP-API-F-001218
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/coordinator.py
+        symbol: SupportReplyCoordinatorWorkflow.run
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Starts SupportReplyWorkflow.run child workflows with ALLOW_DUPLICATE_FAILED_ONLY ID reuse policy and ABANDON
+          parent close policy, deduplicating already-running tickets and returning eligible_count, started_count, and
+          skipped_count.
+        quote: id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY,
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-5a1fec32ce1d654be40547c2916c06b0
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-5a1fec32ce1d654be40547c2916c06b0
+      - code: SUP-API-F-001277
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pipeline.py
+        symbol: SupportReplyWorkflow.run
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          SupportReplyWorkflow.run returns 'skipped_ticket_deleted' without running safety, classification, or drafting
+          if context building reports ticket_gone.
+        quote: return "skipped_ticket_deleted"
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-c9b8eac7cc9cd6c272b2a7ecbd4761b3
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-c9b8eac7cc9cd6c272b2a7ecbd4761b3
+      - code: SUP-API-F-001278
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pipeline.py
+        symbol: SupportReplyWorkflow.run
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          On clarification follow-ups (clarification_round >= 1), SupportReplyWorkflow.run returns
+          'skipped_human_engaged' if followup_cancelled is true.
+        quote: return "skipped_human_engaged"
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-c9b8eac7cc9cd6c272b2a7ecbd4761b3
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-c9b8eac7cc9cd6c272b2a7ecbd4761b3
+      - code: SUP-API-F-001279
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pipeline.py
+        symbol: SupportReplyWorkflow.run
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          SupportReplyWorkflow.run runs an input safety filter on up to MAX_SAFETY_REVIEWED_CHARS of ticket context and
+          returns 'blocked_unsafe' (recording threat_type truncated to MAX_THREAT_TYPE_CHARS) if unsafe.
+        quote: return "blocked_unsafe"
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-c9b8eac7cc9cd6c272b2a7ecbd4761b3
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-c9b8eac7cc9cd6c272b2a7ecbd4761b3
+      - code: SUP-API-F-001280
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pipeline.py
+        symbol: SupportReplyWorkflow.run
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          SupportReplyWorkflow.run returns 'skipped_unactionable' and skips the draft loop when round-0 classification
+          returns ticket_type 'unactionable'; on clarification_round >= 1 it skips classification and reuses
+          prior_ticket_type (defaulting to 'how_to').
+        quote: 'if classify_output.ticket_type == "unactionable":'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-c9b8eac7cc9cd6c272b2a7ecbd4761b3
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-c9b8eac7cc9cd6c272b2a7ecbd4761b3
+      - code: SUP-API-F-001281
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pipeline.py
+        symbol: SupportReplyWorkflow.run._record_triage
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          _record_triage executes support_record_triage_activity with a 30-second timeout and up to 3 attempts,
+          swallowing exceptions by default unless required=True.
+        quote: 'async def _record_triage(patch: dict[str, Any], *, required: bool = False) -> None:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-804017a8d551d010d54f309c17fb8515
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-804017a8d551d010d54f309c17fb8515
+      - code: SUP-API-F-001282
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pipeline.py
+        symbol: SupportReplyWorkflow.run._persist_gaps
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          _persist_gaps skips support_persist_knowledge_gap_activity when gap_missing is empty or
+          DEFER_KNOWLEDGE_GAPS_UNTIL_RESOLUTION_PATCH is enabled, and logs errors without failing the workflow.
+        quote: 'if not gap_missing or workflow.patched(DEFER_KNOWLEDGE_GAPS_UNTIL_RESOLUTION_PATCH):'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6fa3da5dd4b5103eb943fc46ec28725c
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6fa3da5dd4b5103eb943fc46ec28725c
+      - code: SUP-API-F-001283
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pipeline.py
+        symbol: SupportReplyWorkflow.run._persist
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: >-
+          _persist calls support_persist_reply_activity with a 1-minute timeout and max 3 attempts, requiring
+          awaiting_clarification state when clarification_round >= 1 and returning persist_output.posted for follow-up
+          rounds.
+        quote: require_awaiting_clarification=input.clarification_round >= 1,
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-007cca36e4050744efad8561ba2f6981
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-007cca36e4050744efad8561ba2f6981
+      - code: SUP-API-F-001442
+        surface: API
+        repo: posthog
+        path: products/conversations/evals/runner.py
+        symbol: run_fixture
+        lines: undefined-undefined
+        claim_type: error
+        claim: >-
+          run_fixture executes SupportReplyWorkflow (under _MOCKED_WORKFLOW_LOCK when live=False) and catches exceptions
+          to return exit_code=1 with error formatted as "<ExceptionType>: <message>".
+        quote: '            "error": f"{type(error).__name__}: {error}",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-0f67ffe2c4e8cfb07a6ad22f1166c230
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-0f67ffe2c4e8cfb07a6ad22f1166c230
+  - key: sec-ai-agent-settings-and-playbook
+    title: AI Agent Modes, Playbook & Draft Outcomes
+    kind: setting
+    status: stable
+    prereqs: []
+    summary: >-
+      Switch between private-note drafts and direct AI replies, customize team reply instructions that take precedence
+      over generic docs, cite validated documentation URLs, and record whether agents used or edited AI drafts.
+    refs:
+      - code: SUP-UI-F-000194
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/QuillAISection/QuillAISection.tsx
+        symbol: QuillAISection
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          In the 'Reply behavior' table (shown when `aiSuggestionsEnabled` and at least one resolution channel is
+          enabled), publishable ticket types default to `'private_note'`, while Diagnostic and Account/Billing replies
+          are locked to `'Private note'`.
+        quote: value={aiReplyModes[channel]?.[tt] ?? 'private_note'}
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-61ad827da298414daa29a4afc8e692bb
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-61ad827da298414daa29a4afc8e692bb
+      - code: SUP-UI-F-000498
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/AISection.tsx
+        symbol: AISection
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          Defaults per-channel reply mode for publishable ticket types to `'private_note'`, while Diagnostic and
+          Account/Billing replies are always locked to `'Private note'`.
+        quote: value={aiReplyModes[channel]?.[tt] ?? 'private_note'}
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-669b3a051e0a6a3c0f34dc5a632ac0a5
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-669b3a051e0a6a3c0f34dc5a632ac0a5
+      - code: SUP-UI-F-000605
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/aiAgentSettingsOptions.ts
+        symbol: REPLY_MODE_OPTIONS
+        lines: undefined-undefined
+        claim_type: schema
+        claim: AI agent reply modes are 'private_note' ('Private note') and 'bot_reply' ('AI reply').
+        quote: '{ value: ''private_note'' as const, label: ''Private note'' },'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-e1a7091d34490a4d16ff02b9d840a6f9
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-e1a7091d34490a4d16ff02b9d840a6f9
+      - code: SUP-API-F-000009
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/evidence.py
+        symbol: outbound_doc_url
+        lines: undefined-undefined
+        claim_type: guard
+        claim: Only http and https URLs with a non-empty netloc are treated as outbound documentation URLs in AI citations.
+        quote: '    if parsed.scheme in ("http", "https") and parsed.netloc:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-a162a199a764ed9d36eff754689a61bb
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-a162a199a764ed9d36eff754689a61bb
+      - code: SUP-API-F-000017
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/human_outcome.py
+        symbol: record_human_outcome
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          record_human_outcome only updates ticket.ai_triage["human_outcome"] when draft_message_id matches the latest
+          non-deleted private AI draft (with automated_update_key unset) and only when unset or upgrading "used" to
+          "edited".
+        quote: '        if current and not (current == "used" and outcome == "edited"):'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-7010bf4af4ced1af9bfbe26fb1b97538
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-7010bf4af4ced1af9bfbe26fb1b97538
+      - code: SUP-API-F-000018
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/human_outcome.py
+        symbol: maybe_record_human_outcome
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          maybe_record_human_outcome evaluates only the first public human reply after the latest private AI draft note
+          (with non-empty draft text and no automated_update_key) and writes ai_triage["human_outcome"] only if unset or
+          "used".
+        quote: '        # Only private AI notes are drafts a human can adopt. A public AI reply was auto-sent'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-02a9571daf04a875dced2daf91b47848
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-02a9571daf04a875dced2daf91b47848
+      - code: SUP-API-F-000081
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ai_reply_playbook.py
+        symbol: validate_playbook_conversations_settings
+        lines: undefined-undefined
+        claim_type: limit
+        claim: >-
+          conversations_settings.ai_reply_custom_instructions normalizes null or whitespace-only strings to null and
+          rejects strings exceeding MAX_CUSTOM_INSTRUCTIONS_CHARS.
+        quote: f"Must be {MAX_CUSTOM_INSTRUCTIONS_CHARS} characters or fewer."
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-18b70f0ee85571ad4e26938644f365e7
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-18b70f0ee85571ad4e26938644f365e7
+      - code: SUP-API-F-000350
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketViewSet._get_editable_private_note
+        lines: undefined-undefined
+        claim_type: error
+        claim: >-
+          Editing or deleting a note with a non-UUID message_id or a missing/soft-deleted comment returns HTTP 404 with
+          error_type "note_not_found".
+        quote: '{"detail": "Note not found.", "error_type": "note_not_found"},'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-4e5d4acc5cf42ce63476998adaf803c3
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-4e5d4acc5cf42ce63476998adaf803c3
+      - code: SUP-API-F-000351
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketViewSet._get_editable_private_note
+        lines: undefined-undefined
+        claim_type: error
+        claim: Attempting to edit or delete a non-private ticket message returns HTTP 400 with error_type "not_private_note".
+        quote: '{"detail": f"Only private notes can be {action_participle}.", "error_type": "not_private_note"},'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-4e5d4acc5cf42ce63476998adaf803c3
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-4e5d4acc5cf42ce63476998adaf803c3
+      - code: SUP-API-F-000352
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketViewSet._get_editable_private_note
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Only the original author (comment.created_by_id == request.user.id) can edit or delete a private note; other
+          users receive HTTP 403 with error_type "not_note_author".
+        quote: '"error_type": "not_note_author",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-4e5d4acc5cf42ce63476998adaf803c3
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-4e5d4acc5cf42ce63476998adaf803c3
+      - code: SUP-API-F-000575
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/playbook.py
+        symbol: DEFAULT_SUPPORT_REPLY_INSTRUCTIONS_VERSION
+        lines: undefined-undefined
+        claim_type: default
+        claim: The default support-reply playbook instructions version is 1.
+        quote: DEFAULT_SUPPORT_REPLY_INSTRUCTIONS_VERSION = 1
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-a25a14b024bc3d489522a3dead2fb323
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-a25a14b024bc3d489522a3dead2fb323
+      - code: SUP-API-F-000582
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/playbook.py
+        symbol: DEFAULT_SUPPORT_REPLY_INSTRUCTIONS
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          Default support reply instructions forbid assuming the product is PostHog and forbid promising refunds,
+          credits, or policy exceptions not allowed by team policy.
+        quote: '- Do not promise refunds, credits, or policy exceptions the team policy does not allow.'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-e6da7413ed8a212d6ea30775f14af675
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-e6da7413ed8a212d6ea30775f14af675
+      - code: SUP-API-F-000583
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/playbook.py
+        symbol: DEFAULT_SUPPORT_REPLY_INSTRUCTIONS
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          Default support reply instructions require answer-first drafting with a short customer-facing reply and
+          investigation details placed in investigation_summary.
+        quote: '- Keep the customer-facing reply short. Put investigation detail in investigation_summary.'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-e6da7413ed8a212d6ea30775f14af675
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-e6da7413ed8a212d6ea30775f14af675
+      - code: SUP-API-F-000584
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/playbook.py
+        symbol: DEFAULT_SUPPORT_REPLY_INSTRUCTIONS
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          Default support reply instructions require every factual claim to cite a business-knowledge chunk_id or
+          documentation URL, and forbid pasting raw PII when summarizing analytics or project-data tool findings.
+        quote: >-
+          - Every factual claim needs a source: a business-knowledge chunk_id or a documentation URL this team's
+          knowledge returned.
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-e6da7413ed8a212d6ea30775f14af675
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-e6da7413ed8a212d6ea30775f14af675
+      - code: SUP-API-F-000585
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/playbook.py
+        symbol: DEFAULT_SUPPORT_REPLY_INSTRUCTIONS
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          Default support reply instructions treat '[learned from support]' chunks as team practice rather than product
+          documentation, and give TEAM POLICY precedence over generic documentation on any conflict.
+        quote: '- TEAM POLICY overrides generic documentation on any conflict.'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-e6da7413ed8a212d6ea30775f14af675
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-e6da7413ed8a212d6ea30775f14af675
+      - code: SUP-API-F-001179
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/publish.py
+        symbol: channel_allows_bot_reply
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          `channel_allows_bot_reply` returns `True` only if `ticket_type` is in `PUBLISHABLE_TICKET_TYPES` and
+          `team.conversations_settings["ai_reply_modes"][ticket.channel_source][ticket_type]` equals `"bot_reply"`,
+          defaulting to `"private_note"`.
+        quote: return channel_modes.get(ticket_type, "private_note") == "bot_reply"
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-01d5ccd49e7df263539514d98380fe90
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-01d5ccd49e7df263539514d98380fe90
+      - code: SUP-UI-F-000084
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/Chat/aiDraftAction.ts
+        symbol: firstClarifyingQuestion
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          firstClarifyingQuestion returns the first non-empty trimmed string from the questions array, or null if
+          questions is not an array or contains no non-empty strings.
+        quote: '        if (typeof item === ''string'' && item.trim()) {'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-87c23da6304ce548fbdfc42155fb569c
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-87c23da6304ce548fbdfc42155fb569c
+      - code: SUP-UI-F-000085
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/Chat/aiDraftAction.ts
+        symbol: aiDraftAction
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          aiDraftAction returns null unless authorType is 'AI', isPrivate is true, and automatedUpdate is falsy;
+          otherwise it returns 'question' for persistAs 'clarification' (or 'findings' with a clarifying question, else
+          null) and 'reply' otherwise.
+        quote: '    if (message.authorType !== ''AI'' || !message.isPrivate || message.automatedUpdate) {'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-f191a74ee9447ec669b30552f00a16ef
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-f191a74ee9447ec669b30552f00a16ef
+      - code: SUP-UI-F-000086
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/Chat/aiDraftAction.ts
+        symbol: aiDraftComposerText
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          aiDraftComposerText returns the first clarifying question when aiDraftAction(message) is 'question', falling
+          back to message.content.
+        quote: '        return firstClarifyingQuestion(message.clarifyingQuestions) ?? message.content'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-ece2f09165fadf973ce2b09f1993aada
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-ece2f09165fadf973ce2b09f1993aada
+      - code: SUP-UI-F-000087
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/Chat/aiDraftAction.ts
+        symbol: aiDraftComposerHtml
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          aiDraftComposerHtml strips img elements whose src fails isTrustedPostHogUrl, replacing them with plain text
+          from their alt attribute or src URL.
+        quote: '        if (isTrustedPostHogUrl(source ?? undefined)) {'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-b8823ed37544c64b5fe1f31484f7f7e4
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-b8823ed37544c64b5fe1f31484f7f7e4
+      - code: SUP-UI-F-000383
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/SupportPlaybookEditor/QuillSupportPlaybookEditor.tsx
+        symbol: QuillSupportPlaybookEditor
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          QuillSupportPlaybookEditor shows skeleton placeholders while loading without inheritedInstructions, or a
+          destructive error item if error is set without inheritedInstructions.
+        quote: '    if (loading && !inheritedInstructions) {'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-3d3a998f0d771c2cc5a714867fa16f07
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-3d3a998f0d771c2cc5a714867fa16f07
+      - code: SUP-UI-F-000384
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/SupportPlaybookEditor/QuillSupportPlaybookEditor.tsx
+        symbol: QuillSupportPlaybookEditor
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          QuillSupportPlaybookEditor displays a status badge ('Customized' vs 'Using default instructions'), shows
+          'Reset to default' (data-attr='support-playbook-reset') only when isCustomized is true, and defaults 'Default
+          instructions' collapsible open only when not customized.
+        quote: '                        {isCustomized ? ''Customized'' : ''Using default instructions''}'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-3d3a998f0d771c2cc5a714867fa16f07
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-3d3a998f0d771c2cc5a714867fa16f07
+      - code: SUP-UI-F-000385
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/SupportPlaybookEditor/QuillSupportPlaybookEditor.tsx
+        symbol: QuillSupportPlaybookEditor
+        lines: undefined-undefined
+        claim_type: control
+        claim: >-
+          QuillSupportPlaybookEditor renders a 'Team instructions' textarea (id='support-playbook-editor',
+          data-attr='support-playbook-editor', maxLength={maxChars}, disabled={saving}) and a 'Save playbook' button
+          (data-attr='support-playbook-save').
+        quote: '                        data-attr="support-playbook-editor"'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-3d3a998f0d771c2cc5a714867fa16f07
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-3d3a998f0d771c2cc5a714867fa16f07
+      - code: SUP-UI-F-000386
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/SupportPlaybookEditor/SupportPlaybookEditor.tsx
+        symbol: SupportPlaybookEditor
+        lines: undefined-undefined
+        claim_type: branch
+        claim: SupportPlaybookEditor delegates to QuillSupportPlaybookEditor when the TODAY_RAIL_NAV feature flag is enabled.
+        quote: '    const todayRailNav = useFeatureFlag(''TODAY_RAIL_NAV'')'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-0362ffb5af707c0076ce84c752fe32d7
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-0362ffb5af707c0076ce84c752fe32d7
+      - code: SUP-UI-F-000387
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/SupportPlaybookEditor/SupportPlaybookEditor.tsx
+        symbol: SupportPlaybookEditor
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Clicking reset opens a LemonDialog confirmation ('Reset to default instructions?' / 'This removes your team
+          instructions. Replies will use the default playbook again.') before calling onReset.
+        quote: '            title: ''Reset to default instructions?'','
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-0362ffb5af707c0076ce84c752fe32d7
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-0362ffb5af707c0076ce84c752fe32d7
+      - code: SUP-UI-F-000388
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/SupportPlaybookEditor/SupportPlaybookEditor.tsx
+        symbol: SupportPlaybookEditor
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Reset is disabled with reason 'Saving…' while saving, and Save is disabled with 'Saving…' while saving or 'No
+          changes to save' when !dirty.
+        quote: '    const saveDisabledReason = saving ? ''Saving…'' : !dirty ? ''No changes to save'' : undefined'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-0362ffb5af707c0076ce84c752fe32d7
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-0362ffb5af707c0076ce84c752fe32d7
+      - code: SUP-UI-F-000389
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/SupportPlaybookEditor/SupportPlaybookEditor.tsx
+        symbol: SupportPlaybookEditor
+        lines: undefined-undefined
+        claim_type: control
+        claim: >-
+          In the Lemon UI view, SupportPlaybookEditor enforces maxLength={maxChars} on the 'Team instructions'
+          LemonTextArea and disables it while saving.
+        quote: '                    maxLength={maxChars}'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-0362ffb5af707c0076ce84c752fe32d7
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-0362ffb5af707c0076ce84c752fe32d7
+  - key: sec-self-learning-and-evals
+    title: Self-Learning Knowledge & Reply Evals
+    kind: workflow
+    status: stable
+    prereqs: []
+    summary: >-
+      Publish resolutions from verified how-to tickets as learned team support knowledge, control the Learn from support
+      toggle, and evaluate AI reply grounding and blocker handling across benchmark test cases.
+    refs:
+      - code: SUP-API-F-000499
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/facade/temporal.py
+        symbol: TEMPORAL
+        lines: undefined-undefined
+        claim_type: schedule
+        claim: >-
+          Registers Temporal schedules create_support_reply_coordinator_schedule and
+          create_channel_summary_coordinator_schedule.
+        quote: schedules=(create_support_reply_coordinator_schedule, create_channel_summary_coordinator_schedule),
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-139647c569b4a9b463473538666b7da7
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-139647c569b4a9b463473538666b7da7
+      - code: SUP-API-F-000576
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/playbook.py
+        symbol: POSTHOG_SUPPORT_REPLY_INSTRUCTIONS_VERSION
+        lines: undefined-undefined
+        claim_type: default
+        claim: The PostHog overlay support-reply playbook instructions version is 1.
+        quote: POSTHOG_SUPPORT_REPLY_INSTRUCTIONS_VERSION = 1
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-3019e472d245b82919c6d5709574c0fc
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-3019e472d245b82919c6d5709574c0fc
+      - code: SUP-API-F-000586
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/playbook.py
+        symbol: POSTHOG_SUPPORT_REPLY_INSTRUCTIONS
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          PostHog support overlay instructions direct the agent to use official PostHog documentation via docs-search
+          and not invent unsupported product behavior.
+        quote: Use official PostHog documentation via docs-search for product features, billing, setup, SDKs, and APIs.
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-ad7db7abc2ed808201529710fd0376d6
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-ad7db7abc2ed808201529710fd0376d6
+      - code: SUP-API-F-000587
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/playbook.py
+        symbol: POSTHOG_SUPPORT_REPLY_INSTRUCTIONS
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          PostHog support overlay maps ticket categories to bundled skills: diagnosing-missing-recordings,
+          diagnosing-sdk-health, investigating-error-issue, and diagnosing-stacktrace-symbolication.
+        quote: '- diagnosing-missing-recordings: session replay is missing or blank'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-ad7db7abc2ed808201529710fd0376d6
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-ad7db7abc2ed808201529710fd0376d6
+      - code: SUP-API-F-000959
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/task_profiles.py
+        symbol: SUPPORT_REPLY
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          Defines task profile conversations.support_reply (origin_product='support_reply',
+          billing_product='conversations', bills_compute=False) with public=False, listed=False, api_visible=True,
+          read_without_channel=Read.CREATOR, drive=DrivePolicy.OWNER, runtimes=('acp',),
+          sandbox_templates=('default_base',), and NetworkAccess.CUSTOM.
+        quote: '    key="conversations.support_reply",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-9ef082a0c6eab38b858d19c59c12d1c0
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-9ef082a0c6eab38b858d19c59c12d1c0
+      - code: SUP-API-F-000960
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/task_profiles.py
+        symbol: SUPPORT_REPLY
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          conversations.support_reply configures MCP with mcp_agent='support', mcp_scopes='read_only',
+          mcp_store_servers=True, personal_mcp=False, and inherit_user_defaults=False.
+        quote: '    mcp_agent="support",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-9ef082a0c6eab38b858d19c59c12d1c0
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-9ef082a0c6eab38b858d19c59c12d1c0
+      - code: SUP-API-F-000961
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/task_profiles.py
+        symbol: SUPPORT_REPLY
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          conversations.support_reply configures GitHub repository access with GithubResolution.WITH_REPOSITORY,
+          GithubAccess.WRITE, OAuthApp.ARRAY, user_authorable_prs=False, default_pr_authorship=PrAuthorship.BOT, and
+          create_pr=True.
+        quote: '    default_pr_authorship=PrAuthorship.BOT,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-9ef082a0c6eab38b858d19c59c12d1c0
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-9ef082a0c6eab38b858d19c59c12d1c0
+      - code: SUP-API-F-000962
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/task_profiles.py
+        symbol: SUPPORT_REPLY
+        lines: undefined-undefined
+        claim_type: limit
+        claim: >-
+          conversations.support_reply sets idle_minutes=30, inactivity_minutes=10, max_wake_minutes=180,
+          done_on_turn_close=True, finish_tool=False, finish_in_flight=True, and no max_cost_usd or task_budget_usd
+          limit.
+        quote: '    max_wake_minutes=180,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-9ef082a0c6eab38b858d19c59c12d1c0
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-9ef082a0c6eab38b858d19c59c12d1c0
+      - code: SUP-API-F-000963
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/task_profiles.py
+        symbol: register
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: register() registers PROFILES (conversations.support_reply) via register_task_profiles.
+        quote: '    register_task_profiles(PROFILES)'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-7fe0b201e146484589d4d1031076a08a
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-7fe0b201e146484589d4d1031076a08a
+      - code: SUP-API-F-001137
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/constants.py
+        symbol: PUBLISHABLE_TICKET_TYPES
+        lines: undefined-undefined
+        claim_type: guard
+        claim: Only tickets classified as "how_to" are eligible to be published as learned support knowledge.
+        quote: PUBLISHABLE_TICKET_TYPES = {"how_to"}
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-19701f18932a56214e39fe2f74b3d7f8
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-19701f18932a56214e39fe2f74b3d7f8
+      - code: SUP-API-F-001180
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/run_citations.py
+        symbol: record_note_citations
+        lines: undefined-undefined
+        claim_type: storage
+        claim: >-
+          `record_note_citations` persists cited knowledge inside a `transaction.atomic()` savepoint when `run_id` and
+          `citations` are non-empty, logging `support_reply_citation_record_failed` without failing note creation if
+          recording errors.
+        quote: logger.warning("support_reply_citation_record_failed", team_id=team_id, exc_info=True)
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-21ad5f8bc117b05b379e32d1e787ebdb
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-21ad5f8bc117b05b379e32d1e787ebdb
+      - code: SUP-API-F-001219
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/helpers.py
+        symbol: CONVERSATIONS_SUPPORT_REPLY_ENV_NAME
+        lines: undefined-undefined
+        claim_type: fact
+        claim: Sandbox environment name for support reply drafting is "CONVERSATIONS_SUPPORT_REPLY".
+        quote: CONVERSATIONS_SUPPORT_REPLY_ENV_NAME = "CONVERSATIONS_SUPPORT_REPLY"
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-d37cee0523f820d8fb644dc2b5bc0f34
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-d37cee0523f820d8fb644dc2b5bc0f34
+      - code: SUP-API-F-001220
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/helpers.py
+        symbol: get_or_create_support_sandbox_env
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Upserts internal sandbox environment CONVERSATIONS_SUPPORT_REPLY (private=False, internal=True) with
+          SUPPORT_REPLY.network egress settings restricting outbound access to infrastructure domains only.
+        quote: CONVERSATIONS_SUPPORT_REPLY_ENV_NAME,
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-cd75584fb1921ed629c3ec3beb4a100f
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-cd75584fb1921ed629c3ec3beb4a100f
+      - code: SUP-API-F-001341
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/schedule.py
+        symbol: SUPPORT_REPLY_COORDINATOR_SCHEDULE_ID
+        lines: undefined-undefined
+        claim_type: schedule
+        claim: Registers the support reply coordinator under Temporal schedule ID "support-reply-coordinator-schedule".
+        quote: SUPPORT_REPLY_COORDINATOR_SCHEDULE_ID = "support-reply-coordinator-schedule"
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-039aa69957d3d3f9faf1c74db14021d2
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-039aa69957d3d3f9faf1c74db14021d2
+      - code: SUP-API-F-001342
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/schedule.py
+        symbol: SUPPORT_REPLY_COORDINATOR_WORKFLOW_NAME
+        lines: undefined-undefined
+        claim_type: schedule
+        claim: Schedules the workflow named "support-reply-coordinator".
+        quote: SUPPORT_REPLY_COORDINATOR_WORKFLOW_NAME = "support-reply-coordinator"
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-ded89a5607124223da88d201146e4724
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-ded89a5607124223da88d201146e4724
+      - code: SUP-API-F-001343
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/schedule.py
+        symbol: create_support_reply_coordinator_schedule
+        lines: undefined-undefined
+        claim_type: schedule
+        claim: >-
+          Creates or updates "support-reply-coordinator-schedule" on settings.VIDEO_EXPORT_TASK_QUEUE every
+          COORDINATOR_INTERVAL_MINUTES with deterministic jitter offset, ScheduleOverlapPolicy.SKIP, and
+          trigger_immediately=False.
+        quote: '        policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.SKIP),'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-4c1da3770b695024f235ce040c1b45e5
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-4c1da3770b695024f235ce040c1b45e5
+      - code: SUP-API-F-001425
+        surface: API
+        repo: posthog
+        path: products/conversations/evals/constants.py
+        symbol: BLOCKER_TYPES
+        lines: undefined-undefined
+        claim_type: schema
+        claim: Support-reply eval blocker types are "none", "customer_info", "knowledge", and "contradiction".
+        quote: 'BLOCKER_TYPES: tuple[BlockerType, ...] = ("none", "customer_info", "knowledge", "contradiction")'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-f1efab21337045fe15a3e73d1bf21ebe
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-f1efab21337045fe15a3e73d1bf21ebe
+      - code: SUP-API-F-001429
+        surface: API
+        repo: posthog
+        path: products/conversations/evals/constants.py
+        symbol: LIVE_EVAL_ENV_VAR
+        lines: undefined-undefined
+        claim_type: control
+        claim: The environment variable "SUPPORT_REPLY_EVAL_LIVE" controls whether the support-reply eval runs in live mode.
+        quote: LIVE_EVAL_ENV_VAR = "SUPPORT_REPLY_EVAL_LIVE"
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-2bf445f81576b6a7d01748c0eb0482f5
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-2bf445f81576b6a7d01748c0eb0482f5
+      - code: SUP-API-F-001431
+        surface: API
+        repo: posthog
+        path: products/conversations/evals/eval_support_reply.py
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          The support-reply eval suite is invoked via `hogli evals eval_support_reply` (optionally with `--eval
+          <fixture>` and `SUPPORT_REPLY_EVAL_LIVE=1`) and runs mocked by default.
+        quote: '    SUPPORT_REPLY_EVAL_LIVE=1 hogli evals eval_support_reply --eval how_to_sdk_install'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-f8a0603ee2a4e6b3ae5a8fe5c5ab021c
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-f8a0603ee2a4e6b3ae5a8fe5c5ab021c
+      - code: SUP-API-F-001432
+        surface: API
+        repo: posthog
+        path: products/conversations/evals/eval_support_reply.py
+        symbol: SUITE_KIND
+        lines: undefined-undefined
+        claim_type: schema
+        claim: The support-reply eval suite kind is SuiteKind.ONE_SHOT.
+        quote: SUITE_KIND = SuiteKind.ONE_SHOT
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-b2aa135f318f2223ad1a6f5f40071536
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-b2aa135f318f2223ad1a6f5f40071536
+      - code: SUP-API-F-001433
+        surface: API
+        repo: posthog
+        path: products/conversations/evals/eval_support_reply.py
+        symbol: CASES
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          Each support-reply eval case attaches metadata keys "ticket_type", "blocker", "expected_outcome",
+          "docs_source", and "live_env_var".
+        quote: '            "live_env_var": LIVE_EVAL_ENV_VAR,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-ee5bcc8cc30099a3469014c56826335e
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-ee5bcc8cc30099a3469014c56826335e
+      - code: SUP-API-F-001434
+        surface: API
+        repo: posthog
+        path: products/conversations/evals/eval_support_reply.py
+        symbol: eval_support_reply
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: >-
+          eval_support_reply runs OneShotEval under experiment_name "support-reply-pipeline" and offline suite
+          "conversations/eval_support_reply::eval_support_reply" with metrics outcome_match, citation_precision,
+          forbidden_claims, cost, grounding, and clarifying_question, setting case metadata mode to "live" or "mocked".
+        quote: '        experiment_name="support-reply-pipeline",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-a9a64af34d281dfeb5508ae0ec4fdb23
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-a9a64af34d281dfeb5508ae0ec4fdb23
+      - code: SUP-API-F-001435
+        surface: API
+        repo: posthog
+        path: products/conversations/evals/eval_support_reply.py
+        symbol: eval_support_reply.task
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: >-
+          Each eval task provisions a dedicated eval team, seeds the fixture case, runs run_fixture, and always tears
+          down the eval team in a finally block.
+        quote: '            await asyncio.to_thread(lambda: teardown_eval_team(eval_team=eval_team))'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-fb5c850ef780d561f91b3c48ffe7e834
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-fb5c850ef780d561f91b3c48ffe7e834
+      - code: SUP-API-F-001436
+        surface: API
+        repo: posthog
+        path: products/conversations/evals/offline_config.py
+        symbol: _SCORERS
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          Offline scorers for support-reply evals define "citation_precision" as kind "numeric" and
+          "clarifying_question", "cost", "forbidden_claims", "grounding", and "outcome_match" as kind "boolean".
+        quote: '    "citation_precision": OfflineScorer(kind="numeric", version=UUID("01a15a27-9528-7df7-89dc-717fdb43d339")),'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-40d543607f1c5fc1c50cfef509c29e90
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-40d543607f1c5fc1c50cfef509c29e90
+  - key: sec-ai-mcp-and-investigation
+    title: MCP Investigation Tools & External Surfaces
+    kind: integration
+    status: stable
+    prereqs: []
+    summary: >-
+      Grant the AI agent access to PostHog error tracking, HogQL SQL execution, session recordings, and logs when
+      customer data access is enabled, and interact with Support across MCP and Slack surfaces.
+    refs:
+      - code: SUP-API-F-000472
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/facade/api.py
+        symbol: post_support_message
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Posts text to a Slack channel_id via chat_postMessage as the SupportHog bot (using the team's configured
+          display name and icon) or with a custom sender identity (requiring chat:write.customize scope), returning the
+          posted message's Slack ts.
+        quote: response = client.chat_postMessage(channel=channel_id, text=text, **message_kwargs)
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-4cabf5e004acc75f31b54d816715ee83
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-4cabf5e004acc75f31b54d816715ee83
+      - code: SUP-API-F-001117
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/activities/safety_filter.py
+        symbol: SAFETY_FILTER_SYSTEM_PROMPT
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          The autonomous support agent has read-only access to the customer's PostHog project data (events, error
+          tracking issues, session recordings, logs) via HogQL/execute-sql and MCP tools, plus documentation and
+          knowledge base search.
+        quote: '- Read-only access to the customer''s PostHog project data (events, error tracking issues,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-e956be8f25624ae5a03e3ea08e163c8b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-e956be8f25624ae5a03e3ea08e163c8b
+      - code: SUP-API-F-000473
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/facade/api.py
+        symbol: post_support_message
+        lines: undefined-undefined
+        claim_type: error
+        claim: >-
+          Raises SupportSlackNotConfigured when the team does not exist or the Slack client is not configured
+          (Team.DoesNotExist or ValueError).
+        quote: raise SupportSlackNotConfigured()
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-4cabf5e004acc75f31b54d816715ee83
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-4cabf5e004acc75f31b54d816715ee83
+      - code: SUP-API-F-000474
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/facade/api.py
+        symbol: post_support_message
+        lines: undefined-undefined
+        claim_type: error
+        claim: >-
+          Raises SupportMessageSendError on SlackApiError (including error_code and float Retry-After header when
+          error_code == "ratelimited"), on non-Slack transport exceptions ("transport_error"), or when the response
+          lacks ts ("missing_ts").
+        quote: raise SupportMessageSendError(error_code, retry_after=retry_after)
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-4cabf5e004acc75f31b54d816715ee83
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-4cabf5e004acc75f31b54d816715ee83
+      - code: SUP-API-F-001103
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/activities/draft.py
+        symbol: tools_you_have_block
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Exposes docs-search to the AI reply draft agent only when is_posthog_docs_source(docs_source) is true;
+          otherwise directs it to business-knowledge-documents-search.
+        quote: '    if is_posthog_docs_source(docs_source):'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-f2de70581b783fa68e98e63aea34f19c
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-f2de70581b783fa68e98e63aea34f19c
+      - code: SUP-API-F-001104
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/activities/draft.py
+        symbol: tools_you_have_block
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Exposes feature-flag, experiment, survey, dashboard, and
+          action/annotation/event-definition/property-definition MCP tools only when auto_publishable is false.
+        quote: '    if not auto_publishable:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-f2de70581b783fa68e98e63aea34f19c
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-f2de70581b783fa68e98e63aea34f19c
+      - code: SUP-API-F-001105
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/activities/draft.py
+        symbol: tools_you_have_block
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Exposes error-tracking, execute-sql (HogQL), session-recording, and query-logs MCP tools only when
+          grants_customer_data is true.
+        quote: '    if grants_customer_data:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-f2de70581b783fa68e98e63aea34f19c
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-f2de70581b783fa68e98e63aea34f19c
+      - code: SUP-API-F-001161
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/constants.py
+        symbol: DRAFT_RUNTIME_ADAPTER
+        lines: undefined-undefined
+        claim_type: default
+        claim: Support AI reply drafting uses the `claude` runtime adapter by default.
+        quote: DRAFT_RUNTIME_ADAPTER = "claude"
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-25543e4a18edf618db46eaec5fc80cda
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-25543e4a18edf618db46eaec5fc80cda

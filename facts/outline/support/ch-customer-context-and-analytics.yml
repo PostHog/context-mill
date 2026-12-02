@@ -1,0 +1,1614 @@
+key: ch-customer-context-and-analytics
+title: Customer Context & Support Analytics
+status: stable
+prereqs:
+  - ch-widget-and-sdk
+  - ch-inbox-and-triage
+intro: >-
+  Pair every support ticket with PostHog product analytics, account revenue, session recordings, and HogQL-powered
+  overview metrics so agents debug issues without switching tools.
+sections:
+  - key: sec-customer-and-account-context
+    title: Account groups, revenue & impersonation context
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-widget-configuration
+    summary: >-
+      Resolve linked PostHog organizations and group keys by email, surface account revenue analytics and related
+      account tickets, customize ticket sidebar widgets, and expose staff impersonation actions.
+    procedures:
+      - code: SUP-API-PR-28
+        id: api-configure-ai-account-context
+        surface: api
+        surface_code: API
+        goal: >-
+          List selectable customer analytics account properties and configure which property IDs are included in Support
+          AI ticket context.
+        entry: AIContextAccountPropertiesViewSet (list) and conversations_settings.ai_context_account_property_ids
+        steps:
+          - text: >-
+              List available account-target customer analytics properties via AIContextAccountPropertiesViewSet.list
+              (requires TeamMemberLightManagementPermission and account scope access control); the unpaginated response
+              returns up to 500 (MAX_ACCOUNT_PROPERTY_OPTIONS) id (UUID) and name pairs for non-group, account-target
+              custom property definitions.
+            facts:
+              - SUP-API-F-000123
+              - SUP-API-F-000124
+              - SUP-API-F-000125
+              - SUP-API-F-000126
+              - SUP-API-F-000127
+              - SUP-API-F-000128
+          - text: >-
+              Set conversations_settings.ai_context_account_property_ids to a list of UUID strings (or null to normalize
+              to []); validate_ai_context_conversations_settings deduplicates IDs, caps them at
+              MAX_AI_CONTEXT_ACCOUNT_PROPERTY_IDS, and retains only account-target property definitions.
+            facts:
+              - SUP-API-F-000122
+              - SUP-API-F-000129
+              - SUP-API-F-000130
+          - text: >-
+              Ensure no team member or role has an AccessControl rule with resource='customer_analytics' and
+              access_level='none', as account properties are omitted from AI ticket context when any member or role is
+              restricted.
+            facts:
+              - SUP-API-F-000065
+              - SUP-API-F-000095
+          - text: >-
+              Rely on AI ticket context to automatically include up to 3 (MAX_PRIOR_TICKETS) newest team-scoped
+              TicketStatus.RESOLVED prior tickets with at least one public human reply—excluding open tickets, private
+              comments (is_private=True), customer comments, email_from, and restricted tickets—and tailor drafting by
+              ticket type (how_to, diagnostic, account_billing).
+            facts:
+              - SUP-API-F-000070
+              - SUP-API-F-000073
+              - SUP-API-F-000078
+              - SUP-API-F-000106
+              - SUP-API-F-000114
+              - SUP-API-F-001811
+        facts:
+          - SUP-API-F-000123
+          - SUP-API-F-000124
+          - SUP-API-F-000125
+          - SUP-API-F-000126
+          - SUP-API-F-000127
+          - SUP-API-F-000128
+          - SUP-API-F-000122
+          - SUP-API-F-000129
+          - SUP-API-F-000130
+          - SUP-API-F-000065
+          - SUP-API-F-000095
+          - SUP-API-F-000070
+          - SUP-API-F-000073
+          - SUP-API-F-000078
+          - SUP-API-F-000106
+          - SUP-API-F-000114
+          - SUP-API-F-001811
+      - code: SUP-API-PR-29
+        id: api-query-account-tickets
+        surface: api
+        surface_code: API
+        goal: >-
+          Resolve organization-linked tickets and filter related customer tickets by distinct IDs, emails, or
+          organization ID.
+        entry: TicketViewSet (distinct_ids / emails query params) and list_account_tickets
+        steps:
+          - text: >-
+              Query TicketViewSet with distinct_ids and emails parameters (up to 100 comma-separated values each, with
+              emails matched case-insensitively against email_from and ORed together) to match related customer tickets,
+              and read organization_id and organization_id_source ('person' or 'slack_channel_account', or null when
+              unset) from TicketSerializer.
+            facts:
+              - SUP-API-F-000600
+              - SUP-API-F-000687
+          - text: >-
+              Call list_account_tickets with a non-empty organization_id (empty organization_id returns []) to retrieve
+              team-scoped, access-controlled TicketSummary records ordered by last_message_at descending (default
+              limit=50), with deep_link formatted as
+              {settings.SITE_URL}/project/{team_id}/support/tickets/{ticket.ticket_number} and private comments
+              (is_private=True) excluded from last_message.
+            facts:
+              - SUP-API-F-000814
+              - SUP-API-F-000815
+              - SUP-API-F-000816
+          - text: >-
+              Inspect is_private and has_full_email_content on TicketMessageSerializer, inbound email trait keys
+              ('email_relayed', 'email_forwarded'), and gmail_owner_id on EmailThreadForAccountMatching (populated when
+              all Gmail message source_ids match '{integration_id}:{message_id}' and resolve to one created_by_id),
+              while conversation analytics events are sent via the team's API token using the actor's or ticket's
+              distinct_id.
+            facts:
+              - SUP-API-F-000565
+              - SUP-API-F-000582
+              - SUP-API-F-000777
+              - SUP-API-F-000817
+        facts:
+          - SUP-API-F-000600
+          - SUP-API-F-000687
+          - SUP-API-F-000814
+          - SUP-API-F-000815
+          - SUP-API-F-000816
+          - SUP-API-F-000565
+          - SUP-API-F-000582
+          - SUP-API-F-000777
+          - SUP-API-F-000817
+    unsupported_surfaces: []
+    refs:
+      - code: SUP-API-F-000777
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/events.py
+        symbol: <module>
+        lines: 1-35
+        claim_type: fact
+        claim: >-
+          Conversation analytics events are sent to the customer's PostHog project via their team's API token, using the
+          actor's distinct_id for staff/system actions and the ticket's distinct_id for customer actions.
+        quote: Events are sent to the customer's PostHog project via their team's API token.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-12f050313a9d0090a57806f3f9179533
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-12f050313a9d0090a57806f3f9179533
+      - code: SUP-API-F-001811
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ai_reply/constants.py
+        symbol: TICKET_TYPE_HINTS
+        lines: 150-161
+        claim_type: branch
+        claim: >-
+          `how_to` tickets direct drafting to product documentation and team knowledge base, `diagnostic` tickets focus
+          on what is failing and why for the customer's account, and `account_billing` tickets focus on plan, usage,
+          limits, and billing specifics.
+        quote: >-
+          "how_to": "This is a how-to/usage question — answer it from product documentation and the team's knowledge
+          base.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fe5eb79b355b040be969dc246247f7e7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fe5eb79b355b040be969dc246247f7e7
+      - code: SUP-UI-F-000550
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/TicketSidebarWidgets/ticketSidebarLayout.ts
+        symbol: TICKET_SIDEBAR_WIDGETS
+        lines: 21-62
+        claim_type: default
+        claim: >-
+          TICKET_SIDEBAR_WIDGETS defines the 8 sidebar widgets in default order: related_groups ("Related groups"),
+          staff_actions ("Staff actions"), ai_triage ("AI triage"), session_recording ("Session recording"),
+          recent_events ("Recent events"), exceptions ("Exceptions"), previous_tickets ("Previous tickets"), and
+          activity ("Ticket activity history").
+        quote: 'export const TICKET_SIDEBAR_WIDGETS: TicketSidebarWidgetDefinition[] = ['
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3764923fb7d26e5b34e8d45429b51fd4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3764923fb7d26e5b34e8d45429b51fd4
+      - code: SUP-API-F-000065
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestBuildTicketContext.test_account_properties_need_account_access_for_every_member
+        lines: 475-510
+        claim_type: guard
+        claim: >-
+          Account properties are omitted from AI ticket context if any member or role has an AccessControl rule with
+          resource='customer_analytics' and access_level='none'.
+        quote: '            "resource": "customer_analytics",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7e11f90ef9c4088a599b0822a5482b7b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7e11f90ef9c4088a599b0822a5482b7b
+      - code: SUP-API-F-000070
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestBuildTicketContext.test_keeps_last_three_resolved_tickets
+        lines: 298-313
+        claim_type: limit
+        claim: AI ticket context retains only the 3 most recent resolved prior tickets.
+        quote: '        assert "Oldest" not in context'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8712d2f0fec8f81204a5e2db63833cc0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8712d2f0fec8f81204a5e2db63833cc0
+      - code: SUP-API-F-000073
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestBuildTicketContext.test_prior_tickets_are_team_scoped_resolved_and_pii_free
+        lines: 189-233
+        claim_type: guard
+        claim: >-
+          Prior tickets included in AI ticket context are scoped to the ticket's team, require status
+          TicketStatus.RESOLVED, and exclude open tickets, private comments (is_private=True), customer comments,
+          email_from, and distinct_id.
+        quote: '        assert "Private diagnosis" not in context'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-47f032444c4bfba1c6c9479777d18c61
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-47f032444c4bfba1c6c9479777d18c61
+      - code: SUP-API-F-000078
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestBuildTicketContext.test_skips_resolved_tickets_without_a_public_human_reply
+        lines: 332-353
+        claim_type: guard
+        claim: >-
+          Resolved prior tickets that have only private comments (is_private=True) and no public human reply are
+          excluded from AI ticket context.
+        quote: '        self._comment(silent, content="Private only", author_type="support", is_private=True)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-136e20363e7591510eeaf75a2536fca6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-136e20363e7591510eeaf75a2536fca6
+      - code: SUP-API-F-000095
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/ticket_context.py
+        symbol: <module>
+        lines: 1-36
+        claim_type: guard
+        claim: >-
+          Support AI ticket context extras enforce PII allowlisting, bounded context limits, and access-control checks
+          (`every_member_has_resource_access`, `object_ids_restricted_from_any_member`) across prior public human ticket
+          replies and customer analytics account properties.
+        quote: '"""Bounded, PII-allowlisted extras for support AI ticket context."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4f344a1c480efc015e5e4e57214cb8af
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4f344a1c480efc015e5e4e57214cb8af
+      - code: SUP-API-F-000106
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/ticket_context.py
+        symbol: load_prior_tickets
+        lines: 240-275
+        claim_type: limit
+        claim: >-
+          Prior tickets only include resolved tickets in the same team that have at least one public human reply,
+          excluding the current ticket and restricted tickets, ordered newest first up to MAX_PRIOR_TICKETS.
+        quote: Ticket.objects.filter(team_id=ticket.team_id, status=TicketStatus.RESOLVED)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f2040c75edf4c71e0cb878e9b4b0ca8b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f2040c75edf4c71e0cb878e9b4b0ca8b
+      - code: SUP-API-F-000114
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/ticket_context.py
+        symbol: MAX_PRIOR_TICKETS
+        lines: 38-38
+        claim_type: limit
+        claim: MAX_PRIOR_TICKETS limits prior resolved tickets in AI ticket context to 3.
+        quote: MAX_PRIOR_TICKETS = 3
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-37e3523a156bb56935885276b14e5996
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-37e3523a156bb56935885276b14e5996
+      - code: SUP-API-F-000122
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ai_context.py
+        symbol: <module>
+        lines: 1-21
+        claim_type: guard
+        claim: >-
+          The Support AI context API enforces `TeamMemberLightManagementPermission` and `AccessControlViewSetMixin`, and
+          bounds selected account property IDs via `MAX_AI_CONTEXT_ACCOUNT_PROPERTY_IDS`.
+        quote: from posthog.permissions import TeamMemberLightManagementPermission
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c90886fca07f961af797becfb8d28138
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c90886fca07f961af797becfb8d28138
+      - code: SUP-API-F-000123
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ai_context.py
+        symbol: AIContextAccountPropertiesViewSet
+        lines: 45-51
+        claim_type: guard
+        claim: >-
+          AIContextAccountPropertiesViewSet enforces `account` scope access control and
+          `TeamMemberLightManagementPermission`.
+        quote: '    permission_classes = [TeamMemberLightManagementPermission]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-923496704543b1ae18d73022733d62c1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-923496704543b1ae18d73022733d62c1
+      - code: SUP-API-F-000124
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ai_context.py
+        symbol: AIContextAccountPropertiesViewSet
+        lines: 45-51
+        claim_type: schema
+        claim: >-
+          AIContextAccountPropertiesViewSet disables pagination (`pagination_class = None`) and serializes items using
+          `AIContextAccountPropertySerializer`.
+        quote: '    pagination_class = None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-923496704543b1ae18d73022733d62c1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-923496704543b1ae18d73022733d62c1
+      - code: SUP-API-F-000125
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ai_context.py
+        symbol: AIContextAccountPropertiesViewSet.list
+        lines: 53-65
+        claim_type: port
+        claim: >-
+          Lists account-target Customer analytics properties (id and name) available for AI reply context, capped at 500
+          properties by name.
+        quote: 'def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e6f5c05be06e66655c8385aadce74024
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e6f5c05be06e66655c8385aadce74024
+      - code: SUP-API-F-000126
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ai_context.py
+        symbol: AIContextAccountPropertySerializer
+        lines: 29-31
+        claim_type: schema
+        claim: >-
+          AIContextAccountPropertySerializer exposes `id` (UUIDField) for the customer analytics account property
+          definition ID and `name` (CharField) for its display name.
+        quote: '    id = serializers.UUIDField(help_text="Customer analytics account property definition id.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7a987d35af9a2b83b60d966d544efdcb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7a987d35af9a2b83b60d966d544efdcb
+      - code: SUP-API-F-000127
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ai_context.py
+        symbol: list_account_property_options
+        lines: 34-42
+        claim_type: fact
+        claim: >-
+          list_account_property_options returns id and name pairs for non-group, account-target custom property
+          definitions up to MAX_ACCOUNT_PROPERTY_OPTIONS.
+        quote: target_type=ACCOUNT_TARGET_TYPE,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a7d8e751c7eb4e479a39a53ab53a56c3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a7d8e751c7eb4e479a39a53ab53a56c3
+      - code: SUP-API-F-000128
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ai_context.py
+        symbol: MAX_ACCOUNT_PROPERTY_OPTIONS
+        lines: 26-26
+        claim_type: limit
+        claim: Selectable account property options for AI context are capped at 500 (MAX_ACCOUNT_PROPERTY_OPTIONS).
+        quote: MAX_ACCOUNT_PROPERTY_OPTIONS = 500
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6490eeac6df1f3736154e9f34d1a0da6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6490eeac6df1f3736154e9f34d1a0da6
+      - code: SUP-API-F-000129
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ai_context.py
+        symbol: validate_ai_context_conversations_settings
+        lines: 68-115
+        claim_type: error
+        claim: >-
+          Setting conversations_settings.ai_context_account_property_ids to null normalizes to []; non-lists raise 'Must
+          be a list of property ids.' and non-UUID items raise 'Each property id must be a UUID string.'.
+        quote: 'raise serializers.ValidationError({"ai_context_account_property_ids": "Must be a list of property ids."})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f9b37da961dd62f14b399ca0086d00f8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f9b37da961dd62f14b399ca0086d00f8
+      - code: SUP-API-F-000130
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ai_context.py
+        symbol: validate_ai_context_conversations_settings
+        lines: 68-115
+        claim_type: guard
+        claim: >-
+          validate_ai_context_conversations_settings deduplicates and caps IDs at MAX_AI_CONTEXT_ACCOUNT_PROPERTY_IDS,
+          keeps only account-target property definitions (or [] when team_id is None), and raises 'Couldn't validate
+          account properties.' on lookup errors.
+        quote: item for item in ids if get_custom_property_definition_target_type(team_id, item) == ACCOUNT_TARGET_TYPE
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f9b37da961dd62f14b399ca0086d00f8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f9b37da961dd62f14b399ca0086d00f8
+      - code: SUP-API-F-000565
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: INBOUND_EMAIL_TRAIT_KEYS
+        lines: 651-651
+        claim_type: fact
+        claim: >-
+          INBOUND_EMAIL_TRAIT_KEYS defines the server-managed inbound email trait keys "email_relayed" and
+          "email_forwarded".
+        quote: INBOUND_EMAIL_TRAIT_KEYS = frozenset({"email_relayed", "email_forwarded"})
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-50558f7fefaa3e0d48ac717a7aee290f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-50558f7fefaa3e0d48ac717a7aee290f
+      - code: SUP-API-F-000582
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketMessageSerializer
+        lines: 157-192
+        claim_type: schema
+        claim: TicketMessageSerializer exposes boolean flags is_private and has_full_email_content.
+        quote: '        read_only=True, help_text="True when the complete inbound email body can be retrieved."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-efd7ded151bc8a3e77c11be398564711
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-efd7ded151bc8a3e77c11be398564711
+      - code: SUP-API-F-000600
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketSerializer.Meta.extra_kwargs
+        lines: 564-595
+        claim_type: schema
+        claim: >-
+          organization_id holds the customer's PostHog organization group key resolved at ticket creation (null when
+          unknown), and organization_id_source is 'person' or 'slack_channel_account' (null when organization_id is
+          unset).
+        quote: '                "help_text": "How organization_id was resolved: ''person'' (from the requester''s identity) or "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2950ffb66f0c3336ea7c1bfd6ebc152b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2950ffb66f0c3336ea7c1bfd6ebc152b
+      - code: SUP-API-F-000687
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketViewSet.safely_get_queryset
+        lines: 912-968
+        claim_type: limit
+        claim: >-
+          The distinct_ids and emails query parameters each accept up to 100 comma-separated values (with emails matched
+          case-insensitively against email_from) and OR together to match related customer tickets.
+        quote: '            ids = [id.strip() for id in distinct_ids_param.split(",") if id.strip()][:100]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d50f32ddc0b09b740999b3184c9faf87
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d50f32ddc0b09b740999b3184c9faf87
+      - code: SUP-API-F-000814
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/facade/api.py
+        symbol: list_account_tickets
+        lines: 635-683
+        claim_type: default
+        claim: >-
+          Filters tickets by team_id, organization_id, and user_access_control.filter_queryset_by_access_level, ordered
+          by last_message_at descending (nulls last), with default limit=50.
+        quote: 'limit: int = 50,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8bb89816ac8f8edcbfd99013730c1a1c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8bb89816ac8f8edcbfd99013730c1a1c
+      - code: SUP-API-F-000815
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/facade/api.py
+        symbol: list_account_tickets
+        lines: 635-683
+        claim_type: guard
+        claim: Returns an empty list immediately when organization_id is empty so it never exposes all tickets for the team.
+        quote: 'if not organization_id:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8bb89816ac8f8edcbfd99013730c1a1c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8bb89816ac8f8edcbfd99013730c1a1c
+      - code: SUP-API-F-000816
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/facade/api.py
+        symbol: list_account_tickets
+        lines: 635-683
+        claim_type: port
+        claim: >-
+          Builds TicketSummary with deep_link
+          {settings.SITE_URL}/project/{team_id}/support/tickets/{ticket.ticket_number}, excludes private comments
+          (is_private=True) from last_message, and falls back started_by to anonymous_traits["name"],
+          anonymous_traits["email"], or "Customer".
+        quote: deep_link=f"{settings.SITE_URL}/project/{team_id}/support/tickets/{ticket.ticket_number}",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8bb89816ac8f8edcbfd99013730c1a1c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8bb89816ac8f8edcbfd99013730c1a1c
+      - code: SUP-API-F-000817
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/facade/api.py
+        symbol: list_email_threads_for_account_matching
+        lines: 854-919
+        claim_type: branch
+        claim: >-
+          Populates gmail_owner_id on EmailThreadForAccountMatching only when all gmail EmailThreadMessage source_ids on
+          the thread have valid "{integration_id}:{message_id}" format and resolve to a single non-null created_by_id.
+        quote: 'if None not in owner_ids and len(owner_ids) == 1:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0feb56b09282635f50791fd65a50deb0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0feb56b09282635f50791fd65a50deb0
+  - key: sec-product-events-and-replays
+    title: Session recordings, ticket events & entity links
+    kind: integration
+    status: stable
+    prereqs:
+      - sec-widget-configuration
+      - sec-inbox-views-and-filters
+    summary: >-
+      Open customer session recordings directly from tickets, capture $conversation_ticket_created events with
+      $session_id and organization metadata, parse referenced PostHog entity URLs, and render thread previews.
+    procedures:
+      - code: SUP-UI-PR-15
+        id: ui-inspect-ticket-replay-and-context
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Inspect a customer's session recording, page URL, and prior tickets in the ticket view, and enable AI ticket
+          data diagnostics or $conversation_ticket_created workflows.
+        entry: Support ticket detail page (SupportTicketScene) and Support settings (AISection / NotificationsSection)
+        steps:
+          - text: >-
+              Open a ticket in SupportTicketScene, expand the collapsed 'Session recording' LemonCollapse panel to view
+              the recording parsed from sessionContext.replay_url (or 'No session recording available' when absent), and
+              click the 'Page URL' link in Ticket info when ticket.session_context.current_url is set to open it in a
+              new tab.
+            facts:
+              - SUP-UI-F-000886
+              - SUP-UI-F-000912
+          - text: >-
+              Expand the 'Previous tickets' panel to check the ticket count and open any prior ticket via
+              #<ticket_number>, which displays its status tag (such as 'On hold' for 'on_hold'), stripped
+              last_message_text, and Created timestamp.
+            facts:
+              - SUP-UI-F-000858
+              - SUP-UI-F-000860
+          - text: >-
+              In Support settings (AISection or QuillAISection), turn on 'Enable AI agent' (requires organization-level
+              AI data processing consent and at least one ready business knowledge source) and toggle 'Allow the agent
+              to investigate ticket data' to grant read-only project-scoped access to events and error tracking.
+            facts:
+              - SUP-UI-F-000617
+              - SUP-UI-F-000618
+              - SUP-UI-F-000260
+          - text: >-
+              In NotificationsSection, enable any of the four built-in Support workflow templates triggered on
+              $conversation_ticket_created ('New ticket → Slack or email', 'New ticket → AI triage and investigation',
+              'New ticket → acknowledge', or 'New ticket → first response SLA').
+            facts:
+              - SUP-UI-F-000695
+        facts:
+          - SUP-UI-F-000886
+          - SUP-UI-F-000912
+          - SUP-UI-F-000858
+          - SUP-UI-F-000860
+          - SUP-UI-F-000617
+          - SUP-UI-F-000618
+          - SUP-UI-F-000260
+          - SUP-UI-F-000695
+      - code: SUP-API-PR-30
+        id: api-emit-conversation-analytics-events
+        surface: api
+        surface_code: API
+        goal: >-
+          Emit PostHog conversation analytics events when tickets are created, replied to, assigned, or updated across
+          Support channels.
+        entry: >-
+          products/conversations/backend/signals.py#emit_ticket_created_event and
+          products/conversations/backend/events.py
+        steps:
+          - text: >-
+              Create Ticket records normally (rather than via Ticket.objects.bulk_create, which skips the signal) so
+              emit_ticket_created_event emits $conversation_ticket_created after transaction commit across widget,
+              email, slack, and teams channels.
+            facts:
+              - SUP-API-F-001434
+              - SUP-API-F-000790
+          - text: >-
+              Call capture_message_sent for public team replies to emit $conversation_message_sent with message_content
+              truncated to 1000 characters and an internal team reply event.
+            facts:
+              - SUP-API-F-000782
+          - text: >-
+              Emit ticket lifecycle events with capture_ticket_assigned ($conversation_ticket_assigned with
+              assignee_type, assignee_id, assignee_role_name), capture_ticket_priority_changed
+              ($conversation_ticket_priority_changed with old_priority, new_priority), and capture_ticket_status_changed
+              ($conversation_ticket_status_changed with old_status, new_status), each including actor properties
+              (default actor_type="system") and customer distinct_id.
+            facts:
+              - SUP-API-F-000784
+              - SUP-API-F-000787
+              - SUP-API-F-000788
+        facts:
+          - SUP-API-F-001434
+          - SUP-API-F-000790
+          - SUP-API-F-000782
+          - SUP-API-F-000784
+          - SUP-API-F-000787
+          - SUP-API-F-000788
+      - code: SUP-API-PR-31
+        id: api-enrich-ai-ticket-context-and-entity-refs
+        surface: api
+        surface_code: API
+        goal: >-
+          Build bounded AI ticket context from session events, person/account properties, exceptions, prior tickets, and
+          referenced PostHog entity URLs.
+        entry: products/conversations/backend/ai/suggest.py and products/conversations/backend/ai/ticket_context.py
+        steps:
+          - text: >-
+              Query session batch events with SessionBatchEventsQueryRunner and create_session_batch_events_query, and
+              format ticket session_context via format_session_context (rendering Page:, SDK version:, Browser:, and OS:
+              while stripping replay_url, email, and distinct_id).
+            facts:
+              - SUP-API-F-000041
+              - SUP-API-F-000076
+              - SUP-API-F-000084
+              - SUP-API-F-000085
+          - text: >-
+              Bound conversation and diagnostic context to MAX_MESSAGES (50) and MAX_CONVERSATION_CHARS (8,000) in
+              format_conversation, MAX_EVENTS_CONTEXT (30) recent events, MAX_EXCEPTIONS_CONTEXT (10) exceptions
+              formatted as "<type>: <message>", and MAX_PERSON_PROPERTIES (30) prioritizing email, name, first_name,
+              last_name, plan, company, organization, and the 7 allowlisted $-prefixed person properties.
+            facts:
+              - SUP-API-F-000042
+              - SUP-API-F-000044
+              - SUP-API-F-000045
+              - SUP-API-F-000047
+              - SUP-API-F-000048
+              - SUP-API-F-000082
+          - text: >-
+              Set team.conversations_settings['docs_source'] to 'posthog' to extract 'Referenced PostHog entities:' via
+              parse_posthog_entity_refs for Feature flag, Insight, Dashboard (/dashboard/<id> or /dashboards/<id>),
+              Recording, and standalone UUID references while ignoring /new paths and bare hyphenated words.
+            facts:
+              - SUP-API-F-000068
+              - SUP-API-F-000086
+              - SUP-API-F-000087
+              - SUP-API-F-000088
+          - text: >-
+              Configure team.conversations_settings['ai_context_account_property_ids'] to include selected custom
+              account properties in AI ticket context, noting that accounts or prior tickets restricted by AccessControl
+              (access_level='none') and missing accounts are automatically omitted.
+            facts:
+              - SUP-API-F-000066
+              - SUP-API-F-000067
+              - SUP-API-F-000075
+              - SUP-API-F-000077
+              - SUP-API-F-000080
+        facts:
+          - SUP-API-F-000041
+          - SUP-API-F-000076
+          - SUP-API-F-000084
+          - SUP-API-F-000085
+          - SUP-API-F-000042
+          - SUP-API-F-000044
+          - SUP-API-F-000045
+          - SUP-API-F-000047
+          - SUP-API-F-000048
+          - SUP-API-F-000082
+          - SUP-API-F-000068
+          - SUP-API-F-000086
+          - SUP-API-F-000087
+          - SUP-API-F-000088
+          - SUP-API-F-000066
+          - SUP-API-F-000067
+          - SUP-API-F-000075
+          - SUP-API-F-000077
+          - SUP-API-F-000080
+    unsupported_surfaces: []
+    refs:
+      - code: SUP-API-F-000782
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/events.py
+        symbol: capture_message_sent
+        lines: 714-728
+        claim_type: port
+        claim: >-
+          Emits `$conversation_message_sent` for a public team reply with `message_content` truncated to 1000 characters
+          and also produces an internal team reply event.
+        quote: '{**properties, "message_content": (message_content or "")[:1000]},'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-509e076cfa2b9befaacf191c8143171b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-509e076cfa2b9befaacf191c8143171b
+      - code: SUP-API-F-000784
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/events.py
+        symbol: capture_ticket_assigned
+        lines: 607-628
+        claim_type: port
+        claim: >-
+          Emits `$conversation_ticket_assigned` with `assignee_type`, `assignee_id`, `assignee_role_name`, actor
+          properties (default `actor_type="system"`), and customer properties including `distinct_id`.
+        quote: event_name="$conversation_ticket_assigned",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-40197ff2cf82a6ffbf2d84d5a6e10ad7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-40197ff2cf82a6ffbf2d84d5a6e10ad7
+      - code: SUP-API-F-000787
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/events.py
+        symbol: capture_ticket_priority_changed
+        lines: 584-604
+        claim_type: port
+        claim: >-
+          Emits `$conversation_ticket_priority_changed` with `old_priority`, `new_priority`, actor properties (default
+          `actor_type="system"`), and customer properties including `distinct_id`.
+        quote: event_name="$conversation_ticket_priority_changed",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ef6072393eedf42958196f5d559b43a8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ef6072393eedf42958196f5d559b43a8
+      - code: SUP-API-F-000788
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/events.py
+        symbol: capture_ticket_status_changed
+        lines: 561-581
+        claim_type: port
+        claim: >-
+          Emits `$conversation_ticket_status_changed` with `old_status`, `new_status`, actor properties (default
+          `actor_type="system"`), and customer properties including `distinct_id`.
+        quote: event_name="$conversation_ticket_status_changed",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8dbf5902cf4ff27ada93ba2fafe4c675
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8dbf5902cf4ff27ada93ba2fafe4c675
+      - code: SUP-API-F-000790
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/events.py
+        symbol: CONVERSATION_ANALYTICS_EVENTS
+        lines: 46-55
+        claim_type: schema
+        claim: >-
+          Defines the 8 conversation analytics event names: `$conversation_ticket_created`,
+          `$conversation_ticket_status_changed`, `$conversation_ticket_priority_changed`,
+          `$conversation_ticket_assigned`, `$conversation_ticket_tag_added`, `$conversation_message_sent`,
+          `$conversation_private_message_sent`, and `$conversation_message_received`.
+        quote: '"$conversation_ticket_created",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cd9315bb25e18c267f6205530a10e917
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cd9315bb25e18c267f6205530a10e917
+      - code: SUP-API-F-001434
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/signals.py
+        symbol: emit_ticket_created_event
+        lines: 105-131
+        claim_type: port
+        claim: >-
+          Creating a Ticket emits $conversation_ticket_created after transaction commit across all channels (widget,
+          email, slack, teams), while Ticket.objects.bulk_create does not trigger this signal.
+        quote: '    Fire `$conversation_ticket_created` for every newly created ticket, regardless of'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-22c5654a711a07735d2031a0b6b2bae6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-22c5654a711a07735d2031a0b6b2bae6
+      - code: SUP-UI-F-000260
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/QuillAISection/QuillAISection.tsx
+        symbol: QuillAISection
+        lines: 41-266
+        claim_type: control
+        claim: >-
+          The 'Investigate ticket data' subsection provides an 'Allow the agent to investigate ticket data' switch
+          (aiDiagnosticsEnabled / onAiDiagnosticsEnabledChange) granting read-only project-scoped access to events,
+          error tracking, session recordings, and logs.
+        quote: '                                label="Allow the agent to investigate ticket data"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f51fed8b9ec538c197d9be551dc8ecdc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f51fed8b9ec538c197d9be551dc8ecdc
+      - code: SUP-UI-F-000497
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/SupportSetupCard/SupportSetupCard.tsx
+        symbol: COPY
+        lines: 17-26
+        claim_type: fact
+        claim: >-
+          COPY defines empty-state setup copy: 'needs-setup' shows 'Choose how customers reach you' ('Picking a channel
+          turns Support on and opens its setup. You can add more channels later.'), and 'waiting-for-data' shows
+          'Connect a channel' ('Tickets arrive from every channel you connect. You can use more than one.').
+        quote: '        lead: ''Picking a channel turns Support on and opens its setup. You can add more channels later.'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c67edf04ab298f2ba5edda02b7cc7524
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c67edf04ab298f2ba5edda02b7cc7524
+      - code: SUP-UI-F-000617
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/AISection.tsx
+        symbol: AISection
+        lines: 26-264
+        claim_type: control
+        claim: >-
+          The 'AI agent' section provides an 'Enable AI agent' switch (setAiSuggestionsEnabled) and notes it requires
+          organization-level AI data processing consent and at least one ready business knowledge source.
+        quote: '                            <label className="font-medium">Enable AI agent</label>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cd00328dd6953a8919005631fbd67ccf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cd00328dd6953a8919005631fbd67ccf
+      - code: SUP-UI-F-000618
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/AISection.tsx
+        symbol: AISection
+        lines: 26-264
+        claim_type: control
+        claim: >-
+          When AI suggestions are enabled, the 'Investigate ticket data' section exposes an 'Allow the agent to
+          investigate ticket data' switch (setAiDiagnosticsEnabled) granting read-only project access to events, error
+          tracking, session recordings, and logs.
+        quote: '                            <label className="font-medium">Allow the agent to investigate ticket data</label>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cd00328dd6953a8919005631fbd67ccf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cd00328dd6953a8919005631fbd67ccf
+      - code: SUP-UI-F-000623
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/AISection.tsx
+        symbol: CHANNEL_SETTINGS_TABS
+        lines: 18-24
+        claim_type: wiring
+        claim: >-
+          Maps support channels `widget`, `slack`, `email`, `teams`, and `github` to their corresponding channel
+          settings tab keys.
+        quote: 'const CHANNEL_SETTINGS_TABS: Record<TicketChannel, ChannelTabKey> = {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c2ff380323ebf0abf4edc1dafc84038e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c2ff380323ebf0abf4edc1dafc84038e
+      - code: SUP-UI-F-000695
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/NotificationsSection.tsx
+        symbol: WORKFLOW_TEMPLATES
+        lines: 25-65
+        claim_type: port
+        claim: >-
+          Four built-in Support workflow templates trigger on $conversation_ticket_created: 'New ticket → Slack or
+          email', 'New ticket → AI triage and investigation', 'New ticket → acknowledge', and 'New ticket → first
+          response SLA'.
+        quote: 'trigger: ''$conversation_ticket_created'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1d95471786f53e429941ce0381e2b274
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1d95471786f53e429941ce0381e2b274
+      - code: SUP-UI-F-000858
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/ticket/PreviousTicketsPanel.tsx
+        symbol: PreviousTicketsPanel
+        lines: 18-101
+        claim_type: fact
+        claim: >-
+          Renders a collapsible 'Previous tickets' panel showing the count when non-empty, 'Loading previous tickets...'
+          while loading, or 'No previous tickets found' when empty.
+        quote: '                                <div className="text-muted-alt text-xs">No previous tickets found</div>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8a52c4ebb2e78b1b808ef891469f860b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8a52c4ebb2e78b1b808ef891469f860b
+      - code: SUP-UI-F-000860
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/ticket/PreviousTicketsPanel.tsx
+        symbol: PreviousTicketsPanel
+        lines: 18-101
+        claim_type: port
+        claim: >-
+          Links each previous ticket to urls.supportTicketDetail(ticket.ticket_number) with #<ticket_number>, status tag
+          ('On hold' for 'on_hold'), stripped last_message_text, and Created timestamp.
+        quote: '                                                to={urls.supportTicketDetail(ticket.ticket_number)}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8a52c4ebb2e78b1b808ef891469f860b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8a52c4ebb2e78b1b808ef891469f860b
+      - code: SUP-UI-F-000886
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/ticket/SessionRecordingPanel.tsx
+        symbol: SessionRecordingPanel
+        lines: 24-64
+        claim_type: control
+        claim: >-
+          Renders a LemonCollapse panel titled 'Session recording' (collapsed by default) showing 'No session recording
+          available' when no recording ID can be parsed from sessionContext.replay_url.
+        quote: <div className="text-muted-alt text-xs">No session recording available</div>
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bf66a2218d1a4b9e56a8d2ed5573e16a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bf66a2218d1a4b9e56a8d2ed5573e16a
+      - code: SUP-UI-F-000899
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/ticket/SupportTicketScene.tsx
+        symbol: SupportTicketScene
+        lines: 111-691
+        claim_type: control
+        claim: >-
+          The Ticket info menu exposes a danger "Delete ticket" action (data-attr="ticket-delete") disabled by
+          deleteDisabledReason or "Deleting ticket…" while deleting, and the Customer card provides a "View person"
+          button opening urls.personByDistinctId in a new internal tab.
+        quote: '                                        label: ''Delete ticket'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-71a9fdb87e36b1d89470322af1dbe861
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-71a9fdb87e36b1d89470322af1dbe861
+      - code: SUP-UI-F-000900
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/ticket/SupportTicketScene.tsx
+        symbol: SupportTicketScene
+        lines: 111-691
+        claim_type: control
+        claim: >-
+          Ticket info provides an 'Assignee' AssigneeSelect control and an 'Assign to me' button (shown when user.id is
+          set and the ticket is not already assigned to that user), both disabled by sendDisabledReason.
+        quote: '                                                <span className="text-accent">Assign to me</span>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-71a9fdb87e36b1d89470322af1dbe861
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-71a9fdb87e36b1d89470322af1dbe861
+      - code: SUP-UI-F-000907
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/ticket/SupportTicketScene.tsx
+        symbol: SupportTicketScene
+        lines: 111-691
+        claim_type: fact
+        claim: >-
+          Ticket info displays external reference tags when present: 'Zendesk ID' (#{zendesk_ticket_id}), 'Intercom ID'
+          (#{intercom_conversation_id}), and 'Pylon ID' ({pylon_issue_id}).
+        quote: '                                    <span className="text-muted-alt">Zendesk ID</span>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-71a9fdb87e36b1d89470322af1dbe861
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-71a9fdb87e36b1d89470322af1dbe861
+      - code: SUP-UI-F-000908
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/ticket/SupportTicketScene.tsx
+        symbol: SupportTicketScene
+        lines: 111-691
+        claim_type: fact
+        claim: When ticket.sla_due_at is set, Ticket info displays an 'SLA' row rendered with SlaDisplay.
+        quote: '                                    <span className="text-muted-alt">SLA</span>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-71a9fdb87e36b1d89470322af1dbe861
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-71a9fdb87e36b1d89470322af1dbe861
+      - code: SUP-UI-F-000912
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/ticket/SupportTicketScene.tsx
+        symbol: SupportTicketScene
+        lines: 111-691
+        claim_type: fact
+        claim: >-
+          When ticket.session_context.current_url is set, Ticket info displays a 'Page URL' link that opens current_url
+          in a new tab.
+        quote: '                                    <span className="text-muted-alt shrink-0">Page URL</span>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-71a9fdb87e36b1d89470322af1dbe861
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-71a9fdb87e36b1d89470322af1dbe861
+      - code: SUP-UI-F-000950
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/ticket/supportTicketSceneLogic.ts
+        symbol: supportTicketSceneLogic
+        lines: 665-2020
+        claim_type: input
+        claim: >-
+          sendMessage accepts content, richContent, isPrivate, an optional onSuccess callback, and an optional
+          statusAfterSend (TicketStatus) to update ticket status after sending.
+        quote: '            statusAfterSend?: TicketStatus'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-baa8a45a9430d889f944efa158f82436
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-baa8a45a9430d889f944efa158f82436
+      - code: SUP-API-F-000041
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/suggest.py
+        symbol: <module>
+        lines: 1-25
+        claim_type: wiring
+        claim: >-
+          Support AI suggestion generation queries session batch events via `SessionBatchEventsQueryRunner` and
+          `create_session_batch_events_query`, and enriches ticket context with `format_session_context` and person
+          lookup by distinct IDs.
+        quote: '    SessionBatchEventsQueryRunner,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-147243cc6e3846b39b0d3ae8c73f7b7b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-147243cc6e3846b39b0d3ae8c73f7b7b
+      - code: SUP-API-F-000042
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/suggest.py
+        symbol: format_conversation
+        lines: 49-78
+        claim_type: fact
+        claim: >-
+          format_conversation keeps the newest messages within MAX_MESSAGES (50) and MAX_CONVERSATION_CHARS (8,000) and
+          prepends "[Note: Earlier messages were truncated due to length limits]" when truncated.
+        quote: '        parts.append("[Note: Earlier messages were truncated due to length limits]")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1c6b676ae21447961064f6d09ea4e70a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1c6b676ae21447961064f6d09ea4e70a
+      - code: SUP-API-F-000043
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/suggest.py
+        symbol: MAX_CONVERSATION_CHARS
+        lines: 29-29
+        claim_type: limit
+        claim: >-
+          Conversation context for AI suggestions is truncated to at most MAX_CONVERSATION_CHARS (8,000 characters),
+          keeping the newest messages.
+        quote: MAX_CONVERSATION_CHARS = 8000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3835652482d0df2bc1358d73ba8ca051
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3835652482d0df2bc1358d73ba8ca051
+      - code: SUP-API-F-000044
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/suggest.py
+        symbol: MAX_EVENTS_CONTEXT
+        lines: 31-31
+        claim_type: limit
+        claim: AI suggestion context limits recent person events to MAX_EVENTS_CONTEXT (30).
+        quote: MAX_EVENTS_CONTEXT = 30
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b0b1f2ac67e1d83499483f7bed557d15
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b0b1f2ac67e1d83499483f7bed557d15
+      - code: SUP-API-F-000045
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/suggest.py
+        symbol: MAX_EXCEPTIONS_CONTEXT
+        lines: 32-32
+        claim_type: limit
+        claim: AI suggestion context limits recent exceptions to MAX_EXCEPTIONS_CONTEXT (10).
+        quote: MAX_EXCEPTIONS_CONTEXT = 10
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9c1d6afa53c303ca2088af529b9bb029
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9c1d6afa53c303ca2088af529b9bb029
+      - code: SUP-API-F-000046
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/suggest.py
+        symbol: MAX_MESSAGES
+        lines: 30-30
+        claim_type: limit
+        claim: Conversation context for AI suggestions includes at most the latest MAX_MESSAGES (50) non-empty messages.
+        quote: MAX_MESSAGES = 50
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1cb3140674c538ff61ba7da09b9a0067
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1cb3140674c538ff61ba7da09b9a0067
+      - code: SUP-API-F-000047
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/suggest.py
+        symbol: MAX_PERSON_PROPERTIES
+        lines: 222-222
+        claim_type: limit
+        claim: AI suggestion context caps included person properties at MAX_PERSON_PROPERTIES (30).
+        quote: MAX_PERSON_PROPERTIES = 30
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cd92d2ccc23bdf278f11eecbe3eb3217
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cd92d2ccc23bdf278f11eecbe3eb3217
+      - code: SUP-API-F-000048
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/suggest.py
+        symbol: PERSON_PROPERTY_ALLOWLIST
+        lines: 200-210
+        claim_type: guard
+        claim: >-
+          Only seven $-prefixed PostHog person properties ($geoip_country_name, $geoip_city_name, $geoip_time_zone,
+          $browser, $os, $initial_referrer, $initial_referring_domain) are allowlisted for AI suggestion context.
+        quote: PERSON_PROPERTY_ALLOWLIST = frozenset(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-53c1a6bbf901e179ac31d460edea1f8d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-53c1a6bbf901e179ac31d460edea1f8d
+      - code: SUP-API-F-000049
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/suggest.py
+        symbol: PRIORITY_PERSON_PROPERTIES
+        lines: 212-220
+        claim_type: fact
+        claim: >-
+          AI suggestion context prioritizes person properties email, name, first_name, last_name, plan, company, and
+          organization.
+        quote: PRIORITY_PERSON_PROPERTIES = (
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a70c50fe11a7fafaea2254a2934af9b0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a70c50fe11a7fafaea2254a2934af9b0
+      - code: SUP-API-F-000066
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestBuildTicketContext.test_account_properties_only_selected_and_skip_missing
+        lines: 456-473
+        claim_type: fact
+        claim: >-
+          Only custom account properties listed in team.conversations_settings['ai_context_account_property_ids'] are
+          rendered in AI ticket context, and deleted or nonexistent property IDs are skipped.
+        quote: '            "ai_context_account_property_ids": [str(plan.id), str(deleted.id), str(uuid4())]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-820a24c56275784b078d0c4b19cc0fa3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-820a24c56275784b078d0c4b19cc0fa3
+      - code: SUP-API-F-000067
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestBuildTicketContext.test_account_properties_skip_an_account_a_member_may_not_open
+        lines: 512-537
+        claim_type: guard
+        claim: >-
+          Account properties are omitted from AI ticket context if an object-level AccessControl rule
+          (resource='account', access_level='none') restricts that account from any member.
+        quote: '            resource="account",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f8acebd3f99151a0a8ee9a6711c1a9d3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f8acebd3f99151a0a8ee9a6711c1a9d3
+      - code: SUP-API-F-000068
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestBuildTicketContext.test_entity_refs_only_in_posthog_docs_mode
+        lines: 432-445
+        claim_type: branch
+        claim: >-
+          'Referenced PostHog entities:' are extracted into AI ticket context only when
+          team.conversations_settings['docs_source'] is 'posthog'.
+        quote: '        self.team.conversations_settings = {"docs_source": "posthog"}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f47c18ccc1818a27589a894c68e12f00
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f47c18ccc1818a27589a894c68e12f00
+      - code: SUP-API-F-000071
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestBuildTicketContext.test_last_message_text_is_not_used_as_prior_title
+        lines: 384-398
+        claim_type: guard
+        claim: last_message_text is never used as a fallback title for prior tickets in AI ticket context.
+        quote: '        assert "customer@example.com" not in context'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-75ba1859c349aadbf47c1c594af769be
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-75ba1859c349aadbf47c1c594af769be
+      - code: SUP-API-F-000072
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestBuildTicketContext.test_prior_reply_stored_on_parent_team_for_child_environment
+        lines: 355-382
+        claim_type: fact
+        claim: >-
+          Ticket comments with scope='conversations_ticket' created on a child environment team are stored on
+          parent_team and included in prior ticket context for the child team.
+        quote: '        assert comment.team_id == self.team.id'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d71d25ae97df626d1da92bf44fdc49f4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d71d25ae97df626d1da92bf44fdc49f4
+      - code: SUP-API-F-000075
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestBuildTicketContext.test_prior_tickets_skip_a_ticket_a_member_may_not_open
+        lines: 250-296
+        claim_type: guard
+        claim: >-
+          Prior tickets with an AccessControl rule (resource='ticket', access_level='none') for everyone, a specific
+          organization_member, or a role are excluded from AI ticket context while unrestricted prior tickets remain.
+        quote: '        assert "Their restricted workaround." not in context'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8384484c09bafab0bfd23c38d49192cd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8384484c09bafab0bfd23c38d49192cd
+      - code: SUP-API-F-000076
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestBuildTicketContext.test_session_context_is_rendered
+        lines: 447-454
+        claim_type: fact
+        claim: >-
+          Ticket session_context fields (current_url, sdk_version, browser) are rendered in AI ticket context as
+          'Page:', 'SDK version:', and 'Browser:'.
+        quote: '        assert "Page: https://app.example.com/x" in context'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fdf76794e56dd905cda48399a0a97cfe
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fdf76794e56dd905cda48399a0a97cfe
+      - code: SUP-API-F-000077
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestBuildTicketContext.test_skips_account_section_when_account_missing_or_ca_errors
+        lines: 539-551
+        claim_type: error
+        claim: >-
+          The 'Account properties:' section is omitted without failing if the account is missing or get_account raises
+          an error.
+        quote: '        with patch("products.conversations.backend.ai.ticket_context.get_account", side_effect=RuntimeError("down")):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4caa061b8355d78ac3fb55766425a581
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4caa061b8355d78ac3fb55766425a581
+      - code: SUP-API-F-000080
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestFormatAccountProperties.test_renders_selected_values_and_skips_empty
+        lines: 157-162
+        claim_type: fact
+        claim: >-
+          format_account_properties renders non-empty values as '- <Name>: <value>' (formatting whole floats as integers
+          and booleans in lowercase) and omits None values.
+        quote: '        text = format_account_properties([("Plan", "Enterprise"), ("Seats", 12.0), ("Empty", None), ("Flag", True)])'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-108cd8ff00d8c949f9bd30c3ea5e5272
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-108cd8ff00d8c949f9bd30c3ea5e5272
+      - code: SUP-API-F-000082
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestFormatEnhancedContext.test_formats_exception_type_and_message
+        lines: 47-62
+        claim_type: fact
+        claim: >-
+          Enhanced AI context formats both canonical array exception properties ($exception_types, $exception_values)
+          and legacy scalar properties ($exception_type, $exception_message) as "<type>: <message>".
+        quote: '        assert "TypeError: Bad call" in context'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fd0a70b25ae181bcd224d1f1d1c2efd8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fd0a70b25ae181bcd224d1f1d1c2efd8
+      - code: SUP-API-F-000084
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestFormatSessionContext
+        lines: 84-121
+        claim_type: fact
+        claim: >-
+          format_session_context formats PostHog-prefixed keys $lib_version (as "SDK version: ...", ignoring $lib),
+          $browser (as "Browser: ..."), and $os (as "OS: ..."), and returns "" for non-dict inputs.
+        quote: '        text = format_session_context({"$lib_version": "1.0.0", "$browser": "Firefox", "$os": "macOS"})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-316acd57291e52f5d6023f4d19fdaee7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-316acd57291e52f5d6023f4d19fdaee7
+      - code: SUP-API-F-000085
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestFormatSessionContext.test_renders_allowlisted_fields
+        lines: 85-106
+        claim_type: guard
+        claim: >-
+          format_session_context renders allowlisted fields (current_url as Page:, sdk_version as SDK version:, browser
+          as Browser:), strips replay_url, email, and distinct_id, and truncates to MAX_SESSION_CONTEXT_SECTION_CHARS
+          with "...".
+        quote: '        assert len(capped) <= MAX_SESSION_CONTEXT_SECTION_CHARS'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7236ec824df15756c24c1f30b48d79b4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7236ec824df15756c24c1f30b48d79b4
+      - code: SUP-API-F-000086
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestParsePosthogEntityRefs
+        lines: 124-142
+        claim_type: fact
+        claim: >-
+          parse_posthog_entity_refs ignores /new entity paths such as /feature_flags/new and bare hyphenated words,
+          returning "".
+        quote: '        parsed = parse_posthog_entity_refs("Open /feature_flags/new and mention session-replay-enabled")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7c468ca574c0e25716b1e324400a0a11
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7c468ca574c0e25716b1e324400a0a11
+      - code: SUP-API-F-000087
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestParsePosthogEntityRefs.test_parses_urls_and_uuids
+        lines: 125-138
+        claim_type: fact
+        claim: >-
+          parse_posthog_entity_refs extracts Feature flag, Insight, Dashboard, Recording, and standalone UUID references
+          from URLs and text without duplicating recording UUIDs as generic UUIDs.
+        quote: '        assert parsed.count(recording) == 1'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-64f7fef63584f4ba60d22477773566ec
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-64f7fef63584f4ba60d22477773566ec
+      - code: SUP-API-F-000088
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/ticket_context.py
+        symbol: _DASHBOARD_PATH
+        lines: 64-64
+        claim_type: input
+        claim: >-
+          Ticket AI context extraction recognizes PostHog dashboard URLs matching `/dashboard/<id>` or
+          `/dashboards/<id>` (case-insensitive).
+        quote: _DASHBOARD_PATH = re.compile(r"/dashboard(?:s)?/([^/?#\s]+)", re.IGNORECASE)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-641e89d16a3a35f306ea8cd291ca962e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-641e89d16a3a35f306ea8cd291ca962e
+  - key: sec-support-overview-analytics
+    title: Support Overview KPIs & HogQL reporting
+    kind: workflow
+    status: stable
+    prereqs: []
+    summary: >-
+      Monitor ticket volume, response metrics, and SLA performance on the Support Overview scene powered by HogQL
+      queries against system.support_tickets.
+    procedures:
+      - code: SUP-UI-PR-16
+        id: ui-monitor-support-overview-kpis
+        surface: ui
+        surface_code: UI
+        goal: Monitor unresolved ticket KPIs, response times, and SLA attainment trends on the Support Overview scene.
+        entry: SupportOverviewScene (ProductKey.CONVERSATIONS)
+        steps:
+          - text: >-
+              Open SupportOverviewScene to load summary KPI counts (open, unassigned, sla_at_risk due within 1 hour,
+              sla_breached, and with_sla) queried via api.queryHogQL against system.support_tickets where status !=
+              'resolved', with missing or non-numeric values defaulting to 0.
+            facts:
+              - SUP-UI-F-000606
+              - SUP-UI-F-000610
+              - SUP-UI-F-000601
+              - SUP-UI-F-000597
+              - SUP-UI-F-000605
+          - text: >-
+              Click any KPI card with a value to open its filtered ticket list via ticketListUrl(card.key), or check the
+              card state when no open tickets have an SLA ('No open ticket has an SLA. Set SLAs with a workflow.') or if
+              loading fails ('Couldn\'t load this number. Refresh the page to try again.').
+            facts:
+              - SUP-UI-F-000487
+              - SUP-UI-F-000485
+              - SUP-UI-F-000486
+          - text: >-
+              Adjust the DateFilter (locked to day granularity, defaulting to dateFrom '-30d' and dateTo null, and
+              excluding 'All time' from DATE_OPTIONS) to change the Trends reporting window up to 3660 days
+              (MAX_CHART_DAYS).
+            facts:
+              - SUP-UI-F-000608
+              - SUP-UI-F-000609
+              - SUP-UI-F-000481
+              - SUP-UI-F-000480
+              - SUP-UI-F-000596
+              - SUP-UI-F-000611
+          - text: >-
+              Inspect the four daily Trends charts ('Tickets created', 'Tickets resolved', 'Time to first response', and
+              'SLA attainment'), each backed by a read-only DataVisualizationNode HogQLQuery with xAxis 'day' and scoped
+              to readable system.support_tickets updated on or after the start of the date range.
+            facts:
+              - SUP-UI-F-000482
+              - SUP-UI-F-000483
+              - SUP-UI-F-000593
+              - SUP-UI-F-000598
+          - text: >-
+              Read the response and SLA charts knowing that firstResponseTimeQuery bounds by ticket creation time
+              (requiring first_reply_at >= created_at) and slaAttainmentQuery calculates daily replies_within_sla (%)
+              from $conversation_message_sent events where properties.sla_active = true and properties.sla_breached =
+              false.
+            facts:
+              - SUP-UI-F-000594
+              - SUP-UI-F-000599
+              - SUP-UI-F-000600
+        facts:
+          - SUP-UI-F-000606
+          - SUP-UI-F-000610
+          - SUP-UI-F-000601
+          - SUP-UI-F-000597
+          - SUP-UI-F-000605
+          - SUP-UI-F-000487
+          - SUP-UI-F-000485
+          - SUP-UI-F-000486
+          - SUP-UI-F-000608
+          - SUP-UI-F-000609
+          - SUP-UI-F-000481
+          - SUP-UI-F-000480
+          - SUP-UI-F-000596
+          - SUP-UI-F-000611
+          - SUP-UI-F-000482
+          - SUP-UI-F-000483
+          - SUP-UI-F-000593
+          - SUP-UI-F-000598
+          - SUP-UI-F-000594
+          - SUP-UI-F-000599
+          - SUP-UI-F-000600
+    unsupported_surfaces: []
+    refs:
+      - code: SUP-UI-F-000485
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/SupportOverviewNumbers/SupportOverviewNumbers.tsx
+        symbol: SupportOverviewNumbers
+        lines: 50-76
+        claim_type: branch
+        claim: >-
+          When numbers.withSla === 0, SLA cards (needsSla: true) omit their value and click handler and show
+          emptyMessage 'No open ticket has an SLA. Set SLAs with a workflow.'.
+        quote: '                const slaUnused = card.needsSla && numbers !== null && numbers.withSla === 0'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d3c00465e29e86722306237c530475c3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d3c00465e29e86722306237c530475c3
+      - code: SUP-UI-F-000480
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/SupportOverviewCharts/SupportOverviewCharts.tsx
+        symbol: DATE_OPTIONS
+        lines: 12-12
+        claim_type: limit
+        claim: DATE_OPTIONS excludes the 'All time' preset from dateMapping for Support overview charts.
+        quote: const DATE_OPTIONS = dateMapping.filter((option) => option.key !== 'All time')
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0a21c9696268bbfccca1dea1d5db7a1e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0a21c9696268bbfccca1dea1d5db7a1e
+      - code: SUP-UI-F-000481
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/SupportOverviewCharts/SupportOverviewCharts.tsx
+        symbol: SupportOverviewCharts
+        lines: 21-78
+        claim_type: control
+        claim: >-
+          SupportOverviewCharts provides a DateFilter locked to day granularity (forceGranularity="day") with
+          DATE_OPTIONS that calls setDates on change.
+        quote: '                    forceGranularity="day"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-25bf27619d6f5cef54066a9f9806bb02
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-25bf27619d6f5cef54066a9f9806bb02
+      - code: SUP-UI-F-000482
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/SupportOverviewCharts/SupportOverviewCharts.tsx
+        symbol: SupportOverviewCharts
+        lines: 21-78
+        claim_type: fact
+        claim: >-
+          SupportOverviewCharts displays four charts under 'Trends': 'Tickets created', 'Tickets resolved', 'Time to
+          first response', and 'SLA attainment', each with data-attr 'support-overview-<key>'.
+        quote: '            title: ''Tickets created'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-25bf27619d6f5cef54066a9f9806bb02
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-25bf27619d6f5cef54066a9f9806bb02
+      - code: SUP-UI-F-000483
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/SupportOverviewCharts/SupportOverviewCharts.tsx
+        symbol: SupportOverviewCharts
+        lines: 21-78
+        claim_type: port
+        claim: >-
+          SupportOverviewCharts executes each chart's read-only Query (ticketsCreatedQuery, ticketsResolvedQuery,
+          firstResponseTimeQuery, slaAttainmentQuery) from supportOverviewSceneLogic.
+        quote: '                            <Query query={chart.query} uniqueKey={`support-overview-${chart.key}`} readOnly />'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-25bf27619d6f5cef54066a9f9806bb02
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-25bf27619d6f5cef54066a9f9806bb02
+      - code: SUP-UI-F-000486
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/SupportOverviewNumbers/SupportOverviewNumbers.tsx
+        symbol: SupportOverviewNumbers
+        lines: 50-76
+        claim_type: error
+        claim: >-
+          When numbersFailed is true, KPI cards display the error 'Couldn\'t load this number. Refresh the page to try
+          again.'.
+        quote: '                        error={numbersFailed ? "Couldn''t load this number. Refresh the page to try again." : undefined}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d3c00465e29e86722306237c530475c3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d3c00465e29e86722306237c530475c3
+      - code: SUP-UI-F-000487
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/SupportOverviewNumbers/SupportOverviewNumbers.tsx
+        symbol: SupportOverviewNumbers
+        lines: 50-76
+        claim_type: port
+        claim: Clicking a KPI card with a value navigates to ticketListUrl(card.key) via router.actions.push.
+        quote: '                        onClick={hasValue ? () => router.actions.push(ticketListUrl(card.key)) : undefined}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d3c00465e29e86722306237c530475c3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d3c00465e29e86722306237c530475c3
+      - code: SUP-UI-F-000593
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/overview/supportOverviewQueries.ts
+        symbol: dailyChart
+        lines: 74-86
+        claim_type: schema
+        claim: >-
+          Wraps daily HogQL queries in a DataVisualizationNode using HogQLQuery with dateRange filter and xAxis column
+          'day'.
+        quote: '        source: { kind: NodeKind.HogQLQuery, query, filters: { dateRange } },'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-87637f10200e2f1142e74fa207feb4fd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-87637f10200e2f1142e74fa207feb4fd
+      - code: SUP-UI-F-000594
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/overview/supportOverviewQueries.ts
+        symbol: firstResponseTimeQuery
+        lines: 147-183
+        claim_type: guard
+        claim: >-
+          Bounds the date range to ticket creation time only so replies sent after the range end still count toward the
+          median, provided `first_reply_at >= created_at`.
+        quote: AND first_reply_at >= created_at
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-804119332256d8110bb0f2aaf144393f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-804119332256d8110bb0f2aaf144393f
+      - code: SUP-UI-F-000596
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/overview/supportOverviewQueries.ts
+        symbol: MAX_CHART_DAYS
+        lines: 69-69
+        claim_type: limit
+        claim: Support overview daily chart queries are limited to 3660 days (MAX_CHART_DAYS).
+        quote: const MAX_CHART_DAYS = 3660
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e346038c1a72601a18891dd688c00796
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e346038c1a72601a18891dd688c00796
+      - code: SUP-UI-F-000597
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/overview/supportOverviewQueries.ts
+        symbol: parseSupportOverviewNumbers
+        lines: 35-44
+        claim_type: default
+        claim: >-
+          Parses the overview numbers row into open, unassigned, slaAtRisk, slaBreached, and withSla, defaulting missing
+          or non-numeric values to 0.
+        quote: '    const [open, unassigned, slaAtRisk, slaBreached, withSla] = (row ?? []).map((value) => Number(value) || 0)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e7af0a100332aea90ccd287e420a5553
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e7af0a100332aea90ccd287e420a5553
+      - code: SUP-UI-F-000598
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/overview/supportOverviewQueries.ts
+        symbol: READABLE_TICKETS_HOGQL
+        lines: 65-66
+        claim_type: guard
+        claim: >-
+          Restricts event queries to properties.ticket_id matching system.support_tickets rows updated on or after
+          {filters.dateRange.from}.
+        quote: '    ''properties.ticket_id IN (SELECT toString(id) FROM system.support_tickets WHERE updated_at >= {filters.dateRange.from})'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-63086446eca02a1c43282e64cda5e72f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-63086446eca02a1c43282e64cda5e72f
+      - code: SUP-UI-F-000599
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/overview/supportOverviewQueries.ts
+        symbol: slaAttainmentQuery
+        lines: 125-145
+        claim_type: guard
+        claim: >-
+          Excludes replies on tickets without an active SLA (`properties.sla_active = true`) from both the numerator and
+          denominator of the SLA attainment ratio.
+        quote: AND properties.sla_active = true
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e437f397a5f45d2c658b2402586352bc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e437f397a5f45d2c658b2402586352bc
+      - code: SUP-UI-F-000600
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/overview/supportOverviewQueries.ts
+        symbol: slaAttainmentQuery
+        lines: 125-145
+        claim_type: port
+        claim: >-
+          Computes daily SLA attainment percentage (`replies_within_sla`, formatted with `%` suffix) from
+          `$conversation_message_sent` events where `properties.sla_active = true` and `properties.sla_breached =
+          false`.
+        quote: round(100 * countIf(properties.sla_breached = false) / count(), 1) AS replies_within_sla
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e437f397a5f45d2c658b2402586352bc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e437f397a5f45d2c658b2402586352bc
+      - code: SUP-UI-F-000601
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/overview/supportOverviewQueries.ts
+        symbol: SUPPORT_OVERVIEW_NUMBERS_QUERY
+        lines: 24-33
+        claim_type: port
+        claim: >-
+          Queries system.support_tickets (WHERE status != 'resolved') for open, unassigned (null user_id and role_id),
+          sla_at_risk (due within 1 hour), sla_breached (sla_due_at < now()), and with_sla counts.
+        quote: '    FROM system.support_tickets'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d799e6b0b5f2bd0222848efb90a5e8aa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d799e6b0b5f2bd0222848efb90a5e8aa
+      - code: SUP-UI-F-000605
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/overview/supportOverviewQueries.ts
+        symbol: UNRESOLVED_STATUSES
+        lines: 10-10
+        claim_type: default
+        claim: UNRESOLVED_STATUSES comprises 'new', 'open', 'pending', and 'on_hold'.
+        quote: 'export const UNRESOLVED_STATUSES: TicketStatus[] = [''new'', ''open'', ''pending'', ''on_hold'']'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-89f6afeffb7a7335cb5446e4d7af440c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-89f6afeffb7a7335cb5446e4d7af440c
+      - code: SUP-UI-F-000606
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/overview/SupportOverviewScene.tsx
+        symbol: scene
+        lines: 15-20
+        claim_type: wiring
+        claim: >-
+          Exports SupportOverviewScene wired to supportOverviewSceneLogic, ProductKey.CONVERSATIONS, and
+          supportEmptyState.
+        quote: '    emptyState: supportEmptyState,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a23db239ad81ddd777198462ba2676a0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a23db239ad81ddd777198462ba2676a0
+      - code: SUP-UI-F-000608
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/overview/supportOverviewSceneLogic.ts
+        symbol: SUPPORT_OVERVIEW_DEFAULT_DATE_FROM
+        lines: 20-20
+        claim_type: default
+        claim: Defaults the Support Overview `date_from` filter to `'-30d'`.
+        quote: export const SUPPORT_OVERVIEW_DEFAULT_DATE_FROM = '-30d'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f38deb5e22170d8ec5f67b839acf9c11
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f38deb5e22170d8ec5f67b839acf9c11
+      - code: SUP-UI-F-000609
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/overview/supportOverviewSceneLogic.ts
+        symbol: supportOverviewSceneLogic
+        lines: 82-143
+        claim_type: default
+        claim: 'Initializes `dateFilter` with `dateFrom: ''-30d''` (`SUPPORT_OVERVIEW_DEFAULT_DATE_FROM`) and `dateTo: null`.'
+        quote: '{ dateFrom: SUPPORT_OVERVIEW_DEFAULT_DATE_FROM, dateTo: null } as {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-260267203ad7141cad0f1bdbefffce28
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-260267203ad7141cad0f1bdbefffce28
+      - code: SUP-UI-F-000610
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/overview/supportOverviewSceneLogic.ts
+        symbol: supportOverviewSceneLogic
+        lines: 82-143
+        claim_type: port
+        claim: >-
+          Loads Support Overview summary numbers on mount via `api.queryHogQL` with `scene: 'SupportOverview'`,
+          `productKey: ProductKey.CONVERSATIONS`, and `name: 'support_overview_numbers'`.
+        quote: const response = await api.queryHogQL(SUPPORT_OVERVIEW_NUMBERS_QUERY as HogQLQueryString, {
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-260267203ad7141cad0f1bdbefffce28
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-260267203ad7141cad0f1bdbefffce28
+      - code: SUP-UI-F-000611
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/overview/supportOverviewSceneLogic.ts
+        symbol: supportOverviewSceneLogic
+        lines: 82-143
+        claim_type: port
+        claim: >-
+          Emits the `'support overview date range changed'` analytics event with `{ date_from: dateFrom, date_to: dateTo
+          }` when `setDates` is called.
+        quote: 'posthog.capture(''support overview date range changed'', { date_from: dateFrom, date_to: dateTo })'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-260267203ad7141cad0f1bdbefffce28
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-260267203ad7141cad0f1bdbefffce28
+      - code: SUP-UI-F-000864
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/ticket/RelatedGroupsPanel.tsx
+        symbol: CHANNEL_ACCOUNT_TOOLTIP
+        lines: 22-23
+        claim_type: fact
+        claim: >-
+          Defines the tooltip explaining that the group was inferred from the customer analytics account associated with
+          the ticket's Slack channel rather than the requester's identity.
+        quote: '    "This group was inferred from the customer analytics account associated with the ticket''s Slack channel, not from the requester''s identity."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ab48bb321bd7f12c30bce791d27c26f8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ab48bb321bd7f12c30bce791d27c26f8
+      - code: SUP-UI-F-000878
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/ticket/RelatedGroupsPanel.tsx
+        symbol: SLACK_CHANNEL_ACCOUNT_SOURCE
+        lines: 25-25
+        claim_type: fact
+        claim: >-
+          Exports the source identifier 'slack_channel_account' for related groups inferred from a Slack channel's
+          customer analytics account.
+        quote: export const SLACK_CHANNEL_ACCOUNT_SOURCE = 'slack_channel_account'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-511c695a7e68a7468717828cee053202
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-511c695a7e68a7468717828cee053202

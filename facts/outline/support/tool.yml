@@ -1,0 +1,165 @@
+tool:
+  code: SUP
+  name: Support
+  preface: https://posthog.com/docs/support
+docs_path: /docs/support
+lifecycle:
+  - Enable Support widget or channels
+  - Receive customer tickets
+  - Route and assign conversations
+  - Reply with macros and AI drafts
+  - Link sessions and knowledge
+  - Track SLA and support metrics
+chapters:
+  - ch-widget-and-sdk
+  - ch-external-channels
+  - ch-inbox-and-triage
+  - ch-customer-context-and-analytics
+  - ch-ai-agent-and-knowledge
+  - ch-automation-and-surfaces
+  - ch-helpdesk-migrations
+use_cases:
+  - code: UC-1
+    key: embed-verified-in-app-widget
+    goal: >-
+      Enable the in-app Support widget on authorized domains, verify logged-in customer identities with HMAC signing
+      secrets via posthog.conversations, and let requesters restore sessions or view tickets in /my-tickets.
+    home: sec-widget-configuration
+    path:
+      - sec-widget-configuration
+      - sec-javascript-api
+      - sec-identity-and-verification
+      - sec-session-restore-and-portal
+    source: live-docs
+    live_doc_pages:
+      - /docs/support
+      - /docs/support/start-here
+      - /docs/support/concepts/channels
+      - /docs/support/widget
+      - /docs/support/javascript-api
+    evidence: []
+  - code: UC-2
+    key: configure-custom-support-email
+    goal: >-
+      Connect a custom support email address with Mailgun domain and forwarding verification, configure trusted relay
+      senders or Gmail sync, and deliver reliable threaded email replies.
+    home: sec-email-channel
+    path:
+      - sec-email-channel
+      - sec-delivery-and-inbound-reliability
+      - sec-composer-notes-and-attachments
+    source: live-docs
+    live_doc_pages:
+      - /docs/support/concepts/channels
+      - /docs/support/email
+      - /docs/support/troubleshooting
+    evidence: []
+  - code: UC-3
+    key: connect-slack-teams-github-channels
+    goal: >-
+      Route customer conversations from Slack threads, Microsoft Teams standard and shared channels, and GitHub issue
+      repositories into a unified inbox with durable bidirectional delivery.
+    home: sec-slack-channel
+    path:
+      - sec-slack-channel
+      - sec-teams-channel
+      - sec-github-channel
+      - sec-delivery-and-inbound-reliability
+      - sec-inbox-views-and-filters
+    source: live-docs
+    live_doc_pages:
+      - /docs/support/concepts/channels
+      - /docs/support/slack
+      - /docs/support/teams
+      - /docs/support/github
+      - /docs/support/troubleshooting
+    evidence: []
+  - code: UC-4
+    key: triage-inbox-with-slas-and-macros
+    goal: >-
+      Manage daily support queues with saved views, role/user assignment, business-hours SLAs, private internal notes,
+      reusable macros, and browser notifications for unread messages.
+    home: sec-inbox-views-and-filters
+    path:
+      - sec-inbox-views-and-filters
+      - sec-ticket-lifecycle-and-sla
+      - sec-composer-notes-and-attachments
+      - sec-ticket-macros
+      - sec-notifications-and-alerts
+    source: live-docs
+    live_doc_pages:
+      - /docs/support/inbox
+      - /docs/support/pricing
+      - /docs/support/use-cases
+    evidence: []
+  - code: UC-5
+    key: debug-tickets-with-product-context
+    goal: >-
+      Resolve customer issues faster using linked organization groups, account revenue, $conversation_ticket_created
+      events, and session recordings on a ticket, then track KPIs on Support Overview.
+    home: sec-customer-and-account-context
+    path:
+      - sec-customer-and-account-context
+      - sec-product-events-and-replays
+      - sec-support-overview-analytics
+    source: live-docs
+    live_doc_pages:
+      - /docs/support
+      - /docs/support/inbox
+      - /docs/support/use-cases
+    evidence: []
+  - code: UC-6
+    key: deploy-ai-support-agent-and-learning
+    goal: >-
+      Configure custom playbook instructions and per-channel AI reply modes, review safety-filtered drafts with hydrated
+      citations, submit reply feedback, and distill reusable knowledge from resolved tickets.
+    home: sec-ai-triage-and-reply-drafting
+    path:
+      - sec-ai-triage-and-reply-drafting
+      - sec-playbooks-context-and-safety
+      - sec-knowledge-learning-and-evals
+      - sec-composer-notes-and-attachments
+    source: live-docs
+    live_doc_pages:
+      - /docs/support/ai-agent
+      - /docs/support/pricing
+      - /docs/support/use-cases
+    evidence: []
+  - code: UC-7
+    key: automate-triage-across-workflows-slack-mcp
+    goal: >-
+      Automate ticket tagging and replies with Support workflows, unfurl tickets and summarize discussions in internal
+      Slack channels, and inspect or update tickets from AI assistants via MCP.
+    home: sec-workflows-and-automation
+    path:
+      - sec-workflows-and-automation
+      - sec-slack-triage-and-summaries
+      - sec-mcp-surface
+      - sec-ticket-lifecycle-and-sla
+    source: live-docs
+    live_doc_pages:
+      - /docs/support/workflows
+      - /docs/support/surfaces/slack
+      - /docs/support/surfaces/mcp
+      - /docs/support/use-cases
+    evidence: []
+  - code: UC-8
+    key: migrate-from-zendesk-intercom-or-pylon
+    goal: >-
+      Import historical tickets, comments, statuses, priorities, and attachments from Zendesk, Intercom, or Pylon while
+      preserving atomic ticket numbering and mapping unmatched email channels.
+    home: sec-import-pipeline-and-persistence
+    path:
+      - sec-import-pipeline-and-persistence
+      - sec-zendesk-import
+      - sec-intercom-import
+      - sec-pylon-import
+      - sec-email-channel
+    source: live-docs
+    live_doc_pages:
+      - /docs/support/imports
+      - /docs/support/imports/zendesk
+      - /docs/support/imports/intercom
+      - /docs/support/imports/pylon
+      - /docs/support/troubleshooting
+    evidence: []

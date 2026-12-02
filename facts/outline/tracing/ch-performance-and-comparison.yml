@@ -1,0 +1,728 @@
+key: ch-performance-and-comparison
+title: Performance trends, operations, and comparisons
+status: stable
+prereqs: []
+intro: >-
+  Analyze request volume, latency distributions, time-window regressions, aggregated operations and endpoints, and
+  overall service health and user impact.
+sections:
+  - key: sec-charts-sparklines-and-heatmaps
+    title: Activity sparkline, latency heatmap, and duration histograms
+    kind: behavior
+    status: stable
+    prereqs: []
+    summary: >-
+      Track per-service span volume, p50/p95/p99 latency percentiles, 2D latency heatmaps, and 1-2-5 nanosecond duration
+      histograms with click-and-drag brushing into date and duration filters.
+    refs:
+      - code: TR-API-F-000088
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/duration_histogram_query_runner.py
+        symbol: run_duration_histogram_query
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          Runs the duration histogram query with root_spans defaulting to True in
+          ExecutionMode.CALCULATE_BLOCKING_ALWAYS.
+        quote: '    root_spans: bool = True,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-967b0041ee6428c1055687471f1ff168
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-967b0041ee6428c1055687471f1ff168
+      - code: TR-API-F-000097
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: run_duration_histogram_query
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          `run_duration_histogram_query` defaults to `root_spans=True` (trace duration distribution stacked by service);
+          setting `root_spans=False` buckets every matching span, with optional `service_names`, `status_codes`, and
+          `filter_group` filters.
+        quote: '    root_spans: bool = True,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-5440eeab45e8821378061819bec4b27d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-5440eeab45e8821378061819bec4b27d
+      - code: TR-API-F-000098
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: run_latency_heatmap_query
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          `run_latency_heatmap_query` computes counts per `(time bucket, 1-2-5 duration bucket)` with `root_spans=True`
+          by default, or all matching spans when `root_spans=False`.
+        quote: '    root_spans: bool = True,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-793e3ed1f35a6308f6a8768eaaf8e49d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-793e3ed1f35a6308f6a8768eaaf8e49d
+      - code: TR-API-F-000099
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: run_latency_percentiles_query
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          `run_latency_percentiles_query` computes p50/p95/p99 span duration per time bucket over a service's entry
+          spans, falling back to root spans, with optional `service_names`, `status_codes`, and `filter_group` filters.
+        quote: '    """Run p50/p95/p99 span duration per time bucket over a service''s entry spans, root spans as the fallback."""'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-e8be3a44b1ff6ac1960dbb5e2c668773
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-e8be3a44b1ff6ac1960dbb5e2c668773
+      - code: TR-API-F-000121
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_heatmap_query_runner.py
+        symbol: run_latency_heatmap_query
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          `run_latency_heatmap_query` executes `TraceSpansLatencyHeatmapQueryRunner` with
+          `ExecutionMode.CALCULATE_BLOCKING_ALWAYS` and `root_spans=True` by default.
+        quote: '    response = runner.run(ExecutionMode.CALCULATE_BLOCKING_ALWAYS)'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-02b2cf1837d51ea46770bc1d7e240e87
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-02b2cf1837d51ea46770bc1d7e240e87
+      - code: TR-API-F-000122
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_percentiles_query_runner.py
+        symbol: _ENVIRONMENT
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          Latency percentiles resolve a span's environment from `resource_attributes` in priority order
+          `deployment.environment.name`, `deployment.environment`, `env`, `k8s.cluster.name`, falling back to `''`.
+        quote: '    "coalesce(nullIf(resource_attributes[''deployment.environment.name''], ''''), "'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-b93a9e9ddd5a37887266f623aba2a512
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-b93a9e9ddd5a37887266f623aba2a512
+      - code: TR-API-F-000123
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_percentiles_query_runner.py
+        symbol: TraceSpansLatencyPercentilesQueryRunner._calculate
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          `TraceSpansLatencyPercentilesQueryRunner._calculate` executes `TraceSpansLatencyPercentilesQuery` on
+          `Workload.LOGS`.
+        quote: '            query_type="TraceSpansLatencyPercentilesQuery",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-5e00137cf435f96b35552665cfa3ccfc
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-5e00137cf435f96b35552665cfa3ccfc
+      - code: TR-API-F-000124
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_percentiles_query_runner.py
+        symbol: TraceSpansLatencyPercentilesQueryRunner._calculate
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          `TraceSpansLatencyPercentilesQueryRunner._calculate` returns rows with UTC ISO-8601 `time`, integer `count`,
+          and integer `p50_ns`, `p95_ns`, and `p99_ns` (set to `None` when `count` is 0).
+        quote: '                    "p50_ns": int(p50) if count else None,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-5e00137cf435f96b35552665cfa3ccfc
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-5e00137cf435f96b35552665cfa3ccfc
+      - code: TR-API-F-000125
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_percentiles_query_runner.py
+        symbol: TraceSpansLatencyPercentilesQueryRunner.to_query
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          Computes count and p50, p95, and p99 latency quantiles over duration_nano per time bucket, ordered ascending
+          by time and limited to 1000 rows.
+        quote: quantilesMerge(0.5, 0.95, 0.99)(if(use_entry, entry_quantiles, root_quantiles)) AS quantiles
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-fd4d27c26877d6462bf5cdec4812d55d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-fd4d27c26877d6462bf5cdec4812d55d
+      - code: TR-API-F-000126
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_percentiles_query_runner.py
+        symbol: TraceSpansLatencyPercentilesQueryRunner.to_query
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          Per (service_name, environment), uses entry spans (kind IN (2, 5)) when any exist in the query window and
+          falls back to is_root_span spans otherwise.
+        quote: sum(entry_count) OVER (PARTITION BY service_name, environment) > 0 AS use_entry
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-fd4d27c26877d6462bf5cdec4812d55d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-fd4d27c26877d6462bf5cdec4812d55d
+      - code: TR-API-F-000127
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_percentiles_query_runner.py
+        symbol: TraceSpansLatencyPercentilesQueryRunner.to_query
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Reads posthog.trace_spans filtered by kind IN (2, 5) OR is_root_span and half-open timestamp bounds >=
+          date_from and < date_to.
+        quote: FROM posthog.trace_spans
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-fd4d27c26877d6462bf5cdec4812d55d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-fd4d27c26877d6462bf5cdec4812d55d
+      - code: TR-API-F-000128
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_percentiles_query_runner.py
+        symbol: run_latency_percentiles_query
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          run_latency_percentiles_query constructs a TraceSpansQuery with dateRange, serviceNames, statusCodes, and
+          filterGroup and runs TraceSpansLatencyPercentilesQueryRunner in CALCULATE_BLOCKING_ALWAYS mode.
+        quote: runner = TraceSpansLatencyPercentilesQueryRunner(query, team)
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-a8cf651d910426025bf675c9e9c17159
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-a8cf651d910426025bf675c9e9c17159
+      - code: TR-API-F-000236
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.latency_percentiles
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Exposes POST latency_percentiles action requiring the `tracing:read` scope and returning `{"results": ...}`
+          with HTTP 200.
+        quote: '    @action(detail=False, methods=["POST"], required_scopes=["tracing:read"])'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6dded04fc8f6ca9d9be79cdf5e8dc01b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6dded04fc8f6ca9d9be79cdf5e8dc01b
+      - code: TR-API-F-000237
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.latency_percentiles
+        lines: undefined-undefined
+        claim_type: input
+        claim: >-
+          Accepts `dateRange`, `filterGroup`, `serviceNames`, and `statusCodes` in the request body; invalid
+          `filterGroup` values (`ValidationError`, `ValueError`, `ParseError`) are ignored as `None`.
+        quote: '        except (ValidationError, ValueError, ParseError):'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6dded04fc8f6ca9d9be79cdf5e8dc01b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6dded04fc8f6ca9d9be79cdf5e8dc01b
+      - code: TR-UI-F-000512
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/heatmapBrush.ts
+        symbol: heatmapBrushToFilters
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          heatmapBrushToFilters converts an X/Y heatmap brush selection to a dateRange using timeBuckets (falling back
+          to currentDateTo or null for date_to) and returns null if startIndex has no timeBucket.
+        quote: '        date_to: data.timeBuckets[selection.x.endIndex + 1] ?? currentDateTo ?? null,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-f5182b237c2b734fbb6b098758982f4c
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-f5182b237c2b734fbb6b098758982f4c
+      - code: TR-UI-F-000513
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/heatmapBrush.ts
+        symbol: heatmapBrushToFilters
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          When the Y brush selection spans all duration rows or yields no duration range, heatmapBrushToFilters returns
+          only dateRange without modifying filterGroup.
+        quote: '    const spansAllRows = selection.y.startIndex <= 0 && selection.y.endIndex >= data.bucketsNs.length - 1'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-f5182b237c2b734fbb6b098758982f4c
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-f5182b237c2b734fbb6b098758982f4c
+  - key: sec-time-comparison-and-flame-diff
+    title: Time-window comparison and baseline flame diffs
+    kind: workflow
+    status: stable
+    prereqs: []
+    summary: >-
+      Compare current traffic against preset or draggable custom baseline windows using sparkline overlays, sortable
+      comparison tables, and baseline-delta call-tree flame graphs.
+    refs:
+      - code: TR-UI-F-000074
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/TracingDisplayBar.tsx
+        symbol: TracingDisplayBar
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          Displays '{totalMatchingFilters} spans matching filters' or 'traces matching filters' when in 'spans'/'traces'
+          view, not comparing, and totalMatchingFilters > 0; hides SpanColumnConfigurator during comparison while
+          keeping CompareMenuButton visible in 'spans'/'traces' views.
+        quote: '                        {humanFriendlyNumber(totalMatchingFilters)} {displayMode === ''spans'' ? ''spans'' : ''traces''}{'' ''}'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-2fb183c442b90cf279206c23aa4adbba
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-2fb183c442b90cf279206c23aa4adbba
+  - key: sec-operations-endpoints-and-drilldown
+    title: Operations table, endpoints aggregation, and operation drilldown
+    kind: workflow
+    status: stable
+    prereqs: []
+    summary: >-
+      Aggregate spans by operation or endpoint with error rates, health status, and impact counts, then drill into a
+      dedicated operation view with histograms, heatmaps, sampled traces, and symbol stats.
+    refs:
+      - code: TR-API-F-000013
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansAggregationQueryRunner._classify
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          When includeHealth is enabled, each AggregatedSpanRow receives a SpanHealthStatus (health_status) and
+          health_reason compared against the baseline; silent status never fires for aggregated rows.
+        quote: row.health_status = SpanHealthStatus(status.value)
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-f62c98d5bd0ede07a23b32c2279bd04f
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-f62c98d5bd0ede07a23b32c2279bd04f
+      - code: TR-API-F-000017
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansAggregationQueryRunner._row_from_clickhouse
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          AggregatedSpanRow returns sessions, users, spans_with_session_id, and spans_with_distinct_id as None unless
+          includeImpact is enabled.
+        quote: sessions=row[8] if with_impact else None,
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-f06bc1b38f9bb8d57e6e24117f775ba4
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-f06bc1b38f9bb8d57e6e24117f775ba4
+      - code: TR-API-F-000096
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: run_symbol_stats_query
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          `run_symbol_stats_query` computes per-line latency stats when `symbols` is `None` or per-symbol stats when
+          `symbols` is provided for `file_path` over `date_range` compared to the prior period.
+        quote: '    """Run per-line (no symbols) or per-symbol latency stats for one source file, vs the prior period."""'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-b4a629409d727c29bcdfe49637dfcee7
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-b4a629409d727c29bcdfe49637dfcee7
+      - code: TR-API-F-000184
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: run_aggregation_query
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          Span aggregation query defaults to offset=0, include_impact=False, group_by_endpoint=False, and
+          include_health=False, with optional compare_filter, filter_group, service_names, and limit.
+        quote: '    include_impact: bool = False,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-1c6e742cf6d8a07c0b73be932dd2afe6
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-1c6e742cf6d8a07c0b73be932dd2afe6
+      - code: TR-API-F-000185
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: run_aggregation_query
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Runs TraceSpansAggregationQuery with ExecutionMode.CALCULATE_BLOCKING_ALWAYS and passes team identity
+          attribute keys when include_impact is True.
+        quote: '    query = TraceSpansAggregationQuery('
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-1c6e742cf6d8a07c0b73be932dd2afe6
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-1c6e742cf6d8a07c0b73be932dd2afe6
+      - code: TR-API-F-000229
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.symbol_stats
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          `POST symbol-stats` requires the `tracing:read` scope, accepts `filePath`, optional `symbols`, and `dateRange`
+          (default `date_from='-24h'`), and returns `{results, granularity}`.
+        quote: '    @action(detail=False, methods=["POST"], url_path="symbol-stats", required_scopes=["tracing:read"])'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6b5e3b39dd74cc688c037108bcfe52da
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6b5e3b39dd74cc688c037108bcfe52da
+      - code: TR-API-F-000230
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.symbol_stats
+        lines: undefined-undefined
+        claim_type: error
+        claim: >-
+          `POST symbol-stats` returns HTTP 400 if `filePath` is missing or non-string, `symbols` is not a list,
+          `len(symbols) > 1000`, any symbol has `startLine > endLine`, or symbols have duplicate `startLine` values.
+        quote: '                    {"detail": f"At most {_MAX_SYMBOLS} symbols may be requested at once."},'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6b5e3b39dd74cc688c037108bcfe52da
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6b5e3b39dd74cc688c037108bcfe52da
+      - code: TR-API-F-000231
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.symbol_stats
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          `POST symbol-stats` emits the `tracing symbol stats queried` user action event with `symbol_count`,
+          `matched_count`, and `granularity`.
+        quote: '            "tracing symbol stats queried",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6b5e3b39dd74cc688c037108bcfe52da
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6b5e3b39dd74cc688c037108bcfe52da
+      - code: TR-API-F-000241
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.aggregate
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Emits the `tracing aggregation queried` usage event with `results_count`, `has_more`, `limit`, `offset`,
+          `has_compare`, `has_filter_group`, `service_names_count`, `include_impact`, `group_by_endpoint`, and
+          `include_health`.
+        quote: '            "tracing aggregation queried",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-a8c663f9042601aa7e428bc09d8cd5f1
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-a8c663f9042601aa7e428bc09d8cd5f1
+      - code: TR-API-F-000298
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/symbol_stats_query_runner.py
+        symbol: _CODE_FILE_PATH_KEYS
+        lines: undefined-undefined
+        claim_type: schema
+        claim: Symbol stats reads source file paths from span attributes code.file.path and code.filepath.
+        quote: _CODE_FILE_PATH_KEYS = ["code.file.path", "code.filepath"]
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-2f6c7b4f9410bc0acd0579f7009a2840
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-2f6c7b4f9410bc0acd0579f7009a2840
+      - code: TR-API-F-000299
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/symbol_stats_query_runner.py
+        symbol: _CODE_LINE_KEYS
+        lines: undefined-undefined
+        claim_type: schema
+        claim: Symbol stats reads source line numbers from span attributes code.line.number and code.lineno.
+        quote: _CODE_LINE_KEYS = ["code.line.number", "code.lineno"]
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-5b3fdc457cd74ffc5b04d06a53d0d17f
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-5b3fdc457cd74ffc5b04d06a53d0d17f
+      - code: TR-API-F-000300
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/symbol_stats_query_runner.py
+        symbol: _BUSY_KEY
+        lines: undefined-undefined
+        claim_type: schema
+        claim: Symbol stats reads active busy duration in nanoseconds from the span attribute busy_ns.
+        quote: _BUSY_KEY = "busy_ns"
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-2001db29c66e1930ef8109cfa00a5c43
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-2001db29c66e1930ef8109cfa00a5c43
+      - code: TR-UI-F-000009
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/OperationsTable.tsx
+        symbol: HEALTH_ORDER
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          Orders health statuses for sorting in HEALTH_META key order: silent, regressed, degraded, new, recovered,
+          improved, ok.
+        quote: const HEALTH_ORDER = Object.keys(HEALTH_META) as SpanHealthStatus[]
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-37a8e04626727fe04d5ee23ef74e1981
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-37a8e04626727fe04d5ee23ef74e1981
+      - code: TR-UI-F-000085
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/TracingOperationScene.tsx
+        symbol: OperationChartToggle
+        lines: undefined-undefined
+        claim_type: control
+        claim: >-
+          Provides a segmented toggle to switch the operation chart between 'Histogram' (histogram) and 'Heatmap'
+          (heatmap).
+        quote: '                { value: ''histogram'', label: ''Histogram'' },'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-207770c04b01061d9a3d428467ae6186
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-207770c04b01061d9a3d428467ae6186
+      - code: TR-UI-F-000088
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/TracingOperationScene.tsx
+        symbol: TracingOperationScene
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          TracingOperationScene switches between a 'Latency heatmap' (with drag-to-select brush and a 'Clear' button for
+          durationSelection) and OperationHistogram via OperationChartToggle.
+        quote: '            {chartType === ''heatmap'' ? ('
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-9178163ecec7e7184cc3b2282482328b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-9178163ecec7e7184cc3b2282482328b
+      - code: TR-UI-F-000670
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/tracingOperationSceneLogic.ts
+        symbol: SAMPLE_LIMIT
+        lines: undefined-undefined
+        claim_type: limit
+        claim: Caps operation scene sample fetches at `100` (`SAMPLE_LIMIT`).
+        quote: const SAMPLE_LIMIT = 100
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-474cd14d86c9b71f93e997bec32301a0
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-474cd14d86c9b71f93e997bec32301a0
+      - code: TR-UI-F-000671
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/tracingOperationSceneLogic.ts
+        symbol: trackedSignal
+        lines: undefined-undefined
+        claim_type: control
+        claim: >-
+          In-flight operation scene requests survive browser tab switches (`pauseOnPageHidden: false`) and abort only on
+          query supersession (`NEW_QUERY_STARTED_ERROR_MESSAGE`) or unmount.
+        quote: '        { pauseOnPageHidden: false }'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-c1588e730e2eca2a03859dc04aa93172
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-c1588e730e2eca2a03859dc04aa93172
+      - code: TR-UI-F-000672
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/tracingOperationSceneLogic.ts
+        symbol: isDateRange
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          `isDateRange` requires a non-null, non-array object whose `date_from` and `date_to` properties are each
+          `undefined`, `null`, or a `string`.
+        quote: '        (date_from === undefined || date_from === null || typeof date_from === ''string'') &&'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-68fec8822ad2fdf6b072ee9a2c50ccc6
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-68fec8822ad2fdf6b072ee9a2c50ccc6
+      - code: TR-UI-F-000673
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/tracingOperationSceneLogic.ts
+        symbol: parseDateRangeParam
+        lines: undefined-undefined
+        claim_type: input
+        claim: >-
+          `parseDateRangeParam` JSON-parses string URL `dateRange` parameters and validates them with `isDateRange`,
+          returning `null` on invalid JSON or shape.
+        quote: '            value = JSON.parse(raw)'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-719fa8bdcf657959c37aaa94d2abbfa9
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-719fa8bdcf657959c37aaa94d2abbfa9
+      - code: TR-UI-F-000674
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/tracingOperationSceneLogic.ts
+        symbol: tracingOperationSceneLogic
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          The operation scene chartType defaults to 'histogram' and lazily fetches latency heatmap data via
+          api.tracing.latencyHeatmap once per dateRange when switched to 'heatmap'.
+        quote: '        chartType: [''histogram'' as OperationChartType, { setChartType: (_, { chartType }) => chartType }],'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-08ecfc4137321f262711b16493b2704b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-08ecfc4137321f262711b16493b2704b
+      - code: TR-UI-F-000675
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/tracingOperationSceneLogic.ts
+        symbol: tracingOperationSceneLogic
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Operation duration histogram and latency heatmap queries run at span level (rootSpans: false) scoped to
+          props.serviceName, props.spanName, and optional props.route.
+        quote: '                    const response = await api.tracing.durationHistogram('
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-08ecfc4137321f262711b16493b2704b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-08ecfc4137321f262711b16493b2704b
+      - code: TR-UI-F-000676
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/tracingOperationSceneLogic.ts
+        symbol: tracingOperationSceneLogic
+        lines: undefined-undefined
+        claim_type: control
+        claim: >-
+          applyHeatmapBrush ignores brushes while rawLatencyHeatmapLoading is true; otherwise a partial-height brush
+          sets durationSelection from y-axis buckets while a full-height brush preserves it and zooms dateRange to the
+          selected x-axis timeBuckets.
+        quote: '            const spansAllRows = selection.y.startIndex <= 0 && selection.y.endIndex >= data.bucketsNs.length - 1'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-08ecfc4137321f262711b16493b2704b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-08ecfc4137321f262711b16493b2704b
+      - code: TR-UI-F-000677
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/tracingOperationSceneLogic.ts
+        symbol: tracingOperationSceneLogic
+        lines: undefined-undefined
+        claim_type: error
+        claim: >-
+          Histogram, sample list, operation stats, and trace fetch failures display lemonToast.error notifications
+          unless isUserInitiatedError(error) is true, and sample fetch failures clamp an out-of-bounds sampleIndex back
+          to 0.
+        quote: '            lemonToast.error(`Failed to load sample traces: ${error}`)'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-08ecfc4137321f262711b16493b2704b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-08ecfc4137321f262711b16493b2704b
+  - key: sec-service-health-and-impact
+    title: Service health classification and user impact strip
+    kind: behavior
+    status: stable
+    prereqs: []
+    summary: >-
+      Classify entry-span service health (silent, regressed, degraded, new, recovered, improved, ok) against baseline
+      thresholds and surface estimated affected sessions, users, and coverage in the impact strip.
+    refs:
+      - code: TR-API-F-000283
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/service_health_query_runner.py
+        symbol: classify_service
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          When both current and baseline have at least 100 requests, classify_service returns REGRESSED on >= 1.0 pp and
+          >= 2.0x error rate increase or >= 50.0% p95 rise, RECOVERED on >= 1.0 pp and >= 2.0x error rate drop, IMPROVED
+          on < 5.0% error rate and >= 1.5x p95 reduction, or DEGRADED when current requests >= 20 and error rate >=
+          5.0%.
+        quote: 'if baseline is not None and min(current.requests, baseline.requests) >= COMPARE_MIN_REQUESTS:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-b252b6419a6971fbe6dd6d092c7e6f0f
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-b252b6419a6971fbe6dd6d092c7e6f0f
+      - code: TR-API-F-000094
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: run_impact_query
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: >-
+          Exposes run_impact_query on the tracing facade module for other products to compute sessions/people aggregates
+          for matching spans.
+        quote: '    """Run the sessions/people aggregates for the spans matching the given filters."""'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-c190bf5cf6bc0e6e526e4a557b05ba8c
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-c190bf5cf6bc0e6e526e4a557b05ba8c
+      - code: TR-API-F-000113
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/impact_query_runner.py
+        symbol: TOP_IDENTITY_VALUES
+        lines: undefined-undefined
+        claim_type: limit
+        claim: >-
+          `TOP_IDENTITY_VALUES` caps the `topSessions` and `topUsers` lists returned by `TraceSpansImpactQueryRunner` at
+          `5`.
+        quote: TOP_IDENTITY_VALUES = 5
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-922eb3631ffeb8ab3b5cd9d385917109
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-922eb3631ffeb8ab3b5cd9d385917109
+      - code: TR-API-F-000117
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/impact_query_runner.py
+        symbol: run_impact_query
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          `run_impact_query` runs `TraceSpansImpactQueryRunner` with
+          `ExecutionMode.RECENT_CACHE_CALCULATE_BLOCKING_IF_STALE` using the team's resolved tracing identity attribute
+          keys.
+        quote: '    response = runner.run(ExecutionMode.RECENT_CACHE_CALCULATE_BLOCKING_IF_STALE)'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-20ae761b06f601086460316edcd96ee0
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-20ae761b06f601086460316edcd96ee0
+      - code: TR-API-F-000265
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/service_health_query_runner.py
+        symbol: SILENT_MIN_BASELINE_REQUESTS
+        lines: undefined-undefined
+        claim_type: limit
+        claim: >-
+          A service with zero current spans requires at least 20 requests in the baseline window to be classified as
+          SILENT.
+        quote: SILENT_MIN_BASELINE_REQUESTS = 20
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-39a1cc0b462a1327216b76e20431b617
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-39a1cc0b462a1327216b76e20431b617
+      - code: TR-API-F-000269
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/service_health_query_runner.py
+        symbol: ERROR_RATE_DELTA_PP
+        lines: undefined-undefined
+        claim_type: limit
+        claim: Error rate must change by at least 1.0 percentage point to trigger REGRESSED or RECOVERED status.
+        quote: ERROR_RATE_DELTA_PP = 1.0
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-4340d1c2fc9e58df7a13ae2a0a8e4dad
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-4340d1c2fc9e58df7a13ae2a0a8e4dad
+      - code: TR-API-F-000273
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/service_health_query_runner.py
+        symbol: DEGRADED_MIN_REQUESTS
+        lines: undefined-undefined
+        claim_type: limit
+        claim: At least 20 requests in the current window are required to classify a service as DEGRADED.
+        quote: DEGRADED_MIN_REQUESTS = 20
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-7b7da0f4700904903eebbd4762f4bab3
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-7b7da0f4700904903eebbd4762f4bab3
+      - code: TR-API-F-000277
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/service_health_query_runner.py
+        symbol: _ENTRY_WHERE
+        lines: undefined-undefined
+        claim_type: fact
+        claim: Entry span scope filters to root spans (is_root_span = 1) or server/consumer spans (kind IN (2, 5)).
+        quote: _ENTRY_WHERE = "(is_root_span = 1 OR kind IN (2, 5))"
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-946969989d408b1a20ddbe1c94b22d4d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-946969989d408b1a20ddbe1c94b22d4d
+      - code: TR-API-F-000281
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/service_health_query_runner.py
+        symbol: classify_service
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          When current has no requests, classify_service returns Status.SILENT if baseline has at least 20 requests,
+          quiet_for >= 10 minutes, and expected requests in the gap >= 10; otherwise it returns Status.OK.
+        quote: return Status.SILENT, f"no spans since {since} (baseline {baseline.requests} req)"
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-b252b6419a6971fbe6dd6d092c7e6f0f
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-b252b6419a6971fbe6dd6d092c7e6f0f
+      - code: TR-API-F-000282
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/service_health_query_runner.py
+        symbol: classify_service
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          When current has requests with a trailing gap >= 10 minutes and >= 10 expected requests, classify_service
+          returns Status.SILENT; when has_baseline is true and baseline has no requests, it returns Status.NEW.
+        quote: 'if has_baseline and (baseline is None or not baseline.requests):'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-b252b6419a6971fbe6dd6d092c7e6f0f
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-b252b6419a6971fbe6dd6d092c7e6f0f
+      - code: TR-API-F-000289
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/service_health_query_runner.py
+        symbol: ServiceHealthQueryRunner._row
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          Each service health row exposes service, status, reason, requests, throughput_per_min, error_count,
+          error_rate_pct, error_rate_delta_pp, p50_ms, p95_ms, p95_change_pct, p99_ms, baseline_requests, and ISO 8601
+          last_seen.
+        quote: '"throughput_per_min": round((live.requests if live else 0) / minutes, 1),'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-a8e20b9062137f1a8fe37e612d2e2f3e
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-a8e20b9062137f1a8fe37e612d2e2f3e
+      - code: TR-UI-F-000073
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/TracingDisplayBar.tsx
+        symbol: TracingDisplayBar
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Gates TracingImpactStrip behind the TRACING_IMPACT_STRIP feature flag and only mounts it in single-window
+          'spans' or 'traces' views (!compareActive).
+        quote: '                    <FlaggedFeature flag={FEATURE_FLAGS.TRACING_IMPACT_STRIP}>'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-2fb183c442b90cf279206c23aa4adbba
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-2fb183c442b90cf279206c23aa4adbba
+      - code: TR-UI-F-000390
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingImpactStrip.tsx
+        symbol: TracingImpactStrip
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          TracingImpactStrip renders TracingImpactCounts from tracingImpactLogic and returns null when impact is not
+          loaded.
+        quote: return <TracingImpactCounts impact={impact} />
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-dade943a75bb45c1db00758f78eb7e02
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-dade943a75bb45c1db00758f78eb7e02

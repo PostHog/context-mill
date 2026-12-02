@@ -1,0 +1,203 @@
+tool:
+  code: WF
+  name: Workflows
+  preface: https://posthog.com/docs/workflows
+docs_path: /docs/workflows
+lifecycle:
+  - Configure messaging channels
+  - Design workflow triggers and steps
+  - Build emails and templates
+  - Manage opt-outs and frequency caps
+  - Send broadcasts and transactional emails
+  - Monitor delivery and engagement
+chapters:
+  - ch-onboarding-channels
+  - ch-workflow-builder
+  - ch-templates-email-editor
+  - ch-broadcasts-campaigns
+  - ch-transactional-emails
+  - ch-deliverability-compliance
+  - ch-observability-optimization-surfaces
+use_cases:
+  - code: UC-1
+    key: uc-first-email-drip-campaign
+    goal: >-
+      Verify a custom sending domain, author reusable email content, and launch an event-triggered multi-step onboarding
+      drip workflow with branching and delays.
+    home: sec-triggers-entry-goals
+    path:
+      - sec-onboarding-suggestions
+      - sec-email-domain-setup
+      - sec-email-document-editor
+      - sec-triggers-entry-goals
+      - sec-canvas-branching-variables
+      - sec-testing-drafts-publishing
+    source: live-docs
+    live_doc_pages:
+      - /docs/workflows
+      - /docs/workflows/start-here
+      - /docs/workflows/installation
+      - /docs/workflows/configure-channels
+      - /docs/workflows/workflow-builder
+      - /docs/workflows/email-drip-campaign
+      - /docs/workflows/launch-workflow
+    evidence: []
+  - code: UC-2
+    key: uc-transactional-emails-from-code-and-templates
+    goal: >-
+      Promote an email template or render React Email from backend SDKs (Node.js, Python, Go, Ruby, PHP, Rust, .NET,
+      Elixir) to send transactional emails with attachments, idempotency, delivery webhooks, and post-click replay
+      vision impact funnels.
+    home: sec-transactional-send-api
+    path:
+      - sec-email-domain-setup
+      - sec-workflow-transactional-templates
+      - sec-transactional-send-api
+      - sec-transactional-sdks-react-email
+      - sec-transactional-logs-webhooks-impact
+    source: live-docs
+    live_doc_pages:
+      - /docs/workflows/transactional-emails
+      - /docs/workflows/transactional-emails/api
+      - /docs/workflows/transactional-emails/node
+      - /docs/workflows/transactional-emails/python
+      - /docs/workflows/transactional-emails/go
+      - /docs/workflows/transactional-emails/ruby
+      - /docs/workflows/transactional-emails/php
+      - /docs/workflows/transactional-emails/rust
+      - /docs/workflows/transactional-emails/dotnet
+      - /docs/workflows/transactional-emails/elixir
+      - /docs/workflows/transactional-emails/react-email
+      - /docs/workflows/transactional-emails/examples
+      - /docs/workflows/replay-vision
+    evidence: []
+  - code: UC-3
+    key: uc-scheduled-email-push-broadcast
+    goal: >-
+      Build a targeted product announcement broadcast to a realtime cohort or CSV audience, check blast-radius and
+      frequency-cap limits on the send calendar, and review delivery performance.
+    home: sec-broadcast-wizard-lifecycle
+    path:
+      - sec-message-template-library
+      - sec-broadcast-wizard-lifecycle
+      - sec-audiences-blast-radius
+      - sec-send-calendar-batch-runs
+      - sec-broadcast-performance
+    source: live-docs
+    live_doc_pages:
+      - /docs/workflows/broadcasts
+      - /docs/workflows/library
+      - /docs/workflows/create-emails-ai
+      - /docs/workflows/frequency-cap
+    evidence: []
+  - code: UC-4
+    key: uc-mobile-push-notifications
+    goal: >-
+      Configure APNs/FCM push channels with signed identity verification, register device tokens in iOS, Android,
+      Flutter, or React Native apps, import legacy tokens, and send push notifications from workflows or broadcasts.
+    home: sec-push-channels-sdks
+    path:
+      - sec-push-channels-sdks
+      - sec-channel-actions-ai-tasks
+      - sec-broadcast-wizard-lifecycle
+      - sec-invocations-logs-assets
+    source: live-docs
+    live_doc_pages:
+      - /docs/workflows/push-notifications
+      - /docs/workflows/push-notifications/ios
+      - /docs/workflows/push-notifications/android
+      - /docs/workflows/push-notifications/react-native
+      - /docs/workflows/push-notifications/flutter
+      - /docs/workflows/push-notifications/import-device-tokens
+      - /docs/workflows/push-notifications/push-step-options
+    evidence: []
+  - code: UC-5
+    key: uc-deliverability-opt-outs-reputation
+    goal: >-
+      Migrate opt-outs from Customer.io or other email providers, enforce project-wide marketing frequency caps and UTM
+      defaults, monitor domain bounce/complaint reputation, and resolve sending pauses.
+    home: sec-opt-outs-provider-sync
+    path:
+      - sec-opt-outs-provider-sync
+      - sec-sending-rules-frequency-caps
+      - sec-reputation-suppressions-pauses
+      - sec-invocations-logs-assets
+    source: live-docs
+    live_doc_pages:
+      - /docs/workflows/opt-outs
+      - /docs/workflows/import-customerio-optouts
+      - /docs/workflows/frequency-cap
+      - /docs/workflows/sending-reputation
+      - /docs/workflows/best-practices
+      - /docs/workflows/troubleshooting
+    evidence: []
+  - code: UC-6
+    key: uc-supabase-auth-email-routing
+    goal: >-
+      Connect a Supabase project hook secret to PostHog Workflows so authentication emails send through a verified
+      PostHog sending domain with full delivery logging.
+    home: sec-auth-provider-integrations
+    path:
+      - sec-email-domain-setup
+      - sec-auth-provider-integrations
+      - sec-transactional-logs-webhooks-impact
+    source: live-docs
+    live_doc_pages:
+      - /docs/workflows/supabase-auth-emails
+      - /docs/workflows/configure-channels
+      - /docs/workflows/transactional-emails
+    evidence: []
+  - code: UC-7
+    key: uc-safe-live-workflow-editing-and-optimization
+    goal: >-
+      Stage draft edits on a live workflow, validate variable publish impacts, inspect engagement events and invocation
+      logs, and apply AI-proposed email optimizations.
+    home: sec-testing-drafts-publishing
+    path:
+      - sec-canvas-branching-variables
+      - sec-testing-drafts-publishing
+      - sec-invocations-logs-assets
+      - sec-ai-optimization-proposals
+    source: live-docs
+    live_doc_pages:
+      - /docs/workflows/editing-live-workflows
+      - /docs/workflows/engagement-events
+      - /docs/workflows/troubleshooting
+      - /docs/workflows/best-practices
+    evidence: []
+  - code: UC-8
+    key: uc-ai-task-automation-and-internal-ops
+    goal: >-
+      Trigger an event- or schedule-driven workflow that runs rate-limited AI tasks, routes branches on structured
+      return values, and updates support tickets, customer accounts, Slack, or PostHog Tasks.
+    home: sec-channel-actions-ai-tasks
+    path:
+      - sec-triggers-entry-goals
+      - sec-channel-actions-ai-tasks
+      - sec-canvas-branching-variables
+      - sec-invocations-logs-assets
+    source: live-docs
+    live_doc_pages:
+      - /docs/workflows/ai-tasks
+      - /docs/workflows/workflow-builder
+      - /docs/workflows/launch-workflow
+    evidence: []
+  - code: UC-9
+    key: uc-agentic-and-api-workflow-management
+    goal: >-
+      Manage workflows, broadcasts, schedules, email templates, message categories, sending rules, and transactional
+      email stats programmatically via the PostHog REST API and MCP server.
+    home: sec-cross-surface-api-mcp
+    path:
+      - sec-cross-surface-api-mcp
+      - sec-message-template-library
+      - sec-testing-drafts-publishing
+      - sec-sending-rules-frequency-caps
+      - sec-transactional-logs-webhooks-impact
+    source: live-docs
+    live_doc_pages:
+      - /docs/workflows/surfaces/web-app
+      - /docs/workflows/surfaces/api
+      - /docs/workflows/surfaces/mcp
+      - /docs/workflows/changelog
+    evidence: []

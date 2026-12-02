@@ -1,0 +1,175 @@
+tool:
+  code: BK
+  name: Business Knowledge
+  preface: https://posthog.com/docs/business-knowledge
+docs_path: /docs/business-knowledge
+lifecycle:
+  - Create a library
+  - Add knowledge sources
+  - Connect GitHub or support
+  - Test in Playground
+  - Connect external agents via MCP/API
+  - Track citations and usage
+chapters:
+  - ch-setup-access
+  - ch-knowledge-sources
+  - ch-indexing-retrieval
+  - ch-libraries-github
+  - ch-learn-from-support
+  - ch-playground-agents
+  - ch-usage-quotas
+use_cases:
+  - code: UC-1
+    key: uc-first-knowledge-setup
+    goal: >-
+      Enable Business Knowledge, approve AI data processing, and ingest your first text, URL, or file source so it
+      passes safety classification and becomes searchable.
+    home: sec-enable-and-availability
+    path:
+      - sec-enable-and-availability
+      - sec-ai-data-processing
+      - sec-text-and-file-sources
+      - sec-safety-classification
+      - sec-chunking-and-embeddings
+    source: live-docs
+    live_doc_pages:
+      - /docs/business-knowledge
+      - /docs/business-knowledge/start-here
+      - /docs/business-knowledge/ai-data-processing
+      - /docs/business-knowledge/sources
+    evidence: []
+  - code: UC-2
+    key: uc-crawl-and-refresh-docs
+    goal: >-
+      Crawl a multi-page documentation site using sitemap or same-origin rules and keep its documents automatically
+      refreshed on a schedule.
+    home: sec-url-and-crawl-sources
+    path:
+      - sec-url-and-crawl-sources
+      - sec-source-lifecycle-refresh
+      - sec-safety-classification
+      - sec-chunking-and-embeddings
+    source: live-docs
+    live_doc_pages:
+      - /docs/business-knowledge/sources
+      - /docs/business-knowledge/how-it-works
+    evidence: []
+  - code: UC-3
+    key: uc-organize-scoped-libraries
+    goal: >-
+      Organize sources into topic-specific knowledge libraries so different teams and agents only search approved
+      subsets of company knowledge.
+    home: sec-knowledge-libraries
+    path:
+      - sec-knowledge-libraries
+      - sec-source-filtering-crud
+      - sec-agent-api-keys-scoping
+      - sec-semantic-search-reranking
+    source: live-docs
+    live_doc_pages:
+      - /docs/business-knowledge/libraries
+      - /docs/business-knowledge/sources
+      - /docs/business-knowledge/where-to-use
+    evidence: []
+  - code: UC-4
+    key: uc-connect-github-repos
+    goal: >-
+      Connect a GitHub App installation, select repositories, scope them to a library, and search cached file paths,
+      READMEs, and source files.
+    home: sec-github-repo-connection
+    path:
+      - sec-github-repo-connection
+      - sec-library-repo-scoping
+      - sec-repo-search-and-read
+      - sec-playground-traces-guardrails
+    source: live-docs
+    live_doc_pages:
+      - /docs/business-knowledge/github
+      - /docs/business-knowledge/libraries
+    evidence: []
+  - code: UC-5
+    key: uc-learn-from-support-tickets
+    goal: >-
+      Enable Learn from support, backfill 90 days of resolved tickets, manage auto-generated sources, and triage
+      recurring knowledge gaps.
+    home: sec-support-learning-settings
+    path:
+      - sec-support-learning-settings
+      - sec-ticket-learning-pipeline
+      - sec-generated-sources-lifecycle
+      - sec-knowledge-gap-triage
+    source: live-docs
+    live_doc_pages:
+      - /docs/business-knowledge/learn-from-support
+      - /docs/business-knowledge/sources
+    evidence: []
+  - code: UC-6
+    key: uc-verify-answers-in-playground
+    goal: >-
+      Ask multi-turn questions in the Business Knowledge Playground and inspect tool traces, document context windows,
+      and citations to verify retrieval quality.
+    home: sec-playground-chat-sandbox
+    path:
+      - sec-playground-chat-sandbox
+      - sec-playground-traces-guardrails
+      - sec-semantic-search-reranking
+      - sec-document-window-drilldown
+    source: live-docs
+    live_doc_pages:
+      - /docs/business-knowledge/playground
+      - /docs/business-knowledge/how-it-works
+    evidence: []
+  - code: UC-7
+    key: uc-connect-external-mcp-agent
+    goal: >-
+      Create a library-scoped project secret API key and configure an external AI agent over MCP to search knowledge and
+      drill into document context.
+    home: sec-mcp-and-agent-integration
+    path:
+      - sec-project-permissions-scopes
+      - sec-agent-api-keys-scoping
+      - sec-mcp-and-agent-integration
+      - sec-semantic-search-reranking
+      - sec-document-window-drilldown
+    source: live-docs
+    live_doc_pages:
+      - /docs/business-knowledge/connect-your-agent
+      - /docs/business-knowledge/where-to-use
+      - /docs/business-knowledge/libraries
+    evidence: []
+  - code: UC-8
+    key: uc-build-support-agent
+    goal: >-
+      Build an end-to-end support agent grounded in curated libraries, GitHub repositories, and continuous learning from
+      resolved support tickets.
+    home: sec-mcp-and-agent-integration
+    path:
+      - sec-knowledge-libraries
+      - sec-github-repo-connection
+      - sec-support-learning-settings
+      - sec-playground-chat-sandbox
+      - sec-mcp-and-agent-integration
+    source: live-docs
+    live_doc_pages:
+      - /docs/business-knowledge/build-a-support-agent
+      - /docs/business-knowledge/connect-your-agent
+      - /docs/business-knowledge/where-to-use
+    evidence: []
+  - code: UC-9
+    key: uc-monitor-usage-and-troubleshoot
+    goal: >-
+      Monitor ingestion and search usage across surfaces, inspect top cited sources, and troubleshoot quotas, failed
+      refreshes, or unsearchable documents.
+    home: sec-usage-metering-surfaces
+    path:
+      - sec-usage-metering-surfaces
+      - sec-citation-analytics
+      - sec-quotas-limits-troubleshooting
+      - sec-source-lifecycle-refresh
+      - sec-safety-classification
+    source: live-docs
+    live_doc_pages:
+      - /docs/business-knowledge/usage
+      - /docs/business-knowledge/troubleshooting
+      - /docs/business-knowledge/ai-data-processing
+    evidence: []

@@ -1,0 +1,3352 @@
+key: ch-instrumentation-and-ingestion
+title: Instrumentation, SDKs & Ingestion
+status: stable
+prereqs: []
+intro: >-
+  Send spans to PostHog via OpenTelemetry OTLP endpoints or native PostHog SDKs, propagate W3C trace context across
+  services, and attach user and session identity.
+sections:
+  - key: sec-otlp-setup-and-ingestion
+    title: OTLP Setup & Collector Ingestion
+    kind: integration
+    status: stable
+    prereqs: []
+    prereq_codes:
+      - TR-UI-P-01
+      - TR-API-P-01
+      - TR-GO-P-01
+    summary: >-
+      Configure OpenTelemetry SDKs, OTel Collector, Kubernetes, or Docker pipelines to export gzipped or uncompressed
+      OTLP traces to PostHog's capture endpoint with validated host URLs, content types, and SDK attribution.
+    procedures:
+      - code: TR-UI-PR-01
+        id: ui-configure-otlp-setup
+        surface: ui
+        surface_code: UI
+        goal: Copy a platform-specific OTLP trace export configuration snippet from the Tracing setup view.
+        entry: Tracing OTLP setup empty state (tracingOtlpSnippets.ts)
+        steps:
+          - text: >-
+              Select one of the four supported platform tabs: sdk ("OpenTelemetry SDK"), collector ("OTel Collector"),
+              kubernetes ("Kubernetes"), or docker ("Docker").
+            facts:
+              - TR-UI-F-000411
+          - text: >-
+              Copy the generated snippet for your platform: the sdk tab formats shell export statements setting
+              OTEL_EXPORTER_OTLP_TRACES_ENDPOINT to ${host}/i/v1/traces, OTEL_EXPORTER_OTLP_TRACES_HEADERS to
+              Authorization=Bearer ${token}, and OTEL_EXPORTER_OTLP_TRACES_PROTOCOL to http/proto, while the collector
+              tab configures OTLP receivers on 0.0.0.0:4318 (HTTP) and 0.0.0.0:4317 (gRPC) exporting via
+              otlphttp/posthog to ${host}/i/v1/traces with a Bearer authorization header.
+            facts:
+              - TR-UI-F-000404
+              - TR-UI-F-000407
+              - TR-UI-F-000410
+          - text: >-
+              Replace "<your project token>" with your team's project API token if the current team's API token was
+              unavailable and the snippet fell back to the placeholder.
+            facts:
+              - TR-UI-F-000398
+        facts:
+          - TR-UI-F-000411
+          - TR-UI-F-000404
+          - TR-UI-F-000407
+          - TR-UI-F-000410
+          - TR-UI-F-000398
+      - code: TR-API-PR-01
+        id: api-ingest-otlp-traces
+        surface: api
+        surface_code: API
+        goal: Send compressed or uncompressed OTLP trace payloads to PostHog's OTLP ingestion endpoint.
+        entry: POST /i/v0/ai/otel
+        steps:
+          - text: >-
+              Send requests to /i/v0/ai/otel with an Authorization header containing a Bearer token and a non-empty
+              body; missing tokens or empty bodies return NoTokenError or EmptyPayload, while OPTIONS preflight requests
+              return CaptureResponseCode::Ok.
+            facts:
+              - TR-API-F-000675
+              - TR-API-F-000677
+              - TR-API-F-000681
+          - text: >-
+              Set Content-Type to application/x-protobuf (for ExportTraceServiceRequest binary payloads) or
+              application/json; any other Content-Type is rejected with "Content-Type must be application/x-protobuf or
+              application/json".
+            facts:
+              - TR-API-F-000656
+              - TR-API-F-000664
+              - TR-API-F-000680
+          - text: >-
+              Optionally compress the payload with Content-Encoding: gzip (or leave Content-Encoding empty); unsupported
+              encodings such as deflate are rejected with a decoding error.
+            facts:
+              - TR-API-F-000657
+              - TR-API-F-000659
+              - TR-API-F-000670
+          - text: >-
+              Keep the request body within OTEL_BODY_SIZE (4 MB, 4 * 1024 * 1024 bytes) and the span count within
+              MAX_RAW_SPANS_PER_REQUEST (1000 raw spans per request).
+            facts:
+              - TR-API-F-000672
+              - TR-API-F-000676
+          - text: >-
+              Send valid protobuf or OTLP JSON payloads to receive an empty JSON object {} on success (subject to
+              all-or-nothing quota and event restriction checks); malformed protobuf, invalid JSON, or non-OTLP JSON
+              payloads fail with CaptureError::RequestParsingError.
+            facts:
+              - TR-API-F-000655
+              - TR-API-F-000662
+              - TR-API-F-000663
+              - TR-API-F-000680
+        facts:
+          - TR-API-F-000675
+          - TR-API-F-000677
+          - TR-API-F-000681
+          - TR-API-F-000656
+          - TR-API-F-000664
+          - TR-API-F-000680
+          - TR-API-F-000657
+          - TR-API-F-000659
+          - TR-API-F-000670
+          - TR-API-F-000672
+          - TR-API-F-000676
+          - TR-API-F-000655
+          - TR-API-F-000662
+          - TR-API-F-000663
+      - code: TR-API-PR-02
+        id: api-format-otlp-json-and-sdk-attribution
+        surface: api
+        surface_code: API
+        goal: >-
+          Structure OTLP JSON attribute values and resource SDK attribution fields so ingested traces preserve
+          attributes and SDK metadata.
+        entry: POST /i/v0/ai/otel (ExportTraceServiceRequest payload)
+        steps:
+          - text: >-
+              Provide attribute values using scalar fields (doubleValue, intValue, stringValue, boolValue, or
+              bytesValue); empty value objects ({}) and value objects with null scalar fields are normalized to null
+              while non-null scalar values are preserved.
+            facts:
+              - TR-API-F-000658
+              - TR-API-F-000660
+              - TR-API-F-000667
+              - TR-API-F-000668
+              - TR-API-F-000669
+          - text: >-
+              Set string resource attributes telemetry.sdk.name and telemetry.sdk.version within MAX_SDK_ATTRIBUTION_LEN
+              on resource_spans; when multiple resource_spans exist, ingestion skips leading resources without usable
+              string values and falls back to the unknown attribution sentinel if none are usable.
+            facts:
+              - TR-API-F-000564
+              - TR-API-F-000565
+              - TR-API-F-000566
+              - TR-API-F-000567
+              - TR-API-F-000568
+        facts:
+          - TR-API-F-000658
+          - TR-API-F-000660
+          - TR-API-F-000667
+          - TR-API-F-000668
+          - TR-API-F-000669
+          - TR-API-F-000564
+          - TR-API-F-000565
+          - TR-API-F-000566
+          - TR-API-F-000567
+          - TR-API-F-000568
+      - code: TR-GO-PR-01
+        id: go-configure-otlp-exporter
+        surface: sdk:go
+        surface_code: GO
+        goal: Configure the Go SDK OTLP HTTP exporter with a valid project API key for trace span export.
+        entry: otel/config.go#newOTLPExporter
+        steps:
+          - text: >-
+              Provide a project API key to newOTLPExporter, which trims the key and sends it in the "Authorization:
+              Bearer <apiKey>" header to the resolved endpoint.
+            facts:
+              - TR-GO-F-000008
+          - text: >-
+              Ensure the configured apiKey is a project API key and not a personal API key prefixed with "phx_"; "phx_"
+              keys are rejected, log "[PostHog] posthogotel: apiKey is a personal API key (phx_...), not a project API
+              key; spans will not be exported", and disable span export.
+            facts:
+              - TR-GO-F-000010
+              - TR-GO-F-000014
+        facts:
+          - TR-GO-F-000008
+          - TR-GO-F-000010
+          - TR-GO-F-000014
+    unsupported_surfaces: []
+    refs:
+      - code: TR-API-F-000656
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/ingestion.rs
+        symbol: parse_request
+        lines: 51-96
+        claim_type: error
+        claim: >-
+          OTLP trace ingestion requires `content-type` starting with `application/x-protobuf` or `application/json`,
+          rejecting other content types with `Content-Type must be application/x-protobuf or application/json`.
+        quote: '"Content-Type must be application/x-protobuf or application/json".to_string(),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-11f0eaed455af435394ed870bd694d86
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-11f0eaed455af435394ed870bd694d86
+      - code: TR-API-F-000664
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/ingestion.rs
+        symbol: tests.test_parse_protobuf
+        lines: 125-138
+        claim_type: input
+        claim: 'OTel trace ingestion accepts Content-Type: application/x-protobuf ExportTraceServiceRequest binary payloads.'
+        quote: headers.insert("content-type", "application/x-protobuf".parse().unwrap());
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d93b3f9d67e7193b5a72921c6f2c75d4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d93b3f9d67e7193b5a72921c6f2c75d4
+      - code: TR-API-F-000681
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/mod.rs
+        symbol: OTEL_PATH
+        lines: 40-40
+        claim_type: port
+        claim: The OTLP trace ingestion HTTP route is `/i/v0/ai/otel`.
+        quote: 'const OTEL_PATH: &str = "/i/v0/ai/otel";'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8c041a76ce4a9f7618329735162d199c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8c041a76ce4a9f7618329735162d199c
+      - code: TR-GO-F-000008
+        surface: GO
+        repo: posthog-go
+        path: otel/config.go
+        symbol: newOTLPExporter
+        lines: 114-126
+        claim_type: wiring
+        claim: >-
+          OTLP HTTP exporter sends the trimmed project apiKey in the "Authorization: Bearer <apiKey>" header to the
+          resolved endpoint.
+        quote: '"Authorization": "Bearer " + apiKey,'
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-7b5d85a42be0cfd5f0c46b0be872ddb0
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-7b5d85a42be0cfd5f0c46b0be872ddb0
+      - code: TR-GO-F-000010
+        surface: GO
+        repo: posthog-go
+        path: otel/config.go
+        symbol: personalAPIKeyPrefix
+        lines: 30-30
+        claim_type: guard
+        claim: API keys prefixed with "phx_" are treated as personal API keys and rejected for span export.
+        quote: personalAPIKeyPrefix = "phx_"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-09f65a51b6232c313cba397f3b6a2f29
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-09f65a51b6232c313cba397f3b6a2f29
+      - code: TR-GO-F-000014
+        surface: GO
+        repo: posthog-go
+        path: otel/config.go
+        symbol: unusableAPIKey
+        lines: 59-70
+        claim_type: guard
+        claim: >-
+          Personal API keys starting with "phx_" log "[PostHog] posthogotel: apiKey is a personal API key (phx_...), not
+          a project API key; spans will not be exported" and disable span export.
+        quote: >-
+          log.Printf("[PostHog] posthogotel: apiKey is a personal API key (%s...), not a project API key; spans will not
+          be exported", personalAPIKeyPrefix)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-7a346aa33c2ce38ad199094b45be212b
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-7a346aa33c2ce38ad199094b45be212b
+      - code: TR-UI-F-000398
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSetupLogic.ts
+        symbol: TOKEN_PLACEHOLDER
+        lines: 12-12
+        claim_type: default
+        claim: Tracing OTLP snippets fall back to "<your project token>" when the current team's API token is unavailable.
+        quote: const TOKEN_PLACEHOLDER = '<your project token>'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-57dde33e685159f945512427657f3c4f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-57dde33e685159f945512427657f3c4f
+      - code: TR-UI-F-000404
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSnippets.ts
+        symbol: collectorSnippet
+        lines: 38-78
+        claim_type: port
+        claim: >-
+          The OTel Collector YAML snippet configures OTLP receivers on 0.0.0.0:4318 (HTTP) and 0.0.0.0:4317 (gRPC) and
+          exports via otlphttp/posthog to ${host}/i/v1/traces with a Bearer authorization header.
+        quote: '        `    traces_endpoint: "${host}/i/v1/traces"`,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-24bbd2aaae875999c3abc21b286557fb
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-24bbd2aaae875999c3abc21b286557fb
+      - code: TR-UI-F-000407
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSnippets.ts
+        symbol: envVars
+        lines: 25-36
+        claim_type: port
+        claim: >-
+          OTLP environment variable snippets configure OTEL_EXPORTER_OTLP_TRACES_ENDPOINT to ${host}/i/v1/traces,
+          OTEL_EXPORTER_OTLP_TRACES_HEADERS to Authorization=Bearer ${token}, OTEL_EXPORTER_OTLP_TRACES_PROTOCOL to
+          http/protobuf, and OTEL_SERVICE_NAME to my-service.
+        quote: '        [''OTEL_EXPORTER_OTLP_TRACES_ENDPOINT'', `${host}/i/v1/traces`],'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-88716335c7634f1de841254badaf92e7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-88716335c7634f1de841254badaf92e7
+      - code: TR-UI-F-000410
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSnippets.ts
+        symbol: sdkSnippet
+        lines: 96-100
+        claim_type: fact
+        claim: The OpenTelemetry SDK setup snippet formats OTLP environment variables as shell export statements.
+        quote: '        .map(([name, value]) => `export ${name}="${value}"`)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-64bed35872a075e875bb18c6113b8bfa
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-64bed35872a075e875bb18c6113b8bfa
+      - code: TR-UI-F-000411
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingOtlpSnippets.ts
+        symbol: TRACING_SETUP_PLATFORMS
+        lines: 9-14
+        claim_type: schema
+        claim: >-
+          Tracing OTLP setup supports four platform tabs: sdk ("OpenTelemetry SDK"), collector ("OTel Collector"),
+          kubernetes ("Kubernetes"), and docker ("Docker").
+        quote: '    { key: ''sdk'', label: ''OpenTelemetry SDK'' },'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-008f5d2e986c5541952faaf19995016b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-008f5d2e986c5541952faaf19995016b
+      - code: TR-API-F-000302
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/urls.py
+        symbol: router
+        lines: 7-7
+        claim_type: wiring
+        claim: Tracing presentation URLs use a DRF DefaultRouter instance.
+        quote: router = DefaultRouter()
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d716569c9266643abac6ad0db222c8a2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d716569c9266643abac6ad0db222c8a2
+      - code: TR-API-F-000303
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/urls.py
+        symbol: urlpatterns
+        lines: 9-9
+        claim_type: wiring
+        claim: Tracing presentation urlpatterns exposes router.urls.
+        quote: urlpatterns = router.urls
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b7d4ab90e10177ebf73cd3e35ddc6ef3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b7d4ab90e10177ebf73cd3e35ddc6ef3
+      - code: TR-API-F-000563
+        surface: API
+        repo: posthog
+        path: products/tracing/product.yaml
+        symbol: <module>
+        lines: 1-4
+        claim_type: fact
+        claim: The `Tracing` product is owned by `team-apm`.
+        quote: 'name: Tracing'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0f1c6e7e3ef0972a60f86dbff3be5558
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0f1c6e7e3ef0972a60f86dbff3be5558
+      - code: TR-API-F-000564
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/attribution.rs
+        symbol: otel_request_context
+        lines: 27-39
+        claim_type: default
+        claim: >-
+          OTel request context defaults missing or unusable SDK name and version attribution values to the unknown
+          attribution sentinel.
+        quote: '        lib: unknown_if_missing(lib.as_deref()),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-96eba160cdf398e787d779bf6a8cb6e7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-96eba160cdf398e787d779bf6a8cb6e7
+      - code: TR-API-F-000565
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/attribution.rs
+        symbol: sdk_attribution
+        lines: 47-73
+        claim_type: branch
+        claim: >-
+          When an OTel ExportTraceServiceRequest contains multiple resource_spans, SDK attribution skips leading
+          resources without usable string 'telemetry.sdk.name' or 'telemetry.sdk.version' attributes and uses the first
+          resource that provides either.
+        quote: '        if name.is_some() || version.is_some() {'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c6a4be04b805be2cb1ce2db553e3d4cc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c6a4be04b805be2cb1ce2db553e3d4cc
+      - code: TR-API-F-000566
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/attribution.rs
+        symbol: SDK_NAME_ATTR
+        lines: 19-19
+        claim_type: input
+        claim: OTel trace ingestion reads the SDK name from the 'telemetry.sdk.name' resource attribute.
+        quote: 'const SDK_NAME_ATTR: &str = "telemetry.sdk.name";'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-be9ae1621da33fc6b85a67640ab7eb13
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-be9ae1621da33fc6b85a67640ab7eb13
+      - code: TR-API-F-000567
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/attribution.rs
+        symbol: SDK_VERSION_ATTR
+        lines: 20-20
+        claim_type: input
+        claim: OTel trace ingestion reads the SDK version from the 'telemetry.sdk.version' resource attribute.
+        quote: 'const SDK_VERSION_ATTR: &str = "telemetry.sdk.version";'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e100c755fd7b6ee19e04516a0fee1f7d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e100c755fd7b6ee19e04516a0fee1f7d
+      - code: TR-API-F-000568
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/attribution.rs
+        symbol: tests.sdk_attribution_falls_back_to_unknown_when_unusable
+        lines: 120-193
+        claim_type: limit
+        claim: >-
+          OTel SDK attribution ignores non-string values and values exceeding MAX_SDK_ATTRIBUTION_LEN, falling back to
+          the unknown attribution sentinel.
+        quote: '                "oversized name",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-53246126b685af24e0ce2d0c11bf3784
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-53246126b685af24e0ce2d0c11bf3784
+      - code: TR-API-F-000655
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/ingestion.rs
+        symbol: parse_request
+        lines: 51-96
+        claim_type: error
+        claim: >-
+          OTLP trace ingestion rejects malformed protobuf, invalid JSON, and non-OTLP JSON payloads with
+          `CaptureError::RequestParsingError`.
+        quote: '.map_err(|e| CaptureError::RequestParsingError(format!("Invalid protobuf: {e}")))'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-11f0eaed455af435394ed870bd694d86
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-11f0eaed455af435394ed870bd694d86
+      - code: TR-API-F-000657
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/ingestion.rs
+        symbol: parse_request
+        lines: 51-96
+        claim_type: input
+        claim: >-
+          OTLP trace ingestion accepts `content-encoding: gzip` (decompressing up to `body_limit`) or an empty
+          `content-encoding`, and rejects any other `content-encoding` with a decoding error.
+        quote: let body = if content_encoding.eq_ignore_ascii_case("gzip") {
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-11f0eaed455af435394ed870bd694d86
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-11f0eaed455af435394ed870bd694d86
+      - code: TR-API-F-000658
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/ingestion.rs
+        symbol: patch_otel_json
+        lines: 17-49
+        claim_type: input
+        claim: >-
+          OTLP JSON ingestion strips null scalar fields (`doubleValue`, `intValue`, `stringValue`, `boolValue`,
+          `bytesValue`) from `value` objects and converts empty `value` objects (`{}`) to `null`.
+        quote: if matches!(obj.get(*field), Some(Value::Null)) {
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-81d3b6666d2ee7c94e833a740db313d9
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-81d3b6666d2ee7c94e833a740db313d9
+      - code: TR-API-F-000659
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/ingestion.rs
+        symbol: tests.test_parse_gzip_protobuf
+        lines: 151-167
+        claim_type: input
+        claim: 'OTel trace ingestion accepts Content-Encoding: gzip compressed application/x-protobuf payloads.'
+        quote: headers.insert("content-encoding", "gzip".parse().unwrap());
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-54b95a90a5126f08554e49a5a6fb2fc0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-54b95a90a5126f08554e49a5a6fb2fc0
+      - code: TR-API-F-000660
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/ingestion.rs
+        symbol: tests.test_parse_json_with_null_double_attr
+        lines: 275-287
+        claim_type: input
+        claim: 'OTel JSON trace ingestion accepts attributes whose value contains doubleValue: null without failing.'
+        quote: '"attributes":[{"key":"cost","value":{"doubleValue":null}}]'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8f80dd60dd37335a3137e1a8dce6b7b8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8f80dd60dd37335a3137e1a8dce6b7b8
+      - code: TR-API-F-000662
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/ingestion.rs
+        symbol: tests.test_parse_malformed_json
+        lines: 178-185
+        claim_type: error
+        claim: OTel trace ingestion returns an error for malformed application/json payloads.
+        quote: assert!(parse_request(&body, &headers, 4 * 1024 * 1024).is_err());
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-750808131ffb8db9d9930cde3ed238a6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-750808131ffb8db9d9930cde3ed238a6
+      - code: TR-API-F-000663
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/ingestion.rs
+        symbol: tests.test_parse_malformed_protobuf
+        lines: 169-176
+        claim_type: error
+        claim: OTel trace ingestion returns an error for malformed application/x-protobuf payloads.
+        quote: assert!(parse_request(&body, &headers, 4 * 1024 * 1024).is_err());
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-150995be655644251af80c7266f7f997
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-150995be655644251af80c7266f7f997
+      - code: TR-API-F-000667
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/ingestion.rs
+        symbol: tests.test_patch_otel_json_empty_value
+        lines: 206-211
+        claim_type: input
+        claim: Empty OTLP JSON attribute value objects ({}) are normalized to null.
+        quote: 'let mut v = serde_json::json!({"value": {}});'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b8c69c870426e9d34737b5360581cc3d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b8c69c870426e9d34737b5360581cc3d
+      - code: TR-API-F-000668
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/ingestion.rs
+        symbol: tests.test_patch_otel_json_nested
+        lines: 213-224
+        claim_type: input
+        claim: >-
+          Empty OTLP JSON attribute value objects inside attributes arrays are normalized to null while populated values
+          such as stringValue are preserved.
+        quote: assert_eq!(v["attributes"][1]["value"]["stringValue"], "hello");
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4e4b765404cc928d41f54f068a9caaad
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4e4b765404cc928d41f54f068a9caaad
+      - code: TR-API-F-000669
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/ingestion.rs
+        symbol: tests.test_patch_otel_json_null_scalar_attrs
+        lines: 247-273
+        claim_type: input
+        claim: >-
+          OTLP JSON attribute value objects with a null scalar field (doubleValue, intValue, stringValue, boolValue, or
+          bytesValue) are normalized to null while non-null scalar values are preserved.
+        quote: '"field `{field}` with null should be stripped"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-01661cec950e7a718b98131026f4a7c1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-01661cec950e7a718b98131026f4a7c1
+      - code: TR-API-F-000670
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/ingestion.rs
+        symbol: tests.test_unsupported_content_encoding
+        lines: 196-204
+        claim_type: error
+        claim: OTel trace ingestion rejects unsupported Content-Encoding headers such as deflate with an error.
+        quote: headers.insert("content-encoding", "deflate".parse().unwrap());
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2c52f145230b0638705ed597a90a1bf8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2c52f145230b0638705ed597a90a1bf8
+      - code: TR-API-F-000672
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/mod.rs
+        symbol: MAX_RAW_SPANS_PER_REQUEST
+        lines: 49-49
+        claim_type: limit
+        claim: The maximum number of raw spans per OTLP request (`MAX_RAW_SPANS_PER_REQUEST`) is 1000.
+        quote: 'const MAX_RAW_SPANS_PER_REQUEST: usize = 1000;'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7c45be79dec77e3a6678c3a29060432c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7c45be79dec77e3a6678c3a29060432c
+      - code: TR-API-F-000675
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/mod.rs
+        symbol: options
+        lines: 365-370
+        claim_type: port
+        claim: >-
+          The OTEL endpoint handles OPTIONS preflight requests by returning CaptureResponseCode::Ok with quota_limited
+          set to None.
+        quote: pub async fn options() -> Result<CaptureResponse, CaptureError> {
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9c32f03e8c6dd0e4302d4b9c2da5ec17
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9c32f03e8c6dd0e4302d4b9c2da5ec17
+      - code: TR-API-F-000676
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/mod.rs
+        symbol: OTEL_BODY_SIZE
+        lines: 36-36
+        claim_type: limit
+        claim: The maximum OTLP trace request body size (`OTEL_BODY_SIZE`) is 4 MB (`4 * 1024 * 1024` bytes).
+        quote: 'pub const OTEL_BODY_SIZE: usize = 4 * 1024 * 1024; // 4MB'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9a76ae4477c9983bfaeb578515ebe0b8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9a76ae4477c9983bfaeb578515ebe0b8
+      - code: TR-API-F-000677
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/mod.rs
+        symbol: otel_handler
+        lines: 70-363
+        claim_type: guard
+        claim: >-
+          OTEL ingestion requires an Authorization header with a Bearer token and a non-empty request body, returning
+          NoTokenError or EmptyPayload otherwise.
+        quote: if !auth_header.starts_with("Bearer ") {
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-977a23ee772b15434cf00a633300a4e0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-977a23ee772b15434cf00a633300a4e0
+      - code: TR-API-F-000680
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/mod.rs
+        symbol: otel_handler
+        lines: 70-363
+        claim_type: port
+        claim: >-
+          OTEL ingestion accepts application/x-protobuf and application/json payloads (with optional Content-Encoding),
+          enforces all-or-nothing quota and event restriction checks, and returns an empty JSON object {} on success or
+          when zero spans/AI spans are present.
+        quote: Ok(Json(json!({})))
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-977a23ee772b15434cf00a633300a4e0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-977a23ee772b15434cf00a633300a4e0
+  - key: sec-sdk-span-lifecycle-and-export
+    title: Native SDK Span Lifecycle & Export Pipeline
+    kind: api
+    status: stable
+    prereqs:
+      - sec-otlp-setup-and-ingestion
+    prereq_codes:
+      - TR-API-P-02
+      - TR-MCP-P-01
+      - TR-TS-P-01
+      - TR-PY-P-01
+      - TR-GO-P-02
+    summary: >-
+      Create, scope, mutate, and end spans with native Python and JavaScript/TypeScript APIs, customize before-send
+      hooks, sanitize timestamps and attributes, and export batches with adaptive sizing, retries, and Retry-After
+      backoff.
+    procedures:
+      - code: TR-API-PR-03
+        id: api-inspect-and-ingest-spans
+        surface: api
+        surface_code: API
+        goal: Ingest OTLP trace batches and query span attributes through the Tracing REST API.
+        entry: GET attributes (SpansViewSet.attributes) and OTLP otel_handler
+        steps:
+          - text: >-
+              Send an ExportTraceServiceRequest to the OTLP handler (otel_handler), where total spans are counted across
+              all resource_spans and scope_spans and spans exceeding ai_max_event_bytes or ai_byte_rate_limiter are
+              silently shed (with a MessageSizeTooLarge warning for oversize spans).
+            facts:
+              - TR-API-F-000671
+              - TR-API-F-000679
+          - text: >-
+              Rely on fallback classification to gen_ai.operation.name when ai. or eve. spans omit ai.operationId (such
+              as AI SDK 7 gen_ai-native spans).
+            facts:
+              - TR-API-F-000721
+          - text: >-
+              Call the GET attributes endpoint (SpansViewSet.attributes) with the tracing:read scope to retrieve
+              {"results": results, "count": count}.
+            facts:
+              - TR-API-F-000445
+        facts:
+          - TR-API-F-000671
+          - TR-API-F-000679
+          - TR-API-F-000721
+          - TR-API-F-000445
+      - code: TR-MCP-PR-01
+        id: mcp-query-apm-spans
+        surface: mcp
+        surface_code: MCP
+        goal: Query span counts, duration histograms, sparklines, and span trees using PostHog MCP tracing tools.
+        entry: >-
+          MCP tools apm-spans-count, apm-spans-duration-histogram, apm-spans-sparkline, apm-spans-tree, and
+          apm-services-list
+        steps:
+          - text: >-
+              Ensure the tracing feature flag and tracing:read scope are enabled; if no spans are present, follow the
+              NO_SPANS guidance to send spans from Node.js/Python SDKs or over OTLP and use docs-search for setup.
+            facts:
+              - TR-MCP-F-000039
+              - TR-MCP-F-000024
+          - text: >-
+              List services with apm-services-list (casting dateRange as object-json-string) and query aggregate totals
+              with apm-spans-count to retrieve count and traceCount.
+            facts:
+              - TR-MCP-F-000021
+              - TR-MCP-F-000024
+          - text: >-
+              Inspect latency distributions, trends, and hierarchy using the read-only apm-spans-duration-histogram,
+              apm-spans-sparkline, and apm-spans-tree tools, which return results (and compare for apm-spans-tree).
+            facts:
+              - TR-MCP-F-000025
+              - TR-MCP-F-000027
+              - TR-MCP-F-000028
+        facts:
+          - TR-MCP-F-000039
+          - TR-MCP-F-000024
+          - TR-MCP-F-000021
+          - TR-MCP-F-000025
+          - TR-MCP-F-000027
+          - TR-MCP-F-000028
+      - code: TR-TS-PR-01
+        id: ts-manage-span-lifecycle-and-export
+        surface: sdk:typescript
+        surface_code: TS
+        goal: Create, scope, mutate, filter, and flush spans using the TypeScript/Node PostHogTraces API.
+        entry: PostHogTraces.withSpan and PostHogTraces.startSpan
+        steps:
+          - text: >-
+              Wrap synchronous or Promise-returning callbacks with withSpan(name, fn) or withSpan(name, options, fn) to
+              keep the span active and end it on return or settle, or use startSpan (which returns an inert span if
+              isDisabled, optedOut, or options.parent is from another SDK instance).
+            facts:
+              - TR-TS-F-000037
+              - TR-TS-F-000087
+              - TR-TS-F-000088
+              - TR-TS-F-000090
+              - TR-TS-F-000092
+          - text: >-
+              Mutate active spans with span.setAttribute(key, value) (ignored after end()) and format W3C context via
+              PostHogSpan.traceparent(); PostHog automatically attaches posthogDistinctId, sessionId, url.full,
+              screen.name, and app.state.
+            facts:
+              - TR-TS-F-000052
+              - TR-TS-F-000136
+              - TR-TS-F-000153
+          - text: >-
+              Allow withSpan to automatically record an exception event and set status to 'error' on thrown errors or
+              rejected Promises (unless status was explicitly set to 'ok') before rethrowing the error unmodified.
+            facts:
+              - TR-TS-F-000039
+              - TR-TS-F-000069
+              - TR-TS-F-000091
+          - text: >-
+              Configure sequential beforeSpanSend hooks to filter or transform ended spans before enqueueing; returning
+              null/falsy or throwing drops the span, while traceId, spanId, parentSpanId, and traceState are restored
+              after each hook.
+            facts:
+              - TR-TS-F-000046
+              - TR-TS-F-000075
+          - text: >-
+              Rely on microtask-deferred background flushing that drops individual OTLP-encoding failures and retries
+              retry-later batches up to MAX_RETRIES_PER_BATCH, and call PostHogTraces.flush() to drain queued spans
+              explicitly.
+            facts:
+              - TR-TS-F-000054
+              - TR-TS-F-000056
+              - TR-TS-F-000061
+              - TR-TS-F-000079
+              - TR-TS-F-000082
+        facts:
+          - TR-TS-F-000037
+          - TR-TS-F-000087
+          - TR-TS-F-000088
+          - TR-TS-F-000090
+          - TR-TS-F-000092
+          - TR-TS-F-000052
+          - TR-TS-F-000136
+          - TR-TS-F-000153
+          - TR-TS-F-000039
+          - TR-TS-F-000069
+          - TR-TS-F-000091
+          - TR-TS-F-000046
+          - TR-TS-F-000075
+          - TR-TS-F-000054
+          - TR-TS-F-000056
+          - TR-TS-F-000061
+          - TR-TS-F-000079
+          - TR-TS-F-000082
+      - code: TR-PY-PR-01
+        id: py-manage-span-lifecycle-and-export
+        surface: sdk:python
+        surface_code: PY
+        goal: >-
+          Configure tracing, create spans, sanitize attributes in before_span_send hooks, and export batches in the
+          Python SDK.
+        entry: PostHogTraces.start_span and resolve_traces_config
+        steps:
+          - text: >-
+              Configure tracing via resolve_traces_config (ResolvedTracesConfig) with service_name, service_version,
+              environment, resource_attributes, flush_interval, max_export_batch_size, max_queue_size, max_live_spans,
+              max_span_age, max_attributes_per_span, and before_span_send.
+            facts:
+              - TR-PY-F-000026
+              - TR-PY-F-000030
+          - text: >-
+              Create spans with PostHogTraces.start_span (accepting kind, attributes, parent, tracestate, and
+              start_time, and returning an inert span on failure); posthogDistinctId and sessionId are auto-attached
+              when non-empty, and exceptions inside `with span:` are recorded automatically.
+            facts:
+              - TR-PY-F-000136
+              - TR-PY-F-000148
+              - TR-PY-F-000241
+          - text: >-
+              Filter or scrub spans in synchronous before_span_send hooks (returning None, a non-mapping, an async
+              coroutine, or raising drops the span; trace_id, span_id, and parent_span_id are read-only; span limits are
+              re-applied afterward, and logs go to the "posthog" logger).
+            facts:
+              - TR-PY-F-000007
+              - TR-PY-F-000008
+              - TR-PY-F-000009
+              - TR-PY-F-000010
+              - TR-PY-F-000011
+              - TR-PY-F-000013
+          - text: >-
+              Export queued span batches via gzip-compressed HTTP POST to /i/v1/traces with Bearer API key auth (15s
+              default timeout), exponential backoff, and Retry-After wait windows capped at MAX_RETRY_AFTER_SECONDS.
+            facts:
+              - TR-PY-F-000037
+              - TR-PY-F-000038
+              - TR-PY-F-000040
+              - TR-PY-F-000215
+              - TR-PY-F-000223
+              - TR-PY-F-000227
+          - text: >-
+              Call PostHogTraces.flush(timeout=None) or PostHogTraces.close() before exit to drain queued spans, drop
+              open live spans, and avoid SpanExporter.warn_if_queued() warnings.
+            facts:
+              - TR-PY-F-000073
+              - TR-PY-F-000134
+              - TR-PY-F-000146
+        facts:
+          - TR-PY-F-000026
+          - TR-PY-F-000030
+          - TR-PY-F-000136
+          - TR-PY-F-000148
+          - TR-PY-F-000241
+          - TR-PY-F-000007
+          - TR-PY-F-000008
+          - TR-PY-F-000009
+          - TR-PY-F-000010
+          - TR-PY-F-000011
+          - TR-PY-F-000013
+          - TR-PY-F-000037
+          - TR-PY-F-000038
+          - TR-PY-F-000040
+          - TR-PY-F-000215
+          - TR-PY-F-000223
+          - TR-PY-F-000227
+          - TR-PY-F-000073
+          - TR-PY-F-000134
+          - TR-PY-F-000146
+      - code: TR-GO-PR-02
+        id: go-export-ai-spans
+        surface: sdk:go
+        surface_code: GO
+        goal: Initialize the PostHog OpenTelemetry exporter to filter, chunk, and export AI spans and shut it down cleanly.
+        entry: posthogotel.NewExporter
+        steps:
+          - text: >-
+              Initialize posthogotel.NewExporter(ctx, apiKey, opts...), which implements sdktrace.SpanExporter and
+              returns a non-nil no-op *Exporter with nil error when apiKey is empty or a "phx_..." personal API key.
+            facts:
+              - TR-GO-F-000032
+              - TR-GO-F-000033
+              - TR-GO-F-000036
+          - text: >-
+              Export spans via Exporter.ExportSpans, which filters for AI spans using IsAISpan (checking span.Name() and
+              attribute key prefixes), warns on spans routed through PostHog AI Gateway, and sends remaining spans in
+              sequential chunks of up to 100 via chunkingExporter.ExportSpans.
+            facts:
+              - TR-GO-F-000003
+              - TR-GO-F-000034
+              - TR-GO-F-000083
+          - text: >-
+              Call Exporter.Shutdown(ctx) on exit to delegate shutdown through chunkingExporter.Shutdown(ctx) to the
+              underlying OTLP exporter, or return nil when the exporter is a no-op.
+            facts:
+              - TR-GO-F-000002
+              - TR-GO-F-000035
+        facts:
+          - TR-GO-F-000032
+          - TR-GO-F-000033
+          - TR-GO-F-000036
+          - TR-GO-F-000003
+          - TR-GO-F-000034
+          - TR-GO-F-000083
+          - TR-GO-F-000002
+          - TR-GO-F-000035
+    unsupported_surfaces: []
+    refs:
+      - code: TR-MCP-F-000039
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/hono/guidance/rules/tracing.ts
+        symbol: NO_SPANS
+        lines: 4-8
+        claim_type: port
+        claim: >-
+          Informs MCP callers with no spans that PostHog receives spans from Node.js and Python SDKs and over OTLP, and
+          directs them to docs-search for setup and troubleshooting.
+        quote: '    ''PostHog receives spans from its Node.js and Python SDKs and over OTLP, and `docs-search` finds the setup and troubleshooting steps.'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a4d97972dd26ba80260bcab8eb8a4a96
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a4d97972dd26ba80260bcab8eb8a4a96
+      - code: TR-PY-F-000008
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_before_span_send.py
+        symbol: <module>
+        lines: 1-23
+        claim_type: error
+        claim: >-
+          The before_span_send hook chain receives a plain dict for each finished span and drops the span if a hook
+          raises rather than exporting it unscrubbed.
+        quote: '"""The ``before_span_send`` hook chain, where a finished span is scrubbed or dropped.'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-16add0e369a3a056a2d622c2d6e23a25
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-16add0e369a3a056a2d622c2d6e23a25
+      - code: TR-PY-F-000011
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_before_span_send.py
+        symbol: run_before_span_send
+        lines: 30-85
+        claim_type: error
+        claim: >-
+          Returning a non-mapping from a before_span_send hook or raising an exception drops the span rather than
+          exporting it unscrubbed.
+        quote: '            "before_span_send raised; dropping the span rather than exporting it "'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-41a35bf1d0e1f98494dc9bc23982c112
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-41a35bf1d0e1f98494dc9bc23982c112
+      - code: TR-PY-F-000026
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_config.py
+        symbol: resolve_traces_config
+        lines: 161-213
+        claim_type: input
+        claim: >-
+          The traces configuration supports service_name, service_version, environment, resource_attributes,
+          flush_interval, max_export_batch_size, max_queue_size, max_live_spans, max_span_age, max_attributes_per_span,
+          max_events_per_span, max_attribute_value_length, and before_span_send.
+        quote: '        before_span_send=_resolve_before_span_send(config.get("before_span_send")),'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-4debf45e62a72abc5e19bc7f44be3316
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-4debf45e62a72abc5e19bc7f44be3316
+      - code: TR-PY-F-000030
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_config.py
+        symbol: ResolvedTracesConfig
+        lines: 37-51
+        claim_type: schema
+        claim: >-
+          ResolvedTracesConfig is a frozen dataclass exposing service_name, service_version, environment (default None),
+          resource_attributes (default {}), and before_span_send (default ()).
+        quote: 'class ResolvedTracesConfig:'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-130fb0b67ddaffb0fb35ce427dd2c222
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-130fb0b67ddaffb0fb35ce427dd2c222
+      - code: TR-PY-F-000040
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_export.py
+        symbol: <module>
+        lines: 1-26
+        claim_type: port
+        claim: >-
+          Ended spans are queued separately from events and exported in batches to the /i/v1/traces HTTP endpoint with
+          exponential backoff and Retry-After handling.
+        quote: '"""The span export queue: batches ended spans and ships them to ``/i/v1/traces``.'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-0c11d5e33eb72b1e892b977bd35e8e76
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-0c11d5e33eb72b1e892b977bd35e8e76
+      - code: TR-PY-F-000073
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_export.py
+        symbol: SpanExporter.warn_if_queued
+        lines: 254-262
+        claim_type: error
+        claim: >-
+          warn_if_queued() logs a warning at exit when spans remain in the export queue advising to call flush() or
+          shutdown() before exit.
+        quote: '                "%s span(s) were still queued at exit and may not be sent. Call "'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-709fd5d241ae5609fa94a3466447de24
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-709fd5d241ae5609fa94a3466447de24
+      - code: TR-PY-F-000134
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_pipeline.py
+        symbol: PostHogTraces
+        lines: 57-242
+        claim_type: fact
+        claim: '`PostHogTraces.flush(timeout=None)` flushes pending spans to the exporter with an optional timeout.'
+        quote: '    def flush(self, timeout: Optional[float] = None) -> None:'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-26863ba4015905686a4dd07edf559c12
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-26863ba4015905686a4dd07edf559c12
+      - code: TR-PY-F-000136
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_pipeline.py
+        symbol: PostHogTraces._auto_context_attributes
+        lines: 277-292
+        claim_type: fact
+        claim: >-
+          Auto-attached `posthogDistinctId` and `sessionId` attributes are stringified and omitted when `None` or empty
+          string `""`.
+        quote: '            if value is not None and value != ""'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-5b384c57e73d180c936a8315e52758bc
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-5b384c57e73d180c936a8315e52758bc
+      - code: TR-PY-F-000146
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_pipeline.py
+        symbol: PostHogTraces.close
+        lines: 103-112
+        claim_type: fact
+        claim: >-
+          `close()` marks tracing closed so subsequent spans are inert, drops any still-open live spans, closes the
+          exporter, and forces pending drop warnings.
+        quote: '            self._drops.record(open_spans, "they were still open at shutdown")'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-ff932fac326dbd0f77edfb31a225c593
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-ff932fac326dbd0f77edfb31a225c593
+      - code: TR-PY-F-000148
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_pipeline.py
+        symbol: PostHogTraces.start_span
+        lines: 79-98
+        claim_type: fact
+        claim: >-
+          `start_span` creates a span without making it active, accepts optional `kind`, `attributes`, `parent`,
+          `tracestate`, and `start_time`, and never raises—returning an inert span on failure.
+        quote: '        """Start a span without making it active; always returns a handle."""'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-06b82319674dee410f5a463800d38b43
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-06b82319674dee410f5a463800d38b43
+      - code: TR-PY-F-000215
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_transport.py
+        symbol: <module>
+        lines: 1-16
+        claim_type: port
+        claim: Tracing span batches are exported via HTTP `POST` to `/i/v1/traces` (one request per batch).
+        quote: '"""HTTP transport for span batches: one POST to ``/i/v1/traces`` per batch."""'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-aa9f2df08db036117efcc02f0f8701f6
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-aa9f2df08db036117efcc02f0f8701f6
+      - code: TR-PY-F-000223
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_transport.py
+        symbol: send_traces_batch
+        lines: 93-138
+        claim_type: port
+        claim: >-
+          send_traces_batch POSTs gzip-compressed JSON with Bearer API key auth and a default 15s timeout to client.host
+          + TRACES_PATH.
+        quote: '    url = remove_trailing_slash(client.host) + TRACES_PATH'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-ecc8e57684ee23afbf3a773df0cc902f
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-ecc8e57684ee23afbf3a773df0cc902f
+      - code: TR-PY-F-000227
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_transport.py
+        symbol: TRACES_PATH
+        lines: 20-20
+        claim_type: port
+        claim: Span batches are exported to the /i/v1/traces HTTP endpoint.
+        quote: TRACES_PATH = "/i/v1/traces"
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-980b548b7f07e44ed2f8461d833fc827
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-980b548b7f07e44ed2f8461d833fc827
+      - code: TR-PY-F-000241
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/span.py
+        symbol: Span.record_exception
+        lines: 81-106
+        claim_type: fact
+        claim: >-
+          Exceptions raised inside `with span:` are recorded automatically, and exception.stacktrace can be stripped in
+          the before_span_send hook.
+        quote: '        ``exception.stacktrace`` in ``before_span_send`` to keep them in your'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-4bb55e60d749ed5ef6567599d8037cf9
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-4bb55e60d749ed5ef6567599d8037cf9
+      - code: TR-TS-F-000037
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces
+        lines: 169-1066
+        claim_type: error
+        claim: >-
+          `withSpan` keeps the span active for the duration of a sync or async callback, guarantees `end()` is called on
+          return or settle, and records any thrown error or rejected promise on the span before rethrowing it
+          unmodified.
+        quote: '   * A throw or rejection is recorded on the span and rethrown unmodified: the'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-c83eddf4d838d3c169c3fc115fa6646a
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-c83eddf4d838d3c169c3fc115fa6646a
+      - code: TR-TS-F-000039
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces
+        lines: 169-1066
+        claim_type: fact
+        claim: >-
+          When a `withSpan` callback fails, an `exception` event is always recorded on the span and its status is set to
+          `'error'` unless the callback explicitly set the span status to `'ok'`.
+        quote: '   * status `error` unless the callback explicitly marked the span `ok`.'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-c83eddf4d838d3c169c3fc115fa6646a
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-c83eddf4d838d3c169c3fc115fa6646a
+      - code: TR-TS-F-000046
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces
+        lines: 169-1066
+        claim_type: guard
+        claim: >-
+          Each span passes through the `beforeSpanSend` hook chain before enqueueing: returning `null` or throwing drops
+          the span, and identity fields (`traceId`, `spanId`, `parentSpanId`, `traceState`) are restored after each
+          hook.
+        quote: '   * A throwing hook drops the span: the hook is the documented scrubbing point,'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-c83eddf4d838d3c169c3fc115fa6646a
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-c83eddf4d838d3c169c3fc115fa6646a
+      - code: TR-TS-F-000052
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces._autoContextAttributes
+        lines: 469-495
+        claim_type: fact
+        claim: >-
+          Spans automatically attach available PostHog context attributes: posthogDistinctId, sessionId, url.full,
+          screen.name, and app.state.
+        quote: '      attributes.posthogDistinctId = context.distinctId'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-5de209077626d1227b097881a3ad3d84
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-5de209077626d1227b097881a3ad3d84
+      - code: TR-TS-F-000054
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces._encodeBatch
+        lines: 809-820
+        claim_type: error
+        claim: Individual spans that fail OTLP encoding are dropped and counted rather than failing the rest of the batch.
+        quote: '        this._recordDrop(1, ''its attributes could not be encoded'')'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-31f43f0aef022ab3e02f9895e0cdf1a6
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-31f43f0aef022ab3e02f9895e0cdf1a6
+      - code: TR-TS-F-000056
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces._flushInBackground
+        lines: 1014-1030
+        claim_type: error
+        claim: >-
+          Deduplicates concurrent background flushes, swallows background flush errors (unlike explicit `flush()`
+          calls), and re-arms the flush timer if spans remain queued.
+        quote: this._logger.debug('Background span flush failed', error)
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-5bc7138a6f39e7b14c97818ed59e5dc0
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-5bc7138a6f39e7b14c97818ed59e5dc0
+      - code: TR-TS-F-000061
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces._flushInner
+        lines: 842-1007
+        claim_type: limit
+        claim: >-
+          Keeps a `retry-later` batch queued for future flushes until it fails `MAX_RETRIES_PER_BATCH` times across
+          backoff windows.
+        quote: if (this._headBatchFailures < MAX_RETRIES_PER_BATCH) {
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-8a2a9c11cbc4a19b358e83195fc53dd9
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-8a2a9c11cbc4a19b358e83195fc53dd9
+      - code: TR-TS-F-000069
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces._recordCallbackError
+        lines: 501-514
+        claim_type: guard
+        claim: >-
+          On a callback error, the span status is set to 'error' with the error message unless the span status was
+          already explicitly set to 'ok'.
+        quote: '    if (!span.statusIsExplicitlyOk) {'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-b14096e20fac2d67fc5808fa9453b99e
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-b14096e20fac2d67fc5808fa9453b99e
+      - code: TR-TS-F-000075
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces._runBeforeSpanSend
+        lines: 615-748
+        claim_type: branch
+        claim: >-
+          Configured beforeSpanSend hooks run sequentially on each ended span; returning a falsy value or throwing an
+          error drops the span.
+        quote: '      for (const hook of this._config.beforeSpanSend) {'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-93d2546ceadf86ec99b601e8f1201205
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-93d2546ceadf86ec99b601e8f1201205
+      - code: TR-TS-F-000079
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces._startFlush
+        lines: 374-397
+        claim_type: schedule
+        claim: >-
+          Flushing is deferred by a microtask to prevent re-entrant head-batch flushes during serialization, and re-arms
+          the flush timer when the pass finishes if spans remain queued.
+        quote: '    const promise = Promise.resolve()'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-91459afa8586aeaa81e53063ad2b9154
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-91459afa8586aeaa81e53063ad2b9154
+      - code: TR-TS-F-000082
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces.flush
+        lines: 357-372
+        claim_type: fact
+        claim: >-
+          flush() drains the queued spans by awaiting any in-flight flush or starting a new one, stopping once the queue
+          is empty or a pass removes 0 spans.
+        quote: '  async flush(): Promise<void> {'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-d90bd1948ec10640cd8bae16f367f3da
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-d90bd1948ec10640cd8bae16f367f3da
+      - code: TR-TS-F-000087
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces.startSpan
+        lines: 217-287
+        claim_type: guard
+        claim: startSpan returns an inert span when the SDK instance is disabled (isDisabled) or opted out (optedOut).
+        quote: '    if (this._instance.isDisabled || this._instance.optedOut) {'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-715e7cdafaffcca714d85be9aa97e38d
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-715e7cdafaffcca714d85be9aa97e38d
+      - code: TR-TS-F-000088
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces.startSpan
+        lines: 217-287
+        claim_type: guard
+        claim: >-
+          startSpan logs a debug message and returns an inert span when options.parent is a span-like object (has
+          traceparent()) from another SDK instance.
+        quote: '        this._logger.debug(''Span parent is not a span from this SDK; returning an inert span'')'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-715e7cdafaffcca714d85be9aa97e38d
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-715e7cdafaffcca714d85be9aa97e38d
+      - code: TR-TS-F-000090
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces.withSpan
+        lines: 296-328
+        claim_type: branch
+        claim: >-
+          When a withSpan callback returns a Promise, the span is ended only after the Promise resolves or rejects, and
+          the Promise outcome is propagated.
+        quote: '      if (isPromise(result)) {'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-5e5b7fcc465681d269a00c2ed46672a9
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-5e5b7fcc465681d269a00c2ed46672a9
+      - code: TR-TS-F-000091
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces.withSpan
+        lines: 296-328
+        claim_type: error
+        claim: >-
+          When a withSpan callback throws synchronously or rejects asynchronously, the error is recorded on the span,
+          the span is ended, and the error is rethrown.
+        quote: '      this._recordCallbackError(span, error)'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-5e5b7fcc465681d269a00c2ed46672a9
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-5e5b7fcc465681d269a00c2ed46672a9
+      - code: TR-TS-F-000092
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces.withSpan
+        lines: 296-328
+        claim_type: fact
+        claim: >-
+          withSpan(name, fn) or withSpan(name, options, fn) runs the callback with the created span set as the active
+          span and ends the span when the callback finishes.
+        quote: '  withSpan<T>(name: string, optionsOrFn: StartSpanOptions | SpanCallback<T>, maybeFn?: SpanCallback<T>): T {'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-5e5b7fcc465681d269a00c2ed46672a9
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-5e5b7fcc465681d269a00c2ed46672a9
+      - code: TR-TS-F-000136
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/span.ts
+        symbol: PostHogSpan
+        lines: 63-335
+        claim_type: fact
+        claim: '`PostHogSpan.traceparent()` returns the formatted W3C `traceparent` header string for the span.'
+        quote: '  traceparent(): string | null {'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-de19242842cba418d6fbad1d8b36b8f5
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-de19242842cba418d6fbad1d8b36b8f5
+      - code: TR-TS-F-000153
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/span.ts
+        symbol: PostHogSpan.setAttribute
+        lines: 180-185
+        claim_type: fact
+        claim: >-
+          span.setAttribute(key, value) writes an attribute on an active span and returns this for chaining, or is
+          ignored after end().
+        quote: 'setAttribute(key: string, value: SpanAttributeValue): this {'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-d3f0d4cd872a10f7db6c8d151b00b6ed
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-d3f0d4cd872a10f7db6c8d151b00b6ed
+      - code: TR-UI-F-000393
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/emptyState/tracingEmptyState.tsx
+        symbol: tracingEmptyState
+        lines: 18-46
+        claim_type: fact
+        claim: >-
+          The Tracing empty state for ProductKey.TRACING displays the needs-setup headline "See where every request
+          spends its time" and describes sending spans from PostHog Node.js/Python SDKs or any OTLP-compatible client.
+        quote: '                headline: ''See where every request spends its time'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6e222e1c7cc0a0aedf271e8b2fed25a3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6e222e1c7cc0a0aedf271e8b2fed25a3
+      - code: TR-API-F-000445
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.attributes
+        lines: 2337-2367
+        claim_type: port
+        claim: >-
+          Exposes GET `attributes` endpoint requiring the `tracing:read` scope and returning `{"results": results,
+          "count": count}`.
+        quote: '    @action(detail=False, methods=["get"], required_scopes=["tracing:read"])'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3421fe68a4cf19a2e5152fd209e6f98e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3421fe68a4cf19a2e5152fd209e6f98e
+      - code: TR-API-F-000671
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/mod.rs
+        symbol: count_spans
+        lines: 51-58
+        claim_type: fact
+        claim: >-
+          Total spans in an `ExportTraceServiceRequest` are counted by summing `spans.len()` across all `resource_spans`
+          and `scope_spans`.
+        quote: .flat_map(|rs| &rs.scope_spans)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fc220cb86b5d301523ce845cbcf72c36
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fc220cb86b5d301523ce845cbcf72c36
+      - code: TR-API-F-000679
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/mod.rs
+        symbol: otel_handler
+        lines: 70-363
+        claim_type: limit
+        claim: >-
+          OTEL spans exceeding the per-token ai_max_event_bytes limit or the per-project ai_byte_rate_limiter budget are
+          silently shed from the batch (with a MessageSizeTooLarge ingestion warning for oversize spans) rather than
+          rejecting the export.
+        quote: processed_events.retain(|e| !exceeds_max_ai_event_bytes(e.event.data.len(), max_event_bytes));
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-977a23ee772b15434cf00a633300a4e0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-977a23ee772b15434cf00a633300a4e0
+      - code: TR-API-F-000721
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/providers.rs
+        symbol: VERCEL_AI
+        lines: 46-60
+        claim_type: branch
+        claim: >-
+          When "ai." or "eve." spans lack "ai.operationId" (such as AI SDK 7 gen_ai-native spans), classification falls
+          back to "gen_ai.operation.name".
+        quote: None => classify_by_key(attrs, "gen_ai.operation.name", classify_gen_ai_operation),
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7cb0d6062f3b188922dfbbf23c88b3ce
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7cb0d6062f3b188922dfbbf23c88b3ce
+      - code: TR-GO-F-000002
+        surface: GO
+        repo: posthog-go
+        path: otel/config.go
+        symbol: chunkingExporter
+        lines: 134-158
+        claim_type: wiring
+        claim: chunkingExporter.Shutdown(ctx) delegates shutdown to the underlying sdktrace.SpanExporter.
+        quote: return e.inner.Shutdown(ctx)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-ddce0d57fb3e9b0d46db7434a5f95bc7
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-ddce0d57fb3e9b0d46db7434a5f95bc7
+      - code: TR-GO-F-000003
+        surface: GO
+        repo: posthog-go
+        path: otel/config.go
+        symbol: chunkingExporter.ExportSpans
+        lines: 142-153
+        claim_type: limit
+        claim: >-
+          chunkingExporter.ExportSpans splits span batches into sequential chunks of up to 100 spans and aborts on the
+          first export error.
+        quote: for start := 0; start < len(spans); start += e.limit {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-8746ee051d0e897c274c990ccacb80f1
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-8746ee051d0e897c274c990ccacb80f1
+      - code: TR-GO-F-000032
+        surface: GO
+        repo: posthog-go
+        path: otel/exporter.go
+        symbol: <module>
+        lines: 1-20
+        claim_type: wiring
+        claim: posthogotel.Exporter implements OpenTelemetry's sdktrace.SpanExporter interface.
+        quote: var _ sdktrace.SpanExporter = (*Exporter)(nil)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-9565780471abedb58ea30db4ba231435
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-9565780471abedb58ea30db4ba231435
+      - code: TR-GO-F-000033
+        surface: GO
+        repo: posthog-go
+        path: otel/exporter.go
+        symbol: Exporter
+        lines: 14-18
+        claim_type: guard
+        claim: posthogotel.Exporter acts as a no-op when the API key cannot send spans.
+        quote: // inner is nil when the API key cannot send spans; the Exporter then does
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-6640600a88f5ba0db5bd8253638a2842
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-6640600a88f5ba0db5bd8253638a2842
+      - code: TR-GO-F-000034
+        surface: GO
+        repo: posthog-go
+        path: otel/exporter.go
+        symbol: Exporter.ExportSpans
+        lines: 43-55
+        claim_type: branch
+        claim: >-
+          Exporter.ExportSpans filters spans via filterAISpans, does nothing if the exporter is a no-op or no AI spans
+          remain, warns on spans routed through PostHog AI Gateway, and exports remaining AI spans.
+        quote: aiSpans := filterAISpans(spans)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-db82c9a77e3dab1ce4c71fc46bd24115
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-db82c9a77e3dab1ce4c71fc46bd24115
+      - code: TR-GO-F-000035
+        surface: GO
+        repo: posthog-go
+        path: otel/exporter.go
+        symbol: Exporter.Shutdown
+        lines: 58-63
+        claim_type: control
+        claim: Exporter.Shutdown shuts down the underlying OTLP exporter and returns nil when the exporter is a no-op.
+        quote: func (e *Exporter) Shutdown(ctx context.Context) error {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-cc9f92eea5de871b3264b45cb4e91b71
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-cc9f92eea5de871b3264b45cb4e91b71
+      - code: TR-GO-F-000036
+        surface: GO
+        repo: posthog-go
+        path: otel/exporter.go
+        symbol: NewExporter
+        lines: 26-39
+        claim_type: fact
+        claim: >-
+          NewExporter(ctx, apiKey, opts...) returns a non-nil no-op *Exporter with nil error when apiKey is empty or a
+          personal API key ("phx_..."), and returns an error if host configuration or OTLP exporter initialization
+          fails.
+        quote: func NewExporter(ctx context.Context, apiKey string, opts ...Option) (*Exporter, error) {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-cff718817af739d06ac077d9efe47e0d
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-cff718817af739d06ac077d9efe47e0d
+      - code: TR-GO-F-000083
+        surface: GO
+        repo: posthog-go
+        path: otel/spans.go
+        symbol: IsAISpan
+        lines: 15-25
+        claim_type: fact
+        claim: >-
+          IsAISpan(span sdktrace.ReadOnlySpan) bool returns true if span.Name() or any attribute key in
+          span.Attributes() has an AI span prefix.
+        quote: func IsAISpan(span sdktrace.ReadOnlySpan) bool {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-56db95e65d30ba248f5b505b4a91fa72
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-56db95e65d30ba248f5b505b4a91fa72
+      - code: TR-MCP-F-000021
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: apm-services-list
+        lines: 83-102
+        claim_type: input
+        claim: apm-services-list casts the dateRange parameter using object-json-string.
+        quote: '                cast: object-json-string'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bf5e114f2a4591885572a5df08577c0d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bf5e114f2a4591885572a5df08577c0d
+      - code: TR-MCP-F-000024
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: apm-spans-count
+        lines: 121-136
+        claim_type: port
+        claim: >-
+          Exposes read-only, non-destructive, idempotent MCP tool apm-spans-count (operation
+          tracing_spans_count_create), gated by feature flag tracing and scope tracing:read, returning count and
+          traceCount.
+        quote: '        operation: tracing_spans_count_create'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9db33c8d47357a5ae8c06e94b8b020f6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9db33c8d47357a5ae8c06e94b8b020f6
+      - code: TR-MCP-F-000025
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: apm-spans-duration-histogram
+        lines: 137-151
+        claim_type: port
+        claim: >-
+          Exposes read-only, non-destructive, idempotent MCP tool apm-spans-duration-histogram (operation
+          tracing_spans_duration_histogram_create), gated by feature flag tracing and scope tracing:read, returning
+          results.
+        quote: '        operation: tracing_spans_duration_histogram_create'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-547832ed42c0e390505a0643b15b345d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-547832ed42c0e390505a0643b15b345d
+      - code: TR-MCP-F-000027
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: apm-spans-sparkline
+        lines: 167-181
+        claim_type: port
+        claim: >-
+          Exposes read-only, non-destructive, idempotent MCP tool apm-spans-sparkline (operation
+          tracing_spans_sparkline_create), gated by feature flag tracing and scope tracing:read, returning results.
+        quote: '        operation: tracing_spans_sparkline_create'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-05759a78970195b8f25fa6e226d61811
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-05759a78970195b8f25fa6e226d61811
+      - code: TR-MCP-F-000028
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: apm-spans-tree
+        lines: 182-197
+        claim_type: port
+        claim: >-
+          Exposes read-only, non-destructive, idempotent MCP tool apm-spans-tree (operation tracing_spans_tree_create),
+          gated by feature flag tracing and scope tracing:read, returning results and compare.
+        quote: '        operation: tracing_spans_tree_create'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b545d6f6dbb142ad86baddce2cc8daac
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b545d6f6dbb142ad86baddce2cc8daac
+      - code: TR-PY-F-000007
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_before_span_send.py
+        symbol: _READ_ONLY_ID_KEYS
+        lines: 27-27
+        claim_type: guard
+        claim: The span identity keys trace_id, span_id, and parent_span_id are read-only in before_span_send hooks.
+        quote: _READ_ONLY_ID_KEYS = ("trace_id", "span_id", "parent_span_id")
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-d47d149a86ec2bb05a77acfd694d59f9
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-d47d149a86ec2bb05a77acfd694d59f9
+      - code: TR-PY-F-000009
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_before_span_send.py
+        symbol: log
+        lines: 25-25
+        claim_type: fact
+        claim: Tracing emits logs to the "posthog" Python logger.
+        quote: log = logging.getLogger("posthog")
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-275cdccc335d8d1bfa60d9570c1fdfe7
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-275cdccc335d8d1bfa60d9570c1fdfe7
+      - code: TR-PY-F-000010
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_before_span_send.py
+        symbol: run_before_span_send
+        lines: 30-85
+        claim_type: branch
+        claim: >-
+          Returning None from a before_span_send hook drops the span without warning; returning an async coroutine
+          closes it and drops the span because async hooks are unsupported.
+        quote: '                drops.record(1, "before_span_send is async, which is not supported")'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-41a35bf1d0e1f98494dc9bc23982c112
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-41a35bf1d0e1f98494dc9bc23982c112
+      - code: TR-PY-F-000012
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_before_span_send.py
+        symbol: run_before_span_send
+        lines: 30-85
+        claim_type: guard
+        claim: >-
+          Span identity fields (trace_id, span_id, parent_span_id) are restored after each before_span_send hook so
+          hooks cannot alter span identity.
+        quote: '    identity = (record.trace_id, record.span_id, record.parent_span_id)'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-41a35bf1d0e1f98494dc9bc23982c112
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-41a35bf1d0e1f98494dc9bc23982c112
+      - code: TR-PY-F-000013
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_before_span_send.py
+        symbol: run_before_span_send
+        lines: 30-85
+        claim_type: limit
+        claim: >-
+          Span limits (max_attributes_per_span, max_events_per_span, MAX_ATTRIBUTES_PER_EVENT,
+          max_attribute_value_length) are re-applied after before_span_send hooks run, keeping earliest-set attributes.
+        quote: '            config.max_attribute_value_length,'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-41a35bf1d0e1f98494dc9bc23982c112
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-41a35bf1d0e1f98494dc9bc23982c112
+      - code: TR-PY-F-000037
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_export.py
+        symbol: _RetryAfterWindow
+        lines: 47-91
+        claim_type: limit
+        claim: >-
+          Endpoint-requested Retry-After wait windows are capped at MAX_RETRY_AFTER_SECONDS from when first installed;
+          later deadlines extend up to the cap while shorter deadlines do not pull it in.
+        quote: '    A later deadline extends the window, capped at ``MAX_RETRY_AFTER_SECONDS``'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-49081fa92aac96aa830585f492056e8e
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-49081fa92aac96aa830585f492056e8e
+      - code: TR-PY-F-000038
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_export.py
+        symbol: _RetryAfterWindow.record
+        lines: 58-76
+        claim_type: limit
+        claim: >-
+          A retry-later response with a positive retry_after installs a retry window capped at MAX_RETRY_AFTER_SECONDS;
+          non-too-large and non-retry-later outcomes reset the window.
+        quote: '        asked = min(outcome.retry_after, MAX_RETRY_AFTER_SECONDS)'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-6b9cbe05b2e10f20d00ae0d0ff54efe4
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-6b9cbe05b2e10f20d00ae0d0ff54efe4
+  - key: sec-context-propagation-and-traceparent
+    title: W3C Trace Context & Cross-Service Propagation
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-otlp-setup-and-ingestion
+      - sec-sdk-span-lifecycle-and-export
+    summary: >-
+      Parse, validate, and emit W3C traceparent and tracestate headers across async boundaries,
+      Next.js/Node/Go/PHP/Python OpenTelemetry span processors, and inert pass-through spans when recording is inactive.
+    procedures:
+      - code: TR-API-PR-04
+        id: api-ingest-and-query-trace-ids
+        surface: api
+        surface_code: API
+        goal: Ingest OTLP JSON trace payloads with W3C trace/span IDs and query or paginate stored traces by trace ID.
+        entry: POST /otel ingestion, POST query, and GET stored_trace
+        steps:
+          - text: >-
+              Send OTLP JSON payloads with Content-Type: application/json containing resourceSpans, scopeSpans, spans,
+              traceId, and spanId; unsupported Content-Type headers such as text/plain are rejected with an error.
+            facts:
+              - TR-API-F-000661
+              - TR-API-F-000665
+          - text: >-
+              Provide valid 32-character hex or hyphenated UUID trace IDs (not all zeros), which otel_trace_id
+              normalizes to lowercase 32-character hex, and call GET stored_trace with the tracing:read scope and
+              trace_id query param to resolve {traceId}.
+            facts:
+              - TR-API-F-000167
+              - TR-API-F-000464
+              - TR-API-F-000470
+          - text: >-
+              Query spans via POST query using TraceSpansQuery (capped at MAX_SPAN_LIST_LIMIT 1000 and
+              MAX_PREFETCH_SPANS 100) or TraceSpansAggregationQuery (resolving team tracing identity attribute keys when
+              query.includeImpact is enabled).
+            facts:
+              - TR-API-F-000218
+              - TR-API-F-000194
+              - TR-API-F-000457
+          - text: >-
+              Paginate results using offset when traceId is specified or sorting by duration across traces, or pass a
+              base64-encoded UTF-8 JSON after cursor containing an ISO-format timestamp and hex trace_id or span_id.
+            facts:
+              - TR-API-F-000243
+              - TR-API-F-000234
+              - TR-API-F-000233
+        facts:
+          - TR-API-F-000661
+          - TR-API-F-000665
+          - TR-API-F-000167
+          - TR-API-F-000464
+          - TR-API-F-000470
+          - TR-API-F-000218
+          - TR-API-F-000194
+          - TR-API-F-000457
+          - TR-API-F-000243
+          - TR-API-F-000234
+          - TR-API-F-000233
+      - code: TR-WEB-PR-01
+        id: web-propagate-traceparent-headers
+        surface: sdk:web
+        surface_code: WEB
+        goal: >-
+          Configure the browser SDK to inject W3C traceparent headers onto outgoing fetch and XMLHttpRequest calls for
+          targeted hostnames.
+        entry: posthog.init config.tracing_headers / config.trace_propagation_targets
+        steps:
+          - text: >-
+              Configure target hostnames in config.tracing_headers or config.trace_propagation_targets (deprecated
+              aliases config.addTracingHeaders and config.__add_tracing_headers are also read as fallbacks).
+            facts:
+              - TR-WEB-F-000040
+              - TR-WEB-F-000032
+          - text: >-
+              Enable either option so TracingHeaders.startIfEnabledOrStop patches fetch and XMLHttpRequest to attach the
+              W3C traceparent header on targeted outgoing requests, or disable both to restore the original globals.
+            facts:
+              - TR-WEB-F-000048
+              - TR-WEB-F-000032
+        facts:
+          - TR-WEB-F-000040
+          - TR-WEB-F-000032
+          - TR-WEB-F-000048
+      - code: TR-TS-PR-02
+        id: ts-enrich-otel-spans-with-context
+        surface: sdk:typescript
+        surface_code: TS
+        goal: >-
+          Register PostHogContextSpanProcessor and request-context helpers in Node.js and Next.js to enrich
+          OpenTelemetry spans with PostHog context.
+        entry: PostHogContextSpanProcessor / enrichCurrentSpan / createPostHogSpanContext
+        steps:
+          - text: >-
+              Register PostHogContextSpanProcessor from the Node otel entrypoint on your OpenTelemetry tracer provider
+              so onStart records parent span references and sets sessionId and posthogDistinctId from
+              posthog.getContext() on recording spans when not already defined.
+            facts:
+              - TR-TS-F-000222
+              - TR-TS-F-000228
+              - TR-TS-F-000225
+          - text: >-
+              Use PostHogContextSpanProcessor context subscriptions (or the re-exported enrichCurrentSpan helper) to
+              enrich the active span and, on requestEntry, the nearest recording SpanKind.SERVER ancestor span.
+            facts:
+              - TR-TS-F-000224
+              - TR-TS-F-000219
+          - text: >-
+              In Next.js, wrap request handlers with createPostHogSpanContext().withPostHogContext(work) to run
+              work(client) inside client.withContext(..., { fresh: true }) and enrich the active span when contextData
+              exists.
+            facts:
+              - TR-TS-F-000210
+          - text: >-
+              Build OTLP trace resource attributes with buildTracesResourceAttributes and map span kinds with
+              spanKindToOtlp, which defaults unrecognized or prototype-inherited values to OTLP internal (1).
+            facts:
+              - TR-TS-F-000098
+              - TR-TS-F-000105
+        facts:
+          - TR-TS-F-000222
+          - TR-TS-F-000228
+          - TR-TS-F-000225
+          - TR-TS-F-000224
+          - TR-TS-F-000219
+          - TR-TS-F-000210
+          - TR-TS-F-000098
+          - TR-TS-F-000105
+      - code: TR-PY-PR-02
+        id: py-propagate-w3c-trace-context
+        surface: sdk:python
+        surface_code: PY
+        goal: >-
+          Propagate and validate W3C traceparent/tracestate headers, manage inert pass-through spans, and enrich
+          OpenTelemetry spans in Python.
+        entry: PostHogContextSpanProcessor / Span.traceparent() / format_traceparent
+        steps:
+          - text: >-
+              Register PostHogContextSpanProcessor(SpanProcessor) on your application TracerProvider before starting
+              requests so on_start(span, parent_context=None) snapshots PostHog request IDs onto child spans without
+              changing exporters, sampling, or providers.
+            facts:
+              - TR-PY-F-000005
+              - TR-PY-F-000006
+          - text: >-
+              Generate W3C IDs using new_trace_id() (16 bytes / 32 lowercase hex chars) and new_span_id() (8 bytes / 16
+              lowercase hex chars) to avoid the 32-zero/16-zero invalid sentinels and prevent wrong-length IDs from
+              being zeroed and orphaned on ingestion.
+            facts:
+              - TR-PY-F-000074
+              - TR-PY-F-000077
+              - TR-PY-F-000078
+              - TR-PY-F-000081
+              - TR-PY-F-000079
+              - TR-PY-F-000075
+          - text: >-
+              Format and validate W3C traceparent (00-{trace_id}-{span_id}-{flags} with flags defaulting to "01") and
+              tracestate headers within the 1000-character _MAX_HEADER_LENGTH cap, matching 2-hex version, 32-hex
+              trace_id, 16-hex span_id, and 2-hex flags.
+            facts:
+              - TR-PY-F-000202
+              - TR-PY-F-000203
+              - TR-PY-F-000197
+              - TR-PY-F-000001
+              - TR-PY-F-000076
+              - TR-PY-F-000080
+          - text: >-
+              Enter Span as a Python context manager (__enter__/__exit__) and call Span.traceparent() for outbound
+              propagation; when tracing is off, PassThroughSpan records nothing while echoing inbound traceparent() and
+              tracestate() and activating itself in ContextVar.
+            facts:
+              - TR-PY-F-000234
+              - TR-PY-F-000231
+              - TR-PY-F-000177
+        facts:
+          - TR-PY-F-000005
+          - TR-PY-F-000006
+          - TR-PY-F-000074
+          - TR-PY-F-000077
+          - TR-PY-F-000078
+          - TR-PY-F-000081
+          - TR-PY-F-000079
+          - TR-PY-F-000075
+          - TR-PY-F-000202
+          - TR-PY-F-000203
+          - TR-PY-F-000197
+          - TR-PY-F-000001
+          - TR-PY-F-000076
+          - TR-PY-F-000080
+          - TR-PY-F-000234
+          - TR-PY-F-000231
+          - TR-PY-F-000177
+      - code: TR-GO-PR-03
+        id: go-register-context-span-processor
+        surface: sdk:go
+        surface_code: GO
+        goal: >-
+          Attach PostHog request context and distinct IDs to recording OpenTelemetry spans in Go using
+          ContextSpanProcessor.
+        entry: posthogotel.NewContextSpanProcessor(client)
+        steps:
+          - text: >-
+              Create the processor via posthogotel.NewContextSpanProcessor(client) (implementing sdktrace.SpanProcessor
+              and checking IsEnabled() bool on non-nil clients) and register it on your OpenTelemetry tracer provider.
+            facts:
+              - TR-GO-F-000024
+              - TR-GO-F-000016
+              - TR-GO-F-000023
+          - text: >-
+              On OnStart, ContextSpanProcessor keys spans in the request context store by spanKey (trace.TraceID,
+              trace.SpanID) and sets the "posthogDistinctId" attribute from RequestContext.DistinctId when non-empty and
+              not already present.
+            facts:
+              - TR-GO-F-000019
+              - TR-GO-F-000020
+              - TR-GO-F-000072
+          - text: >-
+              Enrichment is skipped when the span is not recording, client is nil or disabled, or the HTTP request
+              context has completed; call Shutdown to stop future OnStart enrichment (OnEnd and ForceFlush are no-ops).
+            facts:
+              - TR-GO-F-000022
+              - TR-GO-F-000017
+              - TR-GO-F-000018
+        facts:
+          - TR-GO-F-000024
+          - TR-GO-F-000016
+          - TR-GO-F-000023
+          - TR-GO-F-000019
+          - TR-GO-F-000020
+          - TR-GO-F-000072
+          - TR-GO-F-000022
+          - TR-GO-F-000017
+          - TR-GO-F-000018
+      - code: TR-PHP-PR-01
+        id: php-register-context-span-processor
+        surface: sdk:php
+        surface_code: PHP
+        goal: Enrich recording OpenTelemetry spans with PostHog context attributes in PHP using ContextSpanProcessor.
+        entry: PostHog\OpenTelemetry\ContextSpanProcessor
+        steps:
+          - text: >-
+              Construct PostHog\OpenTelemetry\ContextSpanProcessor (implementing
+              OpenTelemetry\SDK\Trace\SpanProcessorInterface) with a PostHog\Client to register the processor with
+              SpanContext.
+            facts:
+              - TR-PHP-F-000010
+              - TR-PHP-F-000011
+          - text: >-
+              On span start, ContextSpanProcessor::onStart() calls SpanContext::enrich() to add PostHog context
+              attributes to recording spans implementing OpenTelemetry\SDK\Trace\ReadWriteSpanInterface.
+            facts:
+              - TR-PHP-F-000009
+              - TR-PHP-F-000005
+          - text: >-
+              Use forceFlush() while active (returns true) and call shutdown() on teardown to unregister from
+              SpanContext (returns true on the first call and false afterward, causing forceFlush() to return false).
+            facts:
+              - TR-PHP-F-000008
+              - TR-PHP-F-000007
+        facts:
+          - TR-PHP-F-000010
+          - TR-PHP-F-000011
+          - TR-PHP-F-000009
+          - TR-PHP-F-000005
+          - TR-PHP-F-000008
+          - TR-PHP-F-000007
+    unsupported_surfaces: []
+    refs:
+      - code: TR-API-F-000167
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/has_spans_query_runner.py
+        symbol: otel_trace_id
+        lines: 46-56
+        claim_type: input
+        claim: >-
+          `otel_trace_id` parses 32-character hex or hyphenated UUID trace IDs into lowercase 32-character hex,
+          returning `None` for invalid UUIDs or the all-zeros OpenTelemetry no-ID value.
+        quote: '    return value.hex if value.int else None'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0f5a54f28baf29c91064d274493ce010
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0f5a54f28baf29c91064d274493ce010
+      - code: TR-API-F-000661
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/ingestion.rs
+        symbol: tests.test_parse_json
+        lines: 140-149
+        claim_type: input
+        claim: >-
+          OTel trace ingestion accepts Content-Type: application/json OTLP JSON payloads with resourceSpans, scopeSpans,
+          spans, traceId, and spanId.
+        quote: headers.insert("content-type", "application/json".parse().unwrap());
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7e0df1a99e2051086f5fb86294d76ff8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7e0df1a99e2051086f5fb86294d76ff8
+      - code: TR-GO-F-000016
+        surface: GO
+        repo: posthog-go
+        path: otel/context_span_processor.go
+        symbol: <module>
+        lines: 1-21
+        claim_type: wiring
+        claim: posthogotel.ContextSpanProcessor implements OpenTelemetry's sdktrace.SpanProcessor interface.
+        quote: var _ sdktrace.SpanProcessor = (*ContextSpanProcessor)(nil)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-772eb03cca75bd805728b1880ec7d47b
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-772eb03cca75bd805728b1880ec7d47b
+      - code: TR-GO-F-000019
+        surface: GO
+        repo: posthog-go
+        path: otel/context_span_processor.go
+        symbol: ContextSpanProcessor
+        lines: 16-41
+        claim_type: fact
+        claim: >-
+          ContextSpanProcessor implements sdktrace.SpanProcessor, enriching recording spans on OnStart until Shutdown is
+          called.
+        quote: func (p *ContextSpanProcessor) OnStart(ctx context.Context, span sdktrace.ReadWriteSpan) {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-899a2a1c4bbf8f9b9995939b0f5dcbd1
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-899a2a1c4bbf8f9b9995939b0f5dcbd1
+      - code: TR-GO-F-000022
+        surface: GO
+        repo: posthog-go
+        path: otel/context_span_processor.go
+        symbol: enrichContextSpan
+        lines: 60-95
+        claim_type: guard
+        claim: >-
+          Span enrichment is skipped if the span is not recording, client is disabled, or the HTTP request context has
+          already completed.
+        quote: if request, ok := ctx.Value(contextSpanRequestKey{}).(*contextSpanRequest); ok && !request.active.Load() {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-e60d795f35e9d1d061c18ced8e0663d4
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-e60d795f35e9d1d061c18ced8e0663d4
+      - code: TR-GO-F-000024
+        surface: GO
+        repo: posthog-go
+        path: otel/context_span_processor.go
+        symbol: NewContextSpanProcessor
+        lines: 26-28
+        claim_type: wiring
+        claim: >-
+          NewContextSpanProcessor(client posthog.Client) *ContextSpanProcessor creates a span processor that reads
+          PostHog request context for the given client.
+        quote: func NewContextSpanProcessor(client posthog.Client) *ContextSpanProcessor {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-d396b5f14cd6ee4f4f49dfa2fe7da297
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-d396b5f14cd6ee4f4f49dfa2fe7da297
+      - code: TR-PHP-F-000009
+        surface: PHP
+        repo: posthog-php
+        path: lib/OpenTelemetry/ContextSpanProcessor.php
+        symbol: <module>
+        lines: 1-48
+        claim_type: port
+        claim: >-
+          ContextSpanProcessor::onStart() enriches each started OpenTelemetry span with PostHog context attributes via
+          SpanContext::enrich() unless the processor has been shut down.
+        quote: '    public function onStart(ReadWriteSpanInterface $span, ContextInterface $parentContext): void'
+        pin: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-3fa6af01fc31483389651c2183deb64a
+        affirmed: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-3fa6af01fc31483389651c2183deb64a
+      - code: TR-PHP-F-000010
+        surface: PHP
+        repo: posthog-php
+        path: lib/OpenTelemetry/ContextSpanProcessor.php
+        symbol: <module>
+        lines: 1-48
+        claim_type: wiring
+        claim: >-
+          PostHog\OpenTelemetry\ContextSpanProcessor implements OpenTelemetry\SDK\Trace\SpanProcessorInterface for
+          automatic PostHog context enrichment on OpenTelemetry spans.
+        quote: final class ContextSpanProcessor implements SpanProcessorInterface
+        pin: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-3fa6af01fc31483389651c2183deb64a
+        affirmed: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-3fa6af01fc31483389651c2183deb64a
+      - code: TR-PHP-F-000011
+        surface: PHP
+        repo: posthog-php
+        path: lib/OpenTelemetry/ContextSpanProcessor.php
+        symbol: <module>
+        lines: 1-48
+        claim_type: wiring
+        claim: >-
+          Constructing ContextSpanProcessor with a PostHog\Client registers that processor instance with SpanContext for
+          the client.
+        quote: '    public function __construct(private readonly Client $client)'
+        pin: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-3fa6af01fc31483389651c2183deb64a
+        affirmed: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-3fa6af01fc31483389651c2183deb64a
+      - code: TR-PY-F-000005
+        surface: PY
+        repo: posthog-python
+        path: posthog/integrations/otel.py
+        symbol: PostHogContextSpanProcessor
+        lines: 20-30
+        claim_type: fact
+        claim: >-
+          PostHogContextSpanProcessor(SpanProcessor) adds PostHog request IDs to application-owned OpenTelemetry SDK
+          spans when registered on the application's TracerProvider before starting requests.
+        quote: 'class PostHogContextSpanProcessor(SpanProcessor):'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-e6d8f1dfe2dcaf834fac376f6f057154
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-e6d8f1dfe2dcaf834fac376f6f057154
+      - code: TR-PY-F-000006
+        surface: PY
+        repo: posthog-python
+        path: posthog/integrations/otel.py
+        symbol: PostHogContextSpanProcessor
+        lines: 20-30
+        claim_type: fact
+        claim: >-
+          PostHogContextSpanProcessor.on_start(span, parent_context=None) snapshots child span context at span start
+          without changing exporters, sampling, or providers.
+        quote: '    def on_start(self, span: Span, parent_context: Optional[Context] = None) -> None:'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-e6d8f1dfe2dcaf834fac376f6f057154
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-e6d8f1dfe2dcaf834fac376f6f057154
+      - code: TR-PY-F-000074
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_ids.py
+        symbol: <module>
+        lines: 1-8
+        claim_type: fact
+        claim: >-
+          W3C Trace Context identifiers use 16-byte trace IDs and 8-byte span IDs in lowercase hex; IDs of the wrong
+          length are zeroed by ingestion rather than rejected, silently orphaning the span.
+        quote: '"""W3C Trace Context identifiers: 16-byte trace ids and 8-byte span ids, lowercase hex.'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-342e8f3b984370e836766a46fa106c03
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-342e8f3b984370e836766a46fa106c03
+      - code: TR-PY-F-000081
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_ids.py
+        symbol: TRACE_ID_BYTES
+        lines: 10-10
+        claim_type: limit
+        claim: W3C Trace Context trace IDs are 16 bytes (32 lowercase hex characters).
+        quote: TRACE_ID_BYTES = 16
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-6200ee213f1824a40af83d5fd5512a78
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-6200ee213f1824a40af83d5fd5512a78
+      - code: TR-PY-F-000177
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_span.py
+        symbol: PassThroughSpan
+        lines: 104-134
+        claim_type: branch
+        claim: >-
+          `PassThroughSpan` records no spans when tracing is off, but echoes the inbound `traceparent()` and
+          `tracestate()` and activates itself in the `ContextVar` when entered as a context manager.
+        quote: '    Records nothing, so a service with tracing off still forwards the trace it'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-4be077b3ca579f87ea4c57af1bedcd5d
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-4be077b3ca579f87ea4c57af1bedcd5d
+      - code: TR-PY-F-000197
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_traceparent.py
+        symbol: _TRACEPARENT_RE
+        lines: 13-15
+        claim_type: schema
+        claim: >-
+          W3C traceparent headers must match 2-hex version, 32-hex trace_id, 16-hex span_id, and 2-hex flags separated
+          by hyphens with an optional trailing suffix.
+        quote: '    r"^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-.*)?$"'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-15f3d555883445c5d6378c47ba3442a6
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-15f3d555883445c5d6378c47ba3442a6
+      - code: TR-PY-F-000202
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_traceparent.py
+        symbol: <module>
+        lines: 1-7
+        claim_type: fact
+        claim: Tracing supports W3C Trace Context interoperability via traceparent and tracestate.
+        quote: '"""W3C Trace Context interop: ``traceparent`` and ``tracestate`` handling."""'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-de6c6ce9ff14767ed67a095e8d8564bd
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-de6c6ce9ff14767ed67a095e8d8564bd
+      - code: TR-PY-F-000203
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_traceparent.py
+        symbol: format_traceparent
+        lines: 120-123
+        claim_type: default
+        claim: >-
+          format_traceparent formats W3C traceparent strings as 00-{trace_id}-{span_id}-{flags} with flags defaulting to
+          "01" (TRACE_FLAGS_SAMPLED).
+        quote: '    return f"00-{trace_id}-{span_id}-{flags}"'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-2d1ada5f1bf61b3cdc9c4b8c9a4ea4d0
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-2d1ada5f1bf61b3cdc9c4b8c9a4ea4d0
+      - code: TR-PY-F-000231
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/span.py
+        symbol: Span
+        lines: 9-152
+        claim_type: default
+        claim: >-
+          Span.traceparent() returns the W3C traceparent header value as Optional[str] for propagation, defaulting to
+          None on the base handle.
+        quote: 'def traceparent(self) -> Optional[str]:'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-f20a18f1221a42e7f5b1ded5babb3e21
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-f20a18f1221a42e7f5b1ded5babb3e21
+      - code: TR-PY-F-000234
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/span.py
+        symbol: Span
+        lines: 9-152
+        claim_type: fact
+        claim: >-
+          Span implements the Python context manager protocol via __enter__() -> Span and __exit__(exc_type, exc, tb) ->
+          None.
+        quote: 'def __enter__(self) -> "Span":'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-f20a18f1221a42e7f5b1ded5babb3e21
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-f20a18f1221a42e7f5b1ded5babb3e21
+      - code: TR-TS-F-000098
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/otlp.ts
+        symbol: buildTracesResourceAttributes
+        lines: 159-165
+        claim_type: wiring
+        claim: Builds OTLP resource attributes for traces from the resolved traces config, SDK name, and SDK version.
+        quote: return buildOtlpResourceAttributes(config, sdkName, sdkVersion)
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-45e719f158bd9b5a480a49fde36092c9
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-45e719f158bd9b5a480a49fde36092c9
+      - code: TR-TS-F-000105
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/otlp.ts
+        symbol: spanKindToOtlp
+        lines: 65-72
+        claim_type: default
+        claim: Defaults unrecognized or prototype-inherited span `kind` values to OTLP `internal` (1).
+        quote: return SPAN_KIND_TO_OTLP.internal
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-cf26c6100ff697b57da585a435c9bcc5
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-cf26c6100ff697b57da585a435c9bcc5
+      - code: TR-TS-F-000210
+        surface: TS
+        repo: posthog-js
+        path: packages/next/src/otel.ts
+        symbol: createPostHogSpanContext
+        lines: 18-46
+        claim_type: wiring
+        claim: >-
+          createPostHogSpanContext().withPostHogContext(work) resolves the Next.js request context, runs work(client)
+          inside client.withContext(..., { fresh: true }), and enriches the active span when contextData exists.
+        quote: enrichCurrentSpan(client)
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-eeceff8749e9bf733213b3e59d727963
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-eeceff8749e9bf733213b3e59d727963
+      - code: TR-TS-F-000219
+        surface: TS
+        repo: posthog-js
+        path: packages/node/src/entrypoints/otel.ts
+        symbol: <module>
+        lines: 1-13
+        claim_type: wiring
+        claim: The Node otel entrypoint re-exports enrichCurrentSpan as part of its public API.
+        quote: export { enrichCurrentSpan } from '../extensions/context/listeners'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-2b555e4956916f8a7a89b1627759666a
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-2b555e4956916f8a7a89b1627759666a
+      - code: TR-TS-F-000222
+        surface: TS
+        repo: posthog-js
+        path: packages/node/src/entrypoints/otel.ts
+        symbol: PostHogContextSpanProcessor
+        lines: 28-95
+        claim_type: fact
+        claim: >-
+          PostHogContextSpanProcessor is exported from the Node otel entrypoint to populate OpenTelemetry span
+          attributes from a bound PostHog client's active request context.
+        quote: export class PostHogContextSpanProcessor {
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-e9ee6ea0d64d501bcd444d432f9ef221
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-e9ee6ea0d64d501bcd444d432f9ef221
+      - code: TR-TS-F-000224
+        surface: TS
+        repo: posthog-js
+        path: packages/node/src/entrypoints/otel.ts
+        symbol: PostHogContextSpanProcessor.constructor
+        lines: 39-45
+        claim_type: wiring
+        claim: >-
+          PostHogContextSpanProcessor subscribes to PostHog context updates to enrich the active span and, on
+          requestEntry, the nearest recording SpanKind.SERVER ancestor span.
+        quote: if (requestEntry) this.enrichNearestServerSpan(span)
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f504e2e3904e4eaa64cf12f26d68725a
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f504e2e3904e4eaa64cf12f26d68725a
+      - code: TR-TS-F-000225
+        surface: TS
+        repo: posthog-js
+        path: packages/node/src/entrypoints/otel.ts
+        symbol: PostHogContextSpanProcessor.enrich
+        lines: 47-62
+        claim_type: fact
+        claim: >-
+          PostHogContextSpanProcessor sets sessionId and posthogDistinctId attributes on recording OpenTelemetry spans
+          from posthog.getContext() when those attributes are not already defined.
+        quote: span.setAttribute('posthogDistinctId', context.distinctId)
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-277a0648b46ad619481d4ab270a5920d
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-277a0648b46ad619481d4ab270a5920d
+      - code: TR-TS-F-000228
+        surface: TS
+        repo: posthog-js
+        path: packages/node/src/entrypoints/otel.ts
+        symbol: PostHogContextSpanProcessor.onStart
+        lines: 75-80
+        claim_type: wiring
+        claim: >-
+          PostHogContextSpanProcessor.onStart records the parent span reference for each started span and enriches the
+          span if active.
+        quote: if (parent && parent !== span) this.parents.set(span, new WeakRef(parent))
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-7b7d181b07267c5ada271e340da9b06d
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-7b7d181b07267c5ada271e340da9b06d
+      - code: TR-WEB-F-000032
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/entrypoints/tracing-headers.ts
+        symbol: TRACEPARENT_HEADER
+        lines: 18-18
+        claim_type: fact
+        claim: >-
+          PostHog browser SDK propagates W3C distributed trace context on targeted outgoing HTTP requests using the
+          `traceparent` header.
+        quote: const TRACEPARENT_HEADER = 'traceparent'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-aae2926725b9a54b8a3d303cd2d7fab4
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-aae2926725b9a54b8a3d303cd2d7fab4
+      - code: TR-WEB-F-000040
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/extensions/tracing-headers.ts
+        symbol: TracingHeaders._getConfiguredHostnames
+        lines: 40-47
+        claim_type: input
+        claim: >-
+          Configured tracing hostnames are read from `config.tracing_headers`, falling back to deprecated aliases
+          `config.addTracingHeaders` and `config.__add_tracing_headers`.
+        quote: this._instance.config.tracing_headers ??
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f1e740d8514b9b714c04029f076acade
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f1e740d8514b9b714c04029f076acade
+      - code: TR-WEB-F-000048
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/extensions/tracing-headers.ts
+        symbol: TracingHeaders.startIfEnabledOrStop
+        lines: 100-107
+        claim_type: control
+        claim: >-
+          Tracing patches `fetch` and `XMLHttpRequest` whenever either `tracing_headers` (or its aliases) or
+          `trace_propagation_targets` is enabled, and restores the original globals when both are disabled.
+        quote: if (hostnames || traceparentTargets) {
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-7de7789247b960772457c2bcf7871f08
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-7de7789247b960772457c2bcf7871f08
+      - code: TR-API-F-000194
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: aggregation_query_runner
+        lines: 1521-1538
+        claim_type: wiring
+        claim: >-
+          aggregation_query_runner validates TraceSpansAggregationQuery and resolves team tracing identity attribute
+          keys when query.includeImpact is enabled.
+        quote: '        identity_keys=resolved_tracing_identity_attribute_keys(team) if query.includeImpact else None,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7d50fc4b7775553f548a2c4747d9c47e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7d50fc4b7775553f548a2c4747d9c47e
+      - code: TR-API-F-000218
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: span_list_query_runner
+        lines: 602-611
+        claim_type: limit
+        claim: >-
+          span_list_query_runner validates TraceSpansQuery and caps query.limit at MAX_SPAN_LIST_LIMIT (1000) and
+          query.prefetchSpans at MAX_PREFETCH_SPANS (100).
+        quote: '        query.limit = min(query.limit, MAX_SPAN_LIST_LIMIT)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ec281c2e4659263e716ed91d8b63e3cf
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ec281c2e4659263e716ed91d8b63e3cf
+      - code: TR-API-F-000233
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: TraceSpansQueryRunner._parse_after_cursor
+        lines: 717-733
+        claim_type: error
+        claim: >-
+          Malformed base64, invalid JSON, missing cursor fields, or invalid timestamp/hex values in `after` raise
+          `ValueError("Invalid cursor format: ...")`.
+        quote: 'raise ValueError(f"Invalid cursor format: {e}")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bd145c8edca58aa5f3689fa5d2a7516f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bd145c8edca58aa5f3689fa5d2a7516f
+      - code: TR-API-F-000234
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: TraceSpansQueryRunner._parse_after_cursor
+        lines: 717-733
+        claim_type: input
+        claim: >-
+          Pagination cursor `after` must be a base64-encoded UTF-8 JSON object containing an ISO-format `timestamp`
+          string and a hex-encoded `trace_id` (whole-trace list) or `span_id` (flat span list).
+        quote: cursor = json.loads(base64.b64decode(self.query.after).decode("utf-8"))
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bd145c8edca58aa5f3689fa5d2a7516f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bd145c8edca58aa5f3689fa5d2a7516f
+      - code: TR-API-F-000243
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: TraceSpansQueryRunner.to_query
+        lines: 735-953
+        claim_type: branch
+        claim: >-
+          When `traceId` is specified, spans are ordered by `timestamp` and `span_id` and `offset` paginates within that
+          single trace; when sorting by duration across traces, `offset` paginates traces instead of keyset `after`
+          cursors.
+        quote: offset_value=ast.Constant(value=self.query.offset) if single_trace and self.query.offset else None,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3e8252522080e646e366e9adc51bf5f4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3e8252522080e646e366e9adc51bf5f4
+      - code: TR-API-F-000457
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.query
+        lines: 1554-1675
+        claim_type: port
+        claim: >-
+          `POST query` emits the `tracing query executed` user action event with trace/span counts, pagination, and
+          filter metadata.
+        quote: '            "tracing query executed",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a1f2d3bfff86e7ecd96815a917c135d0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a1f2d3bfff86e7ecd96815a917c135d0
+      - code: TR-API-F-000464
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.stored_trace
+        lines: 1543-1552
+        claim_type: port
+        claim: >-
+          `GET stored_trace` requires the `tracing:read` scope, validates `trace_id` query param, and returns
+          `{traceId}` resolved to a trace with stored spans.
+        quote: '    @action(detail=False, methods=["GET"], url_path="stored_trace", required_scopes=["tracing:read"])'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f08f18ac7f13f46f2fcb89a6c2343617
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f08f18ac7f13f46f2fcb89a6c2343617
+      - code: TR-API-F-000470
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.trace
+        lines: 2187-2287
+        claim_type: port
+        claim: >-
+          Emits the `tracing trace fetched` usage event with `spans_count`, `has_more`, `is_paginated`,
+          `has_filter_group`, and `summary`.
+        quote: '            "tracing trace fetched",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6a8a16fec89c39d063937102e8af80df
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6a8a16fec89c39d063937102e8af80df
+      - code: TR-API-F-000665
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/ingestion.rs
+        symbol: tests.test_parse_unsupported_content_type
+        lines: 187-194
+        claim_type: error
+        claim: OTel trace ingestion rejects unsupported Content-Type headers such as text/plain with an error.
+        quote: headers.insert("content-type", "text/plain".parse().unwrap());
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-eafa7c2303dc986e472ea312e4d5cec4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-eafa7c2303dc986e472ea312e4d5cec4
+      - code: TR-GO-F-000017
+        surface: GO
+        repo: posthog-go
+        path: otel/context_span_processor.go
+        symbol: contextClient
+        lines: 43-55
+        claim_type: guard
+        claim: Span enrichment is skipped when client is nil or when client implements IsEnabled() bool and returns false.
+        quote: return c.present && (c.enabled == nil || c.enabled.IsEnabled())
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-809f3d91dce0ca13e6f4afa7b82dbeaa
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-809f3d91dce0ca13e6f4afa7b82dbeaa
+      - code: TR-GO-F-000018
+        surface: GO
+        repo: posthog-go
+        path: otel/context_span_processor.go
+        symbol: ContextSpanProcessor
+        lines: 16-41
+        claim_type: control
+        claim: >-
+          ContextSpanProcessor.Shutdown stops future OnStart span enrichment and returns nil; OnEnd and ForceFlush are
+          no-ops.
+        quote: func (p *ContextSpanProcessor) Shutdown(context.Context) error {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-899a2a1c4bbf8f9b9995939b0f5dcbd1
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-899a2a1c4bbf8f9b9995939b0f5dcbd1
+      - code: TR-GO-F-000020
+        surface: GO
+        repo: posthog-go
+        path: otel/context_span_processor.go
+        symbol: enrichContextSpan
+        lines: 60-95
+        claim_type: fact
+        claim: >-
+          enrichContextSpan sets string span attribute "posthogDistinctId" from RequestContext.DistinctId if non-empty
+          and not already present on the span.
+        quote: attrs = append(attrs, attribute.String("posthogDistinctId", request.DistinctId))
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-e60d795f35e9d1d061c18ced8e0663d4
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-e60d795f35e9d1d061c18ced8e0663d4
+      - code: TR-GO-F-000023
+        surface: GO
+        repo: posthog-go
+        path: otel/context_span_processor.go
+        symbol: newContextClient
+        lines: 48-51
+        claim_type: guard
+        claim: ContextSpanProcessor checks whether a non-nil posthog.Client implements IsEnabled() bool.
+        quote: enabled, _ := client.(interface{ IsEnabled() bool })
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-e29c346323dcb53ca5b32f114f6799fb
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-e29c346323dcb53ca5b32f114f6799fb
+      - code: TR-GO-F-000072
+        surface: GO
+        repo: posthog-go
+        path: otel/request_context.go
+        symbol: spanKey
+        lines: 33-36
+        claim_type: storage
+        claim: spanKey identifies spans in the request context store by (trace.TraceID, trace.SpanID).
+        quote: type spanKey struct {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-39d7e22c09adb01a0cd5b180f203c6fb
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-39d7e22c09adb01a0cd5b180f203c6fb
+      - code: TR-PHP-F-000005
+        surface: PHP
+        repo: posthog-php
+        path: lib/Internal/SpanContext.php
+        symbol: <module>
+        lines: 1-72
+        claim_type: guard
+        claim: >-
+          SpanContext::enrich() skips spans that do not implement OpenTelemetry\SDK\Trace\ReadWriteSpanInterface or are
+          not recording.
+        quote: '            if (!$span instanceof ReadWriteSpanInterface || !$span->isRecording()) {'
+        pin: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-d2312cb8691c6bc9b43b9e9ff8076d5e
+        affirmed: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-d2312cb8691c6bc9b43b9e9ff8076d5e
+      - code: TR-PHP-F-000007
+        surface: PHP
+        repo: posthog-php
+        path: lib/OpenTelemetry/ContextSpanProcessor.php
+        symbol: <module>
+        lines: 1-48
+        claim_type: branch
+        claim: >-
+          ContextSpanProcessor::shutdown() unregisters the processor from SpanContext and returns true on the first
+          call, then returns false on subsequent calls.
+        quote: '    public function shutdown(?CancellationInterface $cancellation = null): bool'
+        pin: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-3fa6af01fc31483389651c2183deb64a
+        affirmed: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-3fa6af01fc31483389651c2183deb64a
+      - code: TR-PHP-F-000008
+        surface: PHP
+        repo: posthog-php
+        path: lib/OpenTelemetry/ContextSpanProcessor.php
+        symbol: <module>
+        lines: 1-48
+        claim_type: fact
+        claim: ContextSpanProcessor::forceFlush() returns true while active and false after shutdown() has been called.
+        quote: '    public function forceFlush(?CancellationInterface $cancellation = null): bool'
+        pin: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-3fa6af01fc31483389651c2183deb64a
+        affirmed: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-3fa6af01fc31483389651c2183deb64a
+      - code: TR-PY-F-000001
+        surface: PY
+        repo: posthog-python
+        path: posthog/integrations/_tracing_headers.py
+        symbol: _MAX_HEADER_LENGTH
+        lines: 11-11
+        claim_type: limit
+        claim: >-
+          Tracing header values in framework integrations are capped at a maximum length of 1000 characters
+          (_MAX_HEADER_LENGTH).
+        quote: _MAX_HEADER_LENGTH = 1000
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-23fb11263b549480945286731ff1bc4c
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-23fb11263b549480945286731ff1bc4c
+      - code: TR-PY-F-000075
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_ids.py
+        symbol: INVALID_SPAN_ID
+        lines: 17-17
+        claim_type: default
+        claim: The invalid span ID sentinel is 16 zero characters.
+        quote: INVALID_SPAN_ID = "0" * SPAN_ID_HEX
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-ebb6fae3e19100afb93f33f82d840b14
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-ebb6fae3e19100afb93f33f82d840b14
+      - code: TR-PY-F-000076
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_ids.py
+        symbol: INVALID_TRACE_ID
+        lines: 16-16
+        claim_type: default
+        claim: The invalid trace ID sentinel is 32 zero characters.
+        quote: INVALID_TRACE_ID = "0" * TRACE_ID_HEX
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-0aefb475a8c3c1ad8b6af98ec814cb2f
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-0aefb475a8c3c1ad8b6af98ec814cb2f
+      - code: TR-PY-F-000077
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_ids.py
+        symbol: new_span_id
+        lines: 31-32
+        claim_type: fact
+        claim: new_span_id() -> str generates a random lowercase hex span ID of SPAN_ID_BYTES bytes.
+        quote: 'def new_span_id() -> str:'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-a609be52ead668d5415fdf46c2e5b1b7
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-a609be52ead668d5415fdf46c2e5b1b7
+      - code: TR-PY-F-000078
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_ids.py
+        symbol: new_trace_id
+        lines: 27-28
+        claim_type: fact
+        claim: new_trace_id() -> str generates a random lowercase hex trace ID of TRACE_ID_BYTES bytes.
+        quote: 'def new_trace_id() -> str:'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-00e96a0fb9ff8ff639aca50dc3283d88
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-00e96a0fb9ff8ff639aca50dc3283d88
+      - code: TR-PY-F-000079
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_ids.py
+        symbol: SPAN_ID_BYTES
+        lines: 11-11
+        claim_type: limit
+        claim: W3C Trace Context span IDs are 8 bytes (16 lowercase hex characters).
+        quote: SPAN_ID_BYTES = 8
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-fdd7e20d9f1db8511e5efad1d9adddf6
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-fdd7e20d9f1db8511e5efad1d9adddf6
+      - code: TR-PY-F-000080
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_ids.py
+        symbol: SPAN_ID_HEX
+        lines: 14-14
+        claim_type: limit
+        claim: SPAN_ID_HEX equals SPAN_ID_BYTES * 2 characters.
+        quote: SPAN_ID_HEX = SPAN_ID_BYTES * 2
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-9a6d06675f5ad81cbbca1d9a4bed9025
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-9a6d06675f5ad81cbbca1d9a4bed9025
+  - key: sec-identity-and-session-linking
+    title: User & Session Identity Linking
+    kind: setting
+    status: stable
+    prereqs:
+      - sec-otlp-setup-and-ingestion
+      - sec-sdk-span-lifecycle-and-export
+    prereq_codes:
+      - TR-UI-P-02
+      - TR-API-P-03
+      - TR-WEB-P-01
+      - TR-TS-P-02
+      - TR-PY-P-02
+      - TR-PHP-P-01
+      - TR-CS-P-01
+    summary: >-
+      Link spans to PostHog persons and sessions using X-POSTHOG-DISTINCT-ID and X-POSTHOG-SESSION-ID headers, fetch
+      patching, cookie fallbacks, server request middleware, and per-environment distinct ID attribute key rules.
+    procedures:
+      - code: TR-UI-PR-02
+        id: ui-configure-tracing-correlation
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Configure project-level distinct ID and session ID attribute keys used to correlate spans with PostHog persons
+          and sessions.
+        entry: >-
+          Project tracing correlation settings (`tracingCorrelationConfigLogic` ->
+          `api/projects/:team_id/tracing_config/`)
+        steps:
+          - text: >-
+              Update `tracing_distinct_id_attribute_keys` and `tracing_session_id_attribute_keys` in the project tracing
+              correlation settings, which persists changes to `api/projects/:team_id/tracing_config/`.
+            facts:
+              - TR-UI-F-000638
+        facts:
+          - TR-UI-F-000638
+      - code: TR-API-PR-05
+        id: api-configure-tracing-identity-keys
+        surface: api
+        surface_code: API
+        goal: Configure per-environment distinct ID and session ID attribute lookup keys and trace retention on a team.
+        entry: Team extension API (`posthog/api/team.py` -> `TeamTracingConfig`)
+        steps:
+          - text: >-
+              Update `TeamTracingConfig` via `get_or_create_team_extension` in `posthog/api/team.py` to set ordered
+              `tracing_distinct_id_attribute_keys` (max 200 chars per key, default `['posthogDistinctId']`) and
+              `tracing_session_id_attribute_keys` (max 200 chars per key, default `['sessionId']`).
+            facts:
+              - TR-API-F-000159
+              - TR-API-F-000260
+              - TR-API-F-000261
+              - TR-API-F-000266
+              - TR-API-F-000268
+          - text: >-
+              Optionally set `retention_days` (defaults to 14 days via `DEFAULT_TRACES_RETENTION_DAYS`), noting that
+              `retention_last_updated` enforces a once-per-24-hours update throttle.
+            facts:
+              - TR-API-F-000258
+              - TR-API-F-000267
+          - text: >-
+              Rely on `resolved_tracing_identity_attribute_keys` to evaluate your configured keys first, followed by
+              deduplicated built-in conventions for distinct IDs (`distinct.id`, `distinct_id`, `distinctId`,
+              `distinctID`, `posthogDistinctId`, `posthogDistinctID`, `posthog_distinct_id`, `posthog.distinct.id`) and
+              session IDs (`session.id`, `session_id`, `sessionId`, `sessionID`, `$session_id`, `posthogSessionId`,
+              `posthogSessionID`, `posthog_session_id`, `posthog.session.id`).
+            facts:
+              - TR-API-F-000263
+              - TR-API-F-000264
+              - TR-API-F-000265
+              - TR-API-F-000269
+        facts:
+          - TR-API-F-000159
+          - TR-API-F-000260
+          - TR-API-F-000261
+          - TR-API-F-000266
+          - TR-API-F-000268
+          - TR-API-F-000258
+          - TR-API-F-000267
+          - TR-API-F-000263
+          - TR-API-F-000264
+          - TR-API-F-000265
+          - TR-API-F-000269
+      - code: TR-API-PR-06
+        id: api-query-span-identity-impact
+        surface: api
+        surface_code: API
+        goal: >-
+          Query unique user and session impact counts for spans and understand how span identity attributes and
+          fallbacks are resolved.
+        entry: '`TraceSpansAggregationQueryRunner` / `TraceSpansImpactQueryRunner` (`run_impact_query`)'
+        steps:
+          - text: >-
+              Set `includeImpact=true` on `TraceSpansAggregationQuery` (supplying `identity_keys` to avoid a
+              `ValueError`) or call `run_impact_query` via `TraceSpansImpactQueryRunner` to populate `sessions`, `users`
+              (HyperLogLog estimates with ~1-2% error), `spans_with_session_id`, and `spans_with_distinct_id` instead of
+              `null`.
+            facts:
+              - TR-API-F-000016
+              - TR-API-F-000022
+              - TR-API-F-000169
+              - TR-API-F-000171
+              - TR-API-F-000173
+              - TR-API-F-000306
+          - text: >-
+              Ensure identity attributes are non-empty strings on spans or resources, because `identity_value_expr` and
+              `extract_distinct_id_for_span` check `attributes.<key>__str` before `resource_attributes.<key>` and treat
+              empty strings or non-string values as missing.
+            facts:
+              - TR-API-F-000518
+              - TR-API-F-000519
+              - TR-API-F-000632
+              - TR-API-F-000633
+          - text: >-
+              When no explicit user or session ID is present, ingest assigns a deterministic UUIDv5
+              `derived_distinct_id` (namespace `0x392e81d53d134a6fb541bdbf6c865e56`) so spans sharing an OTel trace ID
+              resolve to the same `distinct_id` across requests, or falls back to `request_fallback_distinct_id`.
+            facts:
+              - TR-API-F-000623
+              - TR-API-F-000629
+              - TR-API-F-000630
+              - TR-API-F-000631
+        facts:
+          - TR-API-F-000016
+          - TR-API-F-000022
+          - TR-API-F-000169
+          - TR-API-F-000171
+          - TR-API-F-000173
+          - TR-API-F-000306
+          - TR-API-F-000518
+          - TR-API-F-000519
+          - TR-API-F-000632
+          - TR-API-F-000633
+          - TR-API-F-000623
+          - TR-API-F-000629
+          - TR-API-F-000630
+          - TR-API-F-000631
+      - code: TR-WEB-PR-02
+        id: web-send-tracing-identity-headers
+        surface: sdk:web
+        surface_code: WEB
+        goal: >-
+          Propagate the active PostHog distinct ID and session ID from the browser SDK to backend services on traced
+          outgoing HTTP requests.
+        entry: PostHog Browser SDK (`packages/browser/src/entrypoints/tracing-headers.ts`)
+        steps:
+          - text: >-
+              Enable tracing header injection in the PostHog browser SDK so traced outgoing HTTP requests include the
+              user's distinct ID in the `X-POSTHOG-DISTINCT-ID` header.
+            facts:
+              - TR-WEB-F-000011
+          - text: >-
+              Verify that traced outgoing HTTP requests from the browser SDK also carry the active session ID in the
+              `X-POSTHOG-SESSION-ID` header.
+            facts:
+              - TR-WEB-F-000031
+        facts:
+          - TR-WEB-F-000011
+          - TR-WEB-F-000031
+      - code: TR-TS-PR-03
+        id: ts-propagate-express-request-context
+        surface: sdk:typescript
+        surface_code: TS
+        goal: >-
+          Extract PostHog tracing headers and propagate distinct ID and session ID across Express request and error
+          handlers.
+        entry: '`posthogRequestContext` / `posthogErrorHandler` (`packages/node/src/extensions/express.ts`)'
+        steps:
+          - text: >-
+              Read and sanitize incoming `POSTHOG_TRACING_HEADERS.sessionId` and `POSTHOG_TRACING_HEADERS.distinctId`
+              header values using `getPostHogTracingHeaderValues`.
+            facts:
+              - TR-TS-F-000259
+          - text: >-
+              Mount `posthogRequestContext` middleware in Express so downstream handlers run inside
+              `posthog.withContext(...)` and notify context listeners with `requestEntry = true`.
+            facts:
+              - TR-TS-F-000245
+          - text: >-
+              Register `posthogErrorHandler` after your routes to attach `$session_id`, `distinctId`, and request
+              context properties to captured errors with mechanism `{ type: 'middleware', handled: false }`.
+            facts:
+              - TR-TS-F-000242
+        facts:
+          - TR-TS-F-000259
+          - TR-TS-F-000245
+          - TR-TS-F-000242
+      - code: TR-PY-PR-03
+        id: py-link-context-to-spans
+        surface: sdk:python
+        surface_code: PY
+        goal: Attach PostHog distinct ID and session ID from active Python context or span attributes onto exported spans.
+        entry: PostHog Python SDK tracing pipeline (`posthog/tracing/_pipeline.py` & `posthog/tracing/_context.py`)
+        steps:
+          - text: >-
+              Set `distinct_id` and `session_id` in the active PostHog context so the tracing pipeline automatically
+              attaches them to spans as `posthogDistinctId` and `sessionId` attributes.
+            facts:
+              - TR-PY-F-000127
+          - text: >-
+              If setting span attributes directly, provide one of the ordered identity keys checked by
+              `_IDENTITY_ATTRIBUTES`: `posthogDistinctId`, `posthog.distinct_id`, `user.id`, or `enduser.id`.
+            facts:
+              - TR-PY-F-000031
+        facts:
+          - TR-PY-F-000127
+          - TR-PY-F-000031
+      - code: TR-PHP-PR-02
+        id: php-enrich-spans-with-context
+        surface: sdk:php
+        surface_code: PHP
+        goal: Enrich OpenTelemetry spans with PostHog distinct ID and session ID from the PHP SDK context.
+        entry: '`SpanContext::enrich()` / `SpanContext::enrichCurrent()` (`lib/Internal/SpanContext.php`)'
+        steps:
+          - text: >-
+              Ensure the PostHog `Client` is enabled and `Client::getContext()` returns a non-null context, then call
+              `SpanContext::enrich()` (or `SpanContext::enrichCurrent()`) to map `distinctId` and `sessionId` onto span
+              attributes `posthogDistinctId` and `sessionId`.
+            facts:
+              - TR-PHP-F-000001
+              - TR-PHP-F-000004
+          - text: >-
+              Provide non-empty string values for attributes not already present on the span, and avoid calling
+              `SpanContext::enrichCurrent()` inside a PHP Fiber or without registered OpenTelemetry span processors
+              where it acts as a no-op.
+            facts:
+              - TR-PHP-F-000002
+              - TR-PHP-F-000003
+        facts:
+          - TR-PHP-F-000001
+          - TR-PHP-F-000004
+          - TR-PHP-F-000002
+          - TR-PHP-F-000003
+      - code: TR-CS-PR-01
+        id: cs-configure-request-context-middleware
+        surface: sdk:dotnet
+        surface_code: CS
+        goal: >-
+          Bind incoming tracing headers to an ASP.NET Core PostHog request context scope for span enrichment and flag
+          evaluation.
+        entry: '`IApplicationBuilder.UsePostHogRequestContext` (`PostHogRequestContextMiddlewareExtensions`)'
+        steps:
+          - text: >-
+              Register the middleware on your non-null `IApplicationBuilder` by calling
+              `UsePostHogRequestContext(Action<PostHogRequestContextOptions>? configure = null)`.
+            facts:
+              - TR-CS-F-000015
+          - text: >-
+              Let `PostHogRequestContextMiddleware.InvokeAsync` open a `PostHogContext` scope with extracted
+              `DistinctId`, `SessionId`, and `Properties` for non-null `HttpContext` requests, setting
+              `SpanEnrichmentEnabled` to `!client.IsDisabled`.
+            facts:
+              - TR-CS-F-000012
+          - text: >-
+              Call `EvaluateFlagsAsync` overloads on `IPostHogClient` to resolve the distinct ID from the active ASP.NET
+              Core request context, treating header-populated identity as client-controlled analytics context.
+            facts:
+              - TR-CS-F-000003
+        facts:
+          - TR-CS-F-000015
+          - TR-CS-F-000012
+          - TR-CS-F-000003
+    unsupported_surfaces: []
+    refs:
+      - code: TR-API-F-000258
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: DEFAULT_TRACES_RETENTION_DAYS
+        lines: 108-108
+        claim_type: default
+        claim: Default trace retention period is 14 days.
+        quote: DEFAULT_TRACES_RETENTION_DAYS = 14
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-98c16e5867b04ba93774a2cbcdacf404
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-98c16e5867b04ba93774a2cbcdacf404
+      - code: TR-API-F-000260
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: DEFAULT_TRACING_DISTINCT_ID_ATTRIBUTE_KEYS
+        lines: 32-32
+        claim_type: default
+        claim: Default tracing distinct ID attribute key list is ['posthogDistinctId'].
+        quote: DEFAULT_TRACING_DISTINCT_ID_ATTRIBUTE_KEYS = ["posthogDistinctId"]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6ec9907b1420f3fd4e6ed7c9c38c2b04
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6ec9907b1420f3fd4e6ed7c9c38c2b04
+      - code: TR-API-F-000263
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: DISTINCT_ID_ATTRIBUTE_KEY_CONVENTIONS
+        lines: 52-62
+        claim_type: schema
+        claim: >-
+          Built-in distinct ID attribute key conventions recognized by tracing are distinct.id, distinct_id, distinctId,
+          distinctID, posthogDistinctId, posthogDistinctID, posthog_distinct_id, posthog.distinct.id, and
+          posthog.distinct_id.
+        quote: DISTINCT_ID_ATTRIBUTE_KEY_CONVENTIONS = [
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cb2613f280a9634e6538cd7311cc634e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cb2613f280a9634e6538cd7311cc634e
+      - code: TR-API-F-000265
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: SESSION_ID_ATTRIBUTE_KEY_CONVENTIONS
+        lines: 65-76
+        claim_type: schema
+        claim: >-
+          Built-in session ID attribute key conventions recognized by tracing are session.id, session_id, sessionId,
+          sessionID, $session_id, posthogSessionId, posthogSessionID, posthog_session_id, posthog.session.id, and
+          posthog.session_id.
+        quote: SESSION_ID_ATTRIBUTE_KEY_CONVENTIONS = [
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-23d41e8f9c686b8e2b420c2dd644b0c4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-23d41e8f9c686b8e2b420c2dd644b0c4
+      - code: TR-CS-F-000003
+        surface: CS
+        repo: posthog-dotnet
+        path: src/PostHog.AspNetCore/Tracing/PostHogRequestContextExtensions.cs
+        symbol: PostHogRequestContextExtensions
+        lines: 9-109
+        claim_type: guard
+        claim: >-
+          EvaluateFlagsAsync overloads on IPostHogClient resolve the distinct ID from the current ASP.NET Core PostHog
+          request context; when populated from tracing headers, that identity is client-controlled analytics context
+          rather than authentication or authorization context.
+        quote: '    /// was populated from tracing headers, the identity is client-controlled analytics context, not authentication or'
+        pin: 20f7fbb0c6ad5ea5af5d1c06757cf5d4575b8913-8cda4884ea17747eb9fb4a893a183d25
+        affirmed: 20f7fbb0c6ad5ea5af5d1c06757cf5d4575b8913-8cda4884ea17747eb9fb4a893a183d25
+      - code: TR-CS-F-000012
+        surface: CS
+        repo: posthog-dotnet
+        path: src/PostHog.AspNetCore/Tracing/PostHogRequestContextMiddleware.cs
+        symbol: PostHogRequestContextMiddleware.InvokeAsync
+        lines: 26-81
+        claim_type: branch
+        claim: >-
+          InvokeAsync returns immediately if httpContext is null; otherwise it opens a fresh PostHogContext scope with
+          extracted DistinctId, SessionId, and Properties, sets SpanEnrichmentEnabled (!client.IsDisabled for
+          PostHogClient, false for NoOpPostHogClient, true otherwise), and calls
+          PostHogActivityContext.Apply(Activity.Current).
+        quote: '            PostHogContext.Current!.SpanEnrichmentEnabled = _postHog switch'
+        pin: 20f7fbb0c6ad5ea5af5d1c06757cf5d4575b8913-dd1509cf73f523073cb254f0d62b1328
+        affirmed: 20f7fbb0c6ad5ea5af5d1c06757cf5d4575b8913-dd1509cf73f523073cb254f0d62b1328
+      - code: TR-CS-F-000015
+        surface: CS
+        repo: posthog-dotnet
+        path: src/PostHog.AspNetCore/Tracing/PostHogRequestContextMiddlewareExtensions.cs
+        symbol: PostHogRequestContextMiddlewareExtensions.UsePostHogRequestContext
+        lines: 22-32
+        claim_type: wiring
+        claim: >-
+          Public extension method IApplicationBuilder.UsePostHogRequestContext(Action<PostHogRequestContextOptions>?
+          configure = null) throws ArgumentNullException if app is null, applies optional configuration, resolves
+          PostHogActivityListener from ApplicationServices, and registers PostHogRequestContextMiddleware.
+        quote: '    public static IApplicationBuilder UsePostHogRequestContext('
+        pin: 20f7fbb0c6ad5ea5af5d1c06757cf5d4575b8913-d94a9c58e05643ca0e6e19eff40142c1
+        affirmed: 20f7fbb0c6ad5ea5af5d1c06757cf5d4575b8913-d94a9c58e05643ca0e6e19eff40142c1
+      - code: TR-PHP-F-000001
+        surface: PHP
+        repo: posthog-php
+        path: lib/Internal/SpanContext.php
+        symbol: <module>
+        lines: 1-72
+        claim_type: fact
+        claim: >-
+          SpanContext::enrich() maps PostHog context keys 'distinctId' and 'sessionId' onto OpenTelemetry span
+          attributes 'posthogDistinctId' and 'sessionId'.
+        quote: '            foreach ([''posthogDistinctId'' => ''distinctId'', ''sessionId'' => ''sessionId''] as $attribute => $key) {'
+        pin: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-d2312cb8691c6bc9b43b9e9ff8076d5e
+        affirmed: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-d2312cb8691c6bc9b43b9e9ff8076d5e
+      - code: TR-PHP-F-000002
+        surface: PHP
+        repo: posthog-php
+        path: lib/Internal/SpanContext.php
+        symbol: <module>
+        lines: 1-72
+        claim_type: guard
+        claim: >-
+          SpanContext::enrich() only sets 'posthogDistinctId' or 'sessionId' when the context value is a non-empty
+          string and the span does not already have that attribute.
+        quote: '                if (is_string($value) && $value !== '''' && !$attributes->has($attribute)) {'
+        pin: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-d2312cb8691c6bc9b43b9e9ff8076d5e
+        affirmed: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-d2312cb8691c6bc9b43b9e9ff8076d5e
+      - code: TR-PHP-F-000003
+        surface: PHP
+        repo: posthog-php
+        path: lib/Internal/SpanContext.php
+        symbol: <module>
+        lines: 1-72
+        claim_type: guard
+        claim: >-
+          SpanContext::enrichCurrent() is a no-op when called inside a PHP Fiber or when no OpenTelemetry span
+          processors are registered for the PostHog Client.
+        quote: '        if (\Fiber::getCurrent() !== null || count(self::$processors[$client] ?? []) === 0) {'
+        pin: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-d2312cb8691c6bc9b43b9e9ff8076d5e
+        affirmed: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-d2312cb8691c6bc9b43b9e9ff8076d5e
+      - code: TR-PHP-F-000004
+        surface: PHP
+        repo: posthog-php
+        path: lib/Internal/SpanContext.php
+        symbol: <module>
+        lines: 1-72
+        claim_type: guard
+        claim: SpanContext::enrich() skips enrichment when Client::getContext() returns null or the Client is not enabled.
+        quote: '            if ($context === null || !self::isEnabled($client)) {'
+        pin: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-d2312cb8691c6bc9b43b9e9ff8076d5e
+        affirmed: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c-d2312cb8691c6bc9b43b9e9ff8076d5e
+      - code: TR-PY-F-000031
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_context.py
+        symbol: _IDENTITY_ATTRIBUTES
+        lines: 7-12
+        claim_type: schema
+        claim: >-
+          Span distinct ID attribution checks attributes in order: posthogDistinctId, posthog.distinct_id, user.id, and
+          enduser.id.
+        quote: '    "posthogDistinctId",'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-41ee8535047688f98b831ec437f4bd9b
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-41ee8535047688f98b831ec437f4bd9b
+      - code: TR-PY-F-000127
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_pipeline.py
+        symbol: _CONTEXT_ATTRIBUTE_KEYS
+        lines: 35-38
+        claim_type: schema
+        claim: >-
+          Active context `distinct_id` and `session_id` are automatically attached to spans as `posthogDistinctId` and
+          `sessionId` attributes.
+        quote: '    ("distinct_id", "posthogDistinctId"),'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-354ef5f4c335b7658f6ae5a894435c45
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-354ef5f4c335b7658f6ae5a894435c45
+      - code: TR-TS-F-000242
+        surface: TS
+        repo: posthog-js
+        path: packages/node/src/extensions/express.ts
+        symbol: posthogErrorHandler
+        lines: 149-187
+        claim_type: fact
+        claim: >-
+          posthogErrorHandler attaches $session_id, distinctId, and request context properties from the request and sets
+          error mechanism to { type: 'middleware', handled: false }.
+        quote: '...(contextData.sessionId !== undefined ? { $session_id: contextData.sessionId } : {}),'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-00d11ba73d398f1c71cc90c18e29bbdc
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-00d11ba73d398f1c71cc90c18e29bbdc
+      - code: TR-TS-F-000245
+        surface: TS
+        repo: posthog-js
+        path: packages/node/src/extensions/express.ts
+        symbol: posthogRequestContext
+        lines: 102-109
+        claim_type: wiring
+        claim: >-
+          posthogRequestContext runs downstream Express handlers inside posthog.withContext(...) and notifies context
+          listeners with requestEntry = true.
+        quote: notifyContextListeners(posthog, true)
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-16f2980ce364f37dba8c8645a99556c0
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-16f2980ce364f37dba8c8645a99556c0
+      - code: TR-TS-F-000259
+        surface: TS
+        repo: posthog-js
+        path: packages/node/src/extensions/tracing-headers.ts
+        symbol: getPostHogTracingHeaderValues
+        lines: 226-247
+        claim_type: input
+        claim: >-
+          getPostHogTracingHeaderValues reads and sanitizes POSTHOG_TRACING_HEADERS.sessionId and
+          POSTHOG_TRACING_HEADERS.distinctId from headers using sanitizeTracingHeaderValue.
+        quote: const headerSessionId = sanitizeTracingHeaderValue(headers[POSTHOG_TRACING_HEADERS.sessionId])
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-a325d4036c5a6ba8f2cb1475fe381cce
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-a325d4036c5a6ba8f2cb1475fe381cce
+      - code: TR-UI-F-000638
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/tracingCorrelationConfigLogic.ts
+        symbol: tracingCorrelationConfigLogic
+        lines: 80-132
+        claim_type: port
+        claim: >-
+          Updates project tracing correlation config (tracing_distinct_id_attribute_keys and
+          tracing_session_id_attribute_keys) via api/projects/:team_id/tracing_config/.
+        quote: '                    return await api.update(`api/projects/${values.currentTeamId}/tracing_config/`, patch)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-30cf8004347ef795acfd269b167879a9
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-30cf8004347ef795acfd269b167879a9
+      - code: TR-WEB-F-000011
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/entrypoints/tracing-headers.ts
+        symbol: DISTINCT_ID_HEADER
+        lines: 15-15
+        claim_type: fact
+        claim: >-
+          PostHog browser SDK sends the user's distinct ID on traced outgoing HTTP requests using the
+          `X-POSTHOG-DISTINCT-ID` header.
+        quote: const DISTINCT_ID_HEADER = 'X-POSTHOG-DISTINCT-ID'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-921f2effc213cb0ebe06be813fec5a5d
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-921f2effc213cb0ebe06be813fec5a5d
+      - code: TR-WEB-F-000031
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/entrypoints/tracing-headers.ts
+        symbol: SESSION_ID_HEADER
+        lines: 13-13
+        claim_type: fact
+        claim: >-
+          PostHog browser SDK sends the active session ID on traced outgoing HTTP requests using the
+          `X-POSTHOG-SESSION-ID` header.
+        quote: const SESSION_ID_HEADER = 'X-POSTHOG-SESSION-ID'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f8b3db619c523fe4c2b8015bb3a12487
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f8b3db619c523fe4c2b8015bb3a12487
+      - code: TR-API-F-000016
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansAggregationQueryRunner._build_query
+        lines: 293-369
+        claim_type: error
+        claim: >-
+          Setting includeImpact=true on TraceSpansAggregationQuery requires identity_keys (raising ValueError otherwise)
+          and adds unique sessions, unique users, spans_with_session_id, and spans_with_distinct_id columns.
+        quote: raise ValueError("includeImpact requires identity_keys")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0191b89132d7d08ce3df57a8f508abd2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0191b89132d7d08ce3df57a8f508abd2
+      - code: TR-API-F-000022
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansAggregationQueryRunner._row_from_clickhouse
+        lines: 371-390
+        claim_type: schema
+        claim: >-
+          AggregatedSpanRow returns sessions, users, spans_with_session_id, and spans_with_distinct_id as None unless
+          includeImpact is enabled.
+        quote: sessions=row[8] if with_impact else None,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f06bc1b38f9bb8d57e6e24117f775ba4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f06bc1b38f9bb8d57e6e24117f775ba4
+      - code: TR-API-F-000158
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/team_extension.py
+        symbol: __all__
+        lines: 16-21
+        claim_type: wiring
+        claim: >-
+          products.tracing.backend.facade.team_extension exports DEFAULT_TRACES_RETENTION_DAYS,
+          DEFAULT_TRACING_DISTINCT_ID_ATTRIBUTE_KEYS, DEFAULT_TRACING_SESSION_ID_ATTRIBUTE_KEYS, and TeamTracingConfig.
+        quote: '    "TeamTracingConfig",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a75b18d4a37063a0ea6ad7008f220447
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a75b18d4a37063a0ea6ad7008f220447
+      - code: TR-API-F-000159
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/team_extension.py
+        symbol: <module>
+        lines: 1-14
+        claim_type: wiring
+        claim: >-
+          Team tracing configuration (`TeamTracingConfig`) is registered and read by `posthog/api/team.py` as a team
+          extension via `get_or_create_team_extension`.
+        quote: Core's ``posthog/api/team.py`` registers/reads this extension by class identity
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7f6594133e414be91254c41767c4d53f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7f6594133e414be91254c41767c4d53f
+      - code: TR-API-F-000169
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/impact_query_runner.py
+        symbol: run_impact_query
+        lines: 117-137
+        claim_type: fact
+        claim: >-
+          `run_impact_query` runs `TraceSpansImpactQueryRunner` with
+          `ExecutionMode.RECENT_CACHE_CALCULATE_BLOCKING_IF_STALE` using the team's resolved tracing identity attribute
+          keys.
+        quote: '    response = runner.run(ExecutionMode.RECENT_CACHE_CALCULATE_BLOCKING_IF_STALE)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-20ae761b06f601086460316edcd96ee0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-20ae761b06f601086460316edcd96ee0
+      - code: TR-API-F-000171
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/impact_query_runner.py
+        symbol: TraceSpansImpactQueryRunner
+        lines: 33-62
+        claim_type: fact
+        claim: >-
+          TraceSpansImpactQueryRunner counts unique sessions and people matching TraceSpansQuery filters, requiring
+          identity_keys: TracingIdentityAttributeKeys.
+        quote: '    def __init__(self, query: TraceSpansQuery, *args, identity_keys: TracingIdentityAttributeKeys, **kwargs) -> None:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-88e2c3b3fd9c9cf3c77d7807252e6d26
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-88e2c3b3fd9c9cf3c77d7807252e6d26
+      - code: TR-API-F-000173
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/impact_query_runner.py
+        symbol: TraceSpansImpactQueryRunner.get_cache_payload
+        lines: 48-56
+        claim_type: storage
+        claim: >-
+          `TraceSpansImpactQueryRunner.get_cache_payload` includes `tracing_session_keys` and `tracing_distinct_id_keys`
+          so team tracing identity config changes invalidate cached impact counts.
+        quote: '            "tracing_session_keys": self._identity_keys.session,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2bf718deddff8463dd93b37f8e8dc344
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2bf718deddff8463dd93b37f8e8dc344
+      - code: TR-API-F-000259
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: default_tracing_distinct_id_attribute_keys
+        lines: 35-36
+        claim_type: default
+        claim: >-
+          Team tracing configuration defaults distinct ID attribute lookup keys to
+          `DEFAULT_TRACING_DISTINCT_ID_ATTRIBUTE_KEYS`.
+        quote: '    return list(DEFAULT_TRACING_DISTINCT_ID_ATTRIBUTE_KEYS)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2a2231d32e9322f28f188c55861b9cde
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2a2231d32e9322f28f188c55861b9cde
+      - code: TR-API-F-000261
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: DEFAULT_TRACING_SESSION_ID_ATTRIBUTE_KEYS
+        lines: 42-42
+        claim_type: default
+        claim: Default tracing session ID attribute key list is ['sessionId'].
+        quote: DEFAULT_TRACING_SESSION_ID_ATTRIBUTE_KEYS = ["sessionId"]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-634a9c90d17b85c8500f09c3703a6c86
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-634a9c90d17b85c8500f09c3703a6c86
+      - code: TR-API-F-000262
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: default_tracing_session_id_attribute_keys
+        lines: 45-46
+        claim_type: default
+        claim: >-
+          Team tracing configuration defaults session ID attribute lookup keys to
+          `DEFAULT_TRACING_SESSION_ID_ATTRIBUTE_KEYS`.
+        quote: '    return list(DEFAULT_TRACING_SESSION_ID_ATTRIBUTE_KEYS)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c500157ab8789f48c392602d6856d7cd
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c500157ab8789f48c392602d6856d7cd
+      - code: TR-API-F-000264
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: resolved_tracing_identity_attribute_keys
+        lines: 87-101
+        claim_type: fact
+        claim: >-
+          Team tracing identity keys place TeamTracingConfig configured keys (or defaults) first, followed by
+          deduplicated built-in session and distinct ID attribute conventions.
+        quote: '    config = TeamTracingConfig.objects.filter(team=team).first()'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ba579214238a520b6beec14355fdd0b2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ba579214238a520b6beec14355fdd0b2
+      - code: TR-API-F-000266
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: TeamTracingConfig
+        lines: 111-149
+        claim_type: storage
+        claim: >-
+          TeamTracingConfig stores ordered tracing_session_id_attribute_keys (max 200 chars per key, DB default
+          "{sessionId}") where the first key with a value links spans to session replay.
+        quote: '        db_default=Value("{sessionId}"),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d4115b0b256a7f9914a471a2a7a1d10c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d4115b0b256a7f9914a471a2a7a1d10c
+      - code: TR-API-F-000267
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: TeamTracingConfig
+        lines: 111-149
+        claim_type: storage
+        claim: >-
+          TeamTracingConfig stores retention_days (default DEFAULT_TRACES_RETENTION_DAYS) applied at ingest to
+          subsequent spans, with retention_last_updated tracking the once-per-24-hours update throttle.
+        quote: '    retention_last_updated = models.DateTimeField(null=True, blank=True)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d4115b0b256a7f9914a471a2a7a1d10c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d4115b0b256a7f9914a471a2a7a1d10c
+      - code: TR-API-F-000268
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: TeamTracingConfig
+        lines: 111-149
+        claim_type: storage
+        claim: >-
+          TeamTracingConfig stores per-environment tracing_distinct_id_attribute_keys (max 200 chars per key, DB default
+          "{posthogDistinctId}") to link spans to PostHog persons.
+        quote: '        db_default=Value("{posthogDistinctId}"),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d4115b0b256a7f9914a471a2a7a1d10c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d4115b0b256a7f9914a471a2a7a1d10c
+      - code: TR-API-F-000269
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: TracingIdentityAttributeKeys
+        lines: 79-84
+        claim_type: schema
+        claim: >-
+          TracingIdentityAttributeKeys holds session: list[str] and distinct_id: list[str] attribute key lists linking
+          spans to sessions and persons.
+        quote: 'class TracingIdentityAttributeKeys:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a4fe7826d24285e261758da9cdf4977b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a4fe7826d24285e261758da9cdf4977b
+      - code: TR-API-F-000306
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _AggregatedSpanRowSerializer
+        lines: 723-774
+        claim_type: schema
+        claim: >-
+          Aggregated span row returns nullable `sessions`, `users` (HyperLogLog estimates with ~1-2% error),
+          `spans_with_session_id`, and `spans_with_distinct_id`, all `null` unless `includeImpact` is set.
+        quote: '            "Estimated unique session IDs across this group''s spans (HyperLogLog, about 1-2% error). "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1c43f1e92940ed8bbfbef19f03d78ee1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1c43f1e92940ed8bbfbef19f03d78ee1
+      - code: TR-API-F-000518
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/span_identity.py
+        symbol: identity_value_expr
+        lines: 19-35
+        claim_type: fact
+        claim: >-
+          Resolves span identity attributes across candidate keys by checking attributes.<key>__str before
+          resource_attributes.<key> for each key and treating empty strings as NULL.
+        quote: 'for read in (str_attr_field(attribute_key), resource_read):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1f5597840ca4803b2d00cd57506ee332
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1f5597840ca4803b2d00cd57506ee332
+      - code: TR-API-F-000519
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/span_identity.py
+        symbol: str_attr_field
+        lines: 10-16
+        claim_type: storage
+        claim: >-
+          Reads span string attributes via attributes.<key>__str so the property-group resolver rewrites it to a typed
+          Map read.
+        quote: return ast.Field(chain=["attributes", f"{key}__str"])
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2f2186811517296dff7fee805ff2dcf0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2f2186811517296dff7fee805ff2dcf0
+      - code: TR-API-F-000623
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/fan_out.rs
+        symbol: tests.test_spans_of_one_trace_share_a_distinct_id_across_requests
+        lines: 668-696
+        claim_type: fact
+        claim: >-
+          When no explicit user or session ID is provided, spans sharing the same OTel trace ID resolve to the same
+          derived distinct_id across separate export requests instead of using the per-request fallback ID.
+        quote: assert_eq!(first[0].distinct_id, second[0].distinct_id);
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6bb162401da1610c5293358e7f1b2f82
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6bb162401da1610c5293358e7f1b2f82
+      - code: TR-API-F-000629
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/identity.rs
+        symbol: <module>
+        lines: 1-330
+        claim_type: default
+        claim: request_fallback_distinct_id generates a valid UUID string when no distinct ID attribute is present.
+        quote: '        assert!(Uuid::parse_str(&id).is_ok());'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1502025b79c083bfc5cc777a2f60f8d5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1502025b79c083bfc5cc777a2f60f8d5
+      - code: TR-API-F-000630
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/identity.rs
+        symbol: DERIVED_DISTINCT_ID_NAMESPACE
+        lines: 31-31
+        claim_type: default
+        claim: Derived distinct IDs use the fixed UUID namespace 0x392e81d53d134a6fb541bdbf6c865e56.
+        quote: 'const DERIVED_DISTINCT_ID_NAMESPACE: Uuid = Uuid::from_u128(0x392e81d53d134a6fb541bdbf6c865e56);'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fd5b89cb5b4f02c0db7d1bbdeca79df1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fd5b89cb5b4f02c0db7d1bbdeca79df1
+      - code: TR-API-F-000631
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/identity.rs
+        symbol: derived_distinct_id
+        lines: 100-102
+        claim_type: schema
+        claim: >-
+          Derived session and trace fallback distinct_id values are formatted as deterministic UUIDv5 strings under a
+          fixed namespace UUID.
+        quote: Uuid::new_v5(&DERIVED_DISTINCT_ID_NAMESPACE, name.as_bytes()).to_string()
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f57a84b2572bbb118cf4322767d8f708
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f57a84b2572bbb118cf4322767d8f708
+      - code: TR-API-F-000632
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/identity.rs
+        symbol: extract_distinct_id_for_span
+        lines: 49-67
+        claim_type: branch
+        claim: >-
+          Span distinct_id resolution prefers span attributes over resource attributes and falls back to the
+          caller-supplied fallback string when neither contains a non-empty string key.
+        quote: pub fn extract_distinct_id_for_span(
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e155d4c02cfbed7d6a909cb47ea42767
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e155d4c02cfbed7d6a909cb47ea42767
+      - code: TR-API-F-000633
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/identity.rs
+        symbol: get_string_attr
+        lines: 33-43
+        claim_type: guard
+        claim: get_string_attr ignores non-string values and empty strings (""), returning None.
+        quote: '            any_value::Value::StringValue(s) if !s.is_empty() => Some(s.as_str()),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-079a0359878a10dd94cba17d61804703
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-079a0359878a10dd94cba17d61804703

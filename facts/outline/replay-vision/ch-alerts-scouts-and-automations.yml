@@ -1,0 +1,2840 @@
+key: ch-alerts-scouts-and-automations
+title: Alerts, scouts, and workflow automations
+status: stable
+prereqs:
+  - ch-creating-scanners
+intro: >-
+  Act on Replay Vision findings automatically with match and metric alerts, scheduled trend or root-cause scouts that
+  file reports and link pull requests, and workflow scan steps.
+sections:
+  - key: sec-vision-alerts
+    title: Match and metric alerts with webhook destinations
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-setup-and-drafting
+    summary: >-
+      Covers creating bundled per-minute match alerts and threshold-based metric alerts (minimum 15-minute check
+      interval), configuring notification destinations, inspecting threshold history charts, and handling errored alert
+      notifications.
+    procedures:
+      - code: RV-UI-PR-15
+        id: ui-create-scanner-alert
+        surface: ui
+        surface_code: UI
+        goal: Create a match or metric Replay Vision alert with quiet hours and Slack or webhook notification destinations.
+        entry: New alert modal (ScannerAlertCreateModal) on a scanner's alerts tab
+        steps:
+          - text: >-
+              Open the four-step 'New alert' wizard ('Configure', 'Set trigger', 'Notify', 'Review'), enter a
+              non-whitespace alert name, and choose between 'Every matching observation' ('match',
+              data-attr='vision-alert-kind-match') or 'Metric threshold' ('metric',
+              data-attr='vision-alert-kind-metric').
+            facts:
+              - RV-UI-F-000694
+              - RV-UI-F-000714
+              - RV-UI-F-001354
+          - text: >-
+              In 'Set trigger', configure metric alerts by selecting 'count' or 'avg_score', direction 'above' or
+              'below', a non-null numeric threshold, rolling window (1, 3, 7, 14, or 30 days), N-of-M checks
+              ('datapointsToAlarm' and 'evaluationPeriods' between 1 and 10), and 'cooldownMinutes' (minimum 0); match
+              alerts send one bundled notification per minute for all new matches.
+            facts:
+              - RV-UI-F-000720
+              - RV-UI-F-000721
+              - RV-UI-F-000722
+              - RV-UI-F-000723
+              - RV-UI-F-001354
+          - text: >-
+              Optionally configure quiet hours ('scheduleRestriction'), which defaults the team timezone to 'UTC' when
+              unset.
+            facts:
+              - RV-UI-F-000719
+              - RV-UI-F-001354
+          - text: >-
+              In 'Notify', add Slack destinations (selecting a connected Slack integration and channel) or webhook URL
+              destinations; destinations auto-save when 'autoSavesDestinations' is enabled or save with the alert if
+              pending.
+            facts:
+              - RV-UI-F-000724
+              - RV-UI-F-000726
+              - RV-UI-F-001359
+              - RV-UI-F-001362
+          - text: >-
+              In 'Review', verify 'Name', 'Type', 'Watches', 'Fires when', and 'Notifies' before saving, then monitor
+              the alert status tag ('Active' for match alerts; 'Firing', 'Snoozed', 'Errored', 'Broken', or 'Not firing'
+              for metric alerts).
+            facts:
+              - RV-UI-F-000698
+              - RV-UI-F-000699
+              - RV-UI-F-000732
+        facts:
+          - RV-UI-F-000694
+          - RV-UI-F-000714
+          - RV-UI-F-001354
+          - RV-UI-F-000720
+          - RV-UI-F-000721
+          - RV-UI-F-000722
+          - RV-UI-F-000723
+          - RV-UI-F-000719
+          - RV-UI-F-000724
+          - RV-UI-F-000726
+          - RV-UI-F-001359
+          - RV-UI-F-001362
+          - RV-UI-F-000698
+          - RV-UI-F-000699
+          - RV-UI-F-000732
+      - code: RV-API-PR-33
+        id: api-create-vision-alert
+        surface: api
+        surface_code: API
+        goal: >-
+          Create a metric or match Replay Vision alert with evaluation windows, quiet hours, and Slack or webhook
+          destinations.
+        entry: VisionAlertViewSet (VisionAlertConfigurationSerializer and VisionAlertCreateDestinationSerializer)
+        steps:
+          - text: >-
+              Create an alert (up to MAX_ALERTS_PER_TEAM = 20 unless exempted via VISION_ALERTS_UNCAPPED_TEAM_IDS) with
+              immutable scanner_id and kind ('metric' or 'match'); metric alerts require a non-null threshold, rolling
+              window_days (1, 3, 7, 14, or 30), datapoints_to_alarm <= evaluation_periods, and optional selection keys
+              ('verdict', 'tags', 'min_score', 'max_score'), while match alerts reject threshold and metric-only fields.
+            facts:
+              - RV-API-F-000579
+              - RV-API-F-000581
+              - RV-API-F-000587
+              - RV-API-F-000595
+              - RV-API-F-001131
+              - RV-API-F-001137
+          - text: >-
+              Optionally set schedule_restriction (blocked local time windows in project timezone, or null to disable)
+              and snooze_until (ISO 8601 timestamp, or null to unsnooze); alerts are evaluated on a 60-second base
+              schedule (SCHEDULE_INTERVAL_SECONDS = 60) when enabled=True, not broken, and not snoozed.
+            facts:
+              - RV-API-F-000044
+              - RV-API-F-000047
+              - RV-API-F-000588
+          - text: >-
+              Attach up to MAX_DESTINATIONS_PER_ALERT = 5 destinations with type 'slack' (slack_workspace_id,
+              slack_channel_id, slack_channel_name) or 'webhook' (HTTPS webhook_url), which builds HogFunction
+              destination configurations.
+            facts:
+              - RV-API-F-000023
+              - RV-API-F-000034
+              - RV-API-F-000580
+              - RV-API-F-000599
+        facts:
+          - RV-API-F-000579
+          - RV-API-F-000581
+          - RV-API-F-000587
+          - RV-API-F-000595
+          - RV-API-F-001131
+          - RV-API-F-001137
+          - RV-API-F-000044
+          - RV-API-F-000047
+          - RV-API-F-000588
+          - RV-API-F-000023
+          - RV-API-F-000034
+          - RV-API-F-000580
+          - RV-API-F-000599
+      - code: RV-API-PR-34
+        id: api-manage-and-reset-vision-alert
+        surface: api
+        surface_code: API
+        goal: Inspect alert state and webhook payloads, handle errored or suppressed checks, and reset broken alerts.
+        entry: Alert detail endpoint (VisionAlertConfigurationDetailSerializer) and POST .../reset (VisionAlertViewSet.reset)
+        steps:
+          - text: >-
+              Retrieve a single alert to inspect its state ('not_firing', 'firing', 'pending_resolve', 'errored',
+              'snoozed', or 'broken') and redacted destinations list (hog_function_ids, enabled, and credential-stripped
+              target data).
+            facts:
+              - RV-API-F-000582
+              - RV-API-F-000583
+              - RV-API-F-001153
+          - text: >-
+              Handle delivered webhook payloads by event type: replay_vision_alert.match (matched_count, summary,
+              observation_ids), replay_vision_alert.firing or replay_vision_alert.resolved (metric_value, threshold,
+              observations_url, alert_url), and replay_vision_alert.errored or replay_vision_alert.auto_disabled
+              (consecutive_failures, error_message or last_error_message).
+            facts:
+              - RV-API-F-000018
+              - RV-API-F-000019
+              - RV-API-F-000024
+              - RV-API-F-000025
+              - RV-API-F-000026
+              - RV-API-F-000028
+          - text: >-
+              Account for suppression and failure handling: checks during snooze, disabled state, or quiet hours skip
+              notification and database save, failed deliveries roll back state and cap consecutive_failures, and
+              disabling a metric alert resets its state to not_firing.
+            facts:
+              - RV-API-F-000584
+              - RV-API-F-002655
+              - RV-API-F-002656
+          - text: >-
+              Reset an auto-disabled ('broken') alert via POST .../reset (requiring vision_alert:write scope), which
+              clears consecutive_failures and next_check_at for immediate recheck and returns HTTP 200 while rejecting
+              non-broken alerts.
+            facts:
+              - RV-API-F-000617
+        facts:
+          - RV-API-F-000582
+          - RV-API-F-000583
+          - RV-API-F-001153
+          - RV-API-F-000018
+          - RV-API-F-000019
+          - RV-API-F-000024
+          - RV-API-F-000025
+          - RV-API-F-000026
+          - RV-API-F-000028
+          - RV-API-F-000584
+          - RV-API-F-002655
+          - RV-API-F-002656
+          - RV-API-F-000617
+      - code: RV-MCP-PR-11
+        id: mcp-manage-vision-alerts
+        surface: mcp
+        surface_code: MCP
+        goal: >-
+          Create Replay Vision alerts, attach or remove Slack/webhook destinations, and inspect alert state and check
+          history via MCP.
+        entry: >-
+          vision-alerts-create, vision-alerts-destinations-create, vision-alerts-list, vision-alerts-get,
+          vision-alerts-events-list, and vision-alerts-destinations-delete
+        steps:
+          - text: >-
+              Call vision-alerts-create with immutable kind: 'match' to fire on every observation matching selection, or
+              'metric' to fire when metric over rolling window_days is above or below threshold.
+            facts:
+              - RV-MCP-F-000014
+          - text: >-
+              Call vision-alerts-destinations-create to attach a Slack destination (using workspace integration ID from
+              integrations-list and channel ID from integrations-channels-retrieve) or a webhook destination, creating
+              one HogFunction per alert event.
+            facts:
+              - RV-MCP-F-000019
+          - text: >-
+              Inspect alerts and check history using vision-alerts-list (optionally filtered by scanner_id),
+              vision-alerts-get (for state, consecutive_failures, timestamps, and destinations with hog_function_ids),
+              and vision-alerts-events-list (for state_before, state_after, metric_value, threshold_breached, and
+              error_message, optionally filtered by kind).
+            facts:
+              - RV-MCP-F-000023
+              - RV-MCP-F-000025
+              - RV-MCP-F-000027
+          - text: >-
+              Delete a destination atomically by passing all IDs in its hog_function_ids group (from vision-alerts-get)
+              to vision-alerts-destinations-delete; passing a partial group fails the call.
+            facts:
+              - RV-MCP-F-000021
+        facts:
+          - RV-MCP-F-000014
+          - RV-MCP-F-000019
+          - RV-MCP-F-000023
+          - RV-MCP-F-000025
+          - RV-MCP-F-000027
+          - RV-MCP-F-000021
+    unsupported_surfaces: []
+    refs:
+      - code: RV-API-F-000017
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: _ALERT_URL
+        lines: 14-14
+        claim_type: wiring
+        claim: >-
+          Replay Vision alert notifications link to the scanner alerts tab at
+          {project.url}/replay-vision/{event.properties.scanner_id}?tab=alerts.
+        quote: _ALERT_URL = "{project.url}/replay-vision/{event.properties.scanner_id}?tab=alerts"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-49e2b8cb548272780edee902e47f6dea
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-49e2b8cb548272780edee902e47f6dea
+      - code: RV-API-F-000019
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: _FIRE_RESOLVE_DATA
+        lines: 17-30
+        claim_type: schema
+        claim: >-
+          Firing and resolved vision alert notification payloads include alert_id, alert_name, scanner_id, scanner_name,
+          scanner_question, metric, metric_value, threshold, direction, window_days, observations_url, and alert_url.
+        quote: '    "scanner_question": "{event.properties.scanner_question}",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6f9925c7203821a90e767cb41c6c939b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6f9925c7203821a90e767cb41c6c939b
+      - code: RV-API-F-000020
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: _OBSERVATIONS_URL
+        lines: 15-15
+        claim_type: wiring
+        claim: >-
+          Replay Vision alert notifications link to the scanner observations tab at
+          {project.url}/replay-vision/{event.properties.scanner_id}?tab=observations.
+        quote: _OBSERVATIONS_URL = "{project.url}/replay-vision/{event.properties.scanner_id}?tab=observations"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-21c6b04ddbdff3563762e6b916ea2504
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-21c6b04ddbdff3563762e6b916ea2504
+      - code: RV-API-F-000023
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: <module>
+        lines: 1-7
+        claim_type: wiring
+        claim: Replay Vision alert notifications are delivered by building HogFunction destination configurations.
+        quote: '"""Build HogFunction configurations for replay vision alert notifications."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-db5d6b138790fd3060d5f89c64870d4c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-db5d6b138790fd3060d5f89c64870d4c
+      - code: RV-API-F-000024
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: EVENT_KIND_CONFIG
+        lines: 46-159
+        claim_type: port
+        claim: >-
+          Resolved alerts emit $replay_vision_alert_resolved with webhook payload type replay_vision_alert.resolved and
+          primary action 'View observations'.
+        quote: '        event_id="$replay_vision_alert_resolved",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-42d8deb8de339418dec664f7c7abbd72
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-42d8deb8de339418dec664f7c7abbd72
+      - code: RV-API-F-000025
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: EVENT_KIND_CONFIG
+        lines: 46-159
+        claim_type: port
+        claim: >-
+          Match alerts emit $replay_vision_alert_match with webhook payload type replay_vision_alert.match containing
+          matched_count, summary, observation_ids, and primary action 'View observations'.
+        quote: '        event_id="$replay_vision_alert_match",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-42d8deb8de339418dec664f7c7abbd72
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-42d8deb8de339418dec664f7c7abbd72
+      - code: RV-API-F-000026
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: EVENT_KIND_CONFIG
+        lines: 46-159
+        claim_type: port
+        claim: >-
+          Auto-disabled (broken) alerts emit $replay_vision_alert_auto_disabled with webhook payload type
+          replay_vision_alert.auto_disabled, consecutive_failures, last_error_message, and primary action 'View alert'.
+        quote: '        event_id="$replay_vision_alert_auto_disabled",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-42d8deb8de339418dec664f7c7abbd72
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-42d8deb8de339418dec664f7c7abbd72
+      - code: RV-API-F-000027
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: EVENT_KIND_CONFIG
+        lines: 46-159
+        claim_type: port
+        claim: >-
+          Firing alerts emit $replay_vision_alert_firing with webhook payload type replay_vision_alert.firing and
+          primary action 'View observations'.
+        quote: '        event_id="$replay_vision_alert_firing",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-42d8deb8de339418dec664f7c7abbd72
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-42d8deb8de339418dec664f7c7abbd72
+      - code: RV-API-F-000028
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: EVENT_KIND_CONFIG
+        lines: 46-159
+        claim_type: port
+        claim: >-
+          Errored alerts emit $replay_vision_alert_errored with webhook payload type replay_vision_alert.errored,
+          error_message, consecutive_failures, and primary action 'View alert'.
+        quote: '        event_id="$replay_vision_alert_errored",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-42d8deb8de339418dec664f7c7abbd72
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-42d8deb8de339418dec664f7c7abbd72
+      - code: RV-API-F-000031
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: METRIC_EVENT_KINDS
+        lines: 162-162
+        claim_type: fact
+        claim: Metric-based Replay Vision alerts support the firing, resolved, broken, and errored event kinds.
+        quote: 'METRIC_EVENT_KINDS: tuple[EventKind, ...] = ("firing", "resolved", "broken", "errored")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-876d5c5314a29435c019ce66bd5f72ea
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-876d5c5314a29435c019ce66bd5f72ea
+      - code: RV-API-F-000040
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_state_machine.py
+        symbol: evaluate_alert_check
+        lines: 92-116
+        claim_type: control
+        claim: >-
+          Vision alert check evaluation uses cooldown_minutes, last_notified_at, snooze_until, consecutive_failures,
+          evaluation_periods, datapoints_to_alarm, and recent_events_breached alongside threshold_breached,
+          error_message, is_inconclusive, and is_transient_error.
+        quote: '            cooldown=timedelta(minutes=snapshot.cooldown_minutes),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0d1e5bbbda434496206427ccf51239f7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0d1e5bbbda434496206427ccf51239f7
+      - code: RV-API-F-000044
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_utils.py
+        symbol: due_alerts_q
+        lines: 74-80
+        claim_type: guard
+        claim: >-
+          Vision alerts are due for evaluation only when enabled=True, next_check_at is null or <= now, state is not
+          broken, and the alert is not currently snoozed (snooze_until > now).
+        quote: '        & (Q(next_check_at__lte=now) | Q(next_check_at__isnull=True))'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dd8bee9bc753cd1dc3b2ef94fcb92118
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dd8bee9bc753cd1dc3b2ef94fcb92118
+      - code: RV-API-F-000584
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/vision_alerts.py
+        symbol: VisionAlertConfigurationSerializer
+        lines: 112-249
+        claim_type: branch
+        claim: Disabling a metric alert resets its state to not_firing; match alerts always keep state as not_firing.
+        quote: '        help_text="Whether the alert is active. Disabling a metric alert resets its state to not_firing.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e90927af1f846d546a482c8205315e70
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e90927af1f846d546a482c8205315e70
+      - code: RV-API-F-000587
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/vision_alerts.py
+        symbol: VisionAlertConfigurationSerializer
+        lines: 112-249
+        claim_type: schema
+        claim: >-
+          scanner_id and kind ('metric' or 'match') are required on creation and immutable afterwards; threshold is
+          required for metric alerts and must be omitted for match alerts.
+        quote: '        help_text="Metric alerts only: the threshold value. Required for metric alerts, must be omitted for match alerts.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e90927af1f846d546a482c8205315e70
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e90927af1f846d546a482c8205315e70
+      - code: RV-API-F-000588
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/vision_alerts.py
+        symbol: VisionAlertConfigurationSerializer
+        lines: 112-249
+        claim_type: schema
+        claim: >-
+          VisionAlertConfigurationSerializer supports schedule_restriction (blocked local time windows in project
+          timezone, null disables) and snooze_until (ISO 8601 timestamp, null unsnoozes), plus read-only id, state,
+          next_check_at, last_notified_at, last_checked_at, consecutive_failures, first_enabled_at (null means draft),
+          created_at, created_by, and updated_at.
+        quote: '        help_text="ISO 8601 timestamp until which the alert is snoozed. Set to null to unsnooze.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e90927af1f846d546a482c8205315e70
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e90927af1f846d546a482c8205315e70
+      - code: RV-API-F-000595
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/vision_alerts.py
+        symbol: VisionAlertConfigurationSerializer.validate
+        lines: 251-321
+        claim_type: guard
+        claim: >-
+          Match alerts reject threshold and metric-only fields (metric, direction, window_days, check_interval_minutes,
+          evaluation_periods, datapoints_to_alarm, cooldown_minutes); datapoints_to_alarm cannot exceed
+          evaluation_periods, and snooze_until must be a future UTC datetime.
+        quote: '                raise ValidationError({provided[0]: "Only metric alerts take this field."})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-279bc1e48dc1b028cd6a3375bbef11f8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-279bc1e48dc1b028cd6a3375bbef11f8
+      - code: RV-API-F-000599
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/vision_alerts.py
+        symbol: VisionAlertCreateDestinationSerializer
+        lines: 445-461
+        claim_type: error
+        claim: >-
+          Creating a vision alert destination accepts type (slack or webhook),
+          slack_workspace_id/slack_channel_id/slack_channel_name for Slack, or webhook_url for webhooks, rejecting
+          non-HTTPS webhook URLs with 'Webhook URLs must use https.'.
+        quote: '            raise ValidationError("Webhook URLs must use https.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-562cc1581cc859a3916b66b76da06aa2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-562cc1581cc859a3916b66b76da06aa2
+      - code: RV-API-F-000617
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/vision_alerts.py
+        symbol: VisionAlertViewSet.reset
+        lines: 744-762
+        claim_type: port
+        claim: >-
+          POST .../reset (requiring vision_alert:write scope) resets a broken alert (rejecting non-broken alerts),
+          clears consecutive failures and next_check_at for immediate recheck, and returns HTTP 200.
+        quote: '    @action(detail=True, methods=["POST"], url_path="reset", required_scopes=["vision_alert:write"])'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9657f0c6d79ce4fe1de80a298fef2307
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9657f0c6d79ce4fe1de80a298fef2307
+      - code: RV-API-F-001131
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/vision_alert.py
+        symbol: ALERT_WINDOW_DAYS
+        lines: 13-13
+        claim_type: limit
+        claim: Supported alert evaluation window durations are 1, 3, 7, 14, and 30 days.
+        quote: ALERT_WINDOW_DAYS = (1, 3, 7, 14, 30)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fb050e3ac74c16e9f2e77810446dd8bc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fb050e3ac74c16e9f2e77810446dd8bc
+      - code: RV-API-F-001137
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/vision_alert.py
+        symbol: PREDICATE_SELECTION_KEYS
+        lines: 15-15
+        claim_type: schema
+        claim: Vision alert predicate selection supports the keys 'verdict', 'tags', 'min_score', and 'max_score'.
+        quote: PREDICATE_SELECTION_KEYS = ("verdict", "tags", "min_score", "max_score")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4ce76eeeb1618ead93d8eb472bacc562
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4ce76eeeb1618ead93d8eb472bacc562
+      - code: RV-API-F-001146
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/vision_alert.py
+        symbol: VisionAlertConfiguration.Meta.constraints
+        lines: 111-131
+        claim_type: guard
+        claim: >-
+          METRIC alerts require a non-null threshold, whereas MATCH alerts must have threshold=None, state=NOT_FIRING,
+          consecutive_failures=0, and next_check_at=None.
+        quote: models.Q(kind=VisionAlertKind.METRIC, threshold__isnull=False)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-453024d20716f0f412cac4c283d246b8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-453024d20716f0f412cac4c283d246b8
+      - code: RV-API-F-001150
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/vision_alert.py
+        symbol: VisionAlertKind
+        lines: 26-30
+        claim_type: schema
+        claim: >-
+          VisionAlertKind defines two alert kinds: 'metric' ('Metric', stateful threshold over a rolling window) and
+          'match' ('Match', stateless per-observation alert via VisionAlertMatch).
+        quote: '    METRIC = "metric", "Metric"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-34ced68d71b95e011b5715183288a7a6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-34ced68d71b95e011b5715183288a7a6
+      - code: RV-API-F-001153
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/vision_alert.py
+        symbol: VisionAlertState
+        lines: 33-39
+        claim_type: schema
+        claim: >-
+          VisionAlertState defines six lifecycle states: 'not_firing' ('Not firing'), 'firing' ('Firing'),
+          'pending_resolve' ('Pending resolve'), 'errored' ('Errored'), 'snoozed' ('Snoozed'), and 'broken' ('Broken').
+        quote: '    PENDING_RESOLVE = "pending_resolve", "Pending resolve"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-564bf39a5c7fac1c44fb48785b63c992
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-564bf39a5c7fac1c44fb48785b63c992
+      - code: RV-API-F-002655
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/vision_alerts/activities.py
+        symbol: _DispatchedAlert
+        lines: 128-143
+        claim_type: guard
+        claim: >-
+          When suppressed is True (disabled, snoozed, or inside quiet hours at dispatch time), no notification is sent
+          and the alert is excluded from the database save so concurrent control-plane changes are not clobbered.
+        quote: '    # Disabled, snoozed, or inside quiet hours at dispatch time: no notification, and the'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f12d5ed472cdc531a84be579db4b08b3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f12d5ed472cdc531a84be579db4b08b3
+      - code: RV-API-F-002656
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/vision_alerts/activities.py
+        symbol: _DispatchedAlert.committed_outcome
+        lines: 145-156
+        claim_type: guard
+        claim: >-
+          When alert notification delivery fails (notification_failed), the committed alert outcome rolls back state to
+          the previous AlertState and caps consecutive_failures at the prior value.
+        quote: '        if self.notification_failed:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-581827497b197c9933229de83bc9a0a9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-581827497b197c9933229de83bc9a0a9
+      - code: RV-MCP-F-000014
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-alerts-create
+        lines: 18-35
+        claim_type: fact
+        claim: >-
+          Alert `kind` is immutable after creation: `match` alerts fire on every observation matching `selection`,
+          whereas `metric` alerts fire when `metric` over a rolling `window_days` window is `above` or `below`
+          `threshold`.
+        quote: '            Create an alert on one scanner''s observations. `kind` is fixed after creation. A `match` alert fires on'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-05a42b96a048f1d4d5c63de390e0989d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-05a42b96a048f1d4d5c63de390e0989d
+      - code: RV-MCP-F-000019
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-alerts-destinations-create
+        lines: 50-65
+        claim_type: fact
+        claim: >-
+          Attaches a Slack (via workspace integration ID from `integrations-list` and channel ID from
+          `integrations-channels-retrieve`) or webhook notification destination to an alert, atomically creating one
+          HogFunction per alert event kind and returning `hog_function_ids`.
+        quote: '            HogFunction is created per alert event kind, atomically. Keep the returned `hog_function_ids`: they identify'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2b242964dd8a3761ef37ae2bc866eef9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2b242964dd8a3761ef37ae2bc866eef9
+      - code: RV-MCP-F-000021
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-alerts-destinations-delete
+        lines: 66-79
+        claim_type: guard
+        claim: >-
+          Deletes a notification destination atomically when given all IDs in the destination's `hog_function_ids` group
+          (from `vision-alerts-get`); passing a partial group fails the call.
+        quote: '            `hog_function_ids` group, as listed under `destinations` by `vision-alerts-get`; the group is deleted'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fa4b882dd65bc7369a0f7c72bee00e89
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fa4b882dd65bc7369a0f7c72bee00e89
+      - code: RV-MCP-F-000023
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-alerts-events-list
+        lines: 80-95
+        claim_type: fact
+        claim: >-
+          Lists alert history newest first (`state_before` to `state_after`, `metric_value`, `threshold_breached`, and
+          `error_message` on failed checks), omitting checks that changed nothing and supporting an optional `kind`
+          filter.
+        quote: '            `metric_value` and `threshold_breached` at each check, and `error_message` on failed checks. Checks that'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a58e0b6a94b8af6f7d731b1ddd0d305b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a58e0b6a94b8af6f7d731b1ddd0d305b
+      - code: RV-MCP-F-000025
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-alerts-get
+        lines: 96-109
+        claim_type: fact
+        claim: >-
+          Returns a single alert's configuration, `state`, `consecutive_failures`, last checked/notified timestamps, and
+          `destinations` (type, target with secrets removed, and `hog_function_ids`).
+        quote: '            last checked and last notified, and its `destinations` (type, target with secrets removed, and the'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-53189c7797ae180ce9b291c319f79db9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-53189c7797ae180ce9b291c319f79db9
+      - code: RV-MCP-F-000027
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-alerts-list
+        lines: 110-124
+        claim_type: fact
+        claim: >-
+          Lists project alerts newest first, optionally filtered by `scanner_id`, returning configuration, `state`
+          (`not_firing`, `firing`, `pending_resolve`, `errored`, `snoozed`, or `broken`), `last_checked_at`,
+          `next_check_at`, and `last_notified_at`.
+        quote: '            alert returns its configuration plus its current `state` (`not_firing`, `firing`, `pending_resolve`,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d2ca16162370b5b18df530f2732a464b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d2ca16162370b5b18df530f2732a464b
+      - code: RV-UI-F-000694
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerAlertCreateModal.tsx
+        symbol: ScannerAlertCreateModalContent
+        lines: 47-134
+        claim_type: control
+        claim: 'The ''New alert'' creation wizard has four steps: ''Configure'', ''Set trigger'', ''Notify'', and ''Review''.'
+        quote: title="New alert"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ed6081e396c77edb22dfdfe1e83e4dbc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ed6081e396c77edb22dfdfe1e83e4dbc
+      - code: RV-UI-F-000698
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerAlertCreateModal.tsx
+        symbol: ScannerAlertReview
+        lines: 136-183
+        claim_type: control
+        claim: >-
+          The alert review step displays 'Name', 'Type' ('Every matching observation' or 'Metric threshold'), 'Watches',
+          'Fires when', and 'Notifies'.
+        quote: 'value: alertForm.kind === ''match'' ? ''Every matching observation'' : ''Metric threshold'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6b195240dcad752f3aacdca1aa37de88
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6b195240dcad752f3aacdca1aa37de88
+      - code: RV-UI-F-000699
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerAlertCreateModal.tsx
+        symbol: ScannerAlertReview
+        lines: 136-183
+        claim_type: fact
+        claim: >-
+          Match alerts fire on 'every matching observation, bundled into one notification per minute', while metric
+          alerts fire when average score or matching observation count is at or below/above the threshold over 24 hours
+          (for 1 day) or N days.
+        quote: '? ''every matching observation, bundled into one notification per minute'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6b195240dcad752f3aacdca1aa37de88
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6b195240dcad752f3aacdca1aa37de88
+      - code: RV-UI-F-000714
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerAlertForm.tsx
+        symbol: ScannerAlertKindPicker
+        lines: 33-59
+        claim_type: input
+        claim: >-
+          ScannerAlertKindPicker lets users choose between 'match' ('Every matching observation',
+          data-attr='vision-alert-kind-match') and 'metric' ('Metric threshold', data-attr='vision-alert-kind-metric').
+        quote: 'label: ''Every matching observation'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f982f0e6b6921c6a7c5e7eef7e91b28e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f982f0e6b6921c6a7c5e7eef7e91b28e
+      - code: RV-UI-F-000719
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerAlertForm.tsx
+        symbol: ScannerAlertTrigger
+        lines: 135-266
+        claim_type: default
+        claim: >-
+          Both match and metric scanner alerts expose quiet hours configuration ('scheduleRestriction') defaulting the
+          team timezone to 'UTC' when unset.
+        quote: teamTimezone={currentTeam?.timezone ?? 'UTC'}
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7d186cdb42510af426283cc573b2165d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7d186cdb42510af426283cc573b2165d
+      - code: RV-UI-F-000720
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerAlertForm.tsx
+        symbol: ScannerAlertTrigger
+        lines: 135-266
+        claim_type: fact
+        claim: >-
+          Non-metric ('match') scanner alerts send one bundled notification per minute covering every new matching
+          observation rather than one message per match.
+        quote: You get one bundled notification per minute covering every new matching observation, so a burst
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7d186cdb42510af426283cc573b2165d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7d186cdb42510af426283cc573b2165d
+      - code: RV-UI-F-000721
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerAlertForm.tsx
+        symbol: ScannerAlertTrigger
+        lines: 135-266
+        claim_type: input
+        claim: >-
+          Metric scanner alerts ('kind === metric') allow selecting metric 'count' ('number of matching observations')
+          or 'avg_score' ('average score'), direction 'above' ('at or above') or 'below' ('at or below'), a numeric
+          'threshold', and 'windowDays'.
+        quote: '{ value: ''avg_score'', label: ''average score'' },'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7d186cdb42510af426283cc573b2165d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7d186cdb42510af426283cc573b2165d
+      - code: RV-UI-F-000722
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerAlertForm.tsx
+        symbol: ScannerAlertTrigger
+        lines: 135-266
+        claim_type: limit
+        claim: >-
+          Metric scanner alert advanced options bound N-of-M noise reduction ('datapointsToAlarm' and
+          'evaluationPeriods') between 1 and 10 checks, and allow 'cooldownMinutes' with a minimum of 0 (no cooldown).
+        quote: <LemonInput type="number" min={1} max={10} value={value} onChange={onChange} />
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7d186cdb42510af426283cc573b2165d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7d186cdb42510af426283cc573b2165d
+      - code: RV-UI-F-000723
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerAlertForm.tsx
+        symbol: WINDOW_OPTIONS
+        lines: 16-22
+        claim_type: input
+        claim: Metric alert rolling window options are 1 (24 hours), 3 (3 days), 7 (7 days), 14 (14 days), and 30 (30 days).
+        quote: '{ value: 1, label: ''24 hours'' },'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-abbff388c605fc8d96a7f41eca8dd7a6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-abbff388c605fc8d96a7f41eca8dd7a6
+      - code: RV-UI-F-000724
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerAlertNotifications.tsx
+        symbol: ScannerAlertNotifications
+        lines: 12-90
+        claim_type: branch
+        claim: >-
+          When 'autoSavesDestinations' is enabled, adding or removing destinations saves automatically and pending
+          destinations display the tooltip 'Not added yet. If it stays pending, save the alert to add it.'
+        quote: >-
+          ? 'Each destination receives every notification this alert sends. Added and removed destinations save
+          automatically.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b8c90dc7356f616ff896761d69b883b4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b8c90dc7356f616ff896761d69b883b4
+      - code: RV-UI-F-000726
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerAlertNotifications.tsx
+        symbol: ScannerAlertNotifications
+        lines: 12-90
+        claim_type: input
+        claim: >-
+          Scanner alert notifications support configuring Slack destinations (integration picker with retry on failure
+          and channel input) and webhook URL destinations.
+        quote: 'url={urlInput ? { input: urlInput, value: webhookUrl, onChange: setWebhookUrl } : undefined}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b8c90dc7356f616ff896761d69b883b4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b8c90dc7356f616ff896761d69b883b4
+      - code: RV-UI-F-000732
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerAlertStateTag.tsx
+        symbol: ScannerAlertStateTag
+        lines: 5-24
+        claim_type: branch
+        claim: >-
+          Enabled 'match' alerts display 'Active', while enabled metric alerts display 'Firing', 'Snoozed', 'Errored',
+          'Broken', or 'Not firing' by default based on 'alert.state'.
+        quote: if (alert.kind === 'match') {
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-01d2ea7f1436d424e9ecdf54db8b0e98
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-01d2ea7f1436d424e9ecdf54db8b0e98
+      - code: RV-UI-F-001354
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/scannerAlertFormLogic.ts
+        symbol: scannerAlertFormLogic
+        lines: 165-266
+        claim_type: guard
+        claim: >-
+          Form validation requires a non-whitespace name ('Enter an alert name.') and requires a non-null threshold when
+          kind is 'metric' ('Enter a threshold.'), and validates scheduleRestriction.blocked_windows via
+          findQuietHoursIssues before submission.
+        quote: 'threshold: kind === ''metric'' && threshold === null ? ''Enter a threshold.'' : undefined,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7a050401eca7589a294bcf68cb6d4562
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7a050401eca7589a294bcf68cb6d4562
+      - code: RV-UI-F-001359
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/scannerAlertNotificationLogic.ts
+        symbol: scannerAlertNotificationLogic
+        lines: 150-399
+        claim_type: guard
+        claim: >-
+          Disables adding a notification with 'Enter a webhook URL' for webhooks without a URL, 'Connect Slack first'
+          when no Slack integration exists, or 'Select a Slack channel' when no channel is selected.
+        quote: 'return webhookUrl ? undefined : ''Enter a webhook URL'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fd7d7b3c393787b20b74c18a8d16a435
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fd7d7b3c393787b20b74c18a8d16a435
+      - code: RV-UI-F-001362
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/scannerAlertNotificationLogic.ts
+        symbol: scannerAlertNotificationLogic
+        lines: 150-399
+        claim_type: port
+        claim: >-
+          Creates Slack or Webhook alert destinations via visionAlertsDestinationsCreate (auto-saving immediately when
+          editing an existing alert) and retains failed notifications in pendingNotifications with an error toast.
+        quote: return visionAlertsDestinationsCreate(projectId, alertId, payload)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fd7d7b3c393787b20b74c18a8d16a435
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fd7d7b3c393787b20b74c18a8d16a435
+      - code: RV-API-F-000018
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: _BROKEN_ERRORED_BASE_DATA
+        lines: 32-39
+        claim_type: schema
+        claim: >-
+          Broken and errored vision alert notification payloads include alert_id, alert_name, scanner_id, scanner_name,
+          consecutive_failures, and alert_url.
+        quote: '    "consecutive_failures": "{event.properties.consecutive_failures}",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-17b2e18d5ab38338d31013ab51d8cdb5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-17b2e18d5ab38338d31013ab51d8cdb5
+      - code: RV-API-F-000021
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: _PRODUCT_LABEL
+        lines: 12-12
+        claim_type: fact
+        claim: Replay Vision alert destinations use the product label "replay vision alert".
+        quote: _PRODUCT_LABEL = "replay vision alert"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a88f4e9ef07a7059b9c5145cea8d58ce
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a88f4e9ef07a7059b9c5145cea8d58ce
+      - code: RV-API-F-000022
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: _QUESTION_DETAIL
+        lines: 43-43
+        claim_type: schema
+        claim: >-
+          Replay Vision alert destination notifications include a "Question" detail populated from
+          {event.properties.scanner_question_mrkdwn}.
+        quote: _QUESTION_DETAIL = ("Question", "{event.properties.scanner_question_mrkdwn}")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5472485868ae7b1ea87b625638174e56
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5472485868ae7b1ea87b625638174e56
+      - code: RV-API-F-000029
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: EventKind
+        lines: 9-9
+        claim_type: schema
+        claim: 'Vision alert destinations support five event kinds: firing, resolved, broken, errored, and match.'
+        quote: EventKind = Literal["firing", "resolved", "broken", "errored", "match"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-924275ff881c2a790f1d72a9cdba77aa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-924275ff881c2a790f1d72a9cdba77aa
+      - code: RV-API-F-000030
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: MATCH_EVENT_KINDS
+        lines: 163-163
+        claim_type: fact
+        claim: Match-based Replay Vision alerts use only the match event kind.
+        quote: 'MATCH_EVENT_KINDS: tuple[EventKind, ...] = ("match",)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b88f89bf8edf55daa9e01d3ae671491b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b88f89bf8edf55daa9e01d3ae671491b
+      - code: RV-API-F-000032
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: VISION_ALERT_EVENT_IDS
+        lines: 165-165
+        claim_type: fact
+        claim: VISION_ALERT_EVENT_IDS exposes the tuple of event_id values from EVENT_KIND_CONFIG.values().
+        quote: VISION_ALERT_EVENT_IDS = tuple(spec.event_id for spec in EVENT_KIND_CONFIG.values())
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-84b5f3edbc2f1bf7481a204a8b301617
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-84b5f3edbc2f1bf7481a204a8b301617
+      - code: RV-API-F-000033
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: VISION_ALERT_SLACK_CONTEXT_ELEMENTS
+        lines: 167-170
+        claim_type: schema
+        claim: Slack notifications for vision alerts render context elements for the scanner name and linked project.
+        quote: '    "Scanner: {event.properties.scanner_name_mrkdwn}",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f157411fb1bf21b61d7789426eee3cb6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f157411fb1bf21b61d7789426eee3cb6
+      - code: RV-API-F-000034
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_destinations.py
+        symbol: VISION_DESTINATION_TYPES
+        lines: 10-10
+        claim_type: fact
+        claim: >-
+          Replay Vision alert notifications support Slack (DestinationType.SLACK) and Webhook (DestinationType.WEBHOOK)
+          destinations.
+        quote: VISION_DESTINATION_TYPES = (DestinationType.SLACK, DestinationType.WEBHOOK)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c40e38f353181a338d34a7d5c4d21dae
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c40e38f353181a338d34a7d5c4d21dae
+      - code: RV-API-F-000035
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_state_machine.py
+        symbol: __all__
+        lines: 44-63
+        claim_type: fact
+        claim: >-
+          alert_state_machine publicly exports MAX_CONSECUTIVE_FAILURES, VISION_ALERT_POLICY, AlertCheckOutcome,
+          AlertSnapshot, AlertState, CheckResult, ControlPlaneOutcome, InvalidTransition, NotificationAction, Outcome,
+          apply_disable, apply_enable, apply_outcome, apply_snooze, apply_threshold_change, apply_unsnooze,
+          apply_user_reset, and evaluate_alert_check.
+        quote: '    "evaluate_alert_check",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bc4f80258c23416747e268f47f2a243b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bc4f80258c23416747e268f47f2a243b
+      - code: RV-API-F-000036
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_state_machine.py
+        symbol: <module>
+        lines: 1-42
+        claim_type: control
+        claim: >-
+          All VisionAlertConfiguration.state and consecutive_failures transitions must pass through the alert state
+          machine (evaluate_alert_check for checks and apply_disable, apply_enable, apply_snooze,
+          apply_threshold_change, apply_unsnooze, apply_user_reset for control-plane actions).
+        quote: '"""Single source of truth for VisionAlertConfiguration state transitions.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4d94cb5fcfa821c25d544ba7d74a31c9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4d94cb5fcfa821c25d544ba7d74a31c9
+      - code: RV-API-F-000037
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_state_machine.py
+        symbol: AlertSnapshot
+        lines: 80-89
+        claim_type: schema
+        claim: >-
+          AlertSnapshot is a frozen class with state, evaluation_periods, datapoints_to_alarm, cooldown_minutes,
+          last_notified_at, snooze_until, consecutive_failures, and recent_events_breached.
+        quote: '    recent_events_breached: tuple[bool, ...]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-eb513357c640cc017b8f261ef0ac1a43
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-eb513357c640cc017b8f261ef0ac1a43
+      - code: RV-API-F-000038
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_state_machine.py
+        symbol: apply_outcome
+        lines: 119-147
+        claim_type: storage
+        claim: >-
+          Applying an alert outcome updates VisionAlertConfiguration state and consecutive_failures and writes a
+          VisionAlertEvent audit row whenever kind is provided, even if state_before equals state_after.
+        quote: '        VisionAlertEvent.objects.create('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ac80dbaf66b47bca0d57ab6b5349e159
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ac80dbaf66b47bca0d57ab6b5349e159
+      - code: RV-API-F-000039
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_state_machine.py
+        symbol: CheckResult
+        lines: 71-77
+        claim_type: schema
+        claim: >-
+          CheckResult is a frozen class with metric_value (float | None), threshold_breached (bool), error_message (str
+          | None = None), is_inconclusive (bool = False), and is_transient_error (bool = False).
+        quote: '    metric_value: float | None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-419adcc2ce006d5bede740b76bdc8187
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-419adcc2ce006d5bede740b76bdc8187
+      - code: RV-API-F-000041
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_state_machine.py
+        symbol: VISION_ALERT_POLICY
+        lines: 68-68
+        claim_type: fact
+        claim: VISION_ALERT_POLICY is initialized as an AlertPolicy() instance.
+        quote: VISION_ALERT_POLICY = AlertPolicy()
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1ae96fb529fe7b8d9473fb807711d6b1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1ae96fb529fe7b8d9473fb807711d6b1
+      - code: RV-API-F-000042
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_utils.py
+        symbol: __all__
+        lines: 21-28
+        claim_type: fact
+        claim: >-
+          alert_utils publicly exports SCHEDULE_INTERVAL_SECONDS, advance_next_check_at, compute_shard_offset_seconds,
+          due_alerts_q, next_allowed_check_at, and observation_url.
+        quote: '    "SCHEDULE_INTERVAL_SECONDS",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-62b22ae8feda535c4761a5ddc7b15f4a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-62b22ae8feda535c4761a5ddc7b15f4a
+      - code: RV-API-F-000043
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_utils.py
+        symbol: compute_shard_offset_seconds
+        lines: 35-40
+        claim_type: schedule
+        claim: >-
+          Vision alert check schedules compute a deterministic shard offset in seconds from alert_id,
+          check_interval_minutes, and SCHEDULE_INTERVAL_SECONDS.
+        quote: 'def compute_shard_offset_seconds(alert_id: UUID, check_interval_minutes: int) -> int:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-edfe41911726b93053bbdcf60b4bb769
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-edfe41911726b93053bbdcf60b4bb769
+      - code: RV-API-F-000045
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_utils.py
+        symbol: next_allowed_check_at
+        lines: 47-71
+        claim_type: schedule
+        claim: >-
+          Alert check scheduling skips blocked windows defined in schedule_restriction using team_timezone, retrying 1
+          day later and falling back to the top of the minute if the scan cap is exceeded.
+        quote: '    allowed_at = scan_next_unblocked_utc(candidate, team_timezone, windows)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6b23779e2d4dc281d9ad70f82d1e5c85
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6b23779e2d4dc281d9ad70f82d1e5c85
+      - code: RV-API-F-000046
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_utils.py
+        symbol: observation_url
+        lines: 43-44
+        claim_type: wiring
+        claim: >-
+          Replay Vision observation deep links resolve to
+          /project/{team_id}/replay-vision/observations/{observation_id}.
+        quote: '    return absolute_uri(f"/project/{team_id}/replay-vision/observations/{observation_id}")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-323072efb9adf1e759c09740ca453fb6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-323072efb9adf1e759c09740ca453fb6
+      - code: RV-API-F-000047
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/alert_utils.py
+        symbol: SCHEDULE_INTERVAL_SECONDS
+        lines: 32-32
+        claim_type: default
+        claim: Replay Vision alert scheduling uses a 60-second base schedule interval (SCHEDULE_INTERVAL_SECONDS = 60).
+        quote: SCHEDULE_INTERVAL_SECONDS = 60
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-60b99de5e06c4e2f67370e4722988fe5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-60b99de5e06c4e2f67370e4722988fe5
+      - code: RV-API-F-000579
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/vision_alerts.py
+        symbol: MAX_ALERTS_PER_TEAM
+        lines: 75-75
+        claim_type: limit
+        claim: Limits teams to a maximum of 20 Vision alerts per team (MAX_ALERTS_PER_TEAM = 20).
+        quote: MAX_ALERTS_PER_TEAM = 20
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cce5d48f713d5976fb89a2e05d25bbe2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cce5d48f713d5976fb89a2e05d25bbe2
+      - code: RV-API-F-000580
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/vision_alerts.py
+        symbol: MAX_DESTINATIONS_PER_ALERT
+        lines: 76-76
+        claim_type: limit
+        claim: Limits each Vision alert to a maximum of 5 notification destinations (MAX_DESTINATIONS_PER_ALERT = 5).
+        quote: MAX_DESTINATIONS_PER_ALERT = 5
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1468d9d8edb4a40e35f699026d6ed696
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1468d9d8edb4a40e35f699026d6ed696
+      - code: RV-API-F-000581
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/vision_alerts.py
+        symbol: UNCAPPED_ALERT_TEAM_IDS
+        lines: 78-80
+        claim_type: limit
+        claim: >-
+          Exempts team IDs listed in the VISION_ALERTS_UNCAPPED_TEAM_IDS environment variable from the per-team alert
+          cap.
+        quote: '    int(t) for x in os.environ.get("VISION_ALERTS_UNCAPPED_TEAM_IDS", "").split(",") if (t := x.strip()).isdigit()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4c9657cd5b3f75eaa89f29f643914bd5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4c9657cd5b3f75eaa89f29f643914bd5
+      - code: RV-API-F-000582
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/vision_alerts.py
+        symbol: VisionAlertConfigurationDetailSerializer
+        lines: 505-511
+        claim_type: schema
+        claim: >-
+          Retrieving a single vision alert returns VisionAlertConfigurationDetailSerializer, which adds the destinations
+          list with credential-bearing URL parts removed.
+        quote: '        fields = [*VisionAlertConfigurationSerializer.Meta.fields, "destinations"]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-28aba140bc9386fef454723b94791f11
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-28aba140bc9386fef454723b94791f11
+      - code: RV-API-F-000583
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/vision_alerts.py
+        symbol: VisionAlertConfigurationDetailSerializer.get_destinations
+        lines: 513-525
+        claim_type: schema
+        claim: >-
+          Alert detail responses include destinations with hog_function_ids, enabled, and redacted destination data for
+          VISION_ALERT_EVENT_IDS.
+        quote: '                "hog_function_ids": list(group.hog_function_ids),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-91de8e3f3ed12ebfbc9b3183bbdd6e60
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-91de8e3f3ed12ebfbc9b3183bbdd6e60
+  - key: sec-scouts-and-reports
+    title: Autonomous scouts, signal reports, and PR links
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-setup-and-drafting
+      - sec-prompts-and-context
+    summary: >-
+      Covers creating trend-watch, root-cause, and experiment variant-analysis scouts, enforcing credit limits before
+      scout-driven scanner activation, viewing scout reports, inbox signal reports, and linked pull requests, and safely
+      deleting scouts.
+    procedures:
+      - code: RV-UI-PR-16
+        id: ui-manage-scouts-and-reports
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Create, monitor, and delete scanner scouts and inspect their filed reports and inbox links in the PostHog web
+          app.
+        entry: Scanner Scouts tab (ScannerScoutsTab) and Self-driving card (vision-self-driving-card)
+        steps:
+          - text: >-
+              Open the scanner's Scouts tab (or the Self-driving card titled "Self-driving" with
+              data-attr="vision-self-driving-card") and verify that project enrollment is active; if enrolled is false,
+              a warning banner notes that scouts are not enabled for the project yet and will not run automatically.
+            facts:
+              - RV-UI-F-000868
+              - RV-UI-F-000872
+              - RV-UI-F-000878
+              - RV-UI-F-000847
+          - text: >-
+              Create a scout from the Scouts tab (gated by getScoutCreateDisabledReason) and optionally supply a webhook
+              URL; adding a webhook URL creates a new Hog function destination via hogFunctionsCreate and links its
+              hog_function_id in output_destinations, showing 'Scout created. Its first report arrives after the next
+              scheduled run.' when both name and webhook delivery succeed.
+            facts:
+              - RV-UI-F-000868
+              - RV-UI-F-001540
+              - RV-UI-F-001531
+          - text: >-
+              View the latest report summary in the "Latest scout report" card header, or expand a scout row
+              (data-attr="vision-scout-row-expand") to load its reports table (or see a 'Run now' prompt if none exist,
+              or retry with data-attr="vision-scout-row-reports-retry" on failure).
+            facts:
+              - RV-UI-F-000842
+              - RV-UI-F-000860
+          - text: >-
+              Open a filed report in ScannerScoutReportModal to review its timezone-aware timestamps, markdown body, and
+              charts in read-only mode, then click 'Open in inbox' (data-attr="vision-scout-report-open-inbox") to
+              navigate to urls.inboxReport('reports', openedReport.report_id).
+            facts:
+              - RV-UI-F-000855
+              - RV-UI-F-000858
+          - text: >-
+              Click the scout delete button (data-attr="vision-scout-row-delete") and confirm deletion to permanently
+              stop scheduled runs while keeping already-filed reports in the inbox; if clearing the webhook fails, the
+              toast 'The scout is gone, but its webhook destination is still in Data pipelines.' appears.
+            facts:
+              - RV-UI-F-000861
+              - RV-UI-F-001529
+        facts:
+          - RV-UI-F-000868
+          - RV-UI-F-000872
+          - RV-UI-F-000878
+          - RV-UI-F-000847
+          - RV-UI-F-001540
+          - RV-UI-F-001531
+          - RV-UI-F-000842
+          - RV-UI-F-000860
+          - RV-UI-F-000855
+          - RV-UI-F-000858
+          - RV-UI-F-000861
+          - RV-UI-F-001529
+      - code: RV-API-PR-35
+        id: api-create-and-configure-scouts
+        surface: api
+        surface_code: API
+        goal: >-
+          Create and configure template-based scanner scouts and enforce credit limits when enabling scout-driven
+          scanners via the REST API.
+        entry: ScannerScoutViewSet (ScannerScoutCreateSerializer) and ScannerScoutTemplateSerializer
+        steps:
+          - text: >-
+              Inspect available scout templates from ScannerScoutTemplateSerializer (default_name, cron in project
+              timezone, and body): experiment scanners offer Variant Analysis, Daily Digest, Trend Watch, New Issues,
+              and Scratch, while summarizer scanners offer Daily Digest, Weekly Themes, New Issues, and Scratch.
+            facts:
+              - RV-API-F-000300
+              - RV-API-F-001670
+              - RV-API-F-001671
+              - RV-API-F-001683
+          - text: >-
+              Note default cron schedules and naming phrases: Root Cause, Weekly Themes, and Trend Watch default to
+              weekly Monday 09:00 UTC ("0 9 * * 1"), while other templates default to daily 09:00 UTC ("0 9 * * *"),
+              with default display name phrases such as daily digest, trend watch, new issue watch, custom scout, root
+              cause, weekly themes, and variant analysis.
+            facts:
+              - RV-API-F-001664
+              - RV-API-F-001678
+              - RV-API-F-001679
+              - RV-API-F-001681
+          - text: >-
+              Create or update a scout through ScannerScoutViewSet (requiring ReplayVisionCloudOnly and
+              ScoutDataAccessPermission) without passing files or suggestion_id; the response returns created (False if
+              updating an existing scout of the same name) and config (SignalScoutConfigSerializer), and unedited scouts
+              whose body matches the rendered template are claimed at version 1 for automatic template refresh before
+              each run.
+            facts:
+              - RV-API-F-000302
+              - RV-API-F-000297
+              - RV-API-F-000292
+              - RV-API-F-000293
+              - RV-API-F-001661
+              - RV-API-F-001662
+          - text: >-
+              When a scout creates or enables a scanner, ensure credit_limit is set rather than calling a manual scan
+              (which raises PermissionDenied); scouts cannot enable a scanner without a credit_limit and cannot clear
+              credit_limit (must raise it or set enabled: false).
+            facts:
+              - RV-API-F-001692
+              - RV-API-F-001691
+              - RV-API-F-001697
+        facts:
+          - RV-API-F-000300
+          - RV-API-F-001670
+          - RV-API-F-001671
+          - RV-API-F-001683
+          - RV-API-F-001664
+          - RV-API-F-001678
+          - RV-API-F-001679
+          - RV-API-F-001681
+          - RV-API-F-000302
+          - RV-API-F-000297
+          - RV-API-F-000292
+          - RV-API-F-000293
+          - RV-API-F-001661
+          - RV-API-F-001662
+          - RV-API-F-001692
+          - RV-API-F-001691
+          - RV-API-F-001697
+      - code: RV-API-PR-36
+        id: api-inspect-scout-reports-and-stats
+        surface: api
+        surface_code: API
+        goal: >-
+          Retrieve scout reports, self-driving PR and report stats, and observation-linked inbox signal reports via the
+          REST API.
+        entry: >-
+          ScannerScoutReportViewSet, GET /vision/scanners/:id/self_driving_stats/, and
+          ReplayObservationViewSet.signal_reports
+        steps:
+          - text: >-
+              List scout reports for a scanner via ScannerScoutReportViewSet.list (enforcing ReplayVisionCloudOnly and
+              ScoutDataAccessPermission), which returns up to MAX_REPORTS = 50 reports newest first.
+            facts:
+              - RV-API-F-000556
+              - RV-API-F-000557
+              - RV-API-F-000558
+          - text: >-
+              Retrieve a single scout report via ScannerScoutReportViewSet.retrieve (404 NotFound if missing or on
+              another scanner); ScoutReportSerializer returns report_id, skill_name, filed_at, title, markdown summary
+              (opening with a one-line takeaway and up to three impact-ordered bullets, or 'Nothing notable' when
+              quiet), and charts rendered by ReportChartsField.
+            facts:
+              - RV-API-F-000559
+              - RV-API-F-000560
+              - RV-API-F-000554
+              - RV-API-F-001665
+              - RV-API-F-001666
+          - text: >-
+              Call GET /vision/scanners/:id/self_driving_stats/ to fetch signals_emitted, reports_contributed,
+              prs_opened, prs_merged, reports, and pull_requests (each link list capped at MAX_SELF_DRIVING_LINKS).
+            facts:
+              - RV-API-F-000543
+          - text: >-
+              Query ReplayObservationViewSet.signal_reports on an observation (bypassing list filtering) to retrieve the
+              Signals inbox reports (ObservationSignalReportSerializer) that the observation's emitted signals were
+              grouped into, ordered newest first.
+            facts:
+              - RV-API-F-000227
+              - RV-API-F-000246
+        facts:
+          - RV-API-F-000556
+          - RV-API-F-000557
+          - RV-API-F-000558
+          - RV-API-F-000559
+          - RV-API-F-000560
+          - RV-API-F-000554
+          - RV-API-F-001665
+          - RV-API-F-001666
+          - RV-API-F-000543
+          - RV-API-F-000227
+          - RV-API-F-000246
+      - code: RV-MCP-PR-12
+        id: mcp-list-observation-signal-reports
+        surface: mcp
+        surface_code: MCP
+        goal: >-
+          List Signals inbox reports grouped from a Replay Vision observation's emitted signals using the PostHog MCP
+          tool.
+        entry: vision-observations-signal-reports-list
+        steps:
+          - text: >-
+              Call the vision-observations-signal-reports-list MCP tool for an observation to list the Signals inbox
+              reports its emitted signals were grouped into, ordered newest first (returns empty if the scanner does not
+              emit signals or grouping has not occurred).
+            facts:
+              - RV-MCP-F-000054
+        facts:
+          - RV-MCP-F-000054
+    unsupported_surfaces: []
+    refs:
+      - code: RV-API-F-000300
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanner_scouts.py
+        symbol: ScannerScoutTemplateSerializer
+        lines: 81-87
+        claim_type: schema
+        claim: >-
+          Exposes default_name (initial name in the create form), cron (default run schedule as a cron expression in the
+          project timezone), and body (scout instructions rendered for the scanner).
+        quote: '    cron = serializers.CharField(help_text="The default run schedule, as a cron expression in the project timezone.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c1ef5f474acc08586faf40149c2148d7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c1ef5f474acc08586faf40149c2148d7
+      - code: RV-API-F-000560
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scout_reports.py
+        symbol: ScoutReportSerializer
+        lines: 31-47
+        claim_type: schema
+        claim: >-
+          ScoutReportSerializer returns `report_id`, `skill_name`, `filed_at` (start time of the filing run), `title`
+          (empty string if unset), `summary` (markdown, empty string if unset), and `charts` (`ReportChartsField`).
+        quote: '    summary = serializers.CharField(help_text="The report body, as markdown. Empty when the scout left it unset.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1df88859f547b88070abd8ef3289975f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1df88859f547b88070abd8ef3289975f
+      - code: RV-API-F-001664
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_templates.py
+        symbol: _DEFAULT_NAME_PHRASES
+        lines: 544-552
+        claim_type: default
+        claim: >-
+          Scout templates default to the display name phrases `daily digest`, `trend watch`, `new issue watch`, `custom
+          scout`, `root cause`, `weekly themes`, and `variant analysis`.
+        quote: '    ScoutTemplateKey.NEW_ISSUES: "new issue watch",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fc148317b62035a6374786dca52fd010
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fc148317b62035a6374786dca52fd010
+      - code: RV-API-F-001665
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_templates.py
+        symbol: _DEFAULT_QUIET_VERDICT
+        lines: 68-68
+        claim_type: default
+        claim: >-
+          When a scout finds nothing notable, it still files a report opening with the verdict `Nothing notable`
+          followed by a short coverage line naming what was read and what it showed.
+        quote: >-
+          _DEFAULT_QUIET_VERDICT = 'When nothing clears the bar, still file the report: open with the verdict `Nothing
+          notable`, then a short coverage line naming what you read and what it showed ("42 observations across 30
+          sessions, distributions steady").'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f5fb124ea39ac359dfa9b6e4f6aded9f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f5fb124ea39ac359dfa9b6e4f6aded9f
+      - code: RV-API-F-001666
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_templates.py
+        symbol: _DEFAULT_REPORT_SHAPE
+        lines: 70-71
+        claim_type: default
+        claim: >-
+          Default scout reports open with a one-line takeaway followed by at most three bullets ordered by impact, each
+          stating what changed, why it matters, evidence-backed cause/investigation, and next action.
+        quote: '- Open with the takeaway in one line, then at most three bullets ordered by impact.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9a75bfc141c080f936862ff5a5a33253
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9a75bfc141c080f936862ff5a5a33253
+      - code: RV-API-F-001670
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_templates.py
+        symbol: _TEMPLATE_KEYS_BY_TYPE
+        lines: 252-287
+        claim_type: fact
+        claim: >-
+          Experiment scanners offer Variant Analysis, Daily Digest, Trend Watch, New Issues, and Scratch scout
+          templates.
+        quote: '    ScannerType.EXPERIMENT: ['
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-31500fbfa181684dcfd47be6b6f0b4b3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-31500fbfa181684dcfd47be6b6f0b4b3
+      - code: RV-API-F-001671
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_templates.py
+        symbol: _TEMPLATE_KEYS_BY_TYPE
+        lines: 252-287
+        claim_type: fact
+        claim: Summarizer scanners offer Daily Digest, Weekly Themes, New Issues, and Scratch scout templates.
+        quote: '    ScannerType.SUMMARIZER: ['
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-31500fbfa181684dcfd47be6b6f0b4b3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-31500fbfa181684dcfd47be6b6f0b4b3
+      - code: RV-API-F-001678
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_templates.py
+        symbol: SCANNER_SCOUT_CRON
+        lines: 17-17
+        claim_type: schedule
+        claim: Daily scanner scout templates default to the cron schedule "0 9 * * *" (09:00 UTC daily).
+        quote: SCANNER_SCOUT_CRON = "0 9 * * *"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-51e0ddecaf2adab04b695f86e6a93ed2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-51e0ddecaf2adab04b695f86e6a93ed2
+      - code: RV-API-F-001679
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_templates.py
+        symbol: SCANNER_SCOUT_WEEKLY_CRON
+        lines: 20-20
+        claim_type: schedule
+        claim: Weekly scanner scout templates default to the cron schedule "0 9 * * 1" (09:00 UTC every Monday).
+        quote: SCANNER_SCOUT_WEEKLY_CRON = "0 9 * * 1"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-abdbfd6e963392baede8d10f754df36f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-abdbfd6e963392baede8d10f754df36f
+      - code: RV-API-F-001681
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_templates.py
+        symbol: scout_templates_for
+        lines: 559-578
+        claim_type: schedule
+        claim: >-
+          Root Cause, Weekly Themes, and Trend Watch scout templates default to the weekly Monday 09:00 cron ("0 9 * *
+          1"), while other templates default to the daily 09:00 cron ("0 9 * * *").
+        quote: '                cron=SCANNER_SCOUT_WEEKLY_CRON if key in _WEEKLY_TEMPLATES else SCANNER_SCOUT_CRON,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-91eb9bb1d1ef6aa8570f576ff45f04df
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-91eb9bb1d1ef6aa8570f576ff45f04df
+      - code: RV-API-F-001683
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_templates.py
+        symbol: ScoutTemplateKey
+        lines: 29-36
+        claim_type: schema
+        claim: >-
+          `ScoutTemplateKey` defines seven template choices: `variant-analysis` ("Variant analysis"), `daily-digest`
+          ("Daily digest"), `root-cause` ("Root cause"), `weekly-themes` ("Weekly themes"), `trend-watch` ("Trend
+          watch"), `new-issues` ("New issue watch"), and `scratch` ("Start from scratch").
+        quote: 'class ScoutTemplateKey(models.TextChoices):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6d510a0f90db6b6e84ad0c8a1cdb8778
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6d510a0f90db6b6e84ad0c8a1cdb8778
+      - code: RV-API-F-001691
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_writes.py
+        symbol: CREDIT_LIMIT_NOT_CLEARABLE
+        lines: 31-34
+        claim_type: error
+        claim: >-
+          Scouts cannot clear a scanner's `credit_limit`; they must raise the limit instead or set `enabled: false` to
+          stop the scanner.
+        quote: '"Scouts cannot remove a scanner''s credit limit. Raise the limit instead, or set "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b4aad6811e5b873d16370f6a30b53f5c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b4aad6811e5b873d16370f6a30b53f5c
+      - code: RV-API-F-001692
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_writes.py
+        symbol: CREDIT_LIMIT_REQUIRED_TO_ENABLE
+        lines: 36-39
+        claim_type: error
+        claim: Scouts cannot enable a scanner that has no `credit_limit` set.
+        quote: '"Set a credit limit before you enable this scanner. It has none, and an enabled scanner with "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cf50aaa57df8e033877ea2498c5c787d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cf50aaa57df8e033877ea2498c5c787d
+      - code: RV-API-F-001697
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_writes.py
+        symbol: refuse_scout_scanner_scan
+        lines: 42-44
+        claim_type: guard
+        claim: >-
+          Scout callers receive `PermissionDenied` when attempting to start a manual scan, and must create or enable a
+          scanner with a `credit_limit` instead.
+        quote: raise PermissionDenied("Scouts cannot start manual scans. Create or enable a scanner with a credit limit.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0b5eecb27d5d9b8d90f5429d6ed321d2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0b5eecb27d5d9b8d90f5429d6ed321d2
+      - code: RV-MCP-F-000054
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-observations-signal-reports-list
+        lines: 359-374
+        claim_type: fact
+        claim: >-
+          Lists Signals inbox reports that an observation's emitted signals were grouped into, newest first (empty if
+          the scanner does not emit signals or grouping has not occurred).
+        quote: '            List the Signals inbox reports that a replay vision observation''s emitted signals were grouped into, newest'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f0c73c53efd02f90ac6d82b7869403de
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f0c73c53efd02f90ac6d82b7869403de
+      - code: RV-UI-F-000842
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerScoutCard.tsx
+        symbol: CardHeader
+        lines: 34-46
+        claim_type: fact
+        claim: Scanner scout card header displays the title "Latest scout report" alongside optional meta and actions.
+        quote: '                <span className="whitespace-nowrap text-sm font-medium">Latest scout report</span>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7e7d68bee2cc3c14258e43eda9d5d39f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7e7d68bee2cc3c14258e43eda9d5d39f
+      - code: RV-UI-F-000847
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerScoutCard.tsx
+        symbol: ScannerScoutCard
+        lines: 50-230
+        claim_type: guard
+        claim: >-
+          When enrolled is false, the card displays a warning banner stating that scouts are not enabled for the project
+          yet and will not run automatically.
+        quote: '                    Scouts aren''t enabled for this project yet, so this scanner''s scouts won''t run automatically.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-33a7ab9054962df1b99af0575ca3aa30
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-33a7ab9054962df1b99af0575ca3aa30
+      - code: RV-UI-F-000855
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerScoutReportModal.tsx
+        symbol: <module>
+        lines: 1-20
+        claim_type: fact
+        claim: >-
+          ScannerScoutReportModal shows a read-only, in-place view of a single filed scout report (with timezone-aware
+          timestamps, markdown body, and placed report charts), while report status remains owned by the Signals inbox.
+        quote: '/** One filed report, read in place. Deliberately not the full record: the inbox owns status,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e8dd0ef876f1bea61f09ebc90b25b001
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e8dd0ef876f1bea61f09ebc90b25b001
+      - code: RV-UI-F-000858
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerScoutReportModal.tsx
+        symbol: ScannerScoutReportModal
+        lines: 22-108
+        claim_type: port
+        claim: >-
+          Once loaded, ScannerScoutReportModal renders an 'Open in inbox' button
+          (data-attr='vision-scout-report-open-inbox') navigating to urls.inboxReport('reports',
+          openedReport.report_id).
+        quote: to={urls.inboxReport('reports', openedReport.report_id)}
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6e3124def4710fc153cafc65634862b0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6e3124def4710fc153cafc65634862b0
+      - code: RV-UI-F-000860
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerScoutRow.tsx
+        symbol: ScannerScoutRow
+        lines: 29-247
+        claim_type: branch
+        claim: >-
+          Expanding a scout row (data-attr='vision-scout-row-expand') displays a loading skeleton, a retry button on
+          load failure (data-attr='vision-scout-row-reports-retry'), a 'Run now' prompt when no reports exist, or a
+          table of filed reports with 'View report' buttons (data-attr='vision-scout-row-report').
+        quote: No reports filed yet. The first arrives after the next scheduled run.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5a446d78e3bdd4ea4fc39aa4f507bd72
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5a446d78e3bdd4ea4fc39aa4f507bd72
+      - code: RV-UI-F-000861
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerScoutRow.tsx
+        symbol: ScannerScoutRow
+        lines: 29-247
+        claim_type: control
+        claim: >-
+          Clicking the scout delete button (data-attr='vision-scout-row-delete') opens a confirmation dialog stating
+          that deletion stops scheduled runs permanently while already-filed reports remain in the inbox.
+        quote: >-
+          'This stops its scheduled runs permanently and cannot be undone. Reports it already filed stay in your
+          inbox.',
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5a446d78e3bdd4ea4fc39aa4f507bd72
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5a446d78e3bdd4ea4fc39aa4f507bd72
+      - code: RV-UI-F-000868
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerScoutsTab.tsx
+        symbol: <module>
+        lines: 1-105
+        claim_type: fact
+        claim: >-
+          The scanner's Scouts tab manages scheduled scout agents that read new scanner observations and file reports,
+          with scout creation gated by getScoutCreateDisabledReason.
+        quote: '/** The scanner''s scouts: scheduled agents that read its new observations and file a report to the'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-517a78f67c94b334314ff0b61cc1373d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-517a78f67c94b334314ff0b61cc1373d
+      - code: RV-UI-F-000872
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerScoutsTab.tsx
+        symbol: ScannerScoutsTab
+        lines: 107-230
+        claim_type: guard
+        claim: >-
+          Displays a warning banner when enrolled is false stating that scouts are not enabled for the project yet and
+          scheduled runs will not occur.
+        quote: Scouts aren't enabled for this project yet, so any scout you set up here won't run on its schedule.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-730e7a8ab732674cf72b8f6214965dbe
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-730e7a8ab732674cf72b8f6214965dbe
+      - code: RV-UI-F-000878
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerSelfDrivingCard.tsx
+        symbol: CardShell
+        lines: 45-54
+        claim_type: fact
+        claim: >-
+          Renders the self-driving section inside a card titled "Self-driving" with
+          data-attr="vision-self-driving-card".
+        quote: <span className="text-sm font-medium">Self-driving</span>
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-622b28b7c26e782d67a639dd778ff8d2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-622b28b7c26e782d67a639dd778ff8d2
+      - code: RV-UI-F-001529
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/scannerScoutLogic.ts
+        symbol: scannerScoutLogic
+        lines: 390-1102
+        claim_type: error
+        claim: >-
+          When deleting a scout succeeds but clearing its webhook destination fails, the UI displays the warning toast
+          'The scout is gone, but its webhook destination is still in Data pipelines.'.
+        quote: lemonToast.warning('The scout is gone, but its webhook destination is still in Data pipelines.')
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-590a90819bc0e9c16dfe71d5b5969bf6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-590a90819bc0e9c16dfe71d5b5969bf6
+      - code: RV-UI-F-001531
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/scannerScoutLogic.ts
+        symbol: scannerScoutLogic
+        lines: 390-1102
+        claim_type: fact
+        claim: >-
+          When a scout is created and both its display name and webhook delivery succeed, the UI shows the success toast
+          'Scout created. Its first report arrives after the next scheduled run.' (or a partial-success toast directing
+          the user to settings if either failed).
+        quote: '? ''Scout created. Its first report arrives after the next scheduled run.'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-590a90819bc0e9c16dfe71d5b5969bf6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-590a90819bc0e9c16dfe71d5b5969bf6
+      - code: RV-UI-F-001540
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/scannerScoutLogic.ts
+        symbol: scannerScoutLogic
+        lines: 390-1102
+        claim_type: port
+        claim: >-
+          Adding a webhook URL to a scout without an existing webhook creates a new Hog function destination via
+          hogFunctionsCreate and links its hog_function_id in output_destinations.
+        quote: boundId = (await hogFunctionsCreate(String(projectId), payload)).id
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-590a90819bc0e9c16dfe71d5b5969bf6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-590a90819bc0e9c16dfe71d5b5969bf6
+      - code: RV-API-F-000227
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: ReplayObservationViewSet
+        lines: 1070-1145
+        claim_type: limit
+        claim: >-
+          ReplayObservationViewSet caps filtered `previous_observation_id`/`next_observation_id` neighbor ID scanning at
+          `NEIGHBOR_SCAN_LIMIT = 5000` and bypasses list filtering on `retrieve` and `signal_reports` actions.
+        quote: '    NEIGHBOR_SCAN_LIMIT = 5000'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ecbb46bb81bafa77cb876ca0de6d44d0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ecbb46bb81bafa77cb876ca0de6d44d0
+      - code: RV-API-F-000246
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: ReplayObservationViewSet.signal_reports
+        lines: 1294-1315
+        claim_type: fact
+        claim: >-
+          Returns the inbox reports (`ObservationSignalReportSerializer`) that the observation's emitted signals were
+          grouped into, ordered newest first.
+        quote: '        """The inbox reports this observation''s emitted signals were grouped into, newest first."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a07de976e735fdf5e6d31a6f2abd346d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a07de976e735fdf5e6d31a6f2abd346d
+      - code: RV-API-F-000292
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanner_scouts.py
+        symbol: ScannerScoutCreateResponseSerializer
+        lines: 72-78
+        claim_type: schema
+        claim: >-
+          Response includes a created boolean field, which is False when a scout of that name already existed and the
+          supplied config was applied to it.
+        quote: '        help_text="False when a scout of this name already existed and the supplied config was applied to it."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ee47cfb855a88952599552cf57d7af56
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ee47cfb855a88952599552cf57d7af56
+      - code: RV-API-F-000293
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanner_scouts.py
+        symbol: ScannerScoutCreateResponseSerializer
+        lines: 72-78
+        claim_type: schema
+        claim: >-
+          Response includes a config field serialized by SignalScoutConfigSerializer containing the scout's
+          configuration and recorded source.
+        quote: '    config = SignalScoutConfigSerializer(help_text="The scout''s config, including the source recorded for it.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ee47cfb855a88952599552cf57d7af56
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ee47cfb855a88952599552cf57d7af56
+      - code: RV-API-F-000297
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanner_scouts.py
+        symbol: ScannerScoutCreateSerializer.get_fields
+        lines: 61-69
+        claim_type: schema
+        claim: >-
+          Removes `files` and `suggestion_id` from `ScannerScoutCreateSerializer` so scanner scout creation does not
+          accept file bundles or Signals scout suggestion IDs.
+        quote: '        fields.pop("files", None)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ea4b0e0ed00a47322be564913b35ee3d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ea4b0e0ed00a47322be564913b35ee3d
+      - code: RV-API-F-000302
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanner_scouts.py
+        symbol: ScannerScoutViewSet
+        lines: 90-108
+        claim_type: guard
+        claim: >-
+          Requires ReplayVisionCloudOnly and ScoutDataAccessPermission permissions and uses
+          ScannerScoutCreateSerializer.
+        quote: '    permission_classes = [ReplayVisionCloudOnly, ScoutDataAccessPermission]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fc53c972e268fe6c75cd3c6b68bf5935
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fc53c972e268fe6c75cd3c6b68bf5935
+      - code: RV-API-F-000543
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ScannerSelfDrivingStatsSerializer
+        lines: 2710-2729
+        claim_type: port
+        claim: >-
+          `GET /vision/scanners/:id/self_driving_stats/` returns `signals_emitted`, `reports_contributed`, `prs_opened`,
+          `prs_merged`, `reports` (at most `MAX_SELF_DRIVING_LINKS`), and `pull_requests` (at most
+          `MAX_SELF_DRIVING_LINKS`).
+        quote: '    """Response of GET /vision/scanners/:id/self_driving_stats/."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-865321d44bcc15a5cbd22a8674d1246b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-865321d44bcc15a5cbd22a8674d1246b
+      - code: RV-API-F-000553
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scout_reports.py
+        symbol: <module>
+        lines: 1-18
+        claim_type: wiring
+        claim: >-
+          `scout_reports` integrates `ReplayVisionCloudOnly`, `ScoutDataAccessPermission`,
+          `scanner_for_recording_derived_read`, `SCOUT_SOURCE_PRODUCT`, and `products.signals.backend.facade` (`api`,
+          `scout_reports`).
+        quote: from products.replay_vision.backend.scanner_access import scanner_for_recording_derived_read
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4c6c193ee96b47f0bc9f1bf1ae7843e6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4c6c193ee96b47f0bc9f1bf1ae7843e6
+      - code: RV-API-F-000554
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scout_reports.py
+        symbol: ReportChartsField
+        lines: 23-28
+        claim_type: schema
+        claim: >-
+          ReportChartsField delegates chart rendering to `signals_scout_reports.render_report_charts` and exposes
+          OpenAPI array schema items from `signals_scout_reports.REPORT_CHART_SCHEMA`.
+        quote: '        return signals_scout_reports.render_report_charts(value)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-64503824f6345d7056fdfda7ac4ce510
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-64503824f6345d7056fdfda7ac4ce510
+      - code: RV-API-F-000556
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scout_reports.py
+        symbol: ScannerScoutReportViewSet
+        lines: 50-74
+        claim_type: guard
+        claim: ScannerScoutReportViewSet enforces `ReplayVisionCloudOnly` and `ScoutDataAccessPermission` permissions.
+        quote: '    permission_classes = [ReplayVisionCloudOnly, ScoutDataAccessPermission]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-62f41185c04a71aa895b923ecff3bf3d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-62f41185c04a71aa895b923ecff3bf3d
+      - code: RV-API-F-000557
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scout_reports.py
+        symbol: ScannerScoutReportViewSet
+        lines: 50-74
+        claim_type: limit
+        claim: >-
+          ScannerScoutReportViewSet limits returned scout reports per scanner to `MAX_REPORTS = 50` and resolves the
+          scanner via `scanner_for_recording_derived_read`.
+        quote: '    MAX_REPORTS = 50'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-62f41185c04a71aa895b923ecff3bf3d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-62f41185c04a71aa895b923ecff3bf3d
+      - code: RV-API-F-000558
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scout_reports.py
+        symbol: ScannerScoutReportViewSet.list
+        lines: 76-84
+        claim_type: port
+        claim: Lists scout reports filed by the scanner's scouts, newest first, capped at MAX_REPORTS.
+        quote: '        description="Reports filed by this scanner''s scouts, newest first.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7f26ddeabad81aa3b313c6ac63d4dc6f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7f26ddeabad81aa3b313c6ac63d4dc6f
+      - code: RV-API-F-000559
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scout_reports.py
+        symbol: ScannerScoutReportViewSet.retrieve
+        lines: 86-98
+        claim_type: port
+        claim: >-
+          Retrieves one scout report by ID for the scanner and returns 404 NotFound if the report does not exist or
+          belongs to another scanner.
+        quote: '    def retrieve(self, request: Request, pk: str, **kwargs: object) -> Response:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-01099e9f25c52b62ceedbd4d3237ca49
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-01099e9f25c52b62ceedbd4d3237ca49
+      - code: RV-API-F-000691
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/enqueue_claims.py
+        symbol: <module>
+        lines: 1-23
+        claim_type: guard
+        claim: >-
+          On-demand scan in-flight caps are fail-open backpressure guardrails rather than billing limits, taking an
+          atomic claim before the apply workflow starts.
+        quote: 'starts and decays once the row exists. Fail-open: the caps are backpressure guardrails, not billing.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4fef87e48eea253c930e6051512082c2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4fef87e48eea253c930e6051512082c2
+      - code: RV-API-F-000752
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/facade/workflow_scan_limits.py
+        symbol: MAX_SELF_SERVE_WORKFLOW_SCAN_RATE_CAP_PER_DAY
+        lines: 9-9
+        claim_type: limit
+        claim: >-
+          Maximum self-serve daily rate cap per workflow scan (`MAX_SELF_SERVE_WORKFLOW_SCAN_RATE_CAP_PER_DAY`) is 500
+          (`WORKFLOW_SCAN_RATE_CAP_PER_DAY * 5`).
+        quote: MAX_SELF_SERVE_WORKFLOW_SCAN_RATE_CAP_PER_DAY = WORKFLOW_SCAN_RATE_CAP_PER_DAY * 5
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a126f782816f2964da4381e9fa06f54e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a126f782816f2964da4381e9fa06f54e
+      - code: RV-API-F-000753
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/facade/workflow_scan_limits.py
+        symbol: MAX_SELF_SERVE_WORKFLOW_SCAN_TEAM_RATE_CAP_PER_DAY
+        lines: 10-10
+        claim_type: limit
+        claim: >-
+          Maximum self-serve daily team-wide workflow scan rate cap
+          (`MAX_SELF_SERVE_WORKFLOW_SCAN_TEAM_RATE_CAP_PER_DAY`) is 2500 (`WORKFLOW_SCAN_TEAM_RATE_CAP_PER_DAY * 5`).
+        quote: MAX_SELF_SERVE_WORKFLOW_SCAN_TEAM_RATE_CAP_PER_DAY = WORKFLOW_SCAN_TEAM_RATE_CAP_PER_DAY * 5
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e0783194e4c0b67f4a589b682181979a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e0783194e4c0b67f4a589b682181979a
+      - code: RV-API-F-000754
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/facade/workflow_scan_limits.py
+        symbol: WORKFLOW_SCAN_RATE_CAP_PER_DAY
+        lines: 7-7
+        claim_type: default
+        claim: Default daily rate cap per workflow-triggered Replay Vision scan (`WORKFLOW_SCAN_RATE_CAP_PER_DAY`) is 100.
+        quote: WORKFLOW_SCAN_RATE_CAP_PER_DAY = 100
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5dd5a169b0da164fdcc6778c1afc6484
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5dd5a169b0da164fdcc6778c1afc6484
+      - code: RV-API-F-000755
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/facade/workflow_scan_limits.py
+        symbol: WORKFLOW_SCAN_TEAM_RATE_CAP_PER_DAY
+        lines: 8-8
+        claim_type: default
+        claim: >-
+          Default daily team-wide workflow-triggered Replay Vision scan rate cap (`WORKFLOW_SCAN_TEAM_RATE_CAP_PER_DAY`)
+          is 500.
+        quote: WORKFLOW_SCAN_TEAM_RATE_CAP_PER_DAY = 500
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4aa81b6ca419cd93d10cb83f5b2d7b76
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4aa81b6ca419cd93d10cb83f5b2d7b76
+      - code: RV-API-F-001657
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_source.py
+        symbol: SCOUT_SOURCE_PRODUCT
+        lines: 6-6
+        claim_type: wiring
+        claim: Replay Vision scouts use SignalSourceProduct.REPLAY_VISION.value as their Signals source product identifier.
+        quote: SCOUT_SOURCE_PRODUCT = SignalSourceProduct.REPLAY_VISION.value
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d4f84709fb7026caf3c881fc60f992e1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d4f84709fb7026caf3c881fc60f992e1
+      - code: RV-API-F-001658
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_template_history.py
+        symbol: <module>
+        lines: 1-8
+        claim_type: guard
+        claim: >-
+          Legacy scouts created before templates moved to the backend are claimed for template sync only if their text
+          (with scanner ID replaced by `{scanner_id}`) matches a closed set of historical template hashes.
+        quote: replaced by `{scanner_id}`, hashes to one of these. Generated from each revision of `scannerScout.ts` in git
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d115d81fd4503290a6e443a420e25c06
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d115d81fd4503290a6e443a420e25c06
+      - code: RV-API-F-001660
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_template_sync.py
+        symbol: <module>
+        lines: 1-24
+        claim_type: fact
+        claim: >-
+          Before each scout run, an unedited template-claimed scout whose text still matches its last-written hash is
+          updated to the latest template text as a new skill version, whereas scouts edited by a user keep their custom
+          text.
+        quote: version. A scout someone has edited no longer matches, so it keeps their text.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e9f2b3d9c8157132426495e484df3a5e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e9f2b3d9c8157132426495e484df3a5e
+      - code: RV-API-F-001661
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_template_sync.py
+        symbol: claim_template_scout
+        lines: 56-63
+        claim_type: storage
+        claim: >-
+          claim_template_scout registers a new scout (at version 1) for automatic template updates only when its
+          template_key is synced and its body matches the rendered template verbatim.
+        quote: '    if key is None or render_template_body(key, str(scanner.id), scanner.scanner_type) != body:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-da347c049fe47547e4a1868fca53e9f5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-da347c049fe47547e4a1868fca53e9f5
+      - code: RV-API-F-001662
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_template_sync.py
+        symbol: refresh_template_scout
+        lines: 110-118
+        claim_type: wiring
+        claim: >-
+          Before a scanner scout runs, Signals invokes refresh_template_scout to update claimed, unedited scouts to the
+          latest template text.
+        quote: '    """Signals calls this right before a scanner scout runs, so the run reads the latest template text."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ecc4c0a2ce58bbbf6f051d101b34ae63
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ecc4c0a2ce58bbbf6f051d101b34ae63
+      - code: RV-API-F-001663
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_template_sync.py
+        symbol: TEMPLATE_RECORD_PREFIX
+        lines: 29-29
+        claim_type: storage
+        claim: Synced scanner scout template records are keyed with the prefix "replay_vision_scanner_scout:".
+        quote: TEMPLATE_RECORD_PREFIX = "replay_vision_scanner_scout:"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9bf0acd5c3ffa8a29c0ddd17f9ac9d3f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9bf0acd5c3ffa8a29c0ddd17f9ac9d3f
+  - key: sec-workflow-integrations
+    title: PostHog Workflows scan steps and caps
+    kind: integration
+    status: stable
+    prereqs:
+      - sec-setup-and-drafting
+      - sec-scanner-types-and-outputs
+    summary: >-
+      Covers configuring saved scanners or inline monitor, classifier, scorer, and summarizer steps inside PostHog
+      Workflows, reading structured step outputs, deduplicating with idempotency keys, and enforcing workflow scan caps.
+    procedures:
+      - code: RV-API-PR-37
+        id: api-create-observation-request
+        surface: api
+        surface_code: API
+        goal: >-
+          Start a programmatic or workflow observation scan request for named sessions using a saved scanner or inline
+          configuration.
+        entry: POST /vision/requests/
+        steps:
+          - text: >-
+              Ensure the request targets the project's main environment (not a child environment), AI data processing is
+              approved (is_ai_data_processing_approved), and the caller has editor access on the saved replay_scanner or
+              for inline scans.
+            facts:
+              - RV-API-F-000138
+              - RV-API-F-000136
+              - RV-API-F-000130
+              - RV-API-F-000135
+          - text: >-
+              Send POST /vision/requests/ with a non-empty session_ids list (each ID up to 200 characters, deduplicated
+              in order) and pass either scanner_id or inline (scanner_type, scanner_config, model), or configure a
+              workflow scan setup with type="scanner" or an inline type (prompt, plus tags for classifier and scale for
+              scorer).
+            facts:
+              - RV-API-F-000114
+              - RV-API-F-000113
+              - RV-API-F-000737
+              - RV-API-F-001052
+          - text: >-
+              Optionally pass idempotency_key (max 200 characters) to deduplicate retries for the same caller, reference
+              (max 200 characters, default ""), and wait_for_session_end (default False; set True to defer scans until
+              sessions have been quiet for 35 minutes or 6 hours max).
+            facts:
+              - RV-API-F-000115
+              - RV-API-F-000111
+              - RV-API-F-000112
+              - RV-API-F-001194
+              - RV-API-F-001051
+          - text: >-
+              Handle HTTP 202 for newly created requests, HTTP 200 when matching an existing idempotency_key, or HTTP
+              409 on key conflict or lost read access, while staying within the 60/minute burst and 1000/hour sustained
+              throttles.
+            facts:
+              - RV-API-F-000134
+              - RV-API-F-000116
+              - RV-API-F-000125
+              - RV-API-F-000117
+              - RV-API-F-000118
+              - RV-API-F-000137
+        facts:
+          - RV-API-F-000138
+          - RV-API-F-000136
+          - RV-API-F-000130
+          - RV-API-F-000135
+          - RV-API-F-000114
+          - RV-API-F-000113
+          - RV-API-F-000737
+          - RV-API-F-001052
+          - RV-API-F-000115
+          - RV-API-F-000111
+          - RV-API-F-000112
+          - RV-API-F-001194
+          - RV-API-F-001051
+          - RV-API-F-000134
+          - RV-API-F-000116
+          - RV-API-F-000125
+          - RV-API-F-000117
+          - RV-API-F-000118
+          - RV-API-F-000137
+      - code: RV-API-PR-38
+        id: api-poll-observation-request
+        surface: api
+        surface_code: API
+        goal: >-
+          Poll an observation request to read session states, structured scanner results, and skipped or failed scan
+          reasons.
+        entry: GET /vision/requests/{id}/
+        steps:
+          - text: >-
+              Poll GET /vision/requests/{id}/ using the returned request id (or listen for the
+              $replay_vision_request_completed event) until status transitions from running to completed once all
+              visible sessions settle.
+            facts:
+              - RV-API-F-000119
+              - RV-API-F-000124
+              - RV-API-F-000127
+              - RV-API-F-000132
+              - RV-API-F-001190
+          - text: >-
+              Inspect each entry in sessions for observation_id, scan_outcome, and state ('pending', 'running',
+              'succeeded', 'failed', 'ineligible', 'skipped', or 'lost' if the scan workflow timed out).
+            facts:
+              - RV-API-F-000120
+              - RV-API-F-000121
+              - RV-API-F-000122
+              - RV-API-F-001205
+              - RV-API-F-001207
+          - text: >-
+              Read scanner_result on settled sessions—which returns validated ScannerResult JSON only when the
+              observation succeeded with a non-empty valid result and None otherwise—and inspect failure or skip reasons
+              ('skipped_quota', 'skipped_scanner_limit', 'skipped_limit') for non-succeeding sessions.
+            facts:
+              - RV-API-F-000123
+              - RV-API-F-001178
+              - RV-API-F-001181
+        facts:
+          - RV-API-F-000119
+          - RV-API-F-000124
+          - RV-API-F-000127
+          - RV-API-F-000132
+          - RV-API-F-001190
+          - RV-API-F-000120
+          - RV-API-F-000121
+          - RV-API-F-000122
+          - RV-API-F-001205
+          - RV-API-F-001207
+          - RV-API-F-000123
+          - RV-API-F-001178
+          - RV-API-F-001181
+      - code: RV-MCP-PR-13
+        id: mcp-create-observation-request
+        surface: mcp
+        surface_code: MCP
+        goal: Trigger a Replay Vision observation request from an MCP client for specified sessions.
+        entry: visionRequestsCreate
+        steps:
+          - text: >-
+              Call visionRequestsCreate with project_id and optional session_ids, scanner_id, inline, idempotency_key,
+              reference, and wait_for_session_end fields to send POST /api/projects/{project_id}/vision/requests/.
+            facts:
+              - RV-MCP-F-000237
+        facts:
+          - RV-MCP-F-000237
+    unsupported_surfaces: []
+    refs:
+      - code: RV-API-F-000110
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: <module>
+        lines: 1-55
+        claim_type: fact
+        claim: >-
+          The observation requests API starts programmatic scans for named sessions and returns a single handle to read
+          results back, supporting ProjectSecretAPIKeyAuthentication, API key rate throttling, AI consent enforcement,
+          and scout sandbox write refusal.
+        quote: '"""API for programmatic scan requests: start scans for named sessions and read them back as one handle."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ed168aebf9ae02cfbd85b8a5b50f7573
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ed168aebf9ae02cfbd85b8a5b50f7573
+      - code: RV-API-F-000112
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: CreateObservationRequestSerializer
+        lines: 65-119
+        claim_type: default
+        claim: >-
+          CreateObservationRequestSerializer accepts an optional wait_for_session_end boolean (default False) that holds
+          scans until every session has been quiet for 35 minutes (or scans as-is after 6 hours); live-session
+          observations cannot be replaced later.
+        quote: '    wait_for_session_end = serializers.BooleanField('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7079c436ecc551ef72a107a8e04b92d0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7079c436ecc551ef72a107a8e04b92d0
+      - code: RV-API-F-000113
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: CreateObservationRequestSerializer
+        lines: 65-119
+        claim_type: guard
+        claim: >-
+          CreateObservationRequestSerializer requires passing either scanner_id (UUID of a saved scanner) or inline
+          (InlineScanConfigSerializer), and raises ValidationError("Pass either `scanner_id` or `inline`.") if both or
+          neither are provided.
+        quote: '            raise ValidationError("Pass either `scanner_id` or `inline`.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7079c436ecc551ef72a107a8e04b92d0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7079c436ecc551ef72a107a8e04b92d0
+      - code: RV-API-F-000115
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: CreateObservationRequestSerializer
+        lines: 65-119
+        claim_type: input
+        claim: >-
+          CreateObservationRequestSerializer accepts an optional idempotency_key string (max length 200) so retrying
+          with the same key returns the first request instead of starting new scans or charging twice.
+        quote: '    idempotency_key = serializers.CharField('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7079c436ecc551ef72a107a8e04b92d0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7079c436ecc551ef72a107a8e04b92d0
+      - code: RV-API-F-000117
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestPSAKTeamBurstThrottle
+        lines: 203-205
+        claim_type: limit
+        claim: >-
+          ObservationRequestPSAKTeamBurstThrottle limits team-level Project Secret API Key burst requests under scope
+          "replay_vision_observation_request_psak_team_burst" to 60/minute.
+        quote: '    scope = "replay_vision_observation_request_psak_team_burst"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-83e5e96749ba88638f17a9524076c5eb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-83e5e96749ba88638f17a9524076c5eb
+      - code: RV-API-F-000118
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestPSAKTeamSustainedThrottle
+        lines: 208-210
+        claim_type: limit
+        claim: >-
+          ObservationRequestPSAKTeamSustainedThrottle limits team-level Project Secret API Key sustained requests under
+          scope "replay_vision_observation_request_psak_team_sustained" to 1000/hour.
+        quote: '    scope = "replay_vision_observation_request_psak_team_sustained"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e6981551915ca90263b60e6bb665ff1d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e6981551915ca90263b60e6bb665ff1d
+      - code: RV-API-F-000119
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestSerializer
+        lines: 168-185
+        claim_type: schema
+        claim: >-
+          ObservationRequestSerializer returns id (UUID for polling GET /vision/requests/{id}/), status
+          (ObservationRequestStatus.choices, 'completed' once every session has settled), scanner_id (nullable UUID,
+          shared hidden scanner for inline questions or null if nothing could start), reference, created_at, and
+          sessions.
+        quote: '    id = serializers.UUIDField(help_text="Request ID. Poll `GET /vision/requests/{id}/` with it.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-06515f054d122e81da357a653ba4c3c0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-06515f054d122e81da357a653ba4c3c0
+      - code: RV-API-F-000120
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestSessionSerializer
+        lines: 122-152
+        claim_type: schema
+        claim: >-
+          ObservationRequestSessionSerializer exposes observation_id (UUID string or null before an observation exists)
+          and scanner_result (null until the session succeeds).
+        quote: '    def get_observation_id(self, session: RequestSession) -> str | None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-314dc1ab18f2dd5d229977c8a00ff384
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-314dc1ab18f2dd5d229977c8a00ff384
+      - code: RV-API-F-000122
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestSessionSerializer
+        lines: 122-152
+        claim_type: schema
+        claim: >-
+          ObservationRequestSessionSerializer exposes state (RequestSessionState.choices: 'pending', 'running',
+          'succeeded', 'failed', 'ineligible', 'skipped', 'lost').
+        quote: '        choices=RequestSessionState.choices,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-314dc1ab18f2dd5d229977c8a00ff384
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-314dc1ab18f2dd5d229977c8a00ff384
+      - code: RV-API-F-000124
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestStatus
+        lines: 60-62
+        claim_type: schema
+        claim: >-
+          ObservationRequestStatus defines two observation request status values: "running" ("Running") and "completed"
+          ("Completed").
+        quote: '    RUNNING = "running", "Running"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6528ae3e10bfa24809336e92e8285b58
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6528ae3e10bfa24809336e92e8285b58
+      - code: RV-API-F-000127
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestViewSet
+        lines: 213-297
+        claim_type: schema
+        claim: >-
+          ObservationRequestViewSet.retrieve returns HTTP 200 with ObservationRequestSerializer for the team-scoped
+          ReplayObservationRequest, skipping object-level access checks for project secret API key calls.
+        quote: '    def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-54b8954fc91db6c33c4f60ca6b8fc9c9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-54b8954fc91db6c33c4f60ca6b8fc9c9
+      - code: RV-API-F-000133
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestViewSet._render
+        lines: 262-280
+        claim_type: schema
+        claim: >-
+          Observation request responses return `id`, `status` (`COMPLETED` or `RUNNING`), `scanner_id`, `reference`,
+          `created_at`, and `sessions`.
+        quote: '"status": ObservationRequestStatus.COMPLETED if completed else ObservationRequestStatus.RUNNING,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e6a8ca65aef9f2f7240f8a70f903a7be
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e6a8ca65aef9f2f7240f8a70f903a7be
+      - code: RV-API-F-000134
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestViewSet.create
+        lines: 299-375
+        claim_type: branch
+        claim: >-
+          Creating an observation request returns HTTP `202` when newly created, HTTP `200` when matching an existing
+          `idempotency_key`, and HTTP `409` on idempotency key conflict or lost read access.
+        quote: self._render(observation_request), status=status.HTTP_202_ACCEPTED if created else status.HTTP_200_OK
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f2080313457969dae8b074fbe3d41689
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f2080313457969dae8b074fbe3d41689
+      - code: RV-API-F-000135
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestViewSet.create
+        lines: 299-375
+        claim_type: guard
+        claim: >-
+          Creating an observation request accepts either `scanner_id` or `inline` (`scanner_type`, `scanner_config`,
+          `model`); non-service callers using `inline` require `editor` access on `replay_scanner`.
+        quote: raise PermissionDenied("Asking an inline question requires edit access to the project's scanners.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f2080313457969dae8b074fbe3d41689
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f2080313457969dae8b074fbe3d41689
+      - code: RV-API-F-000737
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/facade/api.py
+        symbol: parse_workflow_scan_setup
+        lines: 72-97
+        claim_type: input
+        claim: >-
+          Parses a workflow step scan setup dict accepting either `type="scanner"` with a UUID `scanner_id` or an inline
+          type in `INLINE_SCAN_TYPES` with `prompt` (plus `tags` for `classifier` and `scale` for `scorer`).
+        quote: '    if setup["type"] == "scanner":'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8657fccd847529239927393db3863bc5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8657fccd847529239927393db3863bc5
+      - code: RV-API-F-001051
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/replay_observation_request.py
+        symbol: ReplayObservationRequest
+        lines: 14-74
+        claim_type: guard
+        claim: >-
+          ReplayObservationRequest enforces uniqueness of (team, idempotency_key) when idempotency_key is non-null via
+          constraint rvor_team_idempotency_key_unique.
+        quote: '                name="rvor_team_idempotency_key_unique",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8562e196d966f6613d3e511e1eb99b98
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8562e196d966f6613d3e511e1eb99b98
+      - code: RV-API-F-001052
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/replay_observation_request.py
+        symbol: ReplayObservationRequest
+        lines: 14-74
+        claim_type: limit
+        claim: >-
+          ReplayObservationRequest limits each session_ids entry, idempotency_key, and reference to 200 characters, and
+          source to 32 characters.
+        quote: '    session_ids = ArrayField(models.CharField(max_length=200), help_text="Session recording ids, in request order.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8562e196d966f6613d3e511e1eb99b98
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8562e196d966f6613d3e511e1eb99b98
+      - code: RV-API-F-001053
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/replay_observation_request.py
+        symbol: ReplayObservationRequest
+        lines: 14-74
+        claim_type: schema
+        claim: >-
+          ReplayObservationRequest tracks programmatic scan requests with team, nullable scanner, session_ids,
+          start_outcomes ({session_id, scan_outcome} list), idempotency_key, reference, source, created_by,
+          wait_for_session_end, inline_config, created_at, started_at, session_end_checked_at, and completed_at.
+        quote: '    start_outcomes = models.JSONField('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8562e196d966f6613d3e511e1eb99b98
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8562e196d966f6613d3e511e1eb99b98
+      - code: RV-API-F-001178
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/observation_requests.py
+        symbol: _FAILURE_REASONS
+        lines: 663-672
+        claim_type: error
+        claim: >-
+          Failed scans report specific customer-facing reasons for PROVIDER_TRANSIENT, PROVIDER_REJECTED,
+          RASTERIZATION_FAILED, VALIDATION_FAILED, INFRA_TRANSIENT, INTERNAL_ERROR, ORPHANED, and PII_DETECTED.
+        quote: >-
+          FailureKind.PII_DETECTED: "The AI's answer included personal data the scan didn't ask for, so it wasn't
+          kept.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-154f7942be93a77aea504e769a63bffb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-154f7942be93a77aea504e769a63bffb
+      - code: RV-API-F-001181
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/observation_requests.py
+        symbol: _SKIPPED_REASONS
+        lines: 641-645
+        claim_type: error
+        claim: >-
+          Skipped sessions report specific reasons for 'skipped_quota' (org Replay Vision credits used up),
+          'skipped_scanner_limit' (scanner credit limit reached), and 'skipped_limit' (too many scans running).
+        quote: >-
+          "skipped_quota": "Your organization's Replay Vision credits for this period are used up, so the session wasn't
+          scanned.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3795f6533acbef76fed774467778eda9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3795f6533acbef76fed774467778eda9
+      - code: RV-API-F-001188
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/observation_requests.py
+        symbol: <module>
+        lines: 1-50
+        claim_type: guard
+        claim: >-
+          Programmatic observation requests target named sessions with either a saved scanner or an inline question
+          using the same quota, caps, and deduplication rules as scanner endpoints; callers are responsible for checking
+          consent and access.
+        quote: A request points either a saved scanner or an inline question at named sessions, through the same
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-feb43fc1c37744060dc9eb148f11c41f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-feb43fc1c37744060dc9eb148f11c41f
+      - code: RV-API-F-001189
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/observation_requests.py
+        symbol: complete_settled_requests
+        lines: 457-515
+        claim_type: fact
+        claim: >-
+          complete_settled_requests announces completion before stamping completed_at, so a crash between the two can
+          cause a destination to receive a request completion event twice.
+        quote: tick rather than never; a destination can therefore see a request complete twice. Open requests are
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f1f0bdf81879c7c5821f9d1ebd3a54cc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f1f0bdf81879c7c5821f9d1ebd3a54cc
+      - code: RV-API-F-001190
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/observation_requests.py
+        symbol: COMPLETED_EVENT
+        lines: 54-54
+        claim_type: fact
+        claim: >-
+          Uses `$replay_vision_request_completed` as the event name emitted when a programmatic observation request
+          completes.
+        quote: COMPLETED_EVENT = "$replay_vision_request_completed"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e6e8277f90a51332932f04e9ab2c11c8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e6e8277f90a51332932f04e9ab2c11c8
+      - code: RV-API-F-001192
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/observation_requests.py
+        symbol: create_observation_request
+        lines: 152-227
+        claim_type: default
+        claim: >-
+          wait_for_session_end defaults to False; when True, no scans start immediately and start_waiting_requests
+          defers starting them until every session has gone quiet.
+        quote: 'wait_for_session_end: bool = False,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-aeaf5bbd8cb304c3ebdb56f0ac8940e6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-aeaf5bbd8cb304c3ebdb56f0ac8940e6
+      - code: RV-API-F-001194
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/observation_requests.py
+        symbol: create_observation_request
+        lines: 152-227
+        claim_type: guard
+        claim: >-
+          A repeated idempotency_key returns the original request untouched for the same caller, or raises
+          IdempotencyKeyConflict for a different caller.
+        quote: 'caller: another one gets `IdempotencyKeyConflict`, never a request it may not be allowed to read.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-aeaf5bbd8cb304c3ebdb56f0ac8940e6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-aeaf5bbd8cb304c3ebdb56f0ac8940e6
+      - code: RV-API-F-001205
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/observation_requests.py
+        symbol: RequestSessionState
+        lines: 88-98
+        claim_type: fact
+        claim: >-
+          RequestSessionState.LOST ('lost') indicates a session started but never settled before the scan workflow's
+          timeout expired.
+        quote: '    LOST = "lost", "Lost"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-aa46b924ceecd433cf390fb802aa0a3a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-aa46b924ceecd433cf390fb802aa0a3a
+      - code: RV-API-F-001207
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/observation_requests.py
+        symbol: RequestSessionState
+        lines: 88-98
+        claim_type: schema
+        claim: >-
+          RequestSessionState defines seven session states: 'pending' ('Pending'), 'running' ('Running'), 'succeeded'
+          ('Succeeded'), 'failed' ('Failed'), 'ineligible' ('Ineligible'), 'skipped' ('Skipped'), and 'lost' ('Lost').
+        quote: 'class RequestSessionState(models.TextChoices):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-aa46b924ceecd433cf390fb802aa0a3a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-aa46b924ceecd433cf390fb802aa0a3a
+      - code: RV-API-F-001838
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/complete_observation_requests.py
+        symbol: <module>
+        lines: 1-9
+        claim_type: fact
+        claim: >-
+          Observation request completion starts waiting scan requests once their sessions have ended, and completes and
+          announces settled requests.
+        quote: '"""Starts waiting scan requests whose sessions have ended, then completes and announces the settled ones."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-af4471235561667bef4e0c10e67bc963
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-af4471235561667bef4e0c10e67bc963
+      - code: RV-MCP-F-000237
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionRequestsCreate
+        lines: 688-722
+        claim_type: port
+        claim: >-
+          Sends `POST /api/projects/{project_id}/vision/requests/` forwarding optional `session_ids`, `scanner_id`,
+          `inline`, `idempotency_key`, `reference`, and `wait_for_session_end` fields.
+        quote: '            path: `/api/projects/${encodeURIComponent(String(projectId))}/vision/requests/`,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c65d4c1c025f9c10303571ac0fbf1b73
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c65d4c1c025f9c10303571ac0fbf1b73
+      - code: RV-API-F-000111
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: CreateObservationRequestSerializer
+        lines: 65-119
+        claim_type: default
+        claim: >-
+          CreateObservationRequestSerializer accepts an optional reference string (max length 200, allow_blank=True,
+          default "") that is returned unchanged on the request.
+        quote: '    reference = serializers.CharField('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7079c436ecc551ef72a107a8e04b92d0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7079c436ecc551ef72a107a8e04b92d0
+      - code: RV-API-F-000114
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: CreateObservationRequestSerializer
+        lines: 65-119
+        claim_type: input
+        claim: >-
+          POST /vision/requests/ accepts session_ids as a non-empty list of strings up to MAX_SESSIONS_PER_SCAN items
+          (each up to MAX_SESSION_ID_LENGTH characters), deduplicates session_ids while preserving order, and reports
+          excess scans beyond the in-flight limit or monthly credit quota as skipped rather than failing the request.
+        quote: '    """Body of POST /vision/requests/ - the sessions plus a saved scanner or an inline question."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7079c436ecc551ef72a107a8e04b92d0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7079c436ecc551ef72a107a8e04b92d0
+      - code: RV-API-F-000116
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestBurstThrottle
+        lines: 193-195
+        claim_type: limit
+        claim: >-
+          ObservationRequestBurstThrottle limits burst requests under scope "replay_vision_observation_request_burst" to
+          60/minute.
+        quote: '    scope = "replay_vision_observation_request_burst"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ba23f7ef7582b234654a4239ad37dba1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ba23f7ef7582b234654a4239ad37dba1
+      - code: RV-API-F-000121
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestSessionSerializer
+        lines: 122-152
+        claim_type: schema
+        claim: >-
+          ObservationRequestSessionSerializer extends BulkObserveResultSerializer and exposes scan_outcome
+          (ScanOutcome.choices, nullable while waiting for session end or before scan start).
+        quote: 'class ObservationRequestSessionSerializer(BulkObserveResultSerializer):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-314dc1ab18f2dd5d229977c8a00ff384
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-314dc1ab18f2dd5d229977c8a00ff384
+      - code: RV-API-F-000123
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestSessionSerializer.get_scanner_result
+        lines: 154-165
+        claim_type: guard
+        claim: >-
+          Observation request session `scanner_result` returns validated `ScannerResult` JSON only when the observation
+          exists, has status `SUCCEEDED`, and has a non-empty valid `scanner_result`; otherwise it returns `None`.
+        quote: 'if observation is None or observation.status != ObservationStatus.SUCCEEDED or not observation.scanner_result:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6b9b5cbaecd555df10d7923a37a9c63d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6b9b5cbaecd555df10d7923a37a9c63d
+      - code: RV-API-F-000125
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestSustainedThrottle
+        lines: 198-200
+        claim_type: limit
+        claim: >-
+          ObservationRequestSustainedThrottle limits sustained requests under scope
+          "replay_vision_observation_request_sustained" to 1000/hour.
+        quote: '    scope = "replay_vision_observation_request_sustained"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4c575fa3c2ffd3966f596b76016267f3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4c575fa3c2ffd3966f596b76016267f3
+      - code: RV-API-F-000128
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestViewSet._can_read
+        lines: 377-382
+        claim_type: guard
+        claim: >-
+          Idempotent observation request lookups verify that the caller still has read access to the existing request
+          via `safely_get_queryset`.
+        quote: self.safely_get_queryset(ReplayObservationRequest.objects.unscoped())
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0fce233bf2e4c92e1ac953c8da99a228
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0fce233bf2e4c92e1ac953c8da99a228
+      - code: RV-API-F-000129
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestViewSet._capture_created
+        lines: 392-406
+        claim_type: port
+        claim: >-
+          Creating a new observation request emits the `replay_vision_observation_request_created` event with
+          `auth_method`, `kind` (`scanner` or `inline`), `requested`, `started`, and `has_idempotency_key`, grouped by
+          `organization` and `project`.
+        quote: event="replay_vision_observation_request_created",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-06582d74c04a33bde760d3a7b42be8c8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-06582d74c04a33bde760d3a7b42be8c8
+      - code: RV-API-F-000130
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestViewSet._check_can_scan_with
+        lines: 384-390
+        claim_type: guard
+        claim: >-
+          Non-service callers scanning with a saved scanner must have `editor` access on the scanner object and read
+          access to its targeted experiment.
+        quote: raise PermissionDenied("Scanning with this scanner requires access to its experiment.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3a77a7bec154f38bf4fc7df7dd4a462e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3a77a7bec154f38bf4fc7df7dd4a462e
+      - code: RV-API-F-000131
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestViewSet._readable_sessions
+        lines: 282-293
+        claim_type: guard
+        claim: >-
+          Session rows whose observation is not accessible to the caller via `accessible_observations` are omitted from
+          `sessions` rather than returned blank.
+        quote: return [s for s in sessions if s.observation is None or s.observation.id in readable]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3636160993fb3cc0427abfdbfc5c42da
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3636160993fb3cc0427abfdbfc5c42da
+      - code: RV-API-F-000132
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestViewSet._render
+        lines: 262-280
+        claim_type: guard
+        claim: >-
+          For non-service callers, `sessions` is filtered to readable observations and `status` is determined solely by
+          whether those visible sessions are settled.
+        quote: sessions = self._readable_sessions(progress.sessions)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e6a8ca65aef9f2f7240f8a70f903a7be
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e6a8ca65aef9f2f7240f8a70f903a7be
+      - code: RV-API-F-000136
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestViewSet.create
+        lines: 299-375
+        claim_type: guard
+        claim: >-
+          Creating an observation request requires AI data processing approval (`is_ai_data_processing_approved`);
+          otherwise it raises `ValidationError` with code `AI_CONSENT_REQUIRED_CODE`.
+        quote: code=AI_CONSENT_REQUIRED_CODE,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f2080313457969dae8b074fbe3d41689
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f2080313457969dae8b074fbe3d41689
+      - code: RV-API-F-000137
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestViewSet.get_throttles
+        lines: 227-235
+        claim_type: limit
+        claim: >-
+          Creating an observation request (`create` action) applies four rate-limit throttles:
+          `ObservationRequestBurstThrottle`, `ObservationRequestSustainedThrottle`,
+          `ObservationRequestPSAKTeamBurstThrottle`, and `ObservationRequestPSAKTeamSustainedThrottle`.
+        quote: ObservationRequestBurstThrottle(),
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-139e209ae9ff9778aa4e6af0ca3c1d36
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-139e209ae9ff9778aa4e6af0ca3c1d36
+      - code: RV-API-F-000138
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestViewSet.initial
+        lines: 237-248
+        claim_type: guard
+        claim: >-
+          Scan requests are rejected with a `ValidationError` if called from a child environment (`team.parent_team_id
+          is not None`) rather than the project's main environment.
+        quote: raise ValidationError("Scan requests are only available in the project's main environment.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7dce1df77028de0cce915b16285adeee
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7dce1df77028de0cce915b16285adeee
+      - code: RV-API-F-000139
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestViewSet.initial
+        lines: 237-248
+        claim_type: guard
+        claim: >-
+          Non-service callers must have at least `viewer` access on the `session_recording` resource to access scan
+          requests, or `PermissionDenied` is raised.
+        quote: '"session_recording", required_level="viewer"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7dce1df77028de0cce915b16285adeee
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7dce1df77028de0cce915b16285adeee
+      - code: RV-API-F-000140
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestViewSet.initial
+        lines: 237-248
+        claim_type: guard
+        claim: Creating a scan request (`create` action) refuses Scout sandbox requests via `refuse_scout_scanner_scan`.
+        quote: refuse_scout_scanner_scan(is_scout_sandbox_request(request))
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7dce1df77028de0cce915b16285adeee
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7dce1df77028de0cce915b16285adeee
+      - code: RV-API-F-000141
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestViewSet.safely_get_queryset
+        lines: 255-260
+        claim_type: guard
+        claim: >-
+          Observation requests are scoped to `team_id`, ordered newest-first by `-created_at`, and for non-service
+          callers filtered to readable scanners or inline requests (`scanner__isnull=True`).
+        quote: return queryset.filter(Q(scanner_id__in=readable) | Q(scanner__isnull=True))
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2fb074b953188b849db399d6e6da808d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2fb074b953188b849db399d6e6da808d
+      - code: RV-API-F-000736
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/facade/api.py
+        symbol: parse_workflow_scan_setup
+        lines: 72-97
+        claim_type: error
+        claim: >-
+          Rejects missing, unknown, or invalid workflow step scan configurations with `ObservationRequestRejected(...,
+          "invalid")`.
+        quote: '        raise ObservationRequestRejected("Choose what Replay Vision should do.", "invalid")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8657fccd847529239927393db3863bc5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8657fccd847529239927393db3863bc5
+      - code: RV-API-F-000740
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/facade/api.py
+        symbol: start_workflow_observation_request
+        lines: 195-301
+        claim_type: branch
+        claim: >-
+          Enforces `per_workflow_daily_cap` and `per_team_daily_cap` (returning `"rate_limited"`) and `idempotency_key`
+          uniqueness (`"invalid"`), returning `status="running"` if unsettled or `status="completed"` with `result` if
+          already settled.
+        quote: '    except WorkflowScanCapReached as reached:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ab4ffb15b2560e34f20ab48b7edccd8d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ab4ffb15b2560e34f20ab48b7edccd8d
+      - code: RV-API-F-001048
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/replay_observation_request.py
+        symbol: ObservationRequestSource
+        lines: 8-11
+        claim_type: schema
+        claim: >-
+          ObservationRequestSource defines three allowed request sources: "user", "project_secret_api_key", and
+          "workflow".
+        quote: '    PROJECT_SECRET_API_KEY = "project_secret_api_key", "Project secret API key"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-37523f2ce849c7aba95398db35b7a6e0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-37523f2ce849c7aba95398db35b7a6e0
+      - code: RV-API-F-001177
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/observation_requests.py
+        symbol: _DELIVERY_TIMEOUT_SECONDS
+        lines: 77-77
+        claim_type: limit
+        claim: Sets the internal event delivery timeout to 10 seconds (`_DELIVERY_TIMEOUT_SECONDS`).
+        quote: _DELIVERY_TIMEOUT_SECONDS = 10
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1b1dd942def434bf4f00d964b451c088
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1b1dd942def434bf4f00d964b451c088
+      - code: RV-API-F-001179
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/observation_requests.py
+        symbol: _INELIGIBLE_KINDS_WITH_DETAIL
+        lines: 659-661
+        claim_type: fact
+        claim: Ineligible session reasons for TOO_SHORT, TOO_INACTIVE, and TOO_LONG include extra detail.
+        quote: '{IneligibleSessionKind.TOO_SHORT, IneligibleSessionKind.TOO_INACTIVE, IneligibleSessionKind.TOO_LONG}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f1d2450f434ffcd6fe486d130645d1ba
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f1d2450f434ffcd6fe486d130645d1ba
+      - code: RV-API-F-001182
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/observation_requests.py
+        symbol: _STARTUP_GRACE
+        lines: 105-105
+        claim_type: limit
+        claim: Programmatic observation requests allow a 10-minute startup grace period for unsettled sessions.
+        quote: _STARTUP_GRACE = timedelta(minutes=10)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7cbd434d67e38827b1f459dac7ec15f7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7cbd434d67e38827b1f459dac7ec15f7
+      - code: RV-API-F-001183
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/observation_requests.py
+        symbol: _STEP_ANSWER_BUDGET
+        lines: 595-595
+        claim_type: limit
+        claim: Workflow step resume payloads for observation requests cap the answer size at RESULT_BYTE_CAP minus 512 bytes.
+        quote: _STEP_ANSWER_BUDGET = RESULT_BYTE_CAP - 512
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dc81ad0406ee20bc56e460f6e95e0970
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dc81ad0406ee20bc56e460f6e95e0970

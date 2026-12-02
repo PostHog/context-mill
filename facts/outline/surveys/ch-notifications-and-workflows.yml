@@ -1,0 +1,3055 @@
+key: ch-notifications-and-workflows
+title: Notifications and workflow triggers
+status: stable
+prereqs:
+  - ch-creating-surveys
+intro: >-
+  Route incoming survey responses to messaging tools and webhooks, test and manage notification HogFunctions, and
+  trigger in-app surveys from CDP workflows.
+sections:
+  - key: sec-create-and-copy-notifications
+    title: Send survey responses to Slack, Discord, Teams, or webhooks
+    kind: action
+    status: stable
+    prereqs:
+      - sec-enable-surveys
+      - sec-create-and-launch-survey
+    summary: >-
+      Create survey response notifications for Slack, Discord, Microsoft Teams, or webhooks, or copy existing
+      notifications onto another survey with remapped question placeholders. (Unsupported tabs: API, MCP)
+    procedures:
+      - code: SV-UI-PR-07
+        id: frontend-notifications-cdp-create-notification
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Create a new survey response notification for Slack, Discord, Microsoft Teams, or a custom webhook on a saved
+          survey.
+        entry: >-
+          Survey detail page Notifications tab (/surveys/{survey_id}?tab=notifications), deep link
+          (/surveys/{survey_id}?tab=notifications&notification=add), or the 'Set up notifications' callout banner on an
+          active survey with zero notifications
+        steps:
+          - text: >-
+              Ensure the survey is saved (unsaved surveys disable 'Add notification' with 'Save the survey before adding
+              notifications.'), navigate to the survey's Notifications tab (?tab=notifications), and click 'Add
+              notification'—or click 'Set up notifications' in the callout banner or open
+              ?tab=notifications&notification=add directly—to open the 'Add survey notification' modal.
+            facts:
+              - SV-UI-F-0481
+              - SV-UI-F-0602
+              - SV-UI-F-0627
+              - SV-UI-F-0633
+              - SV-UI-F-0637
+              - SV-UI-F-0638
+              - SV-UI-F-0639
+              - SV-UI-F-0958
+              - SV-UI-F-0960
+          - text: >-
+              Select a 'Destination' (Slack, Discord, Microsoft Teams, or Webhook; defaults to Slack) and fill in the
+              required destination settings: for Slack, select a connected 'Slack workspace' and 'Channel' (and
+              optionally toggle 'Include buttons to view the survey and person'); for Discord or Microsoft Teams, enter
+              a valid HTTP/HTTPS webhook URL; for Webhook, enter a valid HTTP/HTTPS 'Webhook URL', choose an 'HTTP
+              method' (POST, PUT, PATCH, GET, or DELETE), and edit the valid JSON 'JSON body'.
+            facts:
+              - SV-UI-F-0610
+              - SV-UI-F-0613
+              - SV-UI-F-0614
+              - SV-UI-F-0615
+              - SV-UI-F-0617
+              - SV-UI-F-0618
+              - SV-UI-F-0620
+              - SV-UI-F-0622
+              - SV-UI-F-0623
+              - SV-UI-F-0624
+              - SV-UI-F-0919
+              - SV-UI-F-0921
+              - SV-UI-F-0922
+              - SV-UI-F-0936
+              - SV-UI-F-0937
+              - SV-UI-F-0939
+              - SV-UI-F-0941
+              - SV-UI-F-0943
+              - SV-UI-F-0944
+          - text: >-
+              Customize the message template (for Slack, Discord, or Microsoft Teams) using hogTemplate placeholders and
+              optional Quick inserts ('Use suggested format', 'Insert survey name', 'Insert respondent details', or
+              'Insert: <question label>' for non-link questions with an ID), and optionally configure per-question
+              response filters to restrict which completed or partially-completed dismissed responses trigger delivery.
+            facts:
+              - SV-UI-F-0596
+              - SV-UI-F-0597
+              - SV-UI-F-0598
+              - SV-UI-F-0599
+              - SV-UI-F-0600
+              - SV-UI-F-0601
+              - SV-UI-F-0612
+              - SV-UI-F-0616
+              - SV-UI-F-0619
+              - SV-UI-F-0621
+              - SV-UI-F-0625
+              - SV-UI-F-0938
+              - SV-UI-F-0940
+              - SV-UI-F-0942
+          - text: >-
+              Click 'Add notification' to submit the form; PostHog creates an enabled HogFunction scoped to the survey
+              and response filters via the CDP HogFunctions API, reloads the notifications list, closes the modal, and
+              shows a confirmation toast (or displays an inline error on failure).
+            facts:
+              - SV-UI-F-0607
+              - SV-UI-F-0930
+              - SV-UI-F-0953
+              - SV-UI-F-0954
+              - SV-UI-F-0955
+        facts:
+          - SV-UI-F-0481
+          - SV-UI-F-0602
+          - SV-UI-F-0627
+          - SV-UI-F-0633
+          - SV-UI-F-0637
+          - SV-UI-F-0638
+          - SV-UI-F-0639
+          - SV-UI-F-0958
+          - SV-UI-F-0960
+          - SV-UI-F-0610
+          - SV-UI-F-0613
+          - SV-UI-F-0614
+          - SV-UI-F-0615
+          - SV-UI-F-0617
+          - SV-UI-F-0618
+          - SV-UI-F-0620
+          - SV-UI-F-0622
+          - SV-UI-F-0623
+          - SV-UI-F-0624
+          - SV-UI-F-0919
+          - SV-UI-F-0921
+          - SV-UI-F-0922
+          - SV-UI-F-0936
+          - SV-UI-F-0937
+          - SV-UI-F-0939
+          - SV-UI-F-0941
+          - SV-UI-F-0943
+          - SV-UI-F-0944
+          - SV-UI-F-0596
+          - SV-UI-F-0597
+          - SV-UI-F-0598
+          - SV-UI-F-0599
+          - SV-UI-F-0600
+          - SV-UI-F-0601
+          - SV-UI-F-0612
+          - SV-UI-F-0616
+          - SV-UI-F-0619
+          - SV-UI-F-0621
+          - SV-UI-F-0625
+          - SV-UI-F-0938
+          - SV-UI-F-0940
+          - SV-UI-F-0942
+          - SV-UI-F-0607
+          - SV-UI-F-0930
+          - SV-UI-F-0953
+          - SV-UI-F-0954
+          - SV-UI-F-0955
+      - code: SV-UI-PR-09
+        id: frontend-notifications-cdp-copy-notification
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Copy an existing reusable survey notification onto a saved survey with question response placeholders
+          automatically remapped to the target survey.
+        entry: Target survey detail page Notifications tab (/surveys/{survey_id}?tab=notifications)
+        steps:
+          - text: >-
+              Ensure the target survey is saved (unsaved surveys disable 'Copy from existing' with 'Save the survey
+              before copying notifications.') and open the 'Copy from existing' dropdown (shown whenever reusable survey
+              notifications exist or are loading).
+            facts:
+              - SV-UI-F-0628
+              - SV-UI-F-0629
+              - SV-UI-F-0630
+              - SV-UI-F-0631
+              - SV-UI-F-0632
+          - text: >-
+              Select a reusable notification from the dropdown to open the 'Copy survey notification' modal with
+              'Destination' locked to the source destination, '$survey_response_<id>' placeholders positionally remapped
+              to the target survey's non-link questions, and response filters cleared.
+            facts:
+              - SV-UI-F-0602
+              - SV-UI-F-0611
+              - SV-UI-F-0631
+              - SV-UI-F-0924
+              - SV-UI-F-0925
+              - SV-UI-F-0927
+              - SV-UI-F-0957
+          - text: >-
+              Review and adjust the prefilled destination inputs, remapped message template or webhook JSON body, and
+              optional per-question response filters using the 'Available survey placeholders' reference.
+            facts:
+              - SV-UI-F-0616
+              - SV-UI-F-0619
+              - SV-UI-F-0621
+              - SV-UI-F-0624
+              - SV-UI-F-0625
+              - SV-UI-F-0626
+          - text: >-
+              Click 'Create notification' to save a new enabled HogFunction scoped to the target survey's ID and filters
+              via the CDP HogFunctions API, reload the list, and close the modal.
+            facts:
+              - SV-UI-F-0602
+              - SV-UI-F-0607
+              - SV-UI-F-0933
+              - SV-UI-F-0934
+              - SV-UI-F-0935
+              - SV-UI-F-0953
+              - SV-UI-F-0954
+        facts:
+          - SV-UI-F-0628
+          - SV-UI-F-0629
+          - SV-UI-F-0630
+          - SV-UI-F-0631
+          - SV-UI-F-0632
+          - SV-UI-F-0602
+          - SV-UI-F-0611
+          - SV-UI-F-0924
+          - SV-UI-F-0925
+          - SV-UI-F-0927
+          - SV-UI-F-0957
+          - SV-UI-F-0616
+          - SV-UI-F-0619
+          - SV-UI-F-0621
+          - SV-UI-F-0624
+          - SV-UI-F-0625
+          - SV-UI-F-0626
+          - SV-UI-F-0607
+          - SV-UI-F-0933
+          - SV-UI-F-0934
+          - SV-UI-F-0935
+          - SV-UI-F-0953
+          - SV-UI-F-0954
+    unsupported_surfaces:
+      - surface: API
+        label: REST API
+        copy: This feature isn't currently supported on REST API.
+        reason: No code procedure or public fact found on REST API
+      - surface: MCP
+        label: PostHog MCP
+        copy: This feature isn't currently supported on PostHog MCP.
+        reason: No code procedure or public fact found on PostHog MCP
+    refs:
+      - code: SV-UI-F-0481
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyViewRedesign/SurveyViewRedesign.tsx
+        symbol: SurveyNotificationsContent
+        lines: 473-486
+        claim_type: fact
+        claim: >-
+          The survey notifications tab renders notification settings for the current survey with the description 'Get
+          notified whenever a survey result is submitted.'.
+        quote: description="Get notified whenever a survey result is submitted."
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-86f5f6ffdb665a95d62394b5b565ce05
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-86f5f6ffdb665a95d62394b5b565ce05
+      - code: SV-UI-F-0596
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: TemplateEditor
+        lines: 91-125
+        claim_type: fact
+        claim: >-
+          The survey notification message editor uses the 'hogTemplate' language mode with word wrap enabled, minimap
+          and line numbers disabled, and a 200ms quick-suggestions delay.
+        quote: language="hogTemplate"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c06492e5fddcc1b3571c6542b4aac09a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c06492e5fddcc1b3571c6542b4aac09a
+      - code: SV-UI-F-0597
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: MessageFormattingActions
+        lines: 139-178
+        claim_type: branch
+        claim: >-
+          Quick-insert question buttons in the survey notification modal exclude link-type questions
+          (SurveyQuestionType.Link) and questions without an id.
+        quote: >-
+          const applicableQuestions = questions.filter((question) => question.id && question.type !==
+          SurveyQuestionType.Link)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d49d666c191e01461678e3272d093e3f
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d49d666c191e01461678e3272d093e3f
+      - code: SV-UI-F-0598
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: MessageFormattingActions
+        lines: 139-178
+        claim_type: control
+        claim: >-
+          In the survey notification modal's Quick inserts section, the 'Use suggested format' button resets the message
+          template to the default survey message.
+        quote: Use suggested format
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d49d666c191e01461678e3272d093e3f
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d49d666c191e01461678e3272d093e3f
+      - code: SV-UI-F-0599
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: MessageFormattingActions
+        lines: 139-178
+        claim_type: control
+        claim: >-
+          In the survey notification modal's Quick inserts section, the 'Insert survey name' button appends the survey
+          name token to the message template.
+        quote: Insert survey name
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d49d666c191e01461678e3272d093e3f
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d49d666c191e01461678e3272d093e3f
+      - code: SV-UI-F-0600
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: MessageFormattingActions
+        lines: 139-178
+        claim_type: control
+        claim: >-
+          In the survey notification modal's Quick inserts section, the 'Insert respondent details' button appends the
+          respondent details line to the message template.
+        quote: Insert respondent details
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d49d666c191e01461678e3272d093e3f
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d49d666c191e01461678e3272d093e3f
+      - code: SV-UI-F-0601
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: MessageFormattingActions
+        lines: 139-178
+        claim_type: control
+        claim: >-
+          In the survey notification modal's Quick inserts section, each applicable survey question renders an 'Insert:
+          <question label>' button that appends that question's response token to the message template.
+        quote: 'Insert: {getQuestionLabel(question, index)}'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d49d666c191e01461678e3272d093e3f
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d49d666c191e01461678e3272d093e3f
+      - code: SV-UI-F-0602
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: branch
+        claim: >-
+          The SurveyNotificationModal adjusts its title, description, and submit button label by mode: 'Edit survey
+          notification' / 'Save changes' when editing, 'Copy survey notification' / 'Create notification' when copying,
+          and 'Add survey notification' / 'Add notification' when creating a new notification.
+        quote: '? ''Edit survey notification'''
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0607
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          The primary submit button submits the 'survey-notification-form' and is disabled with a reason whenever
+          required notification fields are incomplete or invalid.
+        quote: disabledReason={submitDisabledReason}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0610
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          The 'Destination' select field allows choosing between Slack, Discord, Microsoft Teams, and Webhook
+          destinations.
+        quote: <Field name="destination" label="Destination">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0611
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: guard
+        claim: >-
+          The 'Destination' selector is locked and cannot be changed when editing or copying an existing survey
+          notification.
+        quote: disabled={!!editingNotification || !!copiedNotification}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0612
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: fact
+        claim: >-
+          Survey notifications trigger only when a survey is completed or dismissed after at least one response; closing
+          without answering or leaving the survey open sends nothing.
+        quote: Notifications send when a survey is completed or dismissed after at least one response.
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0613
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: branch
+        claim: >-
+          When 'slack' is selected as the destination and no Slack integration is configured, the modal shows a
+          not-configured banner instead of the workspace and channel selectors.
+        quote: '{!hasSlackIntegration ? ('
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0614
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          For Slack notifications with an available integration, the 'Slack workspace' selector chooses the Slack
+          integration and clears the selected channel whenever the workspace changes.
+        quote: <Field name="slackIntegrationId" label="Slack workspace">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0615
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: Once a Slack workspace is selected, the 'Channel' picker lets the user choose the target Slack channel.
+        quote: <Field name="slackChannel" label="Channel">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0616
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          For Slack notifications, the Slack message template editor lets the user customize the message text with
+          placeholder globals and quick formatting/insert actions.
+        quote: <Field name="slackMessage">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0617
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          For Slack notifications, a toggle switch labeled 'Include buttons to view the survey and person' controls
+          whether action links are attached to Slack messages.
+        quote: label="Include buttons to view the survey and person"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0618
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          When 'discord' is selected as the destination, the 'Discord webhook URL' input accepts a Discord webhook URL
+          (placeholder 'https://discord.com/api/webhooks/...').
+        quote: <Field name="discordWebhookUrl" label="Discord webhook URL">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0619
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          For Discord notifications, the Discord message template editor lets the user customize the message content
+          with placeholder globals and quick-insert formatting actions.
+        quote: <Field name="discordMessage">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0620
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          When 'microsoft-teams' is selected as the destination, the 'Microsoft Teams webhook URL' input accepts the
+          Teams webhook endpoint URL (placeholder 'https://...').
+        quote: <Field name="teamsWebhookUrl" label="Microsoft Teams webhook URL">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0621
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          For Microsoft Teams notifications, the Microsoft Teams message template editor lets the user customize the
+          message content with placeholder globals and quick-insert formatting actions.
+        quote: <Field name="teamsMessage">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0622
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          When 'webhook' is selected as the destination, the 'Webhook URL' input accepts the target endpoint URL
+          (placeholder 'https://...').
+        quote: <Field name="webhookUrl" label="Webhook URL">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0623
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          For webhook notifications, the 'HTTP method' select lets the user choose the HTTP request method from the
+          configured webhook method options.
+        quote: <Field name="webhookMethod" label="HTTP method">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0624
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          For webhook notifications, the 'JSON body' code editor lets the user customize the JSON payload containing
+          trigger status, survey metadata, person context, and per-question answers.
+        quote: <Field name="webhookBody" label="JSON body">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0625
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          The response filters section lets users configure per-question response filter conditions that restrict which
+          survey responses trigger the notification.
+        quote: <Field name="responseFilters">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0626
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: fact
+        claim: >-
+          The modal displays an 'Available survey placeholders' reference generated from the survey's questions and
+          notes that deeper customization is available in the full Hog function editor after creation.
+        quote: <SurveyResponseKeysReference questions={survey.questions} />
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0627
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotifications.tsx
+        symbol: SurveyNotifications
+        lines: 24-216
+        claim_type: guard
+        claim: >-
+          When the survey is unsaved (survey.id === NEW_SURVEY.id), disables the "Add notification" button with the
+          reason "Save the survey before adding notifications.".
+        quote: 'const addDisabledReason = isUnsavedSurvey ? ''Save the survey before adding notifications.'' : undefined'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+      - code: SV-UI-F-0628
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotifications.tsx
+        symbol: SurveyNotifications
+        lines: 24-216
+        claim_type: guard
+        claim: >-
+          When the survey is unsaved (survey.id === NEW_SURVEY.id), disables the "Copy from existing" button with the
+          reason "Save the survey before copying notifications.".
+        quote: 'const copyDisabledReason = isUnsavedSurvey ? ''Save the survey before copying notifications.'' : undefined'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+      - code: SV-UI-F-0629
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotifications.tsx
+        symbol: SurveyNotifications
+        lines: 24-216
+        claim_type: branch
+        claim: >-
+          Hides the "Copy from existing" control when no reusable survey notifications exist and none are currently
+          loading.
+        quote: if (!showCopyControl) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+      - code: SV-UI-F-0630
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotifications.tsx
+        symbol: SurveyNotifications
+        lines: 24-216
+        claim_type: branch
+        claim: >-
+          Renders the "Copy from existing" button (data-attr="survey-copy-notification") in a loading state while
+          reusable survey notifications are loading.
+        quote: if (reusableSurveyNotificationsLoading) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+      - code: SV-UI-F-0631
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotifications.tsx
+        symbol: SurveyNotifications
+        lines: 24-216
+        claim_type: control
+        claim: >-
+          Provides a "Copy from existing" dropdown menu (data-attr="survey-copy-notification") listing reusable
+          notifications by name and description; clicking an item opens the notification modal in 'copy' mode.
+        quote: 'onClick: () => openDialog({ notification: fn, intent: ''copy'' }),'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+      - code: SV-UI-F-0632
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotifications.tsx
+        symbol: SurveyNotifications
+        lines: 24-216
+        claim_type: branch
+        claim: >-
+          When the survey has no notifications, renders an empty-state section titled "Get notified when responses land"
+          describing Slack, Discord, Microsoft Teams, and webhook integrations alongside the "Add notification" and
+          "Copy from existing" actions.
+        quote: if (surveyNotifications.length === 0) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+      - code: SV-UI-F-0633
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotifications.tsx
+        symbol: SurveyNotifications
+        lines: 24-216
+        claim_type: control
+        claim: >-
+          Clicking the "Add notification" button (data-attr="survey-new-notification") opens the survey notification
+          modal to create a new notification.
+        quote: data-attr="survey-new-notification"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+      - code: SV-UI-F-0637
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsCallout.tsx
+        symbol: SurveyNotificationsCallout
+        lines: 10-43
+        claim_type: branch
+        claim: >-
+          Hides the notifications callout unless the survey is saved, has started without an end date, has finished
+          loading notifications, and has zero configured notifications.
+        quote: if (!shouldShow) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3960633928a0077afc480248154a7b5d
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3960633928a0077afc480248154a7b5d
+      - code: SV-UI-F-0638
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsCallout.tsx
+        symbol: SurveyNotificationsCallout
+        lines: 10-43
+        claim_type: control
+        claim: >-
+          Renders a "Set up notifications" primary button in the survey notifications callout banner that opens the
+          survey notification configuration modal.
+        quote: <LemonButton type="primary" size="small" icon={<IconBell />} onClick={() => openDialog()}>
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3960633928a0077afc480248154a7b5d
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3960633928a0077afc480248154a7b5d
+      - code: SV-UI-F-0639
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsList.tsx
+        symbol: surveyNotificationsUrl
+        lines: 20-23
+        claim_type: default
+        claim: >-
+          Builds a survey notifications URL targeting the survey detail route with query parameter tab='notifications'
+          by default plus any additional query params.
+        quote: 'const search = new URLSearchParams({ tab: ''notifications'', ...params }).toString()'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-03eff5b4f1f726486a07cd1e4c384491
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-03eff5b4f1f726486a07cd1e4c384491
+      - code: SV-UI-F-0919
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: WEBHOOK_METHOD_OPTIONS
+        lines: 77-83
+        claim_type: schema
+        claim: >-
+          WEBHOOK_METHOD_OPTIONS exposes the selectable HTTP methods for survey notification webhooks: POST, PUT, PATCH,
+          GET, and DELETE.
+        quote: export const WEBHOOK_METHOD_OPTIONS = [
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-553b359f0155fca418b422687f0dfaa8
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-553b359f0155fca418b422687f0dfaa8
+      - code: SV-UI-F-0921
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: buildWebhookBodyTemplate
+        lines: 226-249
+        claim_type: schema
+        claim: >-
+          The default webhook JSON body template includes event (name, status), survey (id, name, url), person (name,
+          email, url), and responses (array of {question, answer}).
+        quote: 'function buildWebhookBodyTemplate(questions: SurveyQuestionForNotification[]): Record<string, unknown> {'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1e4d27231f20dbe63bf67b3ef19b9347
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1e4d27231f20dbe63bf67b3ef19b9347
+      - code: SV-UI-F-0922
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: buildSurveyNotificationForm
+        lines: 251-269
+        claim_type: default
+        claim: >-
+          New survey notification forms default to destination 'slack', includeSlackButtons: true, webhookMethod:
+          'POST', empty responseFilters, and pre-populated message and webhookBody templates.
+        quote: 'destination: ''slack'','
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-bdc32a751e72f603fe082c6dad94415f
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-bdc32a751e72f603fe082c6dad94415f
+      - code: SV-UI-F-0924
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: remapSurveyResponseProperties
+        lines: 550-591
+        claim_type: schema
+        claim: >-
+          Excludes Link-type questions and questions without an id when computing target '$survey_response_<id>' keys
+          for remapping a copied notification.
+        quote: .filter((question) => question.id && question.type !== SurveyQuestionType.Link)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d39ba3d08899d0f6c883ff4ff4069cda
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d39ba3d08899d0f6c883ff4ff4069cda
+      - code: SV-UI-F-0925
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: remapSurveyResponseProperties
+        lines: 550-591
+        claim_type: branch
+        claim: >-
+          Positionally maps source '$survey_response_*' keys to target survey question response keys, and drops object
+          entries whose key becomes empty after unmapped keys are stripped.
+        quote: if (remappedKey) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d39ba3d08899d0f6c883ff4ff4069cda
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d39ba3d08899d0f6c883ff4ff4069cda
+      - code: SV-UI-F-0927
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: buildSurveyNotificationFormFromNotification
+        lines: 661-696
+        claim_type: branch
+        claim: >-
+          When duplicating or remapping a survey notification (remapResponses is true), remaps survey response property
+          references in inputs to the target survey and resets responseFilters to an empty list; otherwise parses
+          responseFilters from existing sent-event properties.
+        quote: '? remapSurveyResponseProperties(notification.inputs, survey)'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f75dc95c5f398132faad816909792411
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f75dc95c5f398132faad816909792411
+      - code: SV-UI-F-0930
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: createSurveyNotificationPayload
+        lines: 711-790
+        claim_type: schema
+        claim: >-
+          Returns an enabled HogFunction payload containing template_id, type, name, description, inputs, inputs_schema,
+          filters (scoped to surveyId, emitsPartialSentEvents, and responseFilters), hog, icon_url, and enabled: true.
+        quote: 'template_id: destinationOption.templateId,'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-48315e2dba8c6a21b9cf2fc08c0bb41b
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-48315e2dba8c6a21b9cf2fc08c0bb41b
+      - code: SV-UI-F-0933
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: createCopiedSurveyNotificationPayload
+        lines: 902-950
+        claim_type: fact
+        claim: >-
+          Copied survey notifications remap survey response property references in inputs, mappings, and hog code to the
+          target survey, and override remapped inputs with the new form's generated notification inputs.
+        quote: ...(remapSurveyResponseProperties(notification.inputs ?? {}, survey) as Record<
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6c7c927ece020297bd04741fb6095e11
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6c7c927ece020297bd04741fb6095e11
+      - code: SV-UI-F-0934
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: createCopiedSurveyNotificationPayload
+        lines: 902-950
+        claim_type: fact
+        claim: >-
+          Copied survey notifications build event filters scoped to the target survey.id, its partial-sent event
+          setting, and the form's responseFilters.
+        quote: 'filters: getSurveyNotificationFilters('
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6c7c927ece020297bd04741fb6095e11
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6c7c927ece020297bd04741fb6095e11
+      - code: SV-UI-F-0935
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: createCopiedSurveyNotificationPayload
+        lines: 902-950
+        claim_type: default
+        claim: Copied survey notifications are created with enabled set to true.
+        quote: 'enabled: true,'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6c7c927ece020297bd04741fb6095e11
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6c7c927ece020297bd04741fb6095e11
+      - code: SV-UI-F-0936
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: getNotificationFormErrors
+        lines: 952-1000
+        claim_type: input
+        claim: >-
+          For a Slack survey notification, validation fails on slackIntegrationId with 'Configure Slack for this project
+          first.' if the project has no Slack integration, or 'Select a Slack workspace.' if no workspace is selected.
+        quote: '? ''Configure Slack for this project first.'''
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+      - code: SV-UI-F-0937
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: getNotificationFormErrors
+        lines: 952-1000
+        claim_type: input
+        claim: >-
+          For a Slack survey notification with a selected workspace, validation fails on slackChannel with 'Select a
+          Slack channel.' if no channel is selected.
+        quote: 'slackChannel: form.slackIntegrationId && !form.slackChannel ? ''Select a Slack channel.'' : undefined,'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+      - code: SV-UI-F-0938
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: getNotificationFormErrors
+        lines: 952-1000
+        claim_type: input
+        claim: >-
+          For a Slack survey notification, validation fails on slackMessage with 'Enter the Slack message.' if the
+          trimmed message is empty.
+        quote: 'slackMessage: !form.slackMessage.trim() ? ''Enter the Slack message.'' : undefined,'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+      - code: SV-UI-F-0939
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: getNotificationFormErrors
+        lines: 952-1000
+        claim_type: input
+        claim: >-
+          For a Discord survey notification, validation fails on discordWebhookUrl with 'Enter a valid Discord webhook
+          URL.' if the trimmed URL is not a valid HTTP/HTTPS URL.
+        quote: '? ''Enter a valid Discord webhook URL.'''
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+      - code: SV-UI-F-0940
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: getNotificationFormErrors
+        lines: 952-1000
+        claim_type: input
+        claim: >-
+          For a Discord survey notification, validation fails on discordMessage with 'Enter the Discord message.' if the
+          trimmed message is empty.
+        quote: 'discordMessage: !form.discordMessage.trim() ? ''Enter the Discord message.'' : undefined,'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+      - code: SV-UI-F-0941
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: getNotificationFormErrors
+        lines: 952-1000
+        claim_type: input
+        claim: >-
+          For a Microsoft Teams survey notification, validation fails on teamsWebhookUrl with 'Enter a valid Microsoft
+          Teams webhook URL.' if the trimmed URL is not a valid HTTP/HTTPS URL.
+        quote: '? ''Enter a valid Microsoft Teams webhook URL.'''
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+      - code: SV-UI-F-0942
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: getNotificationFormErrors
+        lines: 952-1000
+        claim_type: input
+        claim: >-
+          For a Microsoft Teams survey notification, validation fails on teamsMessage with 'Enter the Microsoft Teams
+          message.' if the trimmed message is empty.
+        quote: 'teamsMessage: !form.teamsMessage.trim() ? ''Enter the Microsoft Teams message.'' : undefined,'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+      - code: SV-UI-F-0943
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: getNotificationFormErrors
+        lines: 952-1000
+        claim_type: input
+        claim: >-
+          For a generic webhook survey notification, validation fails on webhookUrl with 'Enter a valid webhook URL.' if
+          the trimmed URL is not a valid HTTP/HTTPS URL.
+        quote: if (!isValidHttpUrl(form.webhookUrl.trim())) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+      - code: SV-UI-F-0944
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: getNotificationFormErrors
+        lines: 952-1000
+        claim_type: input
+        claim: >-
+          For a generic webhook survey notification, validation fails on webhookBody with 'Enter valid JSON for the
+          webhook body.' if the trimmed body is empty or fails JSON.parse.
+        quote: if (!form.webhookBody.trim()) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c4ab96a00db2acf3d8b415da378f9e18
+      - code: SV-UI-F-0953
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: port
+        claim: >-
+          Submitting the notification modal when adding or copying creates a new Hog function via
+          api.hogFunctions.create.
+        quote: await api.hogFunctions.create(payload)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0954
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: fact
+        claim: >-
+          After successfully saving a notification, reloads the survey's notifications list, closes the modal, and shows
+          a toast confirming whether the notification was updated, copied, or created.
+        quote: await actions.loadSurveyNotifications()
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0955
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: error
+        claim: >-
+          If saving a notification fails, surfaces the error message in the modal (or a fallback 'Failed to
+          update/copy/create notification. Please try again.').
+        quote: 'error instanceof Error ? error.message : `Failed to ${action} notification. Please try again.`'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0957
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: fact
+        claim: >-
+          Opening the notification modal supports 'add' (default), 'edit', and 'copy' intents, resetting prior
+          validation errors and test results and prefilling the form from the target notification or survey defaults.
+        quote: '? buildSurveyNotificationFormFromNotification(notification, values.survey, intent === ''copy'')'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0958
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: port
+        claim: >-
+          Visiting a survey page with a non-empty ?notification=<target> query parameter queues deep-link opening of the
+          notification modal.
+        quote: if (typeof target === 'string' && target.length > 0) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0960
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: port
+        claim: When the URL query parameter is ?notification=add, opens the notification creation modal.
+        quote: if (target === 'add') {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-1306
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsCallout.tsx
+        symbol: SurveyNotificationsCallout
+        lines: 10-43
+        claim_type: fact
+        claim: >-
+          Displays a dismissible info banner titled "Stay on top of incoming survey responses" (persisted per survey via
+          dismissKey `survey-notifications-callout-${surveyId}`) explaining that new replies can be sent to Slack,
+          Discord, Microsoft Teams, or a webhook with a customizable survey-specific message.
+        quote: <LemonBanner type="info" dismissKey={`survey-notifications-callout-${surveyId}`}>
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3960633928a0077afc480248154a7b5d
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3960633928a0077afc480248154a7b5d
+      - code: SV-UI-F-1056
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/wizard/SurveyWizard.tsx
+        symbol: SurveyWizard
+        lines: 72-558
+        claim_type: control
+        claim: >-
+          In the wizard header, displays a 'Survey' back button linking to /surveys/{id} when editing an existing
+          survey, or a 'Templates' back button returning to the 'template' step when creating.
+        quote: <LemonButton type="tertiary" size="small" icon={<IconArrowLeft />} to={urls.survey(id)}>
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-757c0ae65d7ade50bdcb90bc0bd3989c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-757c0ae65d7ade50bdcb90bc0bd3989c
+      - code: SV-FLT-F-0432
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/darwin/posthog_flutter/Sources/posthog_flutter/PosthogFlutterPlugin.swift
+        symbol: PosthogFlutterPlugin_2
+        claim_type: control
+        claim: >-
+          stopOcclusionDetector resets `heldWhileInactive` and `notOccludedTicks`, invalidates `occlusionTimer`, and
+          removes both `UIWindow` notification observers.
+        quote: occlusionTimer?.invalidate()
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-251ae307308b19ac797931d9c34bacee
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-251ae307308b19ac797931d9c34bacee
+      - code: SV-UI-F-1848
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: createSurveyNotificationPayload
+        lines: 711-790
+        claim_type: error
+        claim: >-
+          For the 'slack' destination, requires both slackIntegrationId and slackChannel; otherwise throws 'Select a
+          Slack workspace and channel.'
+        quote: throw new Error('Select a Slack workspace and channel.')
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-48315e2dba8c6a21b9cf2fc08c0bb41b
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-48315e2dba8c6a21b9cf2fc08c0bb41b
+      - code: SV-UI-F-1858
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: guard
+        claim: >-
+          Validates the notification form against whether the project has at least one connected Slack provider
+          integration (kind === 'slack').
+        quote: 'providerIntegrations?.some((integration: IntegrationType) => integration.kind === ''slack'') ?? false,'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-1829
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyLogic.tsx
+        symbol: surveyLogic
+        lines: 1487-4198
+        claim_type: branch
+        claim: >-
+          On mount for an existing survey (`props.id !== 'new'`) without preserved local changes, the logic loads the
+          survey, its notifications, and reusable survey notifications.
+        quote: if (props.id !== 'new' && !shouldPreserveLocalChanges) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d6628e8cb77e261b0acf9fe1a6a568eb
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d6628e8cb77e261b0acf9fe1a6a568eb
+      - code: SV-UI-F-2187
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/wizard/surveyWizardLogic.ts
+        symbol: surveyWizardLogic
+        lines: 194-610
+        claim_type: fact
+        claim: >-
+          When updating a survey succeeds, the wizard shows `'Survey "<name>" updated'`, reloads surveys, reports the
+          edit, and navigates to `/surveys/<id>`.
+        quote: lemonToast.success(`Survey "${survey.name}" updated`)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-00bb667c163ffe3d7bbfc0744c4e2cd4
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-00bb667c163ffe3d7bbfc0744c4e2cd4
+  - key: sec-test-edit-and-manage-notifications
+    title: Test, edit, toggle, or delete survey notifications
+    kind: action
+    status: stable
+    prereqs:
+      - sec-enable-surveys
+      - sec-create-and-launch-survey
+      - sec-create-and-copy-notifications
+    summary: >-
+      Send live test notifications using sample or recent matching responses, edit templates or filters in the modal or
+      HogFunction editor, and toggle or delete notifications.
+    procedures:
+      - code: SV-UI-PR-08
+        id: frontend-notifications-cdp-test-notification
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Send a live test notification from the survey notification modal using sample data or the survey's last
+          matching response and inspect the delivery status and logs.
+        entry: Survey notification modal in add, edit, or copy mode with valid destination and message or JSON body fields
+        steps:
+          - text: >-
+              Complete all required destination and message or webhook JSON body fields in the survey notification modal
+              so the 'Send test' button is enabled (note the tooltip warning that it sends a real message to your
+              configured destination).
+            facts:
+              - SV-UI-F-0606
+              - SV-UI-F-0607
+              - SV-UI-F-0956
+          - text: >-
+              Open the 'Send test' dropdown menu and choose either 'With sample data' (which aligns sample event
+              properties to your configured filters) or 'With last response' (which queries the last 90 days for the
+              latest matching survey response, falling back to sample data with a toast if none matches or the lookup
+              fails).
+            facts:
+              - SV-UI-F-0604
+              - SV-UI-F-0605
+              - SV-UI-F-0920
+              - SV-UI-F-0923
+              - SV-UI-F-0945
+              - SV-UI-F-0946
+              - SV-UI-F-0947
+              - SV-UI-F-0948
+          - text: >-
+              Dispatch the real test invocation via the CDP HogFunctions test endpoint and review the inline test result
+              banner ('Sending test notification...' while in flight, then 'Test notification sent.', a filter-mismatch
+              warning, or an error banner), expand 'Show logs (<count>)' if logs were returned, and click 'Clear test
+              result' to dismiss.
+            facts:
+              - SV-UI-F-0591
+              - SV-UI-F-0592
+              - SV-UI-F-0593
+              - SV-UI-F-0594
+              - SV-UI-F-0595
+              - SV-UI-F-0609
+              - SV-UI-F-0949
+              - SV-UI-F-0950
+              - SV-UI-F-0951
+        facts:
+          - SV-UI-F-0606
+          - SV-UI-F-0607
+          - SV-UI-F-0956
+          - SV-UI-F-0604
+          - SV-UI-F-0605
+          - SV-UI-F-0920
+          - SV-UI-F-0923
+          - SV-UI-F-0945
+          - SV-UI-F-0946
+          - SV-UI-F-0947
+          - SV-UI-F-0948
+          - SV-UI-F-0591
+          - SV-UI-F-0592
+          - SV-UI-F-0593
+          - SV-UI-F-0594
+          - SV-UI-F-0595
+          - SV-UI-F-0609
+          - SV-UI-F-0949
+          - SV-UI-F-0950
+          - SV-UI-F-0951
+      - code: SV-UI-PR-10
+        id: frontend-notifications-cdp-edit-notification
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Edit an existing survey notification's settings, message template, or response filters, or open it in the full
+          HogFunction editor.
+        entry: >-
+          Survey Notifications tab (/surveys/{survey_id}?tab=notifications), deep link
+          (/surveys/{survey_id}?tab=notifications&notification={notification_id}), or the project-wide Survey
+          Notifications list
+        steps:
+          - text: >-
+              Click an existing notification's name in the survey's Notifications tab or the project-wide Survey
+              Notifications list (which navigates to ?tab=notifications&notification={notification_id}), or visit the
+              deep link directly; unlinked notifications disable editing and missing deep-link IDs display an error
+              toast.
+            facts:
+              - SV-UI-F-0634
+              - SV-UI-F-0651
+              - SV-UI-F-0652
+              - SV-UI-F-0958
+              - SV-UI-F-0959
+              - SV-UI-F-0961
+              - SV-UI-F-0962
+              - SV-UI-F-0963
+          - text: >-
+              In the 'Edit survey notification' modal (where 'Destination' is locked), update the Slack
+              workspace/channel/action-buttons toggle, Discord/Teams/Webhook URL, HTTP method, message template or
+              webhook JSON body, or per-question response filters—or click 'Open full editor' in the modal footer for
+              deeper HogFunction customization.
+            facts:
+              - SV-UI-F-0602
+              - SV-UI-F-0603
+              - SV-UI-F-0611
+              - SV-UI-F-0614
+              - SV-UI-F-0615
+              - SV-UI-F-0617
+              - SV-UI-F-0618
+              - SV-UI-F-0620
+              - SV-UI-F-0622
+              - SV-UI-F-0623
+              - SV-UI-F-0624
+              - SV-UI-F-0625
+              - SV-UI-F-0626
+              - SV-UI-F-0926
+              - SV-UI-F-0928
+              - SV-UI-F-0929
+          - text: >-
+              Click 'Save changes' to update the HogFunction via the CDP HogFunctions API, merging updated inputs and
+              response filters while preserving any existing non-'survey sent' triggers and custom 'survey sent' filter
+              properties.
+            facts:
+              - SV-UI-F-0602
+              - SV-UI-F-0607
+              - SV-UI-F-0608
+              - SV-UI-F-0931
+              - SV-UI-F-0932
+              - SV-UI-F-0952
+              - SV-UI-F-0954
+              - SV-UI-F-0955
+        facts:
+          - SV-UI-F-0634
+          - SV-UI-F-0651
+          - SV-UI-F-0652
+          - SV-UI-F-0958
+          - SV-UI-F-0959
+          - SV-UI-F-0961
+          - SV-UI-F-0962
+          - SV-UI-F-0963
+          - SV-UI-F-0602
+          - SV-UI-F-0603
+          - SV-UI-F-0611
+          - SV-UI-F-0614
+          - SV-UI-F-0615
+          - SV-UI-F-0617
+          - SV-UI-F-0618
+          - SV-UI-F-0620
+          - SV-UI-F-0622
+          - SV-UI-F-0623
+          - SV-UI-F-0624
+          - SV-UI-F-0625
+          - SV-UI-F-0626
+          - SV-UI-F-0926
+          - SV-UI-F-0928
+          - SV-UI-F-0929
+          - SV-UI-F-0607
+          - SV-UI-F-0608
+          - SV-UI-F-0931
+          - SV-UI-F-0932
+          - SV-UI-F-0952
+          - SV-UI-F-0954
+          - SV-UI-F-0955
+      - code: SV-UI-PR-11
+        id: frontend-notifications-cdp-manage-notifications
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Browse survey notifications across a project, launch creation for a specific survey via the survey picker,
+          toggle notification delivery on or off, or delete a notification with undo support.
+        entry: >-
+          Project-wide Survey Notifications list view or a survey's Notifications tab
+          (/surveys/{survey_id}?tab=notifications)
+        steps:
+          - text: >-
+              Open the Survey Notifications list (retrying via 'Try again' or 'Retry' if a load warning or error banner
+              appears); to add a notification for a specific survey from the list, click 'Add notification', filter
+              non-archived surveys in 'Search surveys…', and pick a survey to open its Notifications tab with
+              ?tab=notifications&notification=add.
+            facts:
+              - SV-UI-F-0640
+              - SV-UI-F-0641
+              - SV-UI-F-0642
+              - SV-UI-F-0643
+              - SV-UI-F-0644
+              - SV-UI-F-0645
+              - SV-UI-F-0646
+              - SV-UI-F-0647
+              - SV-UI-F-0648
+              - SV-UI-F-0649
+              - SV-UI-F-0650
+              - SV-UI-F-0964
+              - SV-UI-F-0965
+          - text: >-
+              On any notification row (in the project list or a survey's Notifications tab), toggle the switch to
+              optimistically enable or disable delivery via a PATCH { enabled } request (reverting with an error toast
+              on failure), or click and confirm the delete button to optimistically delete the notification with undo
+              support via the CDP HogFunctions API.
+            facts:
+              - SV-UI-F-0635
+              - SV-UI-F-0636
+              - SV-UI-F-0653
+              - SV-UI-F-0654
+              - SV-UI-F-0966
+              - SV-UI-F-0967
+              - SV-UI-F-0968
+              - SV-UI-F-0969
+              - SV-UI-F-0970
+        facts:
+          - SV-UI-F-0640
+          - SV-UI-F-0641
+          - SV-UI-F-0642
+          - SV-UI-F-0643
+          - SV-UI-F-0644
+          - SV-UI-F-0645
+          - SV-UI-F-0646
+          - SV-UI-F-0647
+          - SV-UI-F-0648
+          - SV-UI-F-0649
+          - SV-UI-F-0650
+          - SV-UI-F-0964
+          - SV-UI-F-0965
+          - SV-UI-F-0635
+          - SV-UI-F-0636
+          - SV-UI-F-0653
+          - SV-UI-F-0654
+          - SV-UI-F-0966
+          - SV-UI-F-0967
+          - SV-UI-F-0968
+          - SV-UI-F-0969
+          - SV-UI-F-0970
+    unsupported_surfaces: []
+    refs:
+      - code: SV-UI-F-0591
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: TestResultPanel
+        lines: 32-89
+        claim_type: branch
+        claim: >-
+          While a survey test notification is in flight, the test result banner displays an info state with a spinner
+          and the heading 'Sending test notification...'.
+        quote: '? ''Sending test notification...'''
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ac8a0cdab3009298ea365b156d414cab
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ac8a0cdab3009298ea365b156d414cab
+      - code: SV-UI-F-0592
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: TestResultPanel
+        lines: 32-89
+        claim_type: branch
+        claim: >-
+          When a survey test notification succeeds, the test result banner displays a success state with the heading
+          'Test notification sent.'.
+        quote: '? ''Test notification sent.'''
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ac8a0cdab3009298ea365b156d414cab
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ac8a0cdab3009298ea365b156d414cab
+      - code: SV-UI-F-0593
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: TestResultPanel
+        lines: 32-89
+        claim_type: branch
+        claim: >-
+          When a survey test notification is skipped because the test event did not match the notification filters, the
+          banner displays a warning state instructing the user to adjust filters and try again; otherwise on failure or
+          error it displays an error banner.
+        quote: '? "Test skipped. The test event didn''t match this notification''s filters. Adjust the filters and try again."'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ac8a0cdab3009298ea365b156d414cab
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ac8a0cdab3009298ea365b156d414cab
+      - code: SV-UI-F-0594
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: TestResultPanel
+        lines: 32-89
+        claim_type: control
+        claim: >-
+          When not loading, the survey notification test result banner provides a dismiss button with tooltip 'Clear
+          test result' (data-attr 'survey-notification-clear-test-result') to clear the result.
+        quote: tooltip="Clear test result"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ac8a0cdab3009298ea365b156d414cab
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ac8a0cdab3009298ea365b156d414cab
+      - code: SV-UI-F-0595
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: TestResultPanel
+        lines: 32-89
+        claim_type: branch
+        claim: >-
+          When a completed test notification returns one or more logs, the banner renders a collapsible 'Show logs
+          (<count>)' section formatting each log line as '[<level>] <timestamp> <message>'.
+        quote: <summary className="cursor-pointer text-xs text-muted">Show logs ({result.logs.length})</summary>
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ac8a0cdab3009298ea365b156d414cab
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ac8a0cdab3009298ea365b156d414cab
+      - code: SV-UI-F-0602
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: branch
+        claim: >-
+          The SurveyNotificationModal adjusts its title, description, and submit button label by mode: 'Edit survey
+          notification' / 'Save changes' when editing, 'Copy survey notification' / 'Create notification' when copying,
+          and 'Add survey notification' / 'Add notification' when creating a new notification.
+        quote: '? ''Edit survey notification'''
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0603
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          When editing an existing survey notification, the modal footer renders an 'Open full editor' button linking to
+          the Hog function editor page for that notification.
+        quote: to={urls.hogFunction(editingNotification.id)}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0604
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          The 'Send test' dropdown menu includes a 'With sample data' option that dispatches a real test notification
+          using sample survey data.
+        quote: 'onClick: () => sendTestNotification({ source: ''sample'' }),'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0605
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          The 'Send test' dropdown menu includes a 'With last response' option that dispatches a real test notification
+          using the survey's last response.
+        quote: 'onClick: () => sendTestNotification({ source: ''last_response'' }),'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0606
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: guard
+        claim: >-
+          The 'Send test' button warns users via tooltip ('Sends a real message to your configured destination.') and is
+          disabled while saving ('Saving notification...'), sending a test ('Sending test...'), or whenever form
+          submission is disabled.
+        quote: tooltip="Sends a real message to your configured destination."
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0607
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          The primary submit button submits the 'survey-notification-form' and is disabled with a reason whenever
+          required notification fields are incomplete or invalid.
+        quote: disabledReason={submitDisabledReason}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0608
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: error
+        claim: >-
+          When saving a survey notification fails, the modal displays the submission error message inline above the
+          form.
+        quote: <div className="text-sm text-danger">{notificationSubmissionError}</div>
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0609
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: branch
+        claim: >-
+          While sending a test notification or once a test result or error is present, the modal displays a dismissible
+          test result panel.
+        quote: '{testResultLoading || testResult || testResultError ? ('
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0611
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: guard
+        claim: >-
+          The 'Destination' selector is locked and cannot be changed when editing or copying an existing survey
+          notification.
+        quote: disabled={!!editingNotification || !!copiedNotification}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0614
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          For Slack notifications with an available integration, the 'Slack workspace' selector chooses the Slack
+          integration and clears the selected channel whenever the workspace changes.
+        quote: <Field name="slackIntegrationId" label="Slack workspace">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0615
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: Once a Slack workspace is selected, the 'Channel' picker lets the user choose the target Slack channel.
+        quote: <Field name="slackChannel" label="Channel">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0617
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          For Slack notifications, a toggle switch labeled 'Include buttons to view the survey and person' controls
+          whether action links are attached to Slack messages.
+        quote: label="Include buttons to view the survey and person"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0618
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          When 'discord' is selected as the destination, the 'Discord webhook URL' input accepts a Discord webhook URL
+          (placeholder 'https://discord.com/api/webhooks/...').
+        quote: <Field name="discordWebhookUrl" label="Discord webhook URL">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0620
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          When 'microsoft-teams' is selected as the destination, the 'Microsoft Teams webhook URL' input accepts the
+          Teams webhook endpoint URL (placeholder 'https://...').
+        quote: <Field name="teamsWebhookUrl" label="Microsoft Teams webhook URL">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0622
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          When 'webhook' is selected as the destination, the 'Webhook URL' input accepts the target endpoint URL
+          (placeholder 'https://...').
+        quote: <Field name="webhookUrl" label="Webhook URL">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0623
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          For webhook notifications, the 'HTTP method' select lets the user choose the HTTP request method from the
+          configured webhook method options.
+        quote: <Field name="webhookMethod" label="HTTP method">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0624
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          For webhook notifications, the 'JSON body' code editor lets the user customize the JSON payload containing
+          trigger status, survey metadata, person context, and per-question answers.
+        quote: <Field name="webhookBody" label="JSON body">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0625
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: control
+        claim: >-
+          The response filters section lets users configure per-question response filter conditions that restrict which
+          survey responses trigger the notification.
+        quote: <Field name="responseFilters">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0626
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: SurveyNotificationModal
+        lines: 203-596
+        claim_type: fact
+        claim: >-
+          The modal displays an 'Available survey placeholders' reference generated from the survey's questions and
+          notes that deeper customization is available in the full Hog function editor after creation.
+        quote: <SurveyResponseKeysReference questions={survey.questions} />
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1834bc35cc53b130fb7071e80872819a
+      - code: SV-UI-F-0634
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotifications.tsx
+        symbol: SurveyNotifications
+        lines: 24-216
+        claim_type: control
+        claim: >-
+          Clicking an existing notification's name in the list opens the survey notification modal in 'edit' mode for
+          that notification.
+        quote: 'onClick={() => openDialog({ notification: fn, intent: ''edit'' })}'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+      - code: SV-UI-F-0635
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotifications.tsx
+        symbol: SurveyNotifications
+        lines: 24-216
+        claim_type: control
+        claim: >-
+          Toggling the switch on a notification row enables or disables that notification via
+          toggleSurveyNotificationEnabled(fn.id, !fn.enabled).
+        quote: onChange={() => toggleSurveyNotificationEnabled(fn.id, !fn.enabled)}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+      - code: SV-UI-F-0636
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotifications.tsx
+        symbol: SurveyNotifications
+        lines: 24-216
+        claim_type: control
+        claim: >-
+          Confirming the delete button (data-attr="survey-notification-tab-delete") on a notification row deletes that
+          notification via deleteSurveyNotification(fn).
+        quote: onDelete={() => deleteSurveyNotification(fn)}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+      - code: SV-UI-F-0640
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsList.tsx
+        symbol: NewNotificationButton
+        lines: 25-108
+        claim_type: control
+        claim: >-
+          Renders an 'Add notification' button (data-attr='survey-list-new-notification-button') that opens a searchable
+          survey picker dropdown.
+        quote: data-attr="survey-list-new-notification-button"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3d82a823bd055d67db51db6c7cb1961a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3d82a823bd055d67db51db6c7cb1961a
+      - code: SV-UI-F-0641
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsList.tsx
+        symbol: NewNotificationButton
+        lines: 25-108
+        claim_type: guard
+        claim: >-
+          Disables the 'Add notification' button with the message "We couldn't load your surveys — retry from the
+          warning above." when loading known surveys fails.
+        quote: '? "We couldn''t load your surveys — retry from the warning above."'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3d82a823bd055d67db51db6c7cb1961a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3d82a823bd055d67db51db6c7cb1961a
+      - code: SV-UI-F-0642
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsList.tsx
+        symbol: NewNotificationButton
+        lines: 25-108
+        claim_type: guard
+        claim: >-
+          Disables the 'Add notification' button with the message 'Create a survey first before adding notifications.'
+          when no selectable surveys exist.
+        quote: '? ''Create a survey first before adding notifications.'''
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3d82a823bd055d67db51db6c7cb1961a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3d82a823bd055d67db51db6c7cb1961a
+      - code: SV-UI-F-0643
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsList.tsx
+        symbol: NewNotificationButton
+        lines: 25-108
+        claim_type: control
+        claim: >-
+          Provides a search input with placeholder 'Search surveys…' inside the dropdown to filter selectable surveys by
+          query.
+        quote: placeholder="Search surveys…"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3d82a823bd055d67db51db6c7cb1961a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3d82a823bd055d67db51db6c7cb1961a
+      - code: SV-UI-F-0644
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsList.tsx
+        symbol: NewNotificationButton
+        lines: 25-108
+        claim_type: branch
+        claim: >-
+          Displays 'No surveys match your search.' when the filtered survey list is empty with an active search query,
+          or 'No surveys available.' otherwise.
+        quote: '{surveyPickerSearch ? ''No surveys match your search.'' : ''No surveys available.''}'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3d82a823bd055d67db51db6c7cb1961a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3d82a823bd055d67db51db6c7cb1961a
+      - code: SV-UI-F-0645
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsList.tsx
+        symbol: NewNotificationButton
+        lines: 25-108
+        claim_type: control
+        claim: >-
+          Selecting a survey from the dropdown navigates to that survey's notifications tab with query parameters
+          tab=notifications and notification=add and closes the dropdown.
+        quote: 'push(surveyNotificationsUrl(surveyId, { notification: ''add'' }))'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3d82a823bd055d67db51db6c7cb1961a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3d82a823bd055d67db51db6c7cb1961a
+      - code: SV-UI-F-0646
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsList.tsx
+        symbol: SurveyNotificationsList
+        lines: 110-232
+        claim_type: branch
+        claim: Renders 3 skeleton placeholder rows while survey notifications are loading.
+        quote: if (notificationsLoading) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+      - code: SV-UI-F-0647
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsList.tsx
+        symbol: SurveyNotificationsList
+        lines: 110-232
+        claim_type: error
+        claim: >-
+          When loading survey notifications fails, renders an error banner ('survey-notifications-load-error') with a
+          'Try again' button that reloads notifications.
+        quote: 'action={{ children: ''Try again'', onClick: () => loadNotifications() }}'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+      - code: SV-UI-F-0648
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsList.tsx
+        symbol: SurveyNotificationsList
+        lines: 110-232
+        claim_type: error
+        claim: >-
+          In the empty notifications state, if loading known surveys failed, shows a warning banner
+          ('survey-notifications-known-surveys-error') with a 'Retry' button to reload known surveys.
+        quote: We couldn't load your surveys, so picking one to notify on isn't available right now.
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+      - code: SV-UI-F-0649
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsList.tsx
+        symbol: SurveyNotificationsList
+        lines: 110-232
+        claim_type: branch
+        claim: >-
+          When there are no notifications, renders an empty state with heading 'Get notified when responses land', a
+          description of supported destinations (Slack, Discord, Microsoft Teams, webhooks), and a primary 'Add
+          notification' button.
+        quote: <h3 className="m-0 text-base font-semibold">Get notified when responses land</h3>
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+      - code: SV-UI-F-0650
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsList.tsx
+        symbol: SurveyNotificationsList
+        lines: 110-232
+        claim_type: error
+        claim: >-
+          When notifications exist but loading known surveys failed, shows a warning banner
+          ('survey-notifications-known-surveys-error') noting deleted survey notifications may appear, with a 'Retry'
+          button.
+        quote: We couldn't verify which surveys still exist, so notifications for deleted surveys may appear here.
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+      - code: SV-UI-F-0651
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsList.tsx
+        symbol: SurveyNotificationsList
+        lines: 110-232
+        claim_type: control
+        claim: >-
+          Clicking a notification's name button navigates to the linked survey's notifications tab with query parameters
+          tab=notifications and notification=<notification_id>.
+        quote: 'push(surveyNotificationsUrl(surveyId, { notification: fn.id }))'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+      - code: SV-UI-F-0652
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsList.tsx
+        symbol: SurveyNotificationsList
+        lines: 110-232
+        claim_type: guard
+        claim: >-
+          Disables a notification's edit button with 'This notification is not linked to a survey.' when no survey ID
+          can be extracted from its filters.
+        quote: 'surveyId ? undefined : ''This notification is not linked to a survey.'''
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+      - code: SV-UI-F-0653
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsList.tsx
+        symbol: SurveyNotificationsList
+        lines: 110-232
+        claim_type: control
+        claim: Renders a toggle switch per notification row that enables or disables that notification.
+        quote: onChange={() => toggleNotificationEnabled(fn.id, !fn.enabled)}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+      - code: SV-UI-F-0654
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationsList.tsx
+        symbol: SurveyNotificationsList
+        lines: 110-232
+        claim_type: control
+        claim: >-
+          Renders a confirmation delete button ('survey-notification-list-delete') per notification row that deletes the
+          notification upon confirmation.
+        quote: onDelete={() => deleteNotification(fn)}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-088a5a06dd90940ed71ddff0ca1f09e3
+      - code: SV-UI-F-0920
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: SurveyNotificationTestSource
+        lines: 113-113
+        claim_type: schema
+        claim: >-
+          SurveyNotificationTestSource restricts survey notification test payload sources to 'sample' or
+          'last_response'.
+        quote: export type SurveyNotificationTestSource = 'sample' | 'last_response'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6267f539c24c94d5c7e403e633742a3d
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6267f539c24c94d5c7e403e633742a3d
+      - code: SV-UI-F-0923
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: buildLastSurveyResponseQuery
+        lines: 329-360
+        claim_type: schema
+        claim: >-
+          buildLastSurveyResponseQuery builds a HogQL EventsQuery selecting ['*', 'person'] over the last 90 days
+          (after: '-90d', limit: 1, ordered by timestamp DESC) filtered by exact $survey_id and either the notification
+          match group or SurveyEventName.SENT / SurveyEventName.DISMISSED.
+        quote: 'events: matchGroup ? undefined : [SurveyEventName.SENT, SurveyEventName.DISMISSED],'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6926d230b92ed26951fcd406586ed99b
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6926d230b92ed26951fcd406586ed99b
+      - code: SV-UI-F-0926
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: buildSurveyNotificationFormFromNotification
+        lines: 661-696
+        claim_type: schema
+        claim: >-
+          Populates Discord form fields from notification inputs keys 'webhookUrl' and 'content' (falling back to the
+          default Discord message) and Microsoft Teams form fields from 'webhookUrl' and 'text' (falling back to the
+          default Teams message).
+        quote: 'discordMessage: getInputString(remappedInputs, ''content'') || defaults.discordMessage,'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f75dc95c5f398132faad816909792411
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f75dc95c5f398132faad816909792411
+      - code: SV-UI-F-0928
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: buildSurveyNotificationFormFromNotification
+        lines: 661-696
+        claim_type: schema
+        claim: >-
+          Populates Slack form fields from notification inputs keys 'slack_workspace', 'channel' (null when empty),
+          'text' (via getSlackMessageFromNotification), and Slack button inclusion.
+        quote: 'slackIntegrationId: getInputNumber(remappedInputs, ''slack_workspace''),'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f75dc95c5f398132faad816909792411
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f75dc95c5f398132faad816909792411
+      - code: SV-UI-F-0929
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: buildSurveyNotificationFormFromNotification
+        lines: 661-696
+        claim_type: schema
+        claim: >-
+          Populates Webhook form fields from notification inputs keys 'url', 'method' (falling back to
+          defaults.webhookMethod), and 'body' (pretty-printed as 2-space JSON, falling back to
+          buildWebhookBodyTemplate).
+        quote: getInputValue(remappedInputs, 'body') ?? buildWebhookBodyTemplate(survey.questions),
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f75dc95c5f398132faad816909792411
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f75dc95c5f398132faad816909792411
+      - code: SV-UI-F-0931
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: mergeResponseFiltersIntoExistingFilters
+        lines: 823-852
+        claim_type: branch
+        claim: >-
+          When updating HogFunction filters, preserves any existing non-SurveyEventName.SENT event triggers and any
+          custom properties on SurveyEventName.SENT triggers, rebuilding SurveyEventName.SENT filters with the new
+          responseFilters only if the existing filters already include a SurveyEventName.SENT event.
+        quote: const hasSavedSentBranch = (base.events ?? []).some((event) => event.id === SurveyEventName.SENT)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-74c913fbcffc09ecf74a468151a144e9
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-74c913fbcffc09ecf74a468151a144e9
+      - code: SV-UI-F-0932
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: updateSurveyNotificationPayload
+        lines: 854-895
+        claim_type: schema
+        claim: >-
+          Constructs an update payload for an existing HogFunction notification that preserves existing template_id,
+          type, name, description, inputs_schema, enabled, mappings, masking, hog, and icon_url while merging updated
+          inputs and merging responseFilters into notification.filters.
+        quote: 'filters: mergeResponseFiltersIntoExistingFilters(notification.filters, payload.filters, form.responseFilters),'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f30eeb5840a7e9720a14ae7008ddc523
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f30eeb5840a7e9720a14ae7008ddc523
+      - code: SV-UI-F-0945
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: branch
+        claim: >-
+          When sending a test notification with source 'last_response', fetches the last survey response matching the
+          notification filters and uses its event/person globals if found.
+        quote: if (source === 'last_response') {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0946
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: error
+        claim: >-
+          When fetching the last survey response fails during a test notification, falls back to sample data and shows a
+          warning toast: "Couldn't load the last response. Sent the test with sample data instead.".
+        quote: '} else if (lookup.status === ''failed'') {'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0947
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: limit
+        claim: >-
+          When no survey response in the last 90 days matches the notification filters, falls back to sample data and
+          shows an info toast: 'No response in the last 90 days matches these filters. Sent the test with sample data
+          instead.'.
+        quote: '''No response in the last 90 days matches these filters. Sent the test with sample data instead.'''
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0948
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: branch
+        claim: >-
+          When sending a test notification with sample data (directly or via fallback), aligns the sample globals with
+          the notification's configured filters before invoking.
+        quote: if (usingSample) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0949
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: port
+        claim: >-
+          Sends a survey test notification via Hog function test invocation using the notification ID (or 'new' when
+          unsaved), configuration payload, mock_async_functions: false, and resolved globals.
+        quote: return await api.hogFunctions.createTestInvocation(id, {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0950
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: branch
+        claim: >-
+          Displays a success toast ('Test notification sent.') when the test invocation returns status 'success', or an
+          error toast ('Test notification failed — see logs below.') when it returns status 'error'.
+        quote: if (testResult?.status === 'success') {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0951
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: error
+        claim: >-
+          If the test notification request fails, displays an error toast and stores the failure message (defaulting to
+          'Failed to send test notification.').
+        quote: lemonToast.error(error || 'Failed to send test notification.')
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0952
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: port
+        claim: >-
+          Submitting the notification modal while editing an existing notification updates that Hog function via
+          api.hogFunctions.update.
+        quote: await api.hogFunctions.update(values.editingNotification.id, payload)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0954
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: fact
+        claim: >-
+          After successfully saving a notification, reloads the survey's notifications list, closes the modal, and shows
+          a toast confirming whether the notification was updated, copied, or created.
+        quote: await actions.loadSurveyNotifications()
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0955
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: error
+        claim: >-
+          If saving a notification fails, surfaces the error message in the modal (or a fallback 'Failed to
+          update/copy/create notification. Please try again.').
+        quote: 'error instanceof Error ? error.message : `Failed to ${action} notification. Please try again.`'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0956
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: branch
+        claim: >-
+          While a notification form submission is in progress, sets the submit disabled reason to 'Updating
+          notification...', 'Copying notification...', or 'Creating notification...' and otherwise surfaces the first
+          form validation error.
+        quote: if (isSubmitting) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0958
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: port
+        claim: >-
+          Visiting a survey page with a non-empty ?notification=<target> query parameter queues deep-link opening of the
+          notification modal.
+        quote: if (typeof target === 'string' && target.length > 0) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0959
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: port
+        claim: >-
+          Removes the notification query parameter from the browser URL via history replace once the deep-link target is
+          queued.
+        quote: 'const { notification: _consumed, ...rest } = router.values.searchParams'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0961
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: guard
+        claim: >-
+          When deep-linking to a specific notification ID, waits until the survey's notifications list finishes loading
+          before resolving the target.
+        quote: if (values.surveyNotificationsLoading) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0962
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: port
+        claim: >-
+          When the ?notification=<id> deep-link target matches a notification on the survey, opens the notification
+          modal in 'edit' mode for that notification.
+        quote: if (notification) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0963
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: error
+        claim: >-
+          When a ?notification=<id> deep-link target is not found after notifications finish loading, clears the pending
+          deep link and shows an error toast: "We couldn't find that notification — it may have been removed.".
+        quote: lemonToast.error("We couldn't find that notification — it may have been removed.")
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-0964
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationsListLogic.ts
+        symbol: surveyNotificationsListLogic
+        lines: 136-330
+        claim_type: branch
+        claim: >-
+          Excludes archived surveys from the selectable survey picker list and orders remaining surveys newest-first by
+          created_at.
+        quote: .filter((survey) => !survey.archived)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-67e735dfab687dfba50024439adee1cd
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-67e735dfab687dfba50024439adee1cd
+      - code: SV-UI-F-0965
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationsListLogic.ts
+        symbol: surveyNotificationsListLogic
+        lines: 136-330
+        claim_type: branch
+        claim: >-
+          Returns all non-archived selectable surveys when the trimmed survey picker search query is empty; otherwise
+          filters by case-insensitive substring match against survey.name.
+        quote: if (!term) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-67e735dfab687dfba50024439adee1cd
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-67e735dfab687dfba50024439adee1cd
+      - code: SV-UI-F-0966
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationsListLogic.ts
+        symbol: surveyNotificationsListLogic
+        lines: 136-330
+        claim_type: port
+        claim: >-
+          Optimistically toggles a notification's enabled flag in the UI and sends a PATCH request with { enabled } for
+          that notificationId.
+        quote: await api.hogFunctions.update(notificationId, { enabled })
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-67e735dfab687dfba50024439adee1cd
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-67e735dfab687dfba50024439adee1cd
+      - code: SV-UI-F-0967
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationsListLogic.ts
+        symbol: surveyNotificationsListLogic
+        lines: 136-330
+        claim_type: error
+        claim: >-
+          Reverts the notification's enabled flag to its previous value, shows error toast 'Failed to update
+          notification', and captures the exception with action 'toggle-survey-notification-from-list' when updating
+          fails.
+        quote: lemonToast.error('Failed to update notification')
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-67e735dfab687dfba50024439adee1cd
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-67e735dfab687dfba50024439adee1cd
+      - code: SV-UI-F-0968
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationsListLogic.ts
+        symbol: surveyNotificationsListLogic
+        lines: 136-330
+        claim_type: port
+        claim: >-
+          Optimistically removes the notification from the list and invokes deleteWithUndo against
+          projects/{currentProjectId}/hog_functions passing { id, name }.
+        quote: 'endpoint: `projects/${values.currentProjectId}/hog_functions`,'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-67e735dfab687dfba50024439adee1cd
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-67e735dfab687dfba50024439adee1cd
+      - code: SV-UI-F-0969
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationsListLogic.ts
+        symbol: surveyNotificationsListLogic
+        lines: 136-330
+        claim_type: branch
+        claim: Reloads the survey notifications list from the API if the user triggers undo on a notification deletion.
+        quote: if (undo) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-67e735dfab687dfba50024439adee1cd
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-67e735dfab687dfba50024439adee1cd
+      - code: SV-UI-F-0970
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationsListLogic.ts
+        symbol: surveyNotificationsListLogic
+        lines: 136-330
+        claim_type: error
+        claim: Restores the previous notifications list if deleteWithUndo completes without invoking its callback.
+        quote: if (!callbackFired) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-67e735dfab687dfba50024439adee1cd
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-67e735dfab687dfba50024439adee1cd
+      - code: SV-UI-F-0387
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyTemplates.tsx
+        symbol: FeaturedTemplateCard
+        lines: 18-59
+        claim_type: control
+        claim: >-
+          Renders a clickable featured survey template card button (data-attr="survey-template") showing a "New
+          template!" top-left badge, template.templateType, and template.description that invokes
+          handleTemplateClick(template) when clicked.
+        quote: onClick={() => handleTemplateClick(template)}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-68e98b7921e97bfe010e8d7d5b1fc3f2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-68e98b7921e97bfe010e8d7d5b1fc3f2
+      - code: SV-UI-F-0389
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyTemplates.tsx
+        symbol: TemplateCard
+        lines: 61-114
+        claim_type: control
+        claim: >-
+          Renders a clickable survey template card button (data-attr="survey-template") showing template.templateType
+          and template.description that invokes handleTemplateClick(template) when clicked.
+        quote: onClick={() => handleTemplateClick(template)}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-170a895a0c82d6052cb3b37f5894c2f4
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-170a895a0c82d6052cb3b37f5894c2f4
+      - code: SV-UI-F-1840
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: buildSurveyNotificationPayload
+        lines: 442-485
+        claim_type: default
+        claim: >-
+          Fetches the HogFunction template for the selected destination, defaulting to 'template-slack' if no matching
+          templateId is found.
+        quote: const template = await api.hogFunctions.getTemplate(templateId || 'template-slack')
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-a51fe391952d0feb679f02c8e3f72740
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-a51fe391952d0feb679f02c8e3f72740
+      - code: SV-UI-F-1056
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/wizard/SurveyWizard.tsx
+        symbol: SurveyWizard
+        lines: 72-558
+        claim_type: control
+        claim: >-
+          In the wizard header, displays a 'Survey' back button linking to /surveys/{id} when editing an existing
+          survey, or a 'Templates' back button returning to the 'template' step when creating.
+        quote: <LemonButton type="tertiary" size="small" icon={<IconArrowLeft />} to={urls.survey(id)}>
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-757c0ae65d7ade50bdcb90bc0bd3989c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-757c0ae65d7ade50bdcb90bc0bd3989c
+      - code: SV-API-F-0178
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly._resolve_base_language
+        lines: 1438-1449
+        claim_type: default
+        claim: >-
+          Resolves base_language from incoming request data if non-empty, falling back to the existing survey instance's
+          base_language, and otherwise DEFAULT_BASE_LANGUAGE.
+        quote: return DEFAULT_BASE_LANGUAGE
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f643fbd14478eede25a36943e722357a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f643fbd14478eede25a36943e722357a
+      - code: SV-API-F-0545
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/prompts.py
+        symbol: SURVEY_ANALYSIS_SYSTEM_PROMPT
+        lines: 138-330
+        claim_type: branch
+        claim: >-
+          Performs a data quality check for gibberish or placeholder keystrokes (such as "fasdfasdf", "abc", "hello");
+          when responses appear to be test data, flags them as test/placeholder content without fabricating themes or
+          insights and recommends collecting real user feedback.
+        quote: '1. **Data Quality Check**: Determine if responses are genuine user feedback or test/placeholder data'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-03b2a3b43c60acadaf944d4d9ddeb600
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-03b2a3b43c60acadaf944d4d9ddeb600
+      - code: SV-API-F-0736
+        surface: API
+        repo: posthog
+        path: rust/hypercache-server/src/main.rs
+        symbol: shutdown
+        claim_type: control
+        claim: >-
+          Waits for either SIGTERM or SIGINT, logs "Shutting down gracefully...", and resolves so the server can shut
+          down gracefully.
+        quote: tokio::select! {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-20e4f06619cafafb2f43f8663409d07b
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-20e4f06619cafafb2f43f8663409d07b
+      - code: SV-API-F-0740
+        surface: API
+        repo: posthog
+        path: rust/hypercache-server/src/main.rs
+        symbol: main
+        claim_type: branch
+        claim: >-
+          When config.debug is true, formats logs with ANSI colors and NEW/CLOSE span events; otherwise formats logs as
+          JSON without span lists, both defaulting to INFO level with EnvFilter from env and pyroscope=warn.
+        quote: if *config.debug {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-0015cbec88769db145a1dca7db4f4e19
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-0015cbec88769db145a1dca7db4f4e19
+      - code: SV-API-F-0747
+        surface: API
+        repo: posthog
+        path: rust/hypercache-server/src/router.rs
+        symbol: router
+        claim_type: limit
+        claim: >-
+          Enforces ConcurrencyLimitLayer with config.max_concurrency on survey and remote config routes (excluding
+          status routes).
+        quote: .layer(ConcurrencyLimitLayer::new(config.max_concurrency));
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ad692871bc2ea9b93b9b042aa74ea81e
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ad692871bc2ea9b93b9b042aa74ea81e
+      - code: SV-MCP-F-0197
+        surface: MCP
+        repo: posthog
+        path: services/mcp/definitions/core.yaml
+        symbol: tools.project-settings-update
+        claim_type: guard
+        claim: >-
+          Uses PATCH semantics (only included fields change); inspect current settings with project-get first and always
+          confirm changes with the user before applying
+        quote: Always confirm changes with the user before
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b8dddde69209883c613beb51083212c6
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b8dddde69209883c613beb51083212c6
+      - code: SV-MCP-F-0226
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/hono/dispatcher.ts
+        symbol: McpDispatcher
+        claim_type: guard
+        claim: >-
+          Rejects JSON-RPC array batches containing any modern-protocol message with HTTP 400 and InvalidRequest stating
+          batching is not supported for STATELESS_PROTOCOL_VERSION.
+        quote: if (batchHasModern) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-987c7333e77f6db6701dc2486d093998
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-987c7333e77f6db6701dc2486d093998
+      - code: SV-MCP-F-0228
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/hono/dispatcher.ts
+        symbol: McpDispatcher
+        claim_type: guard
+        claim: >-
+          Validates single modern-protocol requests via validateModernRequest and returns HTTP 400 with the validation
+          error code, message, and data on failure.
+        quote: const validationError = validateModernRequest(protocolHeaders, message)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-987c7333e77f6db6701dc2486d093998
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-987c7333e77f6db6701dc2486d093998
+      - code: SV-FLT-F-0503
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/darwin/posthog_flutter/Sources/posthog_flutter/PosthogFlutterPlugin.swift
+        symbol: PosthogFlutterPlugin_2
+        claim_type: input
+        claim: >-
+          addExceptionStep() requires String message in call.arguments (else _badArgumentError) and forwards message
+          plus optional properties dictionary to PostHogSDK.shared.addExceptionStep before returning nil.
+        quote: 'PostHogSDK.shared.addExceptionStep(message, properties: properties)'
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-251ae307308b19ac797931d9c34bacee
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-251ae307308b19ac797931d9c34bacee
+      - code: SV-UI-F-1302
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: TemplateEditor
+        lines: 91-125
+        claim_type: default
+        claim: The survey notification template editor defaults to a minimum height of 7rem.
+        quote: minHeight = '7rem',
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c06492e5fddcc1b3571c6542b4aac09a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c06492e5fddcc1b3571c6542b4aac09a
+      - code: SV-UI-F-1303
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotificationModal.tsx
+        symbol: TemplateEditor
+        lines: 91-125
+        claim_type: limit
+        claim: The survey notification template editor caps its height at 14rem with manual resizing disabled.
+        quote: maxHeight="14rem"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c06492e5fddcc1b3571c6542b4aac09a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c06492e5fddcc1b3571c6542b4aac09a
+      - code: SV-UI-F-1708
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyLogic.tsx
+        symbol: surveyLogic
+        lines: 1487-4198
+        claim_type: error
+        claim: >-
+          If toggling a survey notification fails, a "Failed to update notification" error toast is shown, survey
+          notifications are reloaded, and an exception is captured with `action: 'toggle-survey-notification'`.
+        quote: lemonToast.error('Failed to update notification')
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d6628e8cb77e261b0acf9fe1a6a568eb
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d6628e8cb77e261b0acf9fe1a6a568eb
+      - code: SV-UI-F-1843
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: getDestinationForNotification
+        lines: 607-610
+        claim_type: default
+        claim: >-
+          Resolves a notification's destination from template_id or template.id, defaulting to 'webhook' when no
+          destination option matches.
+        quote: return DESTINATION_OPTIONS.find((option) => option.templateId === templateId)?.value ?? 'webhook'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-37744ea98eecc5fca5bf57b321ca3272
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-37744ea98eecc5fca5bf57b321ca3272
+      - code: SV-UI-F-1847
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: createSurveyNotificationPayload
+        lines: 711-790
+        claim_type: default
+        claim: >-
+          Initializes notification inputs from template.inputs_schema default values, then overlays any defaults from
+          the 'survey-response' sub-template inputs.
+        quote: if (schema.default !== undefined) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-48315e2dba8c6a21b9cf2fc08c0bb41b
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-48315e2dba8c6a21b9cf2fc08c0bb41b
+      - code: SV-UI-F-1854
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: getSurveyNotificationDestinationLabel
+        lines: 897-900
+        claim_type: default
+        claim: >-
+          Resolves the display label for a survey notification's destination from notification.template_id or
+          notification.template?.id via DESTINATION_OPTIONS, defaulting to 'Notification' if unmatched.
+        quote: return DESTINATION_OPTIONS.find((option) => option.templateId === templateId)?.label ?? 'Notification'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b566ca51cd6d7f383816373a07661671
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b566ca51cd6d7f383816373a07661671
+      - code: SV-UI-F-1855
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: createCopiedSurveyNotificationPayload
+        lines: 902-950
+        claim_type: default
+        claim: >-
+          When copying a survey notification, template_id, inputs_schema, hog, and icon_url fall back to the template's
+          values if not set on the source notification, and description falls back to 'Survey notification for
+          <destination label>'.
+        quote: 'hog: remapSurveyResponseProperties(notification.hog, survey) ?? template.code,'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6c7c927ece020297bd04741fb6095e11
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6c7c927ece020297bd04741fb6095e11
+      - code: SV-UI-F-1335
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyResponseKeysReference.tsx
+        symbol: SurveyResponseKeysReference
+        lines: 11-81
+        claim_type: control
+        claim: >-
+          SurveyResponseKeysReference renders a collapsible "Survey placeholders" panel explaining that the keys can be
+          used in notification message templates for survey context, status, and responses.
+        quote: 'header: ''Survey placeholders'','
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-04c71b8205d9246ad99cd13fc70f71da
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-04c71b8205d9246ad99cd13fc70f71da
+      - code: SV-UI-F-1859
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: branch
+        claim: >-
+          Ignores deep-link consumption if there is no pending target or the notification modal is already open, and
+          re-checks any pending deep link after the survey loads, notifications load, or the modal closes.
+        quote: if (!target || values.isOpen) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-UI-F-2102
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/wizard/steps/TemplateStep.tsx
+        symbol: TemplateStep
+        lines: 96-245
+        claim_type: control
+        claim: >-
+          When additional templates exist beyond the core set, a "More templates (<count>)" button toggles visibility of
+          the secondary template grid.
+        quote: More templates ({otherTemplates.length})
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d5982f6c84acd6a4419197a19c5ce901
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d5982f6c84acd6a4419197a19c5ce901
+      - code: SV-UI-F-2181
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/wizard/surveyWizardLogic.ts
+        symbol: surveyWizardLogic
+        lines: 194-610
+        claim_type: fact
+        claim: >-
+          Selecting a template emits the `'survey template clicked'` event with `template` set to
+          `template.templateType` and `source` set to `SURVEY_CREATED_SOURCE.SURVEY_WIZARD`.
+        quote: posthog.capture('survey template clicked', {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-00bb667c163ffe3d7bbfc0744c4e2cd4
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-00bb667c163ffe3d7bbfc0744c4e2cd4
+      - code: SV-UI-F-2187
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/wizard/surveyWizardLogic.ts
+        symbol: surveyWizardLogic
+        lines: 194-610
+        claim_type: fact
+        claim: >-
+          When updating a survey succeeds, the wizard shows `'Survey "<name>" updated'`, reloads surveys, reports the
+          edit, and navigates to `/surveys/<id>`.
+        quote: lemonToast.success(`Survey "${survey.name}" updated`)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-00bb667c163ffe3d7bbfc0744c4e2cd4
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-00bb667c163ffe3d7bbfc0744c4e2cd4
+  - key: sec-trigger-survey-from-workflow
+    title: Trigger an in-app survey from a CDP workflow
+    kind: action
+    status: stable
+    prereqs:
+      - sec-enable-surveys
+      - sec-create-and-launch-survey
+    summary: >-
+      Trigger an in-app PostHog survey for a specific person from a CDP workflow using the Show survey destination.
+      (Unsupported tabs: MCP)
+    procedures:
+      - code: SV-UI-PR-18
+        id: mcp-specs-and-other-workflow-show-survey
+        surface: ui
+        surface_code: UI
+        goal: Trigger an in-app PostHog survey for a specific person from a CDP workflow using the Show survey destination
+        entry: Add the 'Show survey' CDP destination template (template-posthog-show-survey) to a workflow
+        steps:
+          - text: >-
+              Configure the 'Show survey' destination (template-posthog-show-survey) with required inputs: 'survey_id'
+              (label 'Survey', cannot be empty or it throws 'A survey is required') and 'distinct_id' (label 'Distinct
+              ID', defaults to '{event.distinct_id}' and throws 'Distinct ID is required' if empty).
+            facts:
+              - SV-API-F-0001
+              - SV-API-F-0002
+              - SV-API-F-0003
+              - SV-API-F-0006
+              - SV-API-F-0007
+              - SV-API-F-0008
+          - text: >-
+              Select a non-archived survey from the 'Search surveys...' dropdown (data-attr='select-workflow-survey',
+              paginated up to 100 surveys per search), or use 'Create survey' to open the surveys list in a new tab and
+              'Refresh' to reload. If the selected survey was archived or deleted (HTTP 404), replace it when the error
+              banner appears.
+            facts:
+              - SV-UI-F-1113
+              - SV-UI-F-1114
+              - SV-UI-F-1115
+              - SV-UI-F-1116
+              - SV-UI-F-1117
+              - SV-UI-F-1118
+              - SV-UI-F-1119
+              - SV-UI-F-1120
+          - text: >-
+              Resolve any survey readiness warnings shown in the workflow editor: click 'Turn them on' to enable surveys
+              in environment settings ('surveys-interface'), 'Launch it' for drafts, or 'Resume it' for ended surveys.
+              If the survey is not yet restricted to workflow recipients, click 'Show only to workflow recipients'
+              (data-attr='workflow-survey-limit-targeting') to patch targeting_flag_filters with person property filter
+              { key: '$survey_triggered/<survey.id>', type: 'person', operator: 'is_set', value: 'is_set' }.
+            facts:
+              - SV-UI-F-1108
+              - SV-UI-F-1109
+              - SV-UI-F-1110
+              - SV-UI-F-1111
+              - SV-UI-F-1112
+              - SV-UI-F-1121
+              - SV-UI-F-1122
+              - SV-UI-F-1123
+              - SV-UI-F-1124
+              - SV-UI-F-1125
+          - text: >-
+              When the workflow fires for a person, the destination emits a '$set' event for inputs.distinct_id setting
+              the person property '$survey_triggered/<survey_id>' to true so the survey's targeting flag matches on the
+              next SDK flag refresh.
+            facts:
+              - SV-API-F-0004
+              - SV-API-F-0005
+        facts:
+          - SV-API-F-0001
+          - SV-API-F-0002
+          - SV-API-F-0003
+          - SV-API-F-0006
+          - SV-API-F-0007
+          - SV-API-F-0008
+          - SV-UI-F-1113
+          - SV-UI-F-1114
+          - SV-UI-F-1115
+          - SV-UI-F-1116
+          - SV-UI-F-1117
+          - SV-UI-F-1118
+          - SV-UI-F-1119
+          - SV-UI-F-1120
+          - SV-UI-F-1108
+          - SV-UI-F-1109
+          - SV-UI-F-1110
+          - SV-UI-F-1111
+          - SV-UI-F-1112
+          - SV-UI-F-1121
+          - SV-UI-F-1122
+          - SV-UI-F-1123
+          - SV-UI-F-1124
+          - SV-UI-F-1125
+          - SV-API-F-0004
+          - SV-API-F-0005
+    unsupported_surfaces:
+      - surface: MCP
+        label: PostHog MCP
+        copy: This feature isn't currently supported on PostHog MCP.
+        reason: No code procedure or public fact found on PostHog MCP
+    refs:
+      - code: SV-API-F-0001
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_surveys/posthog-show-survey.template.ts
+        symbol: template
+        lines: 3-55
+        claim_type: schema
+        claim: >-
+          Registers the 'Show survey' CDP destination template under id 'template-posthog-show-survey' with type
+          'destination', status 'hidden', free: true, category ['Custom'], and code_language 'hog'.
+        quote: 'id: ''template-posthog-show-survey'','
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6fe1359211bdac6dfe19937f1eec584c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6fe1359211bdac6dfe19937f1eec584c
+      - code: SV-API-F-0002
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_surveys/posthog-show-survey.template.ts
+        symbol: template
+        lines: 3-55
+        claim_type: error
+        claim: Throws Error('A survey is required') when inputs.survey_id is empty.
+        quote: if (empty(inputs.survey_id)) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6fe1359211bdac6dfe19937f1eec584c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6fe1359211bdac6dfe19937f1eec584c
+      - code: SV-API-F-0003
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_surveys/posthog-show-survey.template.ts
+        symbol: template
+        lines: 3-55
+        claim_type: error
+        claim: Throws Error('Distinct ID is required') when inputs.distinct_id is empty.
+        quote: if (empty(inputs.distinct_id)) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6fe1359211bdac6dfe19937f1eec584c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6fe1359211bdac6dfe19937f1eec584c
+      - code: SV-API-F-0004
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_surveys/posthog-show-survey.template.ts
+        symbol: template
+        lines: 3-55
+        claim_type: storage
+        claim: >-
+          Sets the person property '$survey_triggered/<survey_id>' to true so the survey's targeting flag matches on the
+          next SDK flag refresh.
+        quote: props[f'$survey_triggered/{inputs.survey_id}'] := true
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6fe1359211bdac6dfe19937f1eec584c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6fe1359211bdac6dfe19937f1eec584c
+      - code: SV-API-F-0005
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_surveys/posthog-show-survey.template.ts
+        symbol: template
+        lines: 3-55
+        claim_type: port
+        claim: >-
+          Calls postHogCapture to emit a '$set' event for inputs.distinct_id with '$set' properties containing
+          '$survey_triggered/<survey_id>: true'.
+        quote: '''event'': ''$set'','
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6fe1359211bdac6dfe19937f1eec584c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6fe1359211bdac6dfe19937f1eec584c
+      - code: SV-API-F-0006
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_surveys/posthog-show-survey.template.ts
+        symbol: template.inputs_schema
+        lines: 35-54
+        claim_type: schema
+        claim: >-
+          Defines required, non-secret input 'survey_id' of type 'posthog_survey' with label 'Survey' for selecting the
+          in-app survey to show.
+        quote: 'key: ''survey_id'','
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-0ab8f47a8cf49fb2676e144665e2f57c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-0ab8f47a8cf49fb2676e144665e2f57c
+      - code: SV-API-F-0007
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_surveys/posthog-show-survey.template.ts
+        symbol: template.inputs_schema
+        lines: 35-54
+        claim_type: schema
+        claim: >-
+          Defines required, hidden, non-secret input 'distinct_id' of type 'string' with label 'Distinct ID' for the
+          target person.
+        quote: 'key: ''distinct_id'','
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-0ab8f47a8cf49fb2676e144665e2f57c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-0ab8f47a8cf49fb2676e144665e2f57c
+      - code: SV-API-F-0008
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_surveys/posthog-show-survey.template.ts
+        symbol: template.inputs_schema
+        lines: 35-54
+        claim_type: default
+        claim: Defaults the 'distinct_id' input to '{event.distinct_id}'.
+        quote: 'default: ''{event.distinct_id}'','
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-0ab8f47a8cf49fb2676e144665e2f57c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-0ab8f47a8cf49fb2676e144665e2f57c
+      - code: SV-UI-F-1108
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/CyclotronJobInputSurveyPicker.tsx
+        symbol: SurveyReadiness
+        lines: 25-79
+        claim_type: guard
+        claim: >-
+          When surveys_opt_in is disabled for the current team, displays a warning banner stating that surveys are
+          turned off for the project and nobody will see the selected survey.
+        quote: '{!currentTeam?.surveys_opt_in && ('
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-dfc91b6cf4c0bdebfeb6caa4b8ee40b2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-dfc91b6cf4c0bdebfeb6caa4b8ee40b2
+      - code: SV-UI-F-1109
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/CyclotronJobInputSurveyPicker.tsx
+        symbol: SurveyReadiness
+        lines: 25-79
+        claim_type: control
+        claim: >-
+          Renders a 'Turn them on' link in the surveys-disabled warning banner that navigates to the environment surveys
+          settings ('surveys-interface').
+        quote: <Link to={urls.settings('environment-surveys', 'surveys-interface')}>Turn them on</Link>
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-dfc91b6cf4c0bdebfeb6caa4b8ee40b2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-dfc91b6cf4c0bdebfeb6caa4b8ee40b2
+      - code: SV-UI-F-1110
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/CyclotronJobInputSurveyPicker.tsx
+        symbol: SurveyReadiness
+        lines: 25-79
+        claim_type: control
+        claim: Renders a 'Launch it' link in the draft warning banner that navigates to the selected survey's detail page.
+        quote: This survey is a draft. <Link to={urls.survey(survey.id)}>Launch it</Link> so people can see it.
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-dfc91b6cf4c0bdebfeb6caa4b8ee40b2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-dfc91b6cf4c0bdebfeb6caa4b8ee40b2
+      - code: SV-UI-F-1111
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/CyclotronJobInputSurveyPicker.tsx
+        symbol: SurveyReadiness
+        lines: 25-79
+        claim_type: control
+        claim: Renders a 'Resume it' link in the ended warning banner that navigates to the selected survey's detail page.
+        quote: This survey has ended. <Link to={urls.survey(survey.id)}>Resume it</Link> so people can see it.
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-dfc91b6cf4c0bdebfeb6caa4b8ee40b2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-dfc91b6cf4c0bdebfeb6caa4b8ee40b2
+      - code: SV-UI-F-1112
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/CyclotronJobInputSurveyPicker.tsx
+        symbol: SurveyReadiness
+        lines: 25-79
+        claim_type: control
+        claim: >-
+          When the survey is not limited to workflow recipients, displays an info banner with a 'Show only to workflow
+          recipients' button (data-attr 'workflow-survey-limit-targeting') that restricts survey targeting to workflow
+          recipients and disables with 'Updating the survey...' while an update is in progress.
+        quote: 'children: ''Show only to workflow recipients'','
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-dfc91b6cf4c0bdebfeb6caa4b8ee40b2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-dfc91b6cf4c0bdebfeb6caa4b8ee40b2
+      - code: SV-UI-F-1113
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/CyclotronJobInputSurveyPicker.tsx
+        symbol: CyclotronJobInputSurveyPicker
+        lines: 81-144
+        claim_type: control
+        claim: >-
+          Renders a single-select searchable survey dropdown (data-attr 'select-workflow-survey', placeholder 'Search
+          surveys...') that triggers survey search on input change and emits the selected survey ID or null via
+          onChange.
+        quote: placeholder="Search surveys..."
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ef53571c39af8790f89d4b3306d9600a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ef53571c39af8790f89d4b3306d9600a
+      - code: SV-UI-F-1114
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/CyclotronJobInputSurveyPicker.tsx
+        symbol: CyclotronJobInputSurveyPicker
+        lines: 81-144
+        claim_type: control
+        claim: Renders a 'Create survey' secondary button that opens the surveys list page in a new tab.
+        quote: <LemonButton size="small" type="secondary" to={urls.surveys()} targetBlank>
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ef53571c39af8790f89d4b3306d9600a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ef53571c39af8790f89d4b3306d9600a
+      - code: SV-UI-F-1115
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/CyclotronJobInputSurveyPicker.tsx
+        symbol: CyclotronJobInputSurveyPicker
+        lines: 81-144
+        claim_type: control
+        claim: >-
+          Renders a 'Refresh' button that reloads both the surveys list and the selected survey, and is disabled with
+          'Loading...' while either is loading.
+        quote: 'disabledReason={surveysLoading || selectedSurveyLoading ? ''Loading...'' : undefined}'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ef53571c39af8790f89d4b3306d9600a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ef53571c39af8790f89d4b3306d9600a
+      - code: SV-UI-F-1116
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/CyclotronJobInputSurveyPicker.tsx
+        symbol: CyclotronJobInputSurveyPicker
+        lines: 81-144
+        claim_type: error
+        claim: >-
+          Displays an error banner 'This survey was archived or deleted. Pick another one.' when a survey ID is
+          selected, loading has finished, and the survey is archived or missing.
+        quote: <LemonBanner type="error">This survey was archived or deleted. Pick another one.</LemonBanner>
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ef53571c39af8790f89d4b3306d9600a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ef53571c39af8790f89d4b3306d9600a
+      - code: SV-UI-F-1117
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/workflowSurveyPickerLogic.ts
+        symbol: SURVEY_SEARCH_PAGE_SIZE
+        lines: 78-78
+        claim_type: limit
+        claim: Survey picker search requests at most 100 surveys per page (`SURVEY_SEARCH_PAGE_SIZE = 100`).
+        quote: const SURVEY_SEARCH_PAGE_SIZE = 100
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-89b7ee7649a9814760911283dbf83102
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-89b7ee7649a9814760911283dbf83102
+      - code: SV-UI-F-1118
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/workflowSurveyPickerLogic.ts
+        symbol: workflowSurveyPickerLogic
+        lines: 80-169
+        claim_type: port
+        claim: >-
+          Lists non-archived surveys for the current project (`archived: false`, `limit: 100`, optional `search` query)
+          via `surveysList`.
+        quote: const response = await surveysList(String(values.currentProjectId), {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-bed1723c79721983b5481b9e19c15844
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-bed1723c79721983b5481b9e19c15844
+      - code: SV-UI-F-1119
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/workflowSurveyPickerLogic.ts
+        symbol: workflowSurveyPickerLogic
+        lines: 80-169
+        claim_type: port
+        claim: Fetches the selected survey by ID for the current project via `surveysRetrieve`.
+        quote: const survey = await surveysRetrieve(String(values.currentProjectId), surveyId)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-bed1723c79721983b5481b9e19c15844
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-bed1723c79721983b5481b9e19c15844
+      - code: SV-UI-F-1120
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/workflowSurveyPickerLogic.ts
+        symbol: workflowSurveyPickerLogic
+        lines: 80-169
+        claim_type: error
+        claim: 'Treats an HTTP 404 ApiError from `surveysRetrieve` as `selectedSurvey: null` instead of throwing.'
+        quote: if (error instanceof ApiError && error.status === 404) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-bed1723c79721983b5481b9e19c15844
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-bed1723c79721983b5481b9e19c15844
+      - code: SV-UI-F-1121
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/workflowSurveyPickerLogic.ts
+        symbol: workflowSurveyPickerLogic
+        lines: 80-169
+        claim_type: port
+        claim: >-
+          Updates the survey's `targeting_flag_filters` via `surveysPartialUpdate` to restrict delivery to workflow
+          recipients.
+        quote: await surveysPartialUpdate(String(values.currentProjectId), survey.id, {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-bed1723c79721983b5481b9e19c15844
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-bed1723c79721983b5481b9e19c15844
+      - code: SV-UI-F-1122
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/workflowSurveyPickerLogic.ts
+        symbol: workflowSurveyPickerLogic
+        lines: 80-169
+        claim_type: error
+        claim: >-
+          Shows an error toast 'Couldn't update the survey targeting: <detail|message|error>' when
+          `surveysPartialUpdate` fails.
+        quote: 'lemonToast.error(`Couldn''t update the survey targeting: ${error?.detail ?? error?.message ?? error}`)'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-bed1723c79721983b5481b9e19c15844
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-bed1723c79721983b5481b9e19c15844
+      - code: SV-UI-F-1123
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/workflowSurveyTargeting.ts
+        symbol: workflowTriggeredPropertyKey
+        lines: 8-10
+        claim_type: schema
+        claim: >-
+          workflowTriggeredPropertyKey(surveyId) formats the person property key "$survey_triggered/<surveyId>" used to
+          target workflow-triggered surveys.
+        quote: return `$survey_triggered/${surveyId}`
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-71a242d84f504da95054882605e511d4
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-71a242d84f504da95054882605e511d4
+      - code: SV-UI-F-1124
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/workflowSurveyTargeting.ts
+        symbol: isLimitedToWorkflowRecipients
+        lines: 22-28
+        claim_type: branch
+        claim: >-
+          isLimitedToWorkflowRecipients(survey) returns true only when survey.targeting_flag.filters.groups is non-empty
+          and every group contains a person property filter on "$survey_triggered/<survey.id>" with operator "is_set".
+        quote: >-
+          groups.length > 0 && groups.every((group) => (group.properties ?? []).some((p) => isWorkflowCondition(p,
+          key)))
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1ea38fe3176e643822b56ae636683817
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1ea38fe3176e643822b56ae636683817
+      - code: SV-UI-F-1125
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/components/WorkflowSurveyPicker/workflowSurveyTargeting.ts
+        symbol: targetingFiltersLimitedToWorkflowRecipients
+        lines: 31-50
+        claim_type: schema
+        claim: >-
+          targetingFiltersLimitedToWorkflowRecipients(survey) builds a FeatureFlagFiltersSchemaApi condition { key:
+          "$survey_triggered/<survey.id>", type: "person", operator: "is_set", value: "is_set" } for survey targeting.
+        quote: 'const condition: FeatureFlagFilterPropertyExistsSchemaApi = {'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-e065606de1fc696c8ecb0827987730c4
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-e065606de1fc696c8ecb0827987730c4
+      - code: SV-UI-F-1907
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveysLogic.tsx
+        symbol: surveysLogic
+        lines: 447-850
+        claim_type: port
+        claim: >-
+          Navigating to urls.surveys() applies any tab and search URL query parameters to the logic state and logs a
+          SURVEYS_VIEWED product intent.
+        quote: '[urls.surveys()]: (_, { tab, search }) => {'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7c5a9b44231bbb25e0a39f79de04bb81
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7c5a9b44231bbb25e0a39f79de04bb81

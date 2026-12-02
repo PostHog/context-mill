@@ -1,0 +1,229 @@
+tool:
+  code: SV
+  name: Surveys
+  preface: https://posthog.com/surveys
+docs_path: /docs/surveys
+lifecycle:
+  - Install the SDK
+  - Identify the user
+  - Create a survey
+  - Show the survey
+  - Collect results
+  - Run analysis
+chapters:
+  - ch-prerequisites
+  - ch-creating-surveys
+  - ch-questions-and-branching
+  - ch-targeting-and-schedules
+  - ch-appearance-and-hosted
+  - ch-delivery-and-custom-ui
+  - ch-notifications-and-workflows
+  - ch-results-and-ai-analysis
+  - ch-api-and-mcp
+use_cases:
+  - code: UC-1
+    key: uc-launch-first-in-app-nps-survey
+    goal: Launch an in-app NPS or product feedback survey with automatic score calculation and targeted display
+    home: sec-enable-surveys
+    path:
+      - sec-enable-surveys
+      - sec-install-and-init-sdk
+      - sec-create-and-launch-survey
+      - sec-target-by-url-device-and-events
+      - sec-display-built-in-in-app-survey
+      - sec-inspect-and-filter-results
+    source: marketing
+    live_doc_pages:
+      - /docs/surveys/start-here
+      - /docs/surveys/creating-surveys
+      - /docs/surveys/viewing-results
+    evidence: []
+  - code: UC-2
+    key: uc-conditional-branching-multi-step-survey
+    goal: Route respondents dynamically with conditional question branching and multi-language translations
+    home: sec-create-and-launch-survey
+    path:
+      - sec-create-and-launch-survey
+      - sec-configure-questions-and-branching
+      - sec-localize-survey-translations
+      - sec-display-built-in-in-app-survey
+    source: live-docs
+    live_doc_pages:
+      - /docs/surveys/conditional-questions
+      - /docs/surveys/creating-surveys
+    evidence: []
+  - code: UC-3
+    key: uc-custom-api-survey-ui
+    goal: Render a custom-branded survey UI using API surveys, inline triggers, or mobile SDK delegates
+    home: sec-install-and-init-sdk
+    path:
+      - sec-install-and-init-sdk
+      - sec-create-and-launch-survey
+      - sec-build-custom-api-survey-ui
+      - sec-render-programmatic-and-inline-surveys
+      - sec-dismiss-cancel-and-reset-state
+    source: live-docs
+    live_doc_pages:
+      - /docs/surveys/implementing-custom-surveys
+      - /docs/surveys/setup
+    evidence: []
+  - code: UC-4
+    key: uc-hosted-link-survey-and-partial-capture
+    goal: Collect feedback via a hosted link survey or capture partial and URL-prefilled responses without losing drop-offs
+    home: sec-create-and-launch-survey
+    path:
+      - sec-create-and-launch-survey
+      - sec-customize-appearance-and-screens
+      - sec-hosted-link-surveys
+      - sec-prefill-partial-and-resume-progress
+    source: marketing
+    live_doc_pages:
+      - /docs/surveys/creating-surveys
+      - /docs/surveys/setup
+      - /docs/surveys/sdk-feature-support
+    evidence: []
+  - code: UC-5
+    key: uc-recurring-and-adaptive-sampled-survey
+    goal: Run a recurring survey with wait periods, response stop limits, and adaptive daily rollout sampling
+    home: sec-create-and-launch-survey
+    path:
+      - sec-create-and-launch-survey
+      - sec-target-by-url-device-and-events
+      - sec-response-limits-and-recurring-schedules
+      - sec-adaptive-sampling-rollout
+    source: marketing
+    live_doc_pages:
+      - /docs/surveys/creating-surveys
+      - /docs/surveys/sdk-feature-support
+    evidence: []
+  - code: UC-6
+    key: uc-route-responses-to-slack-and-webhooks
+    goal: Stream new survey responses to Slack, Discord, Microsoft Teams, or custom webhooks
+    home: sec-create-and-launch-survey
+    path:
+      - sec-create-and-launch-survey
+      - sec-create-and-copy-notifications
+      - sec-test-edit-and-manage-notifications
+    source: live-docs
+    live_doc_pages:
+      - /docs/surveys/destinations
+      - /docs/surveys/start-here
+    evidence: []
+  - code: UC-7
+    key: uc-ai-summarize-and-export-results
+    goal: Filter survey results, summarize open-ended themes with PostHog AI, and export CSV or Excel datasets
+    home: sec-inspect-and-filter-results
+    path:
+      - sec-inspect-and-filter-results
+      - sec-ai-summarize-responses
+      - sec-browse-and-archive-responses
+      - sec-export-survey-responses
+    source: live-docs
+    live_doc_pages:
+      - /docs/surveys/viewing-results
+      - /docs/surveys/summarize-responses-ai
+    evidence: []
+  - code: UC-8
+    key: uc-automate-surveys-with-mcp-and-api
+    goal: Create, launch, update, and analyze surveys programmatically via the REST API or PostHog MCP tools
+    home: sec-api-and-mcp-auth-scopes
+    path:
+      - sec-api-and-mcp-auth-scopes
+      - sec-create-and-launch-survey
+      - sec-manage-lifecycle-and-archive
+      - sec-automate-surveys-via-mcp
+      - sec-inspect-and-filter-results
+    source: live-docs
+    live_doc_pages:
+      - /docs/surveys/surfaces/api
+      - /docs/surveys/surfaces/mcp
+    evidence: []
+  - code: UC-9
+    key: uc-codegap-public-surveys-token-and-cache
+    goal: >-
+      Authenticate public /api/surveys/ requests with a project token, probe HEAD/OPTIONS availability, and consume
+      hypercached sanitized survey payloads
+    home: sec-api-and-mcp-auth-scopes
+    path:
+      - sec-api-and-mcp-auth-scopes
+      - sec-public-surveys-endpoint-and-cache
+    source: code-gap
+    live_doc_pages:
+      - /docs/surveys/surfaces/api
+    evidence: []
+  - code: UC-10
+    key: uc-codegap-draft-review-and-site-snapshot-previe
+    goal: Inspect draft survey provenance, SDK compatibility warnings, and live site-snapshot PNG previews before launching
+    home: sec-create-and-launch-survey
+    path:
+      - sec-create-and-launch-survey
+      - sec-review-and-launch-draft-survey
+      - sec-manage-lifecycle-and-archive
+    source: code-gap
+    live_doc_pages:
+      - /docs/surveys/surfaces/web-app
+    evidence: []
+  - code: UC-11
+    key: uc-codegap-send-test-and-copy-notifications
+    goal: >-
+      Send live test notifications using sample or recent responses and copy notifications across surveys with remapped
+      placeholders
+    home: sec-create-and-copy-notifications
+    path:
+      - sec-create-and-copy-notifications
+      - sec-test-edit-and-manage-notifications
+    source: code-gap
+    live_doc_pages:
+      - /docs/surveys/destinations
+    evidence: []
+  - code: UC-12
+    key: uc-codegap-embedded-feedback-tab-and-quick-surve
+    goal: Launch context-linked quick surveys and inspect their responses directly from an embedded Feedback tab
+    home: sec-enable-surveys
+    path:
+      - sec-enable-surveys
+      - sec-quick-create-and-feedback-tab
+      - sec-inspect-and-filter-results
+    source: code-gap
+    live_doc_pages:
+      - /docs/surveys/creating-surveys
+    evidence: []
+  - code: UC-13
+    key: uc-codegap-workflow-show-survey-destination
+    goal: Trigger an in-app survey for a specific person from a CDP workflow using the Show survey destination
+    home: sec-create-and-launch-survey
+    path:
+      - sec-create-and-launch-survey
+      - sec-trigger-survey-from-workflow
+      - sec-display-built-in-in-app-survey
+    source: code-gap
+    live_doc_pages:
+      - /docs/surveys/destinations
+    evidence: []
+  - code: UC-14
+    key: uc-codegap-duplicate-surveys-across-projects
+    goal: Atomically duplicate a survey definition from one PostHog project into multiple target projects
+    home: sec-create-and-launch-survey
+    path:
+      - sec-create-and-launch-survey
+      - sec-duplicate-across-projects
+      - sec-manage-lifecycle-and-archive
+    source: code-gap
+    live_doc_pages:
+      - /docs/surveys/surfaces/api
+    evidence: []
+  - code: UC-15
+    key: uc-codegap-archive-individual-responses-and-desk
+    goal: >-
+      Archive or unarchive noisy individual survey responses by response_uuid and submit Desktop feedback with image
+      attachments
+    home: sec-submit-desktop-feedback-endpoint
+    path:
+      - sec-submit-desktop-feedback-endpoint
+      - sec-browse-and-archive-responses
+      - sec-inspect-and-filter-results
+    source: code-gap
+    live_doc_pages:
+      - /docs/surveys/viewing-results
+      - /docs/surveys/surfaces/api
+    evidence: []

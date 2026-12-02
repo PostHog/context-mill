@@ -1,0 +1,3234 @@
+key: ch-broadcasts-campaigns
+title: Broadcasts & Scheduled Campaigns
+status: stable
+prereqs:
+  - ch-onboarding-channels
+  - ch-workflow-builder
+intro: >-
+  Build and schedule one-off or recurring email and push campaigns to targeted audiences, manage send calendars and
+  batch runs, and track campaign performance.
+sections:
+  - key: sec-broadcast-wizard-lifecycle
+    title: Broadcast wizard, channels & workflow conversion
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-email-domain-setup
+      - sec-push-channels-sdks
+    prereq_codes:
+      - WF-UI-P-09
+      - WF-API-P-09
+      - WF-MCP-P-06
+    summary: >-
+      Guides email and push broadcast creation with autosave, channel selection, draft creation via MCP, archiving, and
+      bidirectional conversion between broadcasts and workflows.
+    procedures:
+      - code: WF-UI-PR-20
+        id: ui-create-launch-broadcast
+        surface: ui
+        surface_code: UI
+        goal: Create, configure, preview, test, and launch or schedule an email or push broadcast in the Broadcast Wizard.
+        entry: Broadcasts -> New broadcast (urls.broadcastNew())
+        steps:
+          - text: >-
+              Open the 5-step Broadcast Wizard ('Recipients', 'Goal', 'Content', 'Schedule', 'Review'), pick email or a
+              push channel ('firebase' or 'apns'), and configure audience filters or cohorts (push-subscribed recipients
+              match person properties starting with '$device_push_subscription_', and blast radius previews include
+              filter_test_accounts when enabled).
+            facts:
+              - WF-UI-F-000286
+              - WF-UI-F-000287
+              - WF-UI-F-000387
+              - WF-UI-F-000446
+              - WF-UI-F-000319
+              - WF-UI-F-000316
+          - text: >-
+              On 'Goal', select 'No goal' or 'Set a conversion goal', then on 'Content' configure the email sender,
+              subject line (supporting '{{ variables.first_name }}'), and content (defaults recipient to '{{
+              person.properties.email }}'); optionally disable tracking or mark links with data-ph-no-track.
+            facts:
+              - WF-UI-F-000367
+              - WF-UI-F-000355
+              - WF-UI-F-002126
+              - WF-UI-F-002130
+              - WF-UI-F-000359
+              - WF-UI-F-000296
+          - text: >-
+              On 'Schedule', configure a one-time or recurring repeating schedule (converted into an RRULE) and
+              optionally set an email sending rate limit by minute (1,440 periods/day) or hour (24 periods/day).
+            facts:
+              - WF-UI-F-000333
+              - WF-UI-F-000321
+              - WF-UI-F-000322
+          - text: >-
+              On 'Review', select a sample person via 'Find a person...' to preview rendered variables, adjust inline
+              Subject or Preheader if needed, and click 'Send test email' or 'Send test notification'
+              (broadcast-review-send-test) to verify delivery.
+            facts:
+              - WF-UI-F-000397
+              - WF-UI-F-000399
+              - WF-UI-F-000403
+              - WF-UI-F-000057
+              - WF-UI-F-000053
+              - WF-UI-F-000056
+          - text: >-
+              Click the primary launch button (broadcast-wizard-launch), labeled 'Schedule broadcast' for scheduled runs
+              or 'Send when calculated' while a realtime cohort is calculating, noting that sent emails or notifications
+              cannot be unsent.
+            facts:
+              - WF-UI-F-000278
+              - WF-UI-F-000399
+        facts:
+          - WF-UI-F-000286
+          - WF-UI-F-000287
+          - WF-UI-F-000387
+          - WF-UI-F-000446
+          - WF-UI-F-000319
+          - WF-UI-F-000316
+          - WF-UI-F-000367
+          - WF-UI-F-000355
+          - WF-UI-F-002126
+          - WF-UI-F-002130
+          - WF-UI-F-000359
+          - WF-UI-F-000296
+          - WF-UI-F-000333
+          - WF-UI-F-000321
+          - WF-UI-F-000322
+          - WF-UI-F-000397
+          - WF-UI-F-000399
+          - WF-UI-F-000403
+          - WF-UI-F-000057
+          - WF-UI-F-000053
+          - WF-UI-F-000056
+          - WF-UI-F-000278
+      - code: WF-UI-PR-21
+        id: ui-manage-convert-broadcasts
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Inspect broadcast performance metrics, archive or restore broadcasts, and open broadcasts in the workflow
+          editor.
+        entry: BroadcastsTable or BroadcastWizard actions menu
+        steps:
+          - text: >-
+              In BroadcastsTable, review the 'Sent', 'Delivered', 'Opened', 'Clicked', and 'Converted' columns, click up
+              to 2 visible tags per row to filter by tag, and inspect up to 100 top clicked link rows for email
+              broadcasts.
+            facts:
+              - WF-UI-F-000229
+              - WF-UI-F-000227
+              - WF-UI-F-000110
+              - WF-UI-F-000105
+          - text: >-
+              Use the BroadcastsTable row action menu to 'Archive' non-archived broadcasts (gated by access and batch
+              job status), or 'Restore as draft' and 'Delete' archived broadcasts.
+            facts:
+              - WF-UI-F-000225
+          - text: >-
+              When editing an existing broadcast (broadcastId is set), open the BroadcastWizard actions menu and choose
+              'Open in workflow editor' to convert and edit it as a workflow, or 'Archive' to archive it.
+            facts:
+              - WF-UI-F-000280
+              - WF-UI-F-000071
+        facts:
+          - WF-UI-F-000229
+          - WF-UI-F-000227
+          - WF-UI-F-000110
+          - WF-UI-F-000105
+          - WF-UI-F-000225
+          - WF-UI-F-000280
+          - WF-UI-F-000071
+      - code: WF-API-PR-21
+        id: api-configure-inspect-broadcast
+        surface: api
+        surface_code: API
+        goal: >-
+          Configure broadcast origin, message channel, and Android push payload options, and inspect broadcast summary
+          fields via the HogFlow API.
+        entry: HogFlow API (origin_product='broadcasts') / PushNotificationPayloadSchema
+        steps:
+          - text: >-
+              Set origin_product to "broadcasts" (from HogFlowOriginProduct) and choose a MessageChannel ("email",
+              "sms", or "push"), optionally supplying an android override object on push payloads with priority
+              ('normal' or 'high'), channelId, sound, tag, icon, color, and clickAction.
+            facts:
+              - WF-API-F-000697
+              - WF-API-F-000703
+              - WF-API-F-000029
+          - text: >-
+              Read the HogFlowMinimalSerializer summary fields returned by the API: id (UUID), name, description,
+              version, status, origin_product, and kind.
+            facts:
+              - WF-API-F-000906
+        facts:
+          - WF-API-F-000697
+          - WF-API-F-000703
+          - WF-API-F-000029
+          - WF-API-F-000906
+      - code: WF-MCP-PR-08
+        id: mcp-create-convert-broadcast
+        surface: mcp
+        surface_code: MCP
+        goal: Create a draft broadcast and convert an existing workflow to a broadcast using PostHog MCP tools.
+        entry: 'MCP tools: broadcasts-create, workflows-convert-to-broadcast'
+        steps:
+          - text: >-
+              Call the 'broadcasts-create' MCP tool (requiring hog_flow:write scope, with input schema derived from
+              HogFlowsCreateBody) to post to POST /api/projects/{project_id}/hog_flows/ with origin_product forced to
+              'broadcasts'.
+            facts:
+              - WF-MCP-F-000074
+              - WF-MCP-F-000274
+              - WF-MCP-F-000276
+              - WF-MCP-F-000277
+          - text: >-
+              Supply exactly three nodes connected by two 'continue' edges—trigger_node (batch trigger with
+              filters.properties), email_1 (function_email with template_id 'template-email'), and the exit node—and use
+              the returned /broadcasts/{id} URL (noting actions.*.config.inputs and draft.actions.*.config.inputs are
+              omitted).
+            facts:
+              - WF-MCP-F-000075
+              - WF-MCP-F-000076
+              - WF-MCP-F-000275
+          - text: >-
+              To convert an existing workflow into a broadcast, call the 'workflows-convert-to-broadcast' MCP tool
+              (whose input schema omits project_id from HogFlowsConvertToBroadcastParams).
+            facts:
+              - WF-MCP-F-000281
+        facts:
+          - WF-MCP-F-000074
+          - WF-MCP-F-000274
+          - WF-MCP-F-000276
+          - WF-MCP-F-000277
+          - WF-MCP-F-000075
+          - WF-MCP-F-000076
+          - WF-MCP-F-000275
+          - WF-MCP-F-000281
+    unsupported_surfaces: []
+    refs:
+      - code: WF-API-F-000029
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/schema/pushNotification.ts
+        symbol: PushNotificationPayloadSchema
+        lines: 3-50
+        claim_type: schema
+        claim: >-
+          PushNotificationPayloadSchema accepts an optional android override object with priority ('normal' or 'high'),
+          channelId, sound, tag, icon, color, and clickAction.
+        quote: 'priority: z.enum([''normal'', ''high'']).optional(),'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-d75a466987d4ec2b6ca52b86ef38c000
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-d75a466987d4ec2b6ca52b86ef38c000
+      - code: WF-UI-F-000056
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/BroadcastEmailPreview.tsx
+        symbol: BroadcastEmailPreview
+        lines: 27-155
+        claim_type: control
+        claim: >-
+          BroadcastEmailPreview shows a 'Send test email' button (when showTestButton is true, default true) that opens
+          SendTestBroadcastModal and is disabled according to createDisabledReason().
+        quote: '                        data-attr="broadcast-open-test-email"'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-68a06fe665d4c4da334527bd72d7da94
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-68a06fe665d4c4da334527bd72d7da94
+      - code: WF-UI-F-000225
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/BroadcastsTable.tsx
+        symbol: BroadcastsTable
+        lines: 39-275
+        claim_type: control
+        claim: >-
+          Row action menus offer "Restore as draft" and "Delete" for archived broadcasts, and "Archive" (gated by access
+          and batch job status) for non-archived broadcasts.
+        quote: Restore as draft
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-a7bbc0d52d3bfb8983a8793751e535c8
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-a7bbc0d52d3bfb8983a8793751e535c8
+      - code: WF-UI-F-000227
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/BroadcastsTable.tsx
+        symbol: BroadcastsTable
+        lines: 39-275
+        claim_type: limit
+        claim: >-
+          The Tags column displays at most 2 visible tags per row, adds clicked tags to the active tag filter, and
+          disables tag editing when manageDisabledReason(item.user_access_level) is set.
+        quote: 'maxVisibleTags: 2,'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-a7bbc0d52d3bfb8983a8793751e535c8
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-a7bbc0d52d3bfb8983a8793751e535c8
+      - code: WF-UI-F-000229
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/BroadcastsTable.tsx
+        symbol: METRIC_COLUMNS
+        lines: 31-37
+        claim_type: schema
+        claim: >-
+          BroadcastsTable defines five metric columns: 'Sent' (email_sent / push_sent), 'Delivered' (email_delivered),
+          'Opened' (email_opened / push_opened), 'Clicked' (email_link_clicked), and 'Converted' (conversion /
+          conversion).
+        quote: '{ title: ''Sent'', metricName: ''email_sent'', pushMetricName: ''push_sent'' },'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-245da47232e8602693d4546eaa7724e5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-245da47232e8602693d4546eaa7724e5
+      - code: WF-UI-F-000278
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/BroadcastWizard.tsx
+        symbol: BroadcastWizard
+        lines: 29-180
+        claim_type: branch
+        claim: >-
+          On the 'review' step, the primary launch button (data-attr='broadcast-wizard-launch') displays 'Schedule
+          broadcast' when scheduleMode !== 'now', 'Send when calculated' when
+          isRealtimeCohortCalculating(realtimeCohort) is true, or 'Send now' otherwise.
+        quote: '? ''Send when calculated'''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-9305e0366d9c8e2e3189e499e67b1d4a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-9305e0366d9c8e2e3189e499e67b1d4a
+      - code: WF-UI-F-000280
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/BroadcastWizard.tsx
+        symbol: BroadcastWizard
+        lines: 29-180
+        claim_type: control
+        claim: >-
+          When broadcastId is set, BroadcastWizard renders an actions menu (QuillBroadcastActionsMenu under
+          TODAY_RAIL_NAV, otherwise LemonMenu) with 'Open in workflow editor' and 'Archive' actions, disabling both with
+          'Wait for the broadcast to finish saving' while saving or launching.
+        quote: 'saving || launching ? ''Wait for the broadcast to finish saving'' : undefined,'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-9305e0366d9c8e2e3189e499e67b1d4a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-9305e0366d9c8e2e3189e499e67b1d4a
+      - code: WF-UI-F-000286
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastWizardLogic.ts
+        symbol: BROADCAST_WIZARD_STEP_LABELS
+        lines: 151-157
+        claim_type: fact
+        claim: The broadcast wizard displays step labels 'Recipients', 'Goal', 'Content', 'Schedule', and 'Review'.
+        quote: '    recipients: ''Recipients'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-47be2869bc3eda0842f7103f991c9242
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-47be2869bc3eda0842f7103f991c9242
+      - code: WF-UI-F-000287
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastWizardLogic.ts
+        symbol: BROADCAST_WIZARD_STEPS
+        lines: 148-148
+        claim_type: fact
+        claim: >-
+          The broadcast wizard consists of five ordered steps: 'recipients', 'goal', 'content', 'schedule', and
+          'review'.
+        quote: >-
+          export const BROADCAST_WIZARD_STEPS: BroadcastWizardStep[] = ['recipients', 'goal', 'content', 'schedule',
+          'review']
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c431e52c0a51977d1c022e60318963c4
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c431e52c0a51977d1c022e60318963c4
+      - code: WF-UI-F-000291
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastWizardLogic.ts
+        symbol: buildBroadcastPayload
+        lines: 3375-3458
+        claim_type: default
+        claim: >-
+          New broadcasts default to origin_product 'broadcasts', status 'draft', exit_condition 'exit_only_at_end', a
+          batch trigger ('Audience'), the message step, and an 'Exit' step.
+        quote: 'origin_product: ''broadcasts'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-66caeaf8b0decae381f3d1e4ee68ce70
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-66caeaf8b0decae381f3d1e4ee68ce70
+      - code: WF-UI-F-000293
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastWizardLogic.ts
+        symbol: createDraft
+        lines: 3079-3088
+        claim_type: port
+        claim: >-
+          Emits the 'broadcast draft created' analytics event with broadcast_id and entry_source when creating a new
+          broadcast draft.
+        quote: 'posthog.capture(''broadcast draft created'', { broadcast_id: created.id, entry_source: values.entrySource })'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-56b389a789b8f08c404374e09372430e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-56b389a789b8f08c404374e09372430e
+      - code: WF-UI-F-000296
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastWizardLogic.ts
+        symbol: DEFAULT_BROADCAST_EMAIL
+        lines: 176-187
+        claim_type: default
+        claim: >-
+          New broadcast emails default the recipient address to '{{ person.properties.email }}' with empty sender,
+          reply-to, cc, bcc, subject, preheader, text, html, and null design.
+        quote: '    to: { email: ''{{ person.properties.email }}'', name: '''' },'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-921d288268affe6eed634b332f833137
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-921d288268affe6eed634b332f833137
+      - code: WF-UI-F-000316
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastWizardLogic.ts
+        symbol: previewFilters
+        lines: 385-390
+        claim_type: branch
+        claim: >-
+          Blast radius preview requests send audience properties and include filter_test_accounts: true only when test
+          account filtering is enabled on the trigger.
+        quote: 'return readFilterTestAccounts(broadcast) ? { properties, filter_test_accounts: true } : { properties }'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2be79a4d3b1aec383f205d774b726f84
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2be79a4d3b1aec383f205d774b726f84
+      - code: WF-UI-F-000319
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastWizardLogic.ts
+        symbol: PUSH_SUBSCRIBED_HOGQL
+        lines: 230-231
+        claim_type: fact
+        claim: >-
+          Push-subscribed recipients are matched using the HogQL expression checking for any person property key
+          starting with '$device_push_subscription_'.
+        quote: '    "arrayExists(k -> startsWith(k, ''$device_push_subscription_''), JSONExtractKeys(properties))"'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7a0e498b24c524e68f51857baa1f977e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7a0e498b24c524e68f51857baa1f977e
+      - code: WF-UI-F-000321
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastWizardLogic.ts
+        symbol: RATE_LIMIT_PERIODS_PER_DAY
+        lines: 3199-3202
+        claim_type: limit
+        claim: >-
+          Email sending rate limits in the broadcast wizard support minute (1,440 periods/day) and hour (24 periods/day)
+          periods.
+        quote: 'const RATE_LIMIT_PERIODS_PER_DAY: Record<HogFlowEmailSendingRateLimitApi[''period''], number> = {'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c1f13d32f6bed4f5cebe922ed2e7a45b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c1f13d32f6bed4f5cebe922ed2e7a45b
+      - code: WF-UI-F-000322
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastWizardLogic.ts
+        symbol: rateLimitedReachSentence
+        lines: 3248-3252
+        claim_type: fact
+        claim: >-
+          States that with a sending rate limit a broadcast can reach up to rateLimited.limit people over
+          rateLimited.max_days days, or that a slower sending rate does not raise the limit when rateLimited is absent.
+        quote: >-
+          ? ` With a sending rate limit, a broadcast can reach up to ${humanFriendlyNumber(rateLimited.limit)} people
+          over ${rateLimited.max_days} days.`
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-d2de3768675bc91960623c6f5cb5cb17
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-d2de3768675bc91960623c6f5cb5cb17
+      - code: WF-UI-F-000333
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastWizardLogic.ts
+        symbol: wizardSchedule
+        lines: 3012-3023
+        claim_type: schedule
+        claim: >-
+          Recurring repeating schedules convert scheduleState and recurringStartsAt into an RRULE; non-repeating or
+          one-time schedules use ONE_TIME_RRULE and preserve existing schedule variables.
+        quote: 'starts_at: (values.scheduleMode === ''recurring'' ? values.recurringStartsAt : values.sendAt)!,'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-75220c285fcffc43f6196059d084c342
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-75220c285fcffc43f6196059d084c342
+      - code: WF-UI-F-000355
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/steps/broadcastContentErrors.ts
+        symbol: MISSING_CONTENT_ERRORS
+        lines: 1-1
+        claim_type: error
+        claim: >-
+          Broadcast content validation defines three missing-content error messages: 'Choose an email sender', 'Add a
+          subject line', and 'Add email content'.
+        quote: const MISSING_CONTENT_ERRORS = ['Choose an email sender', 'Add a subject line', 'Add email content']
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-5c31db65905f1d93c35129cdba21d5d0
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-5c31db65905f1d93c35129cdba21d5d0
+      - code: WF-UI-F-000359
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/steps/BroadcastContentStep.tsx
+        symbol: BroadcastContentStep
+        lines: 32-248
+        claim_type: branch
+        claim: >-
+          When trackingEnabled is false, explains that links stay as written and no tracking pixel is added, so the
+          broadcast shows no opens or clicks.
+        quote: Links stay as written and no tracking pixel is added, so this broadcast shows no opens or clicks.
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-d6bad4a2822ece8a351894b98f9e417c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-d6bad4a2822ece8a351894b98f9e417c
+      - code: WF-UI-F-000367
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/steps/BroadcastGoalStep.tsx
+        symbol: BroadcastGoalStep
+        lines: 11-69
+        claim_type: control
+        claim: Renders a radio selector between "No goal" ('none') and "Set a conversion goal" ('goal').
+        quote: '{ value: ''goal'', label: ''Set a conversion goal'' },'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-3f1aab3a6df25a2e16aed5bd6bf3ab92
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-3f1aab3a6df25a2e16aed5bd6bf3ab92
+      - code: WF-UI-F-000387
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/steps/BroadcastRecipientsStep.tsx
+        symbol: BroadcastRecipientsStep
+        lines: 198-301
+        claim_type: fact
+        claim: >-
+          Renders BroadcastChannelPicker and prompts 'Who should receive this notification?' (for push) or 'Who should
+          receive this email?' (otherwise), noting that without filters the broadcast goes to everyone.
+        quote: 'Who should receive this {channel === ''push'' ? ''notification'' : ''email''}?'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-68599b36d0182bb0af149c4a5bc6ce87
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-68599b36d0182bb0af149c4a5bc6ce87
+      - code: WF-UI-F-000393
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/steps/BroadcastReviewStep.tsx
+        symbol: BroadcastReviewStep
+        lines: 70-284
+        claim_type: branch
+        claim: >-
+          In the Goal review row, displays 'Conversion when a person performs: <events>' when goalEnabled has event
+          names, 'Conversion goal based on property changes' when goalEnabled has no event names, or 'No goal' when
+          disabled.
+        quote: '<span>Conversion when a person performs: {goalEventNames.join('', '')}</span>'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-6dcbdb78cc5fb38adab34ef85bea7d94
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-6dcbdb78cc5fb38adab34ef85bea7d94
+      - code: WF-UI-F-000395
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/steps/BroadcastReviewStep.tsx
+        symbol: BroadcastReviewStep
+        lines: 70-284
+        claim_type: branch
+        claim: >-
+          Always renders a 'Schedule' review row with scheduleSummary, and renders a 'Sending rate' review row
+          (showErrors=false) only for email when emailRateLimit or rateLimitNeeded is set.
+        quote: '{channel === ''email'' && (emailRateLimit || rateLimitNeeded) && ('
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-6dcbdb78cc5fb38adab34ef85bea7d94
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-6dcbdb78cc5fb38adab34ef85bea7d94
+      - code: WF-UI-F-000397
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/steps/BroadcastReviewStep.tsx
+        symbol: BroadcastReviewStep
+        lines: 70-284
+        claim_type: control
+        claim: >-
+          For push shows a 'Push notification' row with BroadcastPushPreview; for email shows an 'Email' row with
+          tracking/UTM/frequency-cap notes, inline Subject and Preheader inputs (disabled while launching), and
+          BroadcastEmailPreview.
+        quote: 'disabledReason={launching ? ''Sending the broadcast'' : undefined}'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-6dcbdb78cc5fb38adab34ef85bea7d94
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-6dcbdb78cc5fb38adab34ef85bea7d94
+      - code: WF-UI-F-000399
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/steps/BroadcastReviewStep.tsx
+        symbol: BroadcastReviewStep
+        lines: 70-284
+        claim_type: fact
+        claim: >-
+          Displays 'Review and confirm' with the warning that sent notifications or emails cannot be unsent, and embeds
+          BroadcastReviewTestEmail.
+        quote: 'Check everything before sending. {channel === ''push'' ? ''Notifications'' : ''Emails''} can''t be unsent.'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-6dcbdb78cc5fb38adab34ef85bea7d94
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-6dcbdb78cc5fb38adab34ef85bea7d94
+      - code: WF-UI-F-000403
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/steps/BroadcastReviewTestEmail.tsx
+        symbol: BroadcastReviewTestEmail
+        lines: 9-49
+        claim_type: control
+        claim: >-
+          Renders a test-send card (data-attr='broadcast-review-test-email') with a button
+          (data-attr='broadcast-review-send-test') that opens the test send modal, labeled 'Send test notification' for
+          push or 'Send test email' for email.
+        quote: data-attr="broadcast-review-send-test"
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-03d37219b3bd23ac617f4495b224258a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-03d37219b3bd23ac617f4495b224258a
+      - code: WF-UI-F-000444
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Channels/channelSummary.ts
+        symbol: CHANNEL_COPY
+        lines: 33-39
+        claim_type: fact
+        claim: >-
+          CHANNEL_COPY defines user-facing names and descriptions for email, slack, twilio, firebase ('Firebase Cloud
+          Messaging'), and apns ('Apple Push Notifications').
+        quote: 'email: { name: ''Email'', description: ''Send email from your own domain.'' },'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-fef37583de23ff23245c4e100ce767b3
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-fef37583de23ff23245c4e100ce767b3
+      - code: WF-UI-F-000446
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Channels/channelSummary.ts
+        symbol: PUSH_CHANNELS
+        lines: 12-12
+        claim_type: fact
+        claim: Push notification channels consist of 'firebase' and 'apns'.
+        quote: 'export const PUSH_CHANNELS: ChannelType[] = [''firebase'', ''apns'']'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-966f5f43ad9f12011bb0c6d1ab5782fe
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-966f5f43ad9f12011bb0c6d1ab5782fe
+      - code: WF-UI-F-000657
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Channels/emailSendingMessages.ts
+        symbol: EMAIL_SENDING_SUSPENDED_MESSAGE
+        lines: 1-2
+        claim_type: error
+        claim: >-
+          EMAIL_SENDING_SUSPENDED_MESSAGE states: 'Email sending is suspended for this project. Workflow and broadcast
+          emails are not being delivered.'
+        quote: '''Email sending is suspended for this project. Workflow and broadcast emails are not being delivered.'''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-a1fb7a95aae77b9180a9e40f23b258b4
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-a1fb7a95aae77b9180a9e40f23b258b4
+      - code: WF-UI-F-001527
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/setupGuide/wizard/WizardBroadcastStep.tsx
+        symbol: NEXT_STEPS
+        lines: 3-11
+        claim_type: fact
+        claim: >-
+          Defines broadcast setup step descriptions for Recipients (pick a cohort or filter by properties), Email
+          (choose sender, subject, and design), and Send (send now or schedule after review).
+        quote: >-
+          { icon: <IconPeople />, title: 'Recipients', description: 'Pick a cohort, or filter people by their
+          properties.' },
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-675155a23a24bbb2f39a4b67e5296e0b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-675155a23a24bbb2f39a4b67e5296e0b
+      - code: WF-UI-F-002126
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Transactional/wizard/steps/ContentStep.tsx
+        symbol: ContentStep
+        lines: 12-95
+        claim_type: input
+        claim: >-
+          Variables can be inserted in the email body via Merge tags in a text block toolbar or in the subject using '{{
+          variables.first_name }}' syntax.
+        quote: <code>{'{{ variables.first_name }}'}</code>.
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-e4737e270a88f9aa3902188f6114b330
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-e4737e270a88f9aa3902188f6114b330
+      - code: WF-UI-F-002130
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Transactional/wizard/steps/NameStep.tsx
+        symbol: NameStep
+        lines: 12-84
+        claim_type: input
+        claim: Individual links in sensitive emails can opt out of click tracking via the data-ph-no-track attribute.
+        quote: or mark individual links with <code>data-ph-no-track</code>.
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-3518f21bb0ca653d66c3d8c97351cbeb
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-3518f21bb0ca653d66c3d8c97351cbeb
+      - code: WF-UI-F-003759
+        surface: UI
+        repo: posthog
+        path: products/workflows/manifest.tsx
+        symbol: manifest
+        lines: 10-224
+        claim_type: fact
+        claim: >-
+          Registers project-based Broadcasts and Broadcast scenes for sending one-time or scheduled emails to a group of
+          people.
+        quote: 'description: ''Send a one-time or scheduled email to a group of people'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1a172904c1ce342b3e7fe6cd3c129f79
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1a172904c1ce342b3e7fe6cd3c129f79
+      - code: WF-UI-F-003768
+        surface: UI
+        repo: posthog
+        path: products/workflows/manifest.tsx
+        symbol: manifest.treeItemsProducts
+        lines: 177-223
+        claim_type: fact
+        claim: >-
+          Workflows product searchTabs expose six sub-routes: Library (urls.workflows('library')), Channels
+          (urls.workflows('channels')), Opt-outs (urls.workflows('opt-outs')), Suppression list
+          (urls.workflows('suppression')), Reputation (urls.workflows('reputation')), and Settings
+          (urls.workflows('settings')).
+        quote: '            searchTabs: ['
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-58fdafd012f29479adf8a1fe9073ba12
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-58fdafd012f29479adf8a1fe9073ba12
+      - code: WF-UI-F-003770
+        surface: UI
+        repo: posthog
+        path: products/workflows/manifest.tsx
+        symbol: manifest.treeItemsProducts
+        lines: 177-223
+        claim_type: port
+        claim: >-
+          Product tree item 'Workflows' under ProductItemCategory.MESSAGING navigates to urls.workflows() (sceneKey
+          'Workflows') with search keywords 'automations', 'campaigns', and 'messaging'.
+        quote: '            href: urls.workflows(),'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-58fdafd012f29479adf8a1fe9073ba12
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-58fdafd012f29479adf8a1fe9073ba12
+      - code: WF-API-F-000697
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/facade/enums.py
+        symbol: HogFlowOriginProduct
+        lines: 122-129
+        claim_type: schema
+        claim: >-
+          `HogFlowOriginProduct` enum defines origin products `"loops"`, `"broadcasts"`, `"transactional_emails"`,
+          `"transactional_email_keys"`, and `"transactional_push"`, with null for workflows built in the workflows UI or
+          API.
+        quote: 'class HogFlowOriginProduct(LabeledStrEnum):'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-b7af267727fb8dc8b13b374d16bc9c14
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-b7af267727fb8dc8b13b374d16bc9c14
+      - code: WF-API-F-000703
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/facade/enums.py
+        symbol: MessageChannel
+        lines: 132-135
+        claim_type: schema
+        claim: '`MessageChannel` enum defines channels `"email"`, `"sms"`, and `"push"`.'
+        quote: 'class MessageChannel(LabeledStrEnum):'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-b40f6e4012a653b6c67707882fbe8aec
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-b40f6e4012a653b6c67707882fbe8aec
+      - code: WF-API-F-000906
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowMinimalSerializer
+        lines: 3763-3911
+        claim_type: schema
+        claim: >-
+          HogFlowMinimalSerializer exposes read-only workflow summary and graph fields: `id` (UUID), `name`,
+          `description`, `version`, `status` (`HogFlowState.choices`), `origin_product`
+          (`HogFlowOriginProduct.choices`), `kind`, `channels`, `created_at`, `created_by`, `updated_at`, `trigger`,
+          `trigger_masking`, `conversion`, `exit_condition` (`HogFlowExitCondition.choices`),
+          `email_sending_rate_limit`, `edges`, `actions`, `abort_action`, `variables`, `billable_action_types`,
+          `last_run`, `draft`, `pending_suggestions`, `suggestions_enabled`, `tags`, and `warnings`.
+        quote: '    status = serializers.ChoiceField(choices=HogFlowState.choices, read_only=True)'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7628fafa1ec215b460b3cb9fae0de08b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7628fafa1ec215b460b3cb9fae0de08b
+      - code: WF-MCP-F-000074
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: broadcasts-create
+        lines: 37-66
+        claim_type: port
+        claim: >-
+          broadcasts-create is a non-idempotent write MCP tool backed by hog_flows_create requiring hog_flow:write
+          scope, injecting origin_product: broadcasts and setting url_prefix: /broadcasts.
+        quote: 'operation: hog_flows_create'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-e229e211a6673ea6f252e5a94f5c599e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-e229e211a6673ea6f252e5a94f5c599e
+      - code: WF-MCP-F-000075
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: broadcasts-create
+        lines: 37-66
+        claim_type: schema
+        claim: >-
+          broadcasts-create creates a draft broadcast requiring exactly three nodes connected by two 'continue' edges:
+          trigger_node (batch trigger with filters.properties), email_1 (function_email with template_id
+          'template-email' and email inputs), and exit_node.
+        quote: 'The actions array must be exactly three nodes connected in order by two ''continue'' edges:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-e229e211a6673ea6f252e5a94f5c599e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-e229e211a6673ea6f252e5a94f5c599e
+      - code: WF-MCP-F-000076
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: broadcasts-create
+        lines: 37-66
+        claim_type: schema
+        claim: broadcasts-create excludes actions.*.config.inputs and draft.actions.*.config.inputs from the response.
+        quote: '- actions.*.config.inputs'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-e229e211a6673ea6f252e5a94f5c599e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-e229e211a6673ea6f252e5a94f5c599e
+      - code: WF-MCP-F-000274
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/workflows.ts
+        symbol: broadcastsCreate
+        lines: 30-90
+        claim_type: default
+        claim: >-
+          The 'broadcasts-create' MCP tool posts to POST /api/projects/{project_id}/hog_flows/ and forces origin_product
+          to 'broadcasts'.
+        quote: '        body[''origin_product''] = ''broadcasts'''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-793429c0eaf222a9d985a7be9f4df221
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-793429c0eaf222a9d985a7be9f4df221
+      - code: WF-MCP-F-000275
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/workflows.ts
+        symbol: broadcastsCreate
+        lines: 30-90
+        claim_type: fact
+        claim: >-
+          Omits actions.*.config.inputs and draft.actions.*.config.inputs from the 'broadcasts-create' response and
+          attaches a PostHog URL at /broadcasts/{id}.
+        quote: '        return await withPostHogUrl(context, filtered, `/broadcasts/${filtered.id}`)'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-793429c0eaf222a9d985a7be9f4df221
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-793429c0eaf222a9d985a7be9f4df221
+      - code: WF-MCP-F-000276
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/workflows.ts
+        symbol: broadcastsCreate
+        lines: 30-90
+        claim_type: port
+        claim: Registers the 'broadcasts-create' MCP tool.
+        quote: '    name: ''broadcasts-create'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-793429c0eaf222a9d985a7be9f4df221
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-793429c0eaf222a9d985a7be9f4df221
+      - code: WF-MCP-F-000277
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/workflows.ts
+        symbol: BroadcastsCreateSchema
+        lines: 25-28
+        claim_type: schema
+        claim: Input schema for 'broadcasts-create' is derived from orvalSchemas.HogFlowsCreateBody().
+        quote: '    const HogFlowsCreateBody = orvalSchemas.HogFlowsCreateBody()'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-6250d1a4ff7954767218310c3e3e25b4
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-6250d1a4ff7954767218310c3e3e25b4
+      - code: WF-MCP-F-000281
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/workflows.ts
+        symbol: WorkflowsConvertToBroadcastSchema
+        lines: 92-95
+        claim_type: schema
+        claim: Input schema for 'workflows-convert-to-broadcast' omits project_id from HogFlowsConvertToBroadcastParams.
+        quote: '    return HogFlowsConvertToBroadcastParams.omit({ project_id: true })'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-89c1fe14a043287547883d09c3f6098b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-89c1fe14a043287547883d09c3f6098b
+      - code: WF-UI-F-000038
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastAgentContext.ts
+        symbol: DRAFT_FIRST_CONTEXT_ITEM
+        lines: 45-56
+        claim_type: fact
+        claim: >-
+          New broadcast composer instructions direct the agent to load 'building-workflows', call broadcasts-create
+          first without clarifying questions, refine the email with workflows-patch-action-email, and not add steps,
+          publish, attach a schedule, or start a run.
+        quote: '''then make broadcasts-create your first workflows tool call and do not ask clarifying questions first: '' +'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-14047b282ee95ccf924b3fa4377c8382
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-14047b282ee95ccf924b3fa4377c8382
+      - code: WF-UI-F-000039
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastAgentContext.ts
+        symbol: NEW_BROADCAST_AGENT_HEADLINES
+        lines: 13-13
+        claim_type: fact
+        claim: The new broadcast AI composer displays the headline 'What would you like to send?'.
+        quote: 'export const NEW_BROADCAST_AGENT_HEADLINES: string[] = [''What would you like to send?'']'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4f0d7b10c5d827255ccce8284904025c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4f0d7b10c5d827255ccce8284904025c
+      - code: WF-UI-F-000040
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastAgentContext.ts
+        symbol: NEW_BROADCAST_COMPOSER_OVERRIDE
+        lines: 15-19
+        claim_type: fact
+        claim: >-
+          The new broadcast AI composer displays the subheadline 'Describe the email and who should get it.' and
+          placeholder 'For example, announce our new pricing to all active users…'.
+        quote: 'subheadline: ''Describe the email and who should get it.'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-9875211d97d0f58cd6884c5d1d640a8e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-9875211d97d0f58cd6884c5d1d640a8e
+      - code: WF-UI-F-000041
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastAgentContext.ts
+        symbol: NEW_BROADCAST_SUGGESTIONS
+        lines: 21-42
+        claim_type: fact
+        claim: >-
+          The new broadcast AI composer offers four prompt suggestion cards: 'Announce a feature', 'Monthly product
+          update', 'Invite to an event', and 'Planned maintenance'.
+        quote: 'title: ''Announce a feature'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c41fb076bcafa36edfd16397686ca735
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c41fb076bcafa36edfd16397686ca735
+      - code: WF-UI-F-000042
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastAgentContext.ts
+        symbol: SKILL_CHIP_CONTEXT_ITEM
+        lines: 58-65
+        claim_type: guard
+        claim: >-
+          Attaches a non-dismissible 'Building workflows skill' chip to the new broadcast composer because the page only
+          advances once the broadcast exists.
+        quote: '// Not dismissible: the page only advances once the broadcast exists.'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-79658ed7b3c1db727d137bb9b1ddf5cd
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-79658ed7b3c1db727d137bb9b1ddf5cd
+      - code: WF-UI-F-000052
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastAudiencePrefill.ts
+        symbol: urlForNewBroadcastWithAudience
+        lines: 30-48
+        claim_type: port
+        claim: >-
+          Constructs a new broadcast URL (urls.broadcastNew()) with JSON-encoded audience and optional name, source,
+          source_record, email, draftSource, and attemptId query parameters.
+        quote: return combineUrl(urls.broadcastNew(), {
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f14f361a8ae7f8f04be6da041cfe1647
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f14f361a8ae7f8f04be6da041cfe1647
+      - code: WF-UI-F-000053
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/BroadcastEmailPreview.tsx
+        symbol: BroadcastEmailPreview
+        lines: 27-155
+        claim_type: branch
+        claim: >-
+          When a previewPerson is selected, BroadcastEmailPreview displays a notice that values come from that person
+          and any still-shown variables are unset for them and send as blank text.
+        quote: '                    Values come from {previewPerson.displayName}. Anything still shown as a variable is not set for'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-68a06fe665d4c4da334527bd72d7da94
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-68a06fe665d4c4da334527bd72d7da94
+      - code: WF-UI-F-000055
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/BroadcastEmailPreview.tsx
+        symbol: BroadcastEmailPreview
+        lines: 27-155
+        claim_type: control
+        claim: >-
+          When onModifyContent is provided and content exists, BroadcastEmailPreview renders a hover/focus overlay with
+          a 'Click to modify content' button.
+        quote: '                                data-attr="broadcast-review-modify-content"'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-68a06fe665d4c4da334527bd72d7da94
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-68a06fe665d4c4da334527bd72d7da94
+      - code: WF-UI-F-000057
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/BroadcastEmailPreview.tsx
+        symbol: BroadcastEmailPreview
+        lines: 27-155
+        claim_type: control
+        claim: >-
+          In the 'To' preview row, BroadcastEmailPreview renders a searchable person selector ('Find a person...') when
+          persons exist, a Spinner while loading, a warning if loading failed, or an empty-audience message indicating
+          variables stay unfilled.
+        quote: '                                searchPlaceholder="Find a person..."'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-68a06fe665d4c4da334527bd72d7da94
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-68a06fe665d4c4da334527bd72d7da94
+      - code: WF-UI-F-000071
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastLifecycle.tsx
+        symbol: loadBroadcastConversionCandidates
+        lines: 310-319
+        claim_type: error
+        claim: >-
+          Fetches candidate workflows that can be converted to broadcasts via
+          hogFlowsBroadcastConversionCandidatesRetrieve and returns an empty array if the request fails so saving is not
+          blocked.
+        quote: '        return (await hogFlowsBroadcastConversionCandidatesRetrieve(projectId)).results'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-47ace15441e3ae8fa672bc18e90cf5a0
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-47ace15441e3ae8fa672bc18e90cf5a0
+      - code: WF-UI-F-000074
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastLifecycle.tsx
+        symbol: moveWorkflowsToBroadcasts
+        lines: 322-325
+        claim_type: fact
+        claim: >-
+          Converts multiple selected workflows to broadcasts in parallel via hogFlowsConvertToBroadcast and returns the
+          count of succeeded conversions.
+        quote: '    const results = await Promise.allSettled(workflowIds.map((id) => hogFlowsConvertToBroadcast(projectId, id)))'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c61380c47b842185e37ea305db0cf898
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c61380c47b842185e37ea305db0cf898
+      - code: WF-UI-F-000105
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastPerformanceLogic.ts
+        symbol: broadcastPerformanceLogic
+        lines: 240-473
+        claim_type: limit
+        claim: >-
+          Loads up to 100 clicked link rows (email_link_clicked_by_link) sorted descending by clicks for non-push
+          broadcasts, and skips link loading for push broadcasts.
+        quote: '                                limit: 100,'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7c1847a2342b17dea0ff48fb008581af
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7c1847a2342b17dea0ff48fb008581af
+      - code: WF-UI-F-000110
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastPerformanceLogic.ts
+        symbol: SEND_ACTIVITY_METRICS
+        lines: 98-101
+        claim_type: schema
+        claim: >-
+          Tracks email_sent, email_delivered, email_opened, and email_link_clicked for email broadcast send activity,
+          and push_sent and push_opened for push broadcasts.
+        quote: '    email: [''email_sent'', ''email_delivered'', ''email_opened'', ''email_link_clicked''],'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-d356e5fb8c28210852ee61d3c5e9da96
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-d356e5fb8c28210852ee61d3c5e9da96
+  - key: sec-audiences-blast-radius
+    title: Audience targeting, CSV imports, cohorts & blast radius
+    kind: limit
+    status: stable
+    prereqs:
+      - sec-email-domain-setup
+      - sec-broadcast-wizard-lifecycle
+    summary: >-
+      Targets audiences via property filters, realtime cohorts, AI audience suggestions, and CSV people imports,
+      enforcing tiered email blast-radius limits and rate-limit suggestions.
+    procedures:
+      - code: WF-UI-PR-22
+        id: ui-target-audience-and-blast-radius
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Target broadcast or batch workflow audiences, review estimated reach, and resolve blast-radius or
+          email-deduplication limits.
+        entry: Broadcast wizard Recipients / Review steps or Workflow TriggerPopover
+        steps:
+          - text: >-
+              Open the 'People who match now' modal in the Broadcast Recipients step to inspect matching recipients
+              (which updates at send time and sends one email per shared email address), review 'Approximately
+              <affected> of <total> people' in the Broadcast Review step (hidden while a realtime cohort is
+              calculating), or route an audience directly to a new broadcast or batch-triggered workflow.
+            facts:
+              - WF-UI-F-000374
+              - WF-UI-F-000394
+              - WF-UI-F-001134
+          - text: >-
+              If the audience exceeds the project's recipient limit, check the over-limit warning in AudienceSizePreview
+              (which notes the shared daily email allowance and bounce/spam limits for email) or follow
+              BroadcastRateLimitSuggestion to apply an email rate limit and view estimated completion days at maxPerHour
+              emails per hour.
+            facts:
+              - WF-UI-F-000372
+              - WF-UI-F-000381
+          - text: >-
+              Ensure every function_email action targets {{ person.properties.email }} so email deduplication ('email'
+              dedupe key) applies to person audiences under tiered batch audience limits; update the To field to {{
+              person.properties['$email'] }} or the email property if MissingRecipientEmailBanner appears, noting that
+              'accounts' audiences omit email deduplication.
+            facts:
+              - WF-UI-F-002741
+              - WF-UI-F-002742
+              - WF-UI-F-002814
+              - WF-UI-F-003003
+          - text: >-
+              In a batch workflow's TriggerPopover, wait if the button displays 'Run when calculated' for a realtime
+              cohort, verify blastRadius.affected does not exceed blastRadius.limit (which disables the run button), and
+              click 'Run workflow for <count> users' or 'Run workflow for <count> accounts' to trigger the batch run.
+            facts:
+              - WF-UI-F-002452
+              - WF-UI-F-002453
+              - WF-UI-F-002455
+        facts:
+          - WF-UI-F-000374
+          - WF-UI-F-000394
+          - WF-UI-F-001134
+          - WF-UI-F-000372
+          - WF-UI-F-000381
+          - WF-UI-F-002741
+          - WF-UI-F-002742
+          - WF-UI-F-002814
+          - WF-UI-F-003003
+          - WF-UI-F-002452
+          - WF-UI-F-002453
+          - WF-UI-F-002455
+      - code: WF-API-PR-22
+        id: api-check-audience-blast-radius
+        surface: api
+        surface_code: API
+        goal: >-
+          Estimate audience blast radius, deduplication, realtime cohort readiness, and rate-limit thresholds for a
+          broadcast or batch workflow.
+        entry: POST user_blast_radius
+        steps:
+          - text: >-
+              Authenticate with hog_flow:read plus the required data scopes for the target filters and group_type_index,
+              viewer access on hog_flow (and viewer on account for account audiences), and an unscoped token or *,
+              cohort:read, or cohort:write scope if realtime_cohort details are needed.
+            facts:
+              - WF-API-F-001017
+              - WF-API-F-001102
+              - WF-API-F-001103
+          - text: >-
+              Send POST user_blast_radius with a filters dictionary, optional group_type_index, optional dedupe_key
+              ('email' to count unique email addresses instead of persons), optional email_sending_rate_limit, and
+              refresh (defaults to false; set true to force an immediate count).
+            facts:
+              - WF-API-F-000799
+              - WF-API-F-000800
+              - WF-API-F-000801
+              - WF-API-F-000802
+              - WF-API-F-000803
+              - WF-API-F-001104
+          - text: >-
+              Inspect affected, total, limit, dedupe_key, confirm_token, and skipped_test_account_filters in the
+              response, and verify realtime_cohort_with_other_conditions is not set (a realtime cohort must be the sole
+              condition) and realtime_cohort state is 'ready' rather than 'building', 'rebuilding', or
+              'needs_attention'.
+            facts:
+              - WF-API-F-000706
+              - WF-API-F-000804
+              - WF-API-F-000807
+              - WF-API-F-000809
+              - WF-API-F-001124
+          - text: >-
+              When rate_limited is populated, use max_emails_per_hour (the fastest rate that raises the audience limit),
+              limit (the raised audience size limit at that rate), and max_days (maximum send duration in days) to
+              configure a rate-limited email send.
+            facts:
+              - WF-API-F-000810
+              - WF-API-F-001118
+              - WF-API-F-001119
+              - WF-API-F-001120
+        facts:
+          - WF-API-F-001017
+          - WF-API-F-001102
+          - WF-API-F-001103
+          - WF-API-F-000799
+          - WF-API-F-000800
+          - WF-API-F-000801
+          - WF-API-F-000802
+          - WF-API-F-000803
+          - WF-API-F-001104
+          - WF-API-F-000706
+          - WF-API-F-000804
+          - WF-API-F-000807
+          - WF-API-F-000809
+          - WF-API-F-001124
+          - WF-API-F-000810
+          - WF-API-F-001118
+          - WF-API-F-001119
+          - WF-API-F-001120
+      - code: WF-API-PR-23
+        id: api-generate-audience-suggestions
+        surface: api
+        surface_code: API
+        goal: Fetch or generate AI broadcast audience suggestions and format people import rows for audience targeting.
+        entry: GET broadcast_audience_suggestions_current / POST broadcast_audience_suggestions_generate
+        steps:
+          - text: >-
+              Call GET broadcast_audience_suggestions_current with hog_flow:read and query:read scopes to retrieve HTTP
+              200 containing status and up to 3 suggestions.
+            facts:
+              - WF-API-F-000720
+              - WF-API-F-000721
+              - WF-API-F-000723
+          - text: >-
+              Call POST broadcast_audience_suggestions_generate with hog_flow:write and query:read scopes to generate
+              new suggestions, noting that AIBurstRateThrottle and AISustainedRateThrottle apply when starting a new
+              generation or failing validation.
+            facts:
+              - WF-API-F-000721
+              - WF-API-F-000722
+              - WF-API-F-000724
+          - text: >-
+              Read each suggestion's kind ('not_yet', 'regulars', or 'lapsed'), event, missing_event, window_days,
+              min_count, reachable_count (null while counting or on failure), and cohort_filters.
+            facts:
+              - WF-API-F-000717
+              - WF-API-F-000718
+              - WF-API-F-000719
+          - text: >-
+              When importing people for targeting via PeopleImportCreateSerializer, supply rows where each row requires
+              'email', optionally includes 'distinct_id' (or 'id' when 'distinct_id' is absent) to pick or create the
+              person, and sets every other key as a person property.
+            facts:
+              - WF-API-F-001169
+        facts:
+          - WF-API-F-000720
+          - WF-API-F-000721
+          - WF-API-F-000723
+          - WF-API-F-000722
+          - WF-API-F-000724
+          - WF-API-F-000717
+          - WF-API-F-000718
+          - WF-API-F-000719
+          - WF-API-F-001169
+    unsupported_surfaces: []
+    refs:
+      - code: WF-API-F-000801
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: BlastRadiusRequestSerializer
+        lines: 1553-1579
+        claim_type: input
+        claim: >-
+          BlastRadiusRequestSerializer accepts an optional nullable email_sending_rate_limit; a slow enough rate raises
+          the email audience limit.
+        quote: '        help_text="The workflow''s email sending rate limit. A slow enough rate raises the email audience limit. "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-890b4de2dcaffa4487d4d4207828610a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-890b4de2dcaffa4487d4d4207828610a
+      - code: WF-API-F-000802
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: BlastRadiusRequestSerializer
+        lines: 1553-1579
+        claim_type: input
+        claim: >-
+          BlastRadiusRequestSerializer accepts an optional nullable dedupe_key from SUPPORTED_DEDUPE_KEYS; setting
+          'email' counts unique email addresses instead of persons.
+        quote: '        help_text="When ''email'', count unique email addresses instead of persons, matching how batch email sends deduplicate recipients.",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-890b4de2dcaffa4487d4d4207828610a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-890b4de2dcaffa4487d4d4207828610a
+      - code: WF-API-F-000810
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: BlastRadiusSerializer
+        lines: 1612-1658
+        claim_type: schema
+        claim: BlastRadiusSerializer.rate_limited is populated when an email sending rate limit can raise the audience limit.
+        quote: '            "Set when an email sending rate limit can raise ''limit''. A send at a slow enough rate leaves part of the "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-073fa8b0b52a1b6120c9204e3eefa9c5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-073fa8b0b52a1b6120c9204e3eefa9c5
+      - code: WF-API-F-001120
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: RateLimitedAudienceSerializer
+        lines: 1602-1609
+        claim_type: schema
+        claim: >-
+          RateLimitedAudienceSerializer.max_emails_per_hour is the fastest email sending rate limit that raises the
+          audience limit (faster rates keep the normal limit).
+        quote: '        help_text="The fastest email sending rate limit that raises the audience limit. A faster rate keeps the normal limit."'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-371d007d45002480b0547e8b86ba9cda
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-371d007d45002480b0547e8b86ba9cda
+      - code: WF-UI-F-000372
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/steps/BroadcastRateLimitSuggestion.tsx
+        symbol: BroadcastRateLimitSuggestion
+        lines: 10-36
+        claim_type: branch
+        claim: >-
+          Displays rateLimitMessage in danger text when emailRateLimit is set, or otherwise states that the audience
+          exceeds blastRadius.limit people per broadcast and estimates completion days at maxPerHour emails per hour.
+        quote: >-
+          : `This is over the project's limit of ${humanFriendlyNumber(blastRadius.limit)} people per broadcast. At
+          ${humanFriendlyNumber(maxPerHour)} emails per hour, it reaches everyone in about ${days} ${days === 1 ? 'day'
+          : 'days'}.`
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f195fefa5ef74b34b3a29a2416ed56c7
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f195fefa5ef74b34b3a29a2416ed56c7
+      - code: WF-UI-F-000374
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/steps/BroadcastRecipientsStep.tsx
+        symbol: AudienceListModal
+        lines: 183-196
+        claim_type: control
+        claim: >-
+          Opens a 900px-wide LemonModal titled 'People who match now' stating 'The list updates at send time. People who
+          share an email address get one email.' and mounts AudienceListTable only while open.
+        quote: description="The list updates at send time. People who share an email address get one email."
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8267abb581693713b62edc8f18114df9
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8267abb581693713b62edc8f18114df9
+      - code: WF-UI-F-000381
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/steps/BroadcastRecipientsStep.tsx
+        symbol: AudienceSizePreview
+        lines: 38-117
+        claim_type: limit
+        claim: >-
+          When affected exceeds audienceLimit and rateLimitNeeded is false, displays an over-limit warning with the
+          project's current broadcast recipient limit and, for email, notes the shared daily email allowance and
+          bounce/spam-complaint rate dependency.
+        quote: This project can send a broadcast to up to {humanFriendlyNumber(limit)} people right now.
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-aadc46d2eb3fff773f99c0fb4f84db1b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-aadc46d2eb3fff773f99c0fb4f84db1b
+      - code: WF-UI-F-000394
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/steps/BroadcastReviewStep.tsx
+        symbol: BroadcastReviewStep
+        lines: 70-284
+        claim_type: branch
+        claim: >-
+          In the Recipients review row, shows a Spinner while loading, hides the estimate while a realtime cohort is
+          calculating, displays 'Approximately <affected> of <total> people' (with push opt-in note for push) or an
+          estimation error, plus audience filters or 'No filters. This broadcast goes to everyone.' and message category
+          opt-out/transactional notes.
+        quote: Approximately {humanFriendlyNumber(blastRadius.affected)} of{' '}
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-6dcbdb78cc5fb38adab34ef85bea7d94
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-6dcbdb78cc5fb38adab34ef85bea7d94
+      - code: WF-UI-F-001134
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/MessageAudience/messageAudience.ts
+        symbol: messageAudienceUrl
+        lines: 47-70
+        claim_type: branch
+        claim: >-
+          messageAudienceUrl routes 'broadcast' to urlForNewBroadcastWithAudience and 'workflow' to
+          urlForNewWorkflowWithTrigger, defaulting workflowTrigger to a 'batch' trigger with audience.properties.
+        quote: 'audience.workflowTrigger ?? { type: ''batch'', filters: { properties: audience.properties } },'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c981527a2ea43389193e77c63d920ad2
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c981527a2ea43389193e77c63d920ad2
+      - code: WF-UI-F-002452
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/HogFlowManualTriggerButton.tsx
+        symbol: TriggerPopover
+        lines: 29-166
+        claim_type: branch
+        claim: >-
+          Clicking the run button invokes triggerBatchWorkflow with trigger filters for batch triggers or
+          triggerManualWorkflow otherwise, then closes the popover and clears inputs.
+        quote: '                        if (workflow?.trigger?.type === ''batch'') {'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-72f723cadab30130b94b7d80f44ccf7b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-72f723cadab30130b94b7d80f44ccf7b
+      - code: WF-UI-F-002453
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/HogFlowManualTriggerButton.tsx
+        symbol: TriggerPopover
+        lines: 29-166
+        claim_type: branch
+        claim: >-
+          For batch triggers, the run button displays 'Run when calculated' while a realtime cohort is calculating, or
+          'Run workflow for <count> accounts' / 'Run workflow for <count> users' based on audience_type.
+        quote: '        isRealtimeCohortCalculating(realtimeCohort) ? ''Run when calculated'' : `Run workflow${blastRadiusSuffix()}`'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-72f723cadab30130b94b7d80f44ccf7b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-72f723cadab30130b94b7d80f44ccf7b
+      - code: WF-UI-F-002455
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/HogFlowManualTriggerButton.tsx
+        symbol: TriggerPopover
+        lines: 29-166
+        claim_type: limit
+        claim: >-
+          Batch workflow triggers disable the run button when blastRadius.affected exceeds blastRadius.limit, showing
+          the project's batch limit and noting that email-sending limits rise with clean sending history.
+        quote: '                            ? `Your audience is above this project''s batch limit of ${humanFriendlyNumber(blastRadius.limit)} ${isAccountAudience ? ''accounts'' : ''users''}. Add filters to narrow it.${hogFlowSendsEmail(workflow) ? '' The limit rises as the project builds a clean sending history.'' : ''''}`'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-72f723cadab30130b94b7d80f44ccf7b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-72f723cadab30130b94b7d80f44ccf7b
+      - code: WF-UI-F-002712
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/registry/triggers/slackTriggerFilters.ts
+        symbol: decodeSlackFilters
+        lines: 107-138
+        claim_type: schema
+        claim: >-
+          Decodes Slack trigger property filters into normalized channel IDs, posterMode ('specific_people' via user,
+          'specific_apps' via app_id, 'apps' via bot_id IsSet, 'people' via bot_id IsNotSet, else 'anyone'),
+          topLevelOnly (thread_ts IsNotSet), and additional non-owned filters.
+        quote: '    } else if (botId?.operator === PropertyOperator.IsNotSet) {'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1fd7af92a902366962e6adcfa0ee44cb
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1fd7af92a902366962e6adcfa0ee44cb
+      - code: WF-UI-F-002713
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/registry/triggers/slackTriggerFilters.ts
+        symbol: encodeSlackFilters
+        lines: 140-172
+        claim_type: schema
+        claim: >-
+          Encodes Slack trigger selections into event property filters for channel (Exact), poster mode (bot_id
+          IsNotSet/IsSet, user Exact, app_id Exact, or none), thread_ts (IsNotSet when topLevelOnly is true), and
+          additional filters.
+        quote: '        properties.push(presence(''thread_ts'', PropertyOperator.IsNotSet))'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-47665336c008b7c090a65f1268d6d2de
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-47665336c008b7c090a65f1268d6d2de
+      - code: WF-UI-F-002716
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/registry/triggers/slackTriggerFilters.ts
+        symbol: SLACK_POSTER_MODE_OPTIONS
+        lines: 40-66
+        claim_type: control
+        claim: >-
+          Exposes five 'Who can start a run' options: 'people' ('People only'), 'specific_people' ('Specific people'),
+          'apps' ('Apps and bots only'), 'specific_apps' ('Specific apps'), and 'anyone' ('Anyone').
+        quote: '        label: ''People only'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4f91c6798b88e14ca58069b78accf268
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4f91c6798b88e14ca58069b78accf268
+      - code: WF-UI-F-002741
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/batchTriggerLogic.ts
+        symbol: getAudienceDedupeKey
+        lines: 28-41
+        claim_type: guard
+        claim: >-
+          Returns dedupe key 'email' for batch sends only when the workflow has at least one function_email action and
+          every function_email action targets the default {{ person.properties.email }} recipient; otherwise returns
+          undefined.
+        quote: '    // email only when every email action sends to the default `{{ person.properties.email }}` recipient.'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-b930eb08610736d5379e79cb1494ff7a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-b930eb08610736d5379e79cb1494ff7a
+      - code: WF-UI-F-002742
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/batchTriggerLogic.ts
+        symbol: hogFlowSendsEmail
+        lines: 43-51
+        claim_type: branch
+        claim: >-
+          Treats a workflow as sending email for tiered batch audience limits if any action has type 'function_email' or
+          config.template_id 'template-email'.
+        quote: '        (action) => action.type === ''function_email'' || (action as any)?.config?.template_id === ''template-email'''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c471bf8433e4f59f5c588e4eeb99d779
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c471bf8433e4f59f5c588e4eeb99d779
+      - code: WF-UI-F-002814
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/components/MissingRecipientEmailBanner.tsx
+        symbol: MissingRecipientEmailBanner
+        lines: 14-45
+        claim_type: branch
+        claim: >-
+          When property is 'email', suggests setting the To field to {{ person.properties['$email'] }}; otherwise
+          advises setting To to the property holding the email address.
+        quote: Set the To field to <code className="whitespace-nowrap">{"{{ person.properties['$email'] }}"}</code>{' '}
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-10c6e91304912c45b6e0e9ab3e29f15c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-10c6e91304912c45b6e0e9ab3e29f15c
+      - code: WF-UI-F-003003
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/StepTrigger.tsx
+        symbol: batchTriggerLogicProps
+        lines: 562-575
+        claim_type: branch
+        claim: >-
+          When filters.audience_type is 'accounts', batchTriggerLogicProps omits dedupeKey because account audiences
+          carry no person for email deduplication.
+        quote: 'dedupeKey: isAccountAudience ? undefined : getAudienceDedupeKey(workflow),'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-18c8487e858432241fc4f003e38e4014
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-18c8487e858432241fc4f003e38e4014
+      - code: WF-API-F-000706
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/facade/enums.py
+        symbol: RealtimeAudienceCohortState
+        lines: 193-199
+        claim_type: schema
+        claim: >-
+          RealtimeAudienceCohortState defines four realtime cohort audience states: ready, building, rebuilding, and
+          needs_attention.
+        quote: '    READY = "ready", "Ready"'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-5e733a31ef858aa2a88c31852fe8d869
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-5e733a31ef858aa2a88c31852fe8d869
+      - code: WF-API-F-000717
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/broadcast_audience_suggestions.py
+        symbol: AudienceSuggestionKind
+        lines: 28-31
+        claim_type: schema
+        claim: 'AudienceSuggestionKind defines three broadcast audience suggestion kinds: not_yet, regulars, and lapsed.'
+        quote: '    NOT_YET = "not_yet"'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7b8d23690a70bce2b9fbf2f60af1cf03
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7b8d23690a70bce2b9fbf2f60af1cf03
+      - code: WF-API-F-000718
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/broadcast_audience_suggestions.py
+        symbol: AudienceSuggestionSerializer
+        lines: 34-61
+        claim_type: schema
+        claim: >-
+          AudienceSuggestionSerializer allows null values for missing_event, min_count, and reachable_count (null while
+          counting or on failure).
+        quote: '    missing_event = serializers.CharField('
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-55c6b618a840b463ec4ba24f9879c404
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-55c6b618a840b463ec4ba24f9879c404
+      - code: WF-API-F-000719
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/broadcast_audience_suggestions.py
+        symbol: AudienceSuggestionSerializer
+        lines: 34-61
+        claim_type: schema
+        claim: >-
+          AudienceSuggestionSerializer exposes id, name, description, reason, kind (not_yet, regulars, or lapsed),
+          event, missing_event, window_days, min_count, reachable_count, and cohort_filters.
+        quote: '    id = serializers.CharField(help_text="Opaque id of this suggestion, valid while the suggestions stay cached.")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-55c6b618a840b463ec4ba24f9879c404
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-55c6b618a840b463ec4ba24f9879c404
+      - code: WF-API-F-000720
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/broadcast_audience_suggestions.py
+        symbol: AudienceSuggestionsResponseSerializer
+        lines: 64-71
+        claim_type: schema
+        claim: >-
+          AudienceSuggestionsResponseSerializer returns a status field (from DataSuggestionsStatus) and a suggestions
+          list containing up to 3 AudienceSuggestionSerializer items.
+        quote: '    suggestions = AudienceSuggestionSerializer(many=True, help_text="Up to 3 suggested broadcast audiences.")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-cebc36fea80cc2e36d1208a3695763ac
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-cebc36fea80cc2e36d1208a3695763ac
+      - code: WF-API-F-000721
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/broadcast_audience_suggestions.py
+        symbol: BroadcastAudienceSuggestionsViewSet
+        lines: 74-94
+        claim_type: guard
+        claim: >-
+          BroadcastAudienceSuggestionsViewSet requires scopes hog_flow:read and query:read for current, and
+          hog_flow:write and query:read for generate.
+        quote: '        return [f"hog_flow:{access}", "query:read"]'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0723653a2db9ce8adb072086335f2407
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0723653a2db9ce8adb072086335f2407
+      - code: WF-API-F-000722
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/broadcast_audience_suggestions.py
+        symbol: BroadcastAudienceSuggestionsViewSet
+        lines: 74-94
+        claim_type: limit
+        claim: >-
+          BroadcastAudienceSuggestionsViewSet applies AIBurstRateThrottle and AISustainedRateThrottle to generate
+          requests that start a new generation or fail request validation.
+        quote: '        if self.action == "generate" and self._starts_generation():'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0723653a2db9ce8adb072086335f2407
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0723653a2db9ce8adb072086335f2407
+      - code: WF-API-F-000723
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/broadcast_audience_suggestions.py
+        symbol: BroadcastAudienceSuggestionsViewSet.current
+        lines: 96-102
+        claim_type: port
+        claim: >-
+          GET broadcast_audience_suggestions_current returns HTTP 200 with AudienceSuggestionsResponseSerializer for the
+          project.
+        quote: '        operation_id="broadcast_audience_suggestions_current", responses={200: AudienceSuggestionsResponseSerializer}'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-70b84dc0c1ca52d9f2626d3c7fc1b472
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-70b84dc0c1ca52d9f2626d3c7fc1b472
+      - code: WF-API-F-000724
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/broadcast_audience_suggestions.py
+        symbol: BroadcastAudienceSuggestionsViewSet.generate
+        lines: 104-115
+        claim_type: port
+        claim: >-
+          POST broadcast_audience_suggestions_generate validates DataSuggestionGenerateRequestSerializer and returns
+          HTTP 200 with AudienceSuggestionsResponseSerializer.
+        quote: '        operation_id="broadcast_audience_suggestions_generate",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-023c9105c705aa42863a283b62c2bcf6
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-023c9105c705aa42863a283b62c2bcf6
+      - code: WF-API-F-000743
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_batch_job.py
+        symbol: HogFlowBatchJobSerializer
+        lines: 22-37
+        claim_type: schema
+        claim: >-
+          HogFlowBatchJobSerializer exposes read-only id, filters (audience snapshot from batch trigger filters),
+          created_at, created_by, and updated_at fields, along with writable hog_flow (UUID), optional status, and
+          optional variables overrides.
+        quote: filters = serializers.JSONField(
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-dfb6aa0610031e7756f6c6c6f9d380b6
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-dfb6aa0610031e7756f6c6c6f9d380b6
+      - code: WF-API-F-000799
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: BlastRadiusRequestSerializer
+        lines: 1553-1579
+        claim_type: default
+        claim: >-
+          BlastRadiusRequestSerializer.refresh defaults to false; setting true forces an immediate audience count
+          instead of reusing a recent cached count.
+        quote: '        default=False,'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-890b4de2dcaffa4487d4d4207828610a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-890b4de2dcaffa4487d4d4207828610a
+      - code: WF-API-F-000800
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: BlastRadiusRequestSerializer
+        lines: 1553-1579
+        claim_type: input
+        claim: BlastRadiusRequestSerializer requires a filters dictionary of property filters to apply.
+        quote: '    filters = serializers.DictField(help_text="Property filters to apply")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-890b4de2dcaffa4487d4d4207828610a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-890b4de2dcaffa4487d4d4207828610a
+      - code: WF-API-F-000803
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: BlastRadiusRequestSerializer
+        lines: 1553-1579
+        claim_type: input
+        claim: BlastRadiusRequestSerializer accepts an optional nullable group_type_index integer for group-based targeting.
+        quote: '        required=False, allow_null=True, help_text="Group type index for group-based targeting"'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-890b4de2dcaffa4487d4d4207828610a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-890b4de2dcaffa4487d4d4207828610a
+      - code: WF-API-F-000804
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: BlastRadiusSerializer
+        lines: 1612-1658
+        claim_type: guard
+        claim: >-
+          BlastRadiusSerializer.realtime_cohort_with_other_conditions is set when a realtime cohort is combined with
+          other conditions; saving such an audience fails because a realtime cohort must be the sole condition.
+        quote: '            "Set when a realtime cohort shares the audience with other conditions. Saving that audience fails: "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-073fa8b0b52a1b6120c9204e3eefa9c5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-073fa8b0b52a1b6120c9204e3eefa9c5
+      - code: WF-API-F-000807
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: BlastRadiusSerializer
+        lines: 1612-1658
+        claim_type: schema
+        claim: >-
+          BlastRadiusSerializer.realtime_cohort is set when the audience is a single realtime cohort, in which case
+          affected is its last calculated size and a batch run waits until ready.
+        quote: '            "Set when the audience is one realtime cohort. ''affected'' is then the cohort''s last calculated "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-073fa8b0b52a1b6120c9204e3eefa9c5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-073fa8b0b52a1b6120c9204e3eefa9c5
+      - code: WF-API-F-000809
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: BlastRadiusSerializer
+        lines: 1612-1658
+        claim_type: schema
+        claim: >-
+          BlastRadiusSerializer.skipped_test_account_filters lists project test account filter keys omitted from the
+          audience count because they only apply to events.
+        quote: '            "Keys of the project''s test account filters this audience leaves out because they only apply to events, "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-073fa8b0b52a1b6120c9204e3eefa9c5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-073fa8b0b52a1b6120c9204e3eefa9c5
+      - code: WF-API-F-001017
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.dangerously_get_required_scopes
+        lines: 6120-6183
+        claim_type: guard
+        claim: >-
+          The `user_blast_radius` action requires `hog_flow:read` plus dynamic `audience_sizing_data_scopes` based on
+          `filters` and `group_type_index`, or `["hog_flow:read", "person:read", "group:read", "query:read"]` if request
+          validation fails.
+        quote: '        if self.action == "user_blast_radius":'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-fa7d1a2a5800145e03558b6ba78a16fa
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-fa7d1a2a5800145e03558b6ba78a16fa
+      - code: WF-API-F-001102
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.user_blast_radius
+        lines: 8023-8115
+        claim_type: branch
+        claim: >-
+          For non-account audiences, POST `user_blast_radius` validates audience conditions and returns
+          `realtime_cohort` details only if the caller's token is unscoped or has `*`, `cohort:read`, or `cohort:write`
+          scope.
+        quote: '        reads_cohorts = token_scopes is None or bool({"*", "cohort:read", "cohort:write"} & set(token_scopes))'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2e19d609b6891162abee7ceca2cb4304
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2e19d609b6891162abee7ceca2cb4304
+      - code: WF-API-F-001103
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.user_blast_radius
+        lines: 8023-8115
+        claim_type: guard
+        claim: >-
+          POST `user_blast_radius` requires resource-level `viewer` access on `hog_flow`, and also requires `viewer`
+          access on `account` when `filters` targets an account audience.
+        quote: '        if not self.user_access_control.check_access_level_for_resource("hog_flow", "viewer"):'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2e19d609b6891162abee7ceca2cb4304
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2e19d609b6891162abee7ceca2cb4304
+      - code: WF-API-F-001104
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.user_blast_radius
+        lines: 8023-8115
+        claim_type: port
+        claim: >-
+          Exposes collection-level POST `user_blast_radius` accepting `BlastRadiusRequestSerializer` and returning
+          `BlastRadiusSerializer` (`affected`, `total`, `limit`, `dedupe_key`, `confirm_token`, `rate_limited`).
+        quote: '    @extend_schema(request=BlastRadiusRequestSerializer, responses=BlastRadiusSerializer, extensions=_BROADCAST_DOCS)'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2e19d609b6891162abee7ceca2cb4304
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2e19d609b6891162abee7ceca2cb4304
+      - code: WF-API-F-001118
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: RateLimitedAudienceSerializer
+        lines: 1602-1609
+        claim_type: limit
+        claim: >-
+          RateLimitedAudienceSerializer.limit is the audience size limit at max_emails_per_hour (slower rates allow
+          fewer people).
+        quote: '        help_text="The audience limit with a rate limit of max_emails_per_hour. A slower rate allows fewer people."'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-371d007d45002480b0547e8b86ba9cda
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-371d007d45002480b0547e8b86ba9cda
+      - code: WF-API-F-001119
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: RateLimitedAudienceSerializer
+        lines: 1602-1609
+        claim_type: limit
+        claim: >-
+          RateLimitedAudienceSerializer.max_days is the maximum number of days a rate-limited send may take to reach
+          everyone.
+        quote: '    max_days = serializers.IntegerField(help_text="The most days a rate-limited send may take to reach everyone.")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-371d007d45002480b0547e8b86ba9cda
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-371d007d45002480b0547e8b86ba9cda
+      - code: WF-API-F-001124
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: RealtimeCohortStatusSerializer
+        lines: 1582-1594
+        claim_type: schema
+        claim: >-
+          RealtimeCohortStatusSerializer.state uses RealtimeAudienceCohortState.choices: 'ready', 'building',
+          'rebuilding' (send waits for calculation), or 'needs_attention' (calculation stuck).
+        quote: '            "''ready'' when the cohort''s membership is calculated. ''building'' or ''rebuilding'' while it is "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-04e39312ef673a67688f4c76fba0d46c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-04e39312ef673a67688f4c76fba0d46c
+      - code: WF-API-F-001169
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/people_imports.py
+        symbol: PeopleImportCreateSerializer
+        lines: 18-29
+        claim_type: input
+        claim: >-
+          Each row in rows requires 'email', optionally uses 'distinct_id' (or 'id' when 'distinct_id' is absent) to
+          pick or create the person, and sets every other key as a person property.
+        quote: '            ''One object per person. Each needs "email". An optional "distinct_id" picks the person to update or '''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f29e4357514d002971c40bd4a6a00780
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f29e4357514d002971c40bd4a6a00780
+  - key: sec-send-calendar-batch-runs
+    title: Send calendar, recurring schedules & batch run controls
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-triggers-entry-goals
+      - sec-broadcast-wizard-lifecycle
+    prereq_codes:
+      - WF-UI-P-10
+      - WF-API-P-10
+      - WF-MCP-P-07
+    summary: >-
+      Visualizes and reschedules upcoming broadcasts and workflows on Month/Week calendars, checks frequency-cap days,
+      and monitors or asynchronously cancels in-flight batch jobs.
+    procedures:
+      - code: WF-UI-PR-23
+        id: ui-configure-schedule-and-reschedule-calendar
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Configure a broadcast schedule with frequency-cap overrides and review or reschedule upcoming sends on the
+          Send Calendar.
+        entry: BroadcastScheduleStep in the Broadcasts wizard or Send Calendar view
+        steps:
+          - text: >-
+              In BroadcastScheduleStep, choose a scheduleMode using the LemonRadio selector: 'Send now' ('now'), 'Send
+              later' ('later'), or 'Recurring' ('recurring').
+            facts:
+              - WF-UI-F-000407
+          - text: >-
+              Toggle the 'Send even if people reached your frequency cap' switch
+              (data-attr='broadcast-skip-frequency-cap') to override frequency caps; unsubscribed recipients still do
+              not receive the email, and you can open workflows-frequency-cap settings in a new tab from the control.
+            facts:
+              - WF-UI-F-000411
+              - WF-UI-F-000412
+          - text: >-
+              Check SendDayPickerStatus banners for frequency-cap behavior: transactional emails show an info banner
+              stating they do not count toward the frequency cap, and sends with ignoresCap enabled show a banner
+              stating the email skips the frequency cap.
+            facts:
+              - WF-UI-F-001437
+              - WF-UI-F-001438
+          - text: >-
+              Review expanded RRULE occurrences in schedule.timezone (default 'UTC', preserving wall-clock time across
+              DST and capped at maxSends) and drag a recurring send to another day only when it fits the schedule editor
+              and repeats weekly (interval 1, or interval != 1 with exactly 1 weekday).
+            facts:
+              - WF-UI-F-001406
+              - WF-UI-F-001410
+        facts:
+          - WF-UI-F-000407
+          - WF-UI-F-000411
+          - WF-UI-F-000412
+          - WF-UI-F-001437
+          - WF-UI-F-001438
+          - WF-UI-F-001406
+          - WF-UI-F-001410
+      - code: WF-UI-PR-24
+        id: ui-monitor-and-stop-batch-runs
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Monitor upcoming and past batch invocations, stop an active batch run, and manage broadcast lifecycle actions
+          while sends are running.
+        entry: WorkflowBatchInvocations panel and Broadcasts lifecycle actions
+        steps:
+          - text: >-
+              Inspect the 'Upcoming' section for future recurring occurrences (showing schedule summary, 'Next
+              occurrences' with timezone if set, and relative times; one-time schedules summarize as 'Runs once on D MMM
+              YYYY, HH:mm' or 'Runs once') and expand 'Past invocations' when a recurring schedule has batch jobs.
+            facts:
+              - WF-UI-F-002858
+              - WF-UI-F-003507
+              - WF-UI-F-003509
+          - text: >-
+              Click the danger 'Stop' button on a stoppable batch run in BatchRunHeader and confirm 'Stop run' in the
+              'Stop this batch run?' dialog (or 'Keep running' to abort); a warning, success ('cancelled'), or info
+              (already finished) toast appears based on the response.
+            facts:
+              - WF-UI-F-002149
+              - WF-UI-F-003501
+          - text: >-
+              Wait for any 'waiting', 'queued', or 'active' batch jobs to finish before archiving a broadcast (otherwise
+              archiving is disabled or aborts with an error toast), or use 'Stop and edit'
+              (data-attr='broadcast-move-to-draft') with Workflow Editor manage access to move a broadcast back to
+              draft.
+            facts:
+              - WF-UI-F-000059
+              - WF-UI-F-000060
+              - WF-UI-F-000062
+              - WF-UI-F-000078
+        facts:
+          - WF-UI-F-002858
+          - WF-UI-F-003507
+          - WF-UI-F-003509
+          - WF-UI-F-002149
+          - WF-UI-F-003501
+          - WF-UI-F-000059
+          - WF-UI-F-000060
+          - WF-UI-F-000062
+          - WF-UI-F-000078
+      - code: WF-API-PR-24
+        id: api-query-send-calendar
+        surface: api
+        surface_code: API
+        goal: Query scheduled workflows and their batch job statuses across a bounded date range for the Send Calendar.
+        entry: HogFlowViewSet send calendar query parameters (SendCalendarQuerySerializer)
+        steps:
+          - text: >-
+              Pass required DateTime query parameters start (inclusive) and end (exclusive), plus an optional
+              comma-separated UUID list in ids (capped at MAX_LISTED_IDS).
+            facts:
+              - WF-API-F-001127
+              - WF-API-F-001128
+          - text: >-
+              Ensure end is strictly greater than start and end - start does not exceed SEND_CALENDAR_MAX_RANGE_DAYS
+              days, otherwise validation fails on end.
+            facts:
+              - WF-API-F-001127
+              - WF-API-F-001129
+          - text: >-
+              Read the returned workflow metadata (including schedules, trigger_type, audience_type,
+              audience_properties, email_to, and message_category_id) along with read-only batch job entries containing
+              id, status (waiting, queued, active, completed, partially_failed, failed), and created_at.
+            facts:
+              - WF-API-F-000741
+              - WF-API-F-001125
+              - WF-API-F-001126
+        facts:
+          - WF-API-F-001127
+          - WF-API-F-001128
+          - WF-API-F-001129
+          - WF-API-F-000741
+          - WF-API-F-001125
+          - WF-API-F-001126
+      - code: WF-API-PR-25
+        id: api-cancel-batch-job
+        surface: api
+        surface_code: API
+        goal: Asynchronously cancel an in-flight workflow batch job and poll follow-up calls until all chunks are flagged.
+        entry: POST batch_jobs/{batch_job_id}/cancel
+        steps:
+          - text: >-
+              Send POST batch_jobs/{batch_job_id}/cancel with an empty request body using write-scoped HogFlowViewSet
+              permissions and a valid batch_job_id UUID on the workflow (invalid or missing IDs return HTTP 404).
+            facts:
+              - WF-API-F-001003
+              - WF-API-F-001007
+              - WF-API-F-001095
+          - text: >-
+              Inspect the HTTP 200 response fields status, marked, remaining, and done: cancellation is asynchronous
+              (stopping further audience enrollment without undoing already-sent messages), and terminal jobs return
+              marked: 0, remaining: 0, done: true.
+            facts:
+              - WF-API-F-000742
+              - WF-API-F-001002
+              - WF-API-F-001005
+          - text: >-
+              If done is false because the request flagged up to 5 chunks of in-flight runs and remaining is non-zero,
+              repeat the POST request until done is true (a non-200 downstream cancellation raises APIException with
+              code 'cancel_failed').
+            facts:
+              - WF-API-F-000742
+              - WF-API-F-001004
+              - WF-API-F-001006
+        facts:
+          - WF-API-F-001003
+          - WF-API-F-001007
+          - WF-API-F-001095
+          - WF-API-F-000742
+          - WF-API-F-001002
+          - WF-API-F-001005
+          - WF-API-F-001004
+          - WF-API-F-001006
+      - code: WF-MCP-PR-09
+        id: mcp-list-batch-jobs
+        surface: mcp
+        surface_code: MCP
+        goal: List past workflow batch runs and understand what metrics and logs are excluded from workflow-level MCP tools.
+        entry: workflows-list-batch-jobs
+        steps:
+          - text: >-
+              Call workflows-list-batch-jobs to retrieve past batch runs (one-off broadcasts and schedule-triggered
+              runs) with audience filters, variable overrides, and creation timestamp; note that the status field is not
+              tracked.
+            facts:
+              - WF-MCP-F-000115
+          - text: >-
+              Keep in mind that batch run sends, steps, outcomes, and logs are keyed on the run's id rather than the
+              workflow's, so workflows-stats and workflows-logs do not show them (only bookkeeping counters such as
+              masked and quota_limited).
+            facts:
+              - WF-MCP-F-000113
+        facts:
+          - WF-MCP-F-000115
+          - WF-MCP-F-000113
+    unsupported_surfaces: []
+    refs:
+      - code: WF-API-F-000741
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_batch_job.py
+        symbol: BATCH_RUN_STATUS_HELP_TEXT
+        lines: 10-19
+        claim_type: schema
+        claim: >-
+          Batch run statuses are waiting (cohort calculating), queued and active (enrolling audience), completed (all
+          enrolled, no errored sends), partially_failed (some sends errored), failed (all sends errored or enrollment
+          failed), and cancelled (stopped).
+        quote: '"Status of the batch run. waiting: the audience''s cohort is still calculating. queued and active: the run "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-11a1e1cf8781b07b5171bb526d539e65
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-11a1e1cf8781b07b5171bb526d539e65
+      - code: WF-API-F-001005
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.cancel_batch_job
+        lines: 8710-8793
+        claim_type: fact
+        claim: >-
+          Stopping a batch run is asynchronous: no more of its audience is enrolled and in-flight runs are flagged for
+          termination, while already-executed steps such as sent messages are not undone.
+        quote: 'Stopping is asynchronous: runs are flagged here, then terminated by the'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-14779c16bbe7aaaf9b3ec1af16471227
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-14779c16bbe7aaaf9b3ec1af16471227
+      - code: WF-API-F-001007
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.cancel_batch_job
+        lines: 8710-8793
+        claim_type: port
+        claim: >-
+          Exposes POST batch_jobs/{batch_job_id}/cancel on a workflow, accepting a batch_job_id UUID path parameter with
+          an empty request body and returning HTTP 200 with HogFlowBatchJobCancelResponseSerializer.
+        quote: '@action(detail=True, methods=["POST"], url_path="batch_jobs/(?P<batch_job_id>[^/.]+)/cancel")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-14779c16bbe7aaaf9b3ec1af16471227
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-14779c16bbe7aaaf9b3ec1af16471227
+      - code: WF-API-F-001095
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.scope_object_write_actions
+        lines: 6054-6077
+        claim_type: guard
+        claim: >-
+          Write-scoped actions on `HogFlowViewSet` (`create`, `update`, `partial_update`, `destroy`, `invocations`,
+          `schedule_detail`, `run`, `bulk_delete`, `rerun`, `cancel_invocations`, `cancel_batch_job`, `graph`,
+          `action_email`, `publish`, `discard_draft`, `restore_revision`, `resume_email_sending`,
+          `convert_to_broadcast`, `approve_proposal`, `reject_proposal`, `bulk_update_tags`, `apply_utm_defaults`)
+          require `hog_flow` write access.
+        quote: '    scope_object_write_actions = ['
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-333e443b6a0b6a932abcab52acb75c1f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-333e443b6a0b6a932abcab52acb75c1f
+      - code: WF-UI-F-000078
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastLifecycle.tsx
+        symbol: summaryActions
+        lines: 75-119
+        claim_type: control
+        claim: >-
+          Exposes 'Stop and edit' (data-attr='broadcast-move-to-draft') when canMoveToDraft is true, gated by Workflow
+          Editor manage access.
+        quote: 'label: ''Stop and edit'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f37d30da9644c313e25974b74f690c95
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f37d30da9644c313e25974b74f690c95
+      - code: WF-UI-F-000211
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastsLogic.ts
+        symbol: isBroadcastShaped
+        lines: 97-104
+        claim_type: guard
+        claim: >-
+          A workflow is considered broadcast-shaped only if it has a batch 'trigger' step, exactly one 'function_email'
+          step, and only 'trigger', 'function_email', or 'exit' steps.
+        quote: steps.some((step) => step.type === 'trigger' && step.config?.type === 'batch') &&
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ad1f382ef580783da63aef870d94614a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ad1f382ef580783da63aef870d94614a
+      - code: WF-UI-F-000407
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/steps/BroadcastScheduleStep.tsx
+        symbol: BroadcastScheduleStep
+        lines: 96-193
+        claim_type: control
+        claim: >-
+          BroadcastScheduleStep provides a LemonRadio selector with three scheduleMode options: 'now' ('Send now'),
+          'later' ('Send later'), and 'recurring' ('Recurring').
+        quote: '{ value: ''recurring'', label: ''Recurring'' },'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-81d402c78e25d46b9dfab2a58c7726dc
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-81d402c78e25d46b9dfab2a58c7726dc
+      - code: WF-UI-F-000411
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/steps/BroadcastScheduleStep.tsx
+        symbol: SkipFrequencyCap
+        lines: 36-72
+        claim_type: control
+        claim: >-
+          SkipFrequencyCap renders a LemonSwitch labeled 'Send even if people reached your frequency cap'
+          (data-attr='broadcast-skip-frequency-cap') bound to emailSettings.skipFrequencyCap.
+        quote: label="Send even if people reached your frequency cap"
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-175b21056667966a7e57be45b9766ccf
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-175b21056667966a7e57be45b9766ccf
+      - code: WF-UI-F-000412
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/steps/BroadcastScheduleStep.tsx
+        symbol: SkipFrequencyCap
+        lines: 36-72
+        claim_type: fact
+        claim: >-
+          SkipFrequencyCap links to environment-workflows / workflows-frequency-cap settings in a new tab and states
+          that unsubscribed people still do not receive the email even when skipping the frequency cap.
+        quote: <Link to={urls.settings('environment-workflows', 'workflows-frequency-cap')} target="_blank">
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-175b21056667966a7e57be45b9766ccf
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-175b21056667966a7e57be45b9766ccf
+      - code: WF-UI-F-001406
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/SendCalendar/sendCalendarUtils.ts
+        symbol: moveBlockedReason
+        lines: 230-261
+        claim_type: guard
+        claim: >-
+          Recurring sends can only be dragged to another day if they fit the schedule editor and repeat weekly (interval
+          === 1, or interval !== 1 with exactly 1 weekday).
+        quote: if (state.frequency !== 'weekly' || (state.interval !== 1 && state.weekdays.length !== 1)) {
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-398fddf2d8fbb48f57d1f893a4c2774d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-398fddf2d8fbb48f57d1f893a4c2774d
+      - code: WF-UI-F-001410
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/SendCalendar/sendCalendarUtils.ts
+        symbol: scheduleSendTimes
+        lines: 136-159
+        claim_type: limit
+        claim: >-
+          scheduleSendTimes expands rrule occurrences in schedule.timezone (default 'UTC') preserving wall-clock time
+          across DST, capped at maxSends (default MAX_SENDS_PER_SCHEDULE) within [range.start, range.end).
+        quote: const timezone = schedule.timezone || 'UTC'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f32ce4af7e9b8bfbff2dafc612799911
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f32ce4af7e9b8bfbff2dafc612799911
+      - code: WF-UI-F-001437
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/SendCalendar/SendDayPickerStatus.tsx
+        symbol: SendDayPickerStatus
+        lines: 10-92
+        claim_type: branch
+        claim: >-
+          For transactional emails, SendDayPickerStatus shows an info banner stating transactional emails do not count
+          toward the frequency cap.
+        quote: '                Transactional emails don''t count toward the frequency cap, so any day works.'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-12e1e16759d733ebf4517f1648ef76a6
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-12e1e16759d733ebf4517f1648ef76a6
+      - code: WF-UI-F-001438
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/SendCalendar/SendDayPickerStatus.tsx
+        symbol: SendDayPickerStatus
+        lines: 10-92
+        claim_type: branch
+        claim: When ignoresCap is true, SendDayPickerStatus shows an info banner stating the email skips the frequency cap.
+        quote: '        return <LemonBanner type="info">This email skips the frequency cap, so any day works.</LemonBanner>'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-12e1e16759d733ebf4517f1648ef76a6
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-12e1e16759d733ebf4517f1648ef76a6
+      - code: WF-UI-F-002149
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/batchWorkflowJobsLogic.ts
+        symbol: batchWorkflowJobsLogic
+        lines: 67-163
+        claim_type: branch
+        claim: >-
+          Stopping a batch workflow job calls hogFlowsBatchJobsCancelCreate and shows a warning toast if response.done
+          is false, a success toast if response.status is 'cancelled', or an info toast if the run already finished.
+        quote: '                const response = await hogFlowsBatchJobsCancelCreate(String(teamId), props.id, jobId)'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-98638362e6fa72147fa1700cc9601d7a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-98638362e6fa72147fa1700cc9601d7a
+      - code: WF-UI-F-002858
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/components/rrule-helpers.ts
+        symbol: summarizeSchedule
+        lines: 285-295
+        claim_type: branch
+        claim: >-
+          One-time schedules summarize as "Runs once on D MMM YYYY, HH:mm" (or "Runs once" when no start time is set),
+          while frequencies outside DAILY, WEEKLY, MONTHLY, and YEARLY display the raw RRULE string.
+        quote: '        return at ? `Runs once on ${at.format(''D MMM YYYY, HH:mm'')}` : ''Runs once'''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-53d44bf0006b2c3396a273e2d1f72576
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-53d44bf0006b2c3396a273e2d1f72576
+      - code: WF-UI-F-003501
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/WorkflowBatchInvocations.tsx
+        symbol: BatchRunHeader
+        lines: 55-111
+        claim_type: control
+        claim: >-
+          BatchRunHeader shows a danger 'Stop' button only for jobs in STOPPABLE_STATUSES; clicking it opens a 'Stop
+          this batch run?' confirmation dialog with 'Stop run' and 'Keep running' buttons.
+        quote: 'title: ''Stop this batch run?'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-601fbcc2e72561e86c37cdf41b66eb30
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-601fbcc2e72561e86c37cdf41b66eb30
+      - code: WF-UI-F-003507
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/WorkflowBatchInvocations.tsx
+        symbol: UpcomingOccurrences
+        lines: 148-200
+        claim_type: fact
+        claim: >-
+          When future recurring occurrences exist, UpcomingOccurrences renders an 'Upcoming' section with the schedule
+          summary, 'Next occurrences' (with timezone if set), and OccurrencesList with relative time.
+        quote: <span className="font-semibold uppercase tracking-wide">Next occurrences</span>
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c4cb66ce1c8d45e7f4dcd62028e51d87
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c4cb66ce1c8d45e7f4dcd62028e51d87
+      - code: WF-UI-F-003509
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/WorkflowBatchInvocations.tsx
+        symbol: WorkflowBatchInvocations
+        lines: 208-251
+        claim_type: branch
+        claim: >-
+          When batch jobs exist, WorkflowBatchInvocations renders a 'Past invocations' heading only if the workflow has
+          a recurring schedule, above a LemonCollapse list of batch job panels.
+        quote: '{hasSchedule && <SectionHeading>Past invocations</SectionHeading>}'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-5e2fcfbbe1db68d16571ece7a178e563
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-5e2fcfbbe1db68d16571ece7a178e563
+      - code: WF-API-F-000207
+        surface: API
+        repo: posthog
+        path: posthog/hogql/database/schema/log_entries.py
+        symbol: BatchExportLogEntriesTable
+        lines: 79-102
+        claim_type: port
+        claim: Exposes the `batch_export_log_entries` HogQL table for log lines emitted by batch export runs.
+        quote: return "batch_export_log_entries"
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-39d77a2b61f29eb6543c7f0dbd9f3917
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-39d77a2b61f29eb6543c7f0dbd9f3917
+      - code: WF-API-F-000740
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_batch_job.py
+        symbol: BATCH_RUN_STATUS_HELP_TEXT
+        lines: 10-19
+        claim_type: fact
+        claim: >-
+          A send counts as errored only when its step throws (e.g., an unrenderable template); provider failures such as
+          bounces are not errored sends and are read from the run's metrics.
+        quote: '"throws, for example on a template that does not render. Provider failures such as bounces are not errored "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-11a1e1cf8781b07b5171bb526d539e65
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-11a1e1cf8781b07b5171bb526d539e65
+      - code: WF-API-F-000742
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_batch_job.py
+        symbol: HogFlowBatchJobCancelResponseSerializer
+        lines: 48-64
+        claim_type: schema
+        claim: >-
+          HogFlowBatchJobCancelResponseSerializer returns status, marked (newly flagged in-flight runs), remaining
+          (unflagged in-flight runs; non-zero on very large runs requiring follow-up calls), and done (true when no
+          unflagged runs remain).
+        quote: remaining = serializers.IntegerField(
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-20908fab512c8619c78ba70891e2641b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-20908fab512c8619c78ba70891e2641b
+      - code: WF-API-F-000744
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_batch_job.py
+        symbol: HogFlowBatchJobSerializer.validate_status
+        lines: 39-45
+        claim_type: guard
+        claim: >-
+          Callers cannot set status to "waiting" on a batch job; PostHog sets "waiting" itself while the cohort
+          calculates and rejects explicit "waiting" with ValidationError.
+        quote: 'if value == HogFlowBatchJobState.WAITING:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ab06478df470b9205a4cdeb81a477ab2
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ab06478df470b9205a4cdeb81a477ab2
+      - code: WF-API-F-001002
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.cancel_batch_job
+        lines: 8710-8793
+        claim_type: branch
+        claim: >-
+          If the batch job is already in a terminal status (not WAITING, QUEUED, or ACTIVE), returns {status, marked: 0,
+          remaining: 0, done: true} without modifying it.
+        quote: 'return Response({"status": batch_job.status, "marked": 0, "remaining": 0, "done": True})'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-14779c16bbe7aaaf9b3ec1af16471227
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-14779c16bbe7aaaf9b3ec1af16471227
+      - code: WF-API-F-001003
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.cancel_batch_job
+        lines: 8710-8793
+        claim_type: error
+        claim: >-
+          Returns HTTP 404 ("Batch job not found") when batch_job_id does not match a batch job on the workflow or is
+          not a parseable UUID.
+        quote: raise exceptions.NotFound("Batch job not found")
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-14779c16bbe7aaaf9b3ec1af16471227
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-14779c16bbe7aaaf9b3ec1af16471227
+      - code: WF-API-F-001004
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.cancel_batch_job
+        lines: 8710-8793
+        claim_type: error
+        claim: Raises APIException with code "cancel_failed" if the downstream cancellation call returns a non-200 status.
+        quote: raise exceptions.APIException(detail=res.text, code="cancel_failed")
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-14779c16bbe7aaaf9b3ec1af16471227
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-14779c16bbe7aaaf9b3ec1af16471227
+      - code: WF-API-F-001006
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.cancel_batch_job
+        lines: 8710-8793
+        claim_type: limit
+        claim: >-
+          Each request flags up to 5 chunks of in-flight runs; if done is false in the response, the caller must invoke
+          the endpoint again to flag remaining runs.
+        quote: 'for _ in range(5):'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-14779c16bbe7aaaf9b3ec1af16471227
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-14779c16bbe7aaaf9b3ec1af16471227
+      - code: WF-API-F-001125
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: SendCalendarBatchJobSerializer
+        lines: 3104-3109
+        claim_type: schema
+        claim: >-
+          SendCalendarBatchJobSerializer exposes read-only fields id (UUID), status (HogFlowBatchJobState.choices), and
+          created_at (DateTime).
+        quote: '    id = serializers.UUIDField(read_only=True, help_text="ID of the batch run.")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8f41f7ef43ec340b25e7fd2e0fedf67a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8f41f7ef43ec340b25e7fd2e0fedf67a
+      - code: WF-API-F-001126
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: SendCalendarFlowSerializer
+        lines: 3112-3149
+        claim_type: schema
+        claim: >-
+          SendCalendarFlowSerializer exposes read-only workflow fields id, name, origin_product, created_by,
+          user_access_level, trigger_type, audience_properties, audience_type, email_to, message_category_id, schedules
+          (HogFlowScheduleSerializer list), and batch_jobs (SendCalendarBatchJobSerializer list).
+        quote: '    trigger_type = serializers.CharField(read_only=True, help_text="The trigger type: batch or schedule.")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-fd305d18fdc533564427fc52c96d5992
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-fd305d18fdc533564427fc52c96d5992
+      - code: WF-API-F-001127
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: SendCalendarQuerySerializer
+        lines: 3078-3092
+        claim_type: limit
+        claim: >-
+          SendCalendarQuerySerializer caps end at SEND_CALENDAR_MAX_RANGE_DAYS after start and caps ids at
+          MAX_LISTED_IDS comma-separated workflow UUIDs.
+        quote: '        help_text=f"Comma-separated workflow IDs, at most {MAX_LISTED_IDS}. Only these workflows are returned.",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-b7400283ea98877190cdec1e0c06972b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-b7400283ea98877190cdec1e0c06972b
+      - code: WF-API-F-001128
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: SendCalendarQuerySerializer
+        lines: 3078-3092
+        claim_type: schema
+        claim: >-
+          SendCalendarQuerySerializer accepts required DateTime query parameters start (inclusive) and end (exclusive),
+          plus an optional comma-separated UUID list parameter ids.
+        quote: '    start = serializers.DateTimeField(help_text="Start of the shown range, inclusive, as an ISO 8601 datetime.")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-b7400283ea98877190cdec1e0c06972b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-b7400283ea98877190cdec1e0c06972b
+      - code: WF-API-F-001129
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: SendCalendarQuerySerializer.validate
+        lines: 3094-3101
+        claim_type: error
+        claim: >-
+          SendCalendarQuerySerializer.validate raises a validation error on end if end <= start or if end - start
+          exceeds SEND_CALENDAR_MAX_RANGE_DAYS days.
+        quote: '        if data["end"] - data["start"] > timedelta(days=SEND_CALENDAR_MAX_RANGE_DAYS):'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-b244d4ac3adcb271764ad2271034bb0a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-b244d4ac3adcb271764ad2271034bb0a
+      - code: WF-MCP-F-000113
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-list-batch-jobs
+        lines: 439-460
+        claim_type: fact
+        claim: >-
+          Batch run sends, steps, outcomes, and logs are keyed on the run's id rather than the workflow's, so
+          `workflows-stats` and `workflows-logs` do not show them (only bookkeeping counters like `masked`,
+          `quota_limited`, and `billable_invocation` stay on the workflow).
+        quote: '            tracked. A run''s sends, steps, outcomes and logs are keyed on the run''s id, not the workflow''s, so'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-e4c8ccfee9b29c014793955974df7b25
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-e4c8ccfee9b29c014793955974df7b25
+      - code: WF-MCP-F-000115
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-list-batch-jobs
+        lines: 439-460
+        claim_type: schema
+        claim: >-
+          Returns past batch runs (one-off broadcasts and schedule-triggered runs) with audience filters, variable
+          overrides, and creation timestamp; the `status` field is not tracked.
+        quote: '            the audience filters and variable overrides the run used, plus when it was created. The status field is not'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-e4c8ccfee9b29c014793955974df7b25
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-e4c8ccfee9b29c014793955974df7b25
+      - code: WF-UI-F-000059
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastLifecycle.tsx
+        symbol: archiveDisabledReason
+        lines: 45-52
+        claim_type: guard
+        claim: >-
+          Disables archiving with 'This broadcast is sending. Wait for it to finish before archiving it.' when any batch
+          job has status 'waiting', 'queued', or 'active'.
+        quote: '? ''This broadcast is sending. Wait for it to finish before archiving it.'''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2f2d1650c02a3aaa7be6d2f3ac2ebec6
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2f2d1650c02a3aaa7be6d2f3ac2ebec6
+      - code: WF-UI-F-000060
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastLifecycle.tsx
+        symbol: archiveDisabledReason
+        lines: 45-52
+        claim_type: guard
+        claim: Disables archiving with 'Checking whether a send is running' while batch job statuses are null (loading).
+        quote: return 'Checking whether a send is running'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2f2d1650c02a3aaa7be6d2f3ac2ebec6
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2f2d1650c02a3aaa7be6d2f3ac2ebec6
+      - code: WF-UI-F-000062
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastLifecycle.tsx
+        symbol: confirmArchiveBroadcast
+        lines: 160-189
+        claim_type: guard
+        claim: >-
+          Re-checks batch job statuses before archiving on confirm; if a send is running it shows an error toast and
+          aborts, otherwise sets status to 'archived' and shows a success or error toast.
+        quote: 'await hogFlowsPartialUpdate(projectId, broadcast.id, { status: ''archived'' })'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ed3a7d681995cff60169ab5c90c8b1c7
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ed3a7d681995cff60169ab5c90c8b1c7
+      - code: WF-UI-F-000063
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastLifecycle.tsx
+        symbol: confirmCreateAsBroadcast
+        lines: 251-307
+        claim_type: branch
+        claim: Dismissing the create-as-broadcast dialog without clicking an action button resolves the choice to null.
+        quote: '            onAfterClose: () => resolve(null),'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8305cbd5aadb7bb2a2e43feeff57660a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8305cbd5aadb7bb2a2e43feeff57660a
+      - code: WF-UI-F-000064
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastLifecycle.tsx
+        symbol: confirmCreateAsBroadcast
+        lines: 251-307
+        claim_type: branch
+        claim: >-
+          When no other candidate workflows exist, the dialog uses width 500 and offers two buttons: 'Create broadcast'
+          and 'Keep as workflow'.
+        quote: '            width: hasOthers ? 600 : 500,'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8305cbd5aadb7bb2a2e43feeff57660a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8305cbd5aadb7bb2a2e43feeff57660a
+      - code: WF-UI-F-000065
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastLifecycle.tsx
+        symbol: confirmCreateAsBroadcast
+        lines: 251-307
+        claim_type: branch
+        claim: >-
+          When other candidate workflows exist, the dialog lists their names (defaulting to 'Untitled workflow') in a
+          scrollable list and offers 'Create and move N more', 'Create broadcast', and 'Keep as workflow'.
+        quote: '                            <li key={other.id}>{other.name || ''Untitled workflow''}</li>'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8305cbd5aadb7bb2a2e43feeff57660a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8305cbd5aadb7bb2a2e43feeff57660a
+      - code: WF-UI-F-000066
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastLifecycle.tsx
+        symbol: confirmCreateAsBroadcast
+        lines: 251-307
+        claim_type: control
+        claim: >-
+          Prompts the user with a confirmation dialog titled 'Track this send as a broadcast?' before saving a send as a
+          broadcast.
+        quote: '            title: ''Track this send as a broadcast?'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8305cbd5aadb7bb2a2e43feeff57660a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8305cbd5aadb7bb2a2e43feeff57660a
+      - code: WF-UI-F-000067
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastLifecycle.tsx
+        symbol: confirmDeleteBroadcast
+        lines: 205-227
+        claim_type: control
+        claim: >-
+          Opens a 500px 'Delete broadcast?' confirmation dialog (data-attr='broadcast-delete-confirm') warning that
+          deletion cannot be undone, then deletes the broadcast and shows a success or error toast.
+        quote: 'title: ''Delete broadcast?'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4ec0b00309d790fd682788f2cc2d038f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4ec0b00309d790fd682788f2cc2d038f
+      - code: WF-UI-F-000068
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastLifecycle.tsx
+        symbol: confirmOpenInWorkflowEditor
+        lines: 229-243
+        claim_type: control
+        claim: >-
+          Opens a 500px 'Open in the workflow editor?' confirmation dialog
+          (data-attr='broadcast-open-in-workflow-editor-confirm') warning that after adding steps the broadcast shows
+          read-only in Broadcasts and is edited in the workflow editor.
+        quote: 'title: ''Open in the workflow editor?'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-977f154e83b6d2d8c083d8b930bc52e0
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-977f154e83b6d2d8c083d8b930bc52e0
+  - key: sec-broadcast-performance
+    title: Broadcast summary, run metrics & resend safeguards
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-broadcast-wizard-lifecycle
+      - sec-send-calendar-batch-runs
+    summary: >-
+      Displays broadcast overview details, historical run tables, timezone-aware sent and engagement percentages, and
+      partial-failure warnings before resending to an audience.
+    procedures:
+      - code: WF-UI-PR-25
+        id: ui-inspect-broadcast-metrics
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Inspect broadcast email, push, and conversion metrics and drill down into metric invocations or converted
+          users.
+        entry: Broadcast summary and workflow metrics view (WorkflowMetricsSummary)
+        steps:
+          - text: >-
+              Review delivery and engagement metrics, noting that 'Delivered' (email_delivered) counts emails accepted
+              by the recipient's mail server, 'Untracked' (email_untracked) reflects disabled tracking or unconsented
+              recipients, 'Opened' (push_opened) tracks tapped push notifications, and email open/click rates divide by
+              tracked sends within the selected date range so prior-period opens can push rates above 100%.
+            facts:
+              - WF-UI-F-003602
+              - WF-UI-F-003644
+              - WF-UI-F-003646
+              - WF-UI-F-003655
+          - text: >-
+              Check issue tags and negative-trending metrics ('Failed', 'Bounced', 'Bounce prevented', 'No email
+              address', 'Frequency capped', 'Marked as spam', 'Suspended', 'Paused', 'Skipped', 'Failure', and 'Rate'),
+              where danger tags mark hard/soft/unknown bounces and spam, and warning tags mark bounce prevented, no
+              email address, and frequency-capped or skipped push deliveries.
+            facts:
+              - WF-UI-F-003607
+              - WF-UI-F-003634
+              - WF-UI-F-003645
+              - WF-UI-F-003657
+          - text: >-
+              Click any email metric in WorkflowRunMetrics to open the workflow invocations tab filtered to that
+              metric's invocation search.
+            facts:
+              - WF-UI-F-003599
+          - text: >-
+              When a conversion goal is configured, check the Conversion rate card (capped at 100.0%, or 'No workflows
+              started' when zero) and 'Workflows converted' ($workflows_conversion), then click 'View converted users'
+              to open Explore Events filtered by that workflow ID and active date range.
+            facts:
+              - WF-UI-F-003610
+              - WF-UI-F-003615
+              - WF-UI-F-003622
+              - WF-UI-F-003659
+              - WF-UI-F-003672
+        facts:
+          - WF-UI-F-003602
+          - WF-UI-F-003644
+          - WF-UI-F-003646
+          - WF-UI-F-003655
+          - WF-UI-F-003607
+          - WF-UI-F-003634
+          - WF-UI-F-003645
+          - WF-UI-F-003657
+          - WF-UI-F-003599
+          - WF-UI-F-003610
+          - WF-UI-F-003615
+          - WF-UI-F-003622
+          - WF-UI-F-003659
+          - WF-UI-F-003672
+      - code: WF-UI-PR-26
+        id: ui-audit-not-sent-and-broadcast-lifecycle
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Investigate not-sent broadcast recipients, review test-send warnings, and manage broadcast draft or archive
+          states.
+        entry: BroadcastSummary and SendTestBroadcastModal
+        steps:
+          - text: >-
+              Filter the not-sent recipient list (capped at 100 rows ordered by latest_scheduled_at DESC) by searching
+              distinct_id, error_message, or log_entries.message while viewing full-run failed, skipped, and canceled
+              totals.
+            facts:
+              - WF-UI-F-000081
+              - WF-UI-F-000082
+              - WF-UI-F-000083
+              - WF-UI-F-000085
+              - WF-UI-F-000086
+              - WF-UI-F-000088
+          - text: >-
+              Review test-send warnings in SendTestBroadcastModal for skip reasons, partial push delivery failures,
+              skipped step results, or an error banner when testSendResult.status is "error".
+            facts:
+              - WF-UI-F-000349
+          - text: >-
+              Move a broadcast to draft from BroadcastSummary and confirm 'Stop and edit' in the 'Stop this broadcast
+              and edit it?' dialog when an active schedule exists or 'Move this broadcast to draft?' otherwise.
+            facts:
+              - WF-UI-F-000244
+          - text: >-
+              Archive an active broadcast using 'Archive' (data-attr='broadcast-archive'), or restore or delete an
+              archived broadcast using 'Restore as draft' (data-attr='broadcast-restore') and 'Delete'
+              (data-attr='broadcast-delete').
+            facts:
+              - WF-UI-F-000080
+        facts:
+          - WF-UI-F-000081
+          - WF-UI-F-000082
+          - WF-UI-F-000083
+          - WF-UI-F-000085
+          - WF-UI-F-000086
+          - WF-UI-F-000088
+          - WF-UI-F-000349
+          - WF-UI-F-000244
+          - WF-UI-F-000080
+      - code: WF-API-PR-26
+        id: api-query-broadcast-status-and-metrics
+        surface: api
+        surface_code: API
+        goal: Filter broadcasts by delivery status and read unversioned run metrics via the HogFlow API.
+        entry: HogFlowViewSet endpoints (tagged 'workflows' and 'broadcasts')
+        steps:
+          - text: >-
+              List broadcasts via HogFlowViewSet using the broadcast_status query parameter with comma-separated
+              statuses (draft, scheduled, sending, sent, partially_sent, failed, archived) derived from the latest run
+              and remaining scheduled sends.
+            facts:
+              - WF-API-F-000967
+              - WF-API-F-000976
+          - text: >-
+              Read unversioned metrics on HogFlowViewSet's metrics action to retrieve batch and broadcast metrics keyed
+              directly on the run itself rather than summed across workflow versions.
+            facts:
+              - WF-API-F-000963
+              - WF-API-F-000976
+          - text: >-
+              Handle error responses defaulting to HTTP 400 with exception_type "invalid_request" (or "server_error" for
+              status >= 500), and keep request payloads within the DATA_UPLOAD_MAX_MEMORY_SIZE MB limit.
+            facts:
+              - WF-API-F-000547
+              - WF-API-F-000548
+        facts:
+          - WF-API-F-000967
+          - WF-API-F-000976
+          - WF-API-F-000963
+          - WF-API-F-000547
+          - WF-API-F-000548
+      - code: WF-MCP-PR-10
+        id: mcp-inspect-broadcast-stats
+        surface: mcp
+        surface_code: MCP
+        goal: Retrieve email engagement metrics for broadcast and batch runs using the workflows-stats MCP tool.
+        entry: workflows-stats MCP tool
+        steps:
+          - text: >-
+              Call the workflows-stats MCP tool to fetch email engagement metrics (email_opened, email_link_clicked,
+              email_sent, email_untracked), noting that broadcast and batch runs key sends, steps, and outcomes on the
+              run rather than the workflow.
+            facts:
+              - WF-MCP-F-000148
+          - text: >-
+              When inspecting a suggested workflow draft before enabling it, check WorkflowDataSuggestionBuildView for
+              build.missingInputs ('{input.field} in "{input.step_name}"'), build.status ('building' or 'failed' with
+              build.error), and the 'Open in PostHog' link (build.editorUrl).
+            facts:
+              - WF-MCP-F-000024
+              - WF-MCP-F-000025
+              - WF-MCP-F-000026
+        facts:
+          - WF-MCP-F-000148
+          - WF-MCP-F-000024
+          - WF-MCP-F-000025
+          - WF-MCP-F-000026
+    unsupported_surfaces: []
+    refs:
+      - code: WF-API-F-000734
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/graph_operations.py
+        symbol: apply_graph_operations
+        lines: 28-94
+        claim_type: fact
+        claim: >-
+          remove_action reroutes incoming edges to the removed action's first outgoing target before removing edges
+          connected to it, and replace_action_edges replaces only outgoing edges while preserving incoming edges.
+        quote: '            edges = [e for e in edges if e.get("from") != target_id]'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-a189d1a068f10f0aad8fd696fae4a89b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-a189d1a068f10f0aad8fd696fae4a89b
+      - code: WF-API-F-000967
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet
+        lines: 5921-8364
+        claim_type: input
+        claim: >-
+          The list `broadcast_status` parameter filters by comma-separated statuses (`draft`, `scheduled`, `sending`,
+          `sent`, `partially_sent`, `failed`, `archived`) derived from the latest run and remaining scheduled sends, and
+          `latest_send_first=true` orders by newest finished `completed` or `partially_failed` run first.
+        quote: '                    "Comma-separated broadcast statuses as the broadcasts UI shows them: draft, scheduled, sending, "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-63799e839b25c13e4fd8500233426962
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-63799e839b25c13e4fd8500233426962
+      - code: WF-MCP-F-000026
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/apps/WorkflowDataSuggestionBuildView.tsx
+        symbol: WorkflowDataSuggestionBuildView
+        lines: 5-36
+        claim_type: fact
+        claim: >-
+          When a suggestion build is ready, WorkflowDataSuggestionBuildView displays 'Draft saved. It doesn't run until
+          you enable it.' and an optional 'Open in PostHog' link to build.editorUrl.
+        quote: '                <span className="font-medium">Draft saved. It doesn''t run until you enable it.</span>'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-3483d92a0e508d02f74e34b517bf9c1e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-3483d92a0e508d02f74e34b517bf9c1e
+      - code: WF-MCP-F-000148
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-stats
+        lines: 726-748
+        claim_type: fact
+        claim: >-
+          Reports email engagement metrics (`email_opened`, `email_link_clicked`, `email_sent`, `email_untracked`);
+          batch and broadcast runs key sends, steps, and outcomes on the run rather than the workflow (only `masked`,
+          `quota_limited`, and `billable_invocation` stay on the workflow).
+        quote: '            here: a broadcast that sent still reads zero sends. Only bookkeeping counters such as masked, quota_limited'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8201ae967014c1451cf4802e82576392
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8201ae967014c1451cf4802e82576392
+      - code: WF-UI-F-000080
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastLifecycle.tsx
+        symbol: summaryActions
+        lines: 75-119
+        claim_type: control
+        claim: >-
+          When a broadcast is archived, exposes 'Restore as draft' (data-attr='broadcast-restore') and danger 'Delete'
+          (data-attr='broadcast-delete'); when not archived, exposes danger 'Archive' (data-attr='broadcast-archive')
+          gated by manage access and running-send check.
+        quote: 'label: ''Restore as draft'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f37d30da9644c313e25974b74f690c95
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f37d30da9644c313e25974b74f690c95
+      - code: WF-UI-F-000244
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/BroadcastSummary.tsx
+        symbol: BroadcastSummary
+        lines: 414-727
+        claim_type: guard
+        claim: >-
+          Moving a broadcast to draft opens a LemonDialog confirmation titled 'Stop this broadcast and edit it?' when an
+          active schedule exists or 'Move this broadcast to draft?' otherwise, with primary action 'Stop and edit'.
+        quote: 'title: pendingSchedule ? ''Stop this broadcast and edit it?'' : ''Move this broadcast to draft?'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4ce058abf0e09d3d51bdd3e0ab5b9308
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4ce058abf0e09d3d51bdd3e0ab5b9308
+      - code: WF-UI-F-000349
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/SendTestBroadcastModal.tsx
+        symbol: SendTestBroadcastModal
+        lines: 7-105
+        claim_type: error
+        claim: >-
+          SendTestBroadcastModal displays warning banners for skip reasons, partial push delivery failures, or skipped
+          step results, and an error banner when testSendResult.status is "error".
+        quote: 'Some apps took the notification, but at least one failed: {testSendPartialFailure}'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4eb8d637f8dbcecd6074be1cf4e9106e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4eb8d637f8dbcecd6074be1cf4e9106e
+      - code: WF-UI-F-003599
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/WorkflowMetrics.tsx
+        symbol: WorkflowRunMetrics
+        lines: 102-275
+        claim_type: port
+        claim: >-
+          Clicking an email metric in WorkflowRunMetrics calls props.onEmailMetricClick if provided, otherwise calls
+          props.onShowInvocations or navigates to urls.workflow(props.id, 'invocations') with the metric's invocation
+          search params and current date range.
+        quote: '            router.actions.push(urls.workflow(props.id, ''invocations''), invocationSearchParams)'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-cf53bb3ce7240e12011950bf70c635e6
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-cf53bb3ce7240e12011950bf70c635e6
+      - code: WF-UI-F-003602
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/WorkflowMetricsSummary.tsx
+        symbol: TRACKED_SENDS_TOOLTIP
+        lines: 40-41
+        claim_type: fact
+        claim: >-
+          Email open and click rates are calculated against tracked sends (sent minus untracked) within the selected
+          date range, so opens of emails sent before the range can push rates above 100%.
+        quote: >-
+          'Untracked sends can never record opens or clicks, so engagement is shown against tracked sends (sent minus
+          untracked). Counts and rates compare activity within the selected date range, so opens of emails sent before
+          the range can push a rate above 100%.'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-98b042efdd37d850fbeb06cc4ae24999
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-98b042efdd37d850fbeb06cc4ae24999
+      - code: WF-UI-F-003607
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/WorkflowMetricsSummary.tsx
+        symbol: WorkflowMetricsSummary
+        lines: 71-486
+        claim_type: branch
+        claim: >-
+          Email step Issues tags show danger tags for hard bounced, soft bounced, bounced (type unknown / remainder),
+          and marked as spam (as a percentage of sent) and warning tags for bounce prevented, no email address,
+          frequency capped, and blocked by PostHog test sender (as a percentage of attempted), with click drilldown
+          enabled when onMetricClick and EMAIL_METRIC_INVOCATION_FILTERS[issue.metric] are present.
+        quote: const canDrillDown = !!onMetricClick && !!EMAIL_METRIC_INVOCATION_FILTERS[issue.metric]
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-3bb31bc876626512707c5d2a920d7d31
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-3bb31bc876626512707c5d2a920d7d31
+      - code: WF-UI-F-003610
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/WorkflowMetricsSummary.tsx
+        symbol: WorkflowMetricsSummary
+        lines: 71-486
+        claim_type: branch
+        claim: >-
+          The converted summary card is hidden unless hasConversionGoal is true, and its footer displays a 'View
+          converted users' link when conversionStats.conversions > 0 and conversion stats have finished loading.
+        quote: if (summaryMetric === 'converted' && !hasConversionGoal) {
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-3bb31bc876626512707c5d2a920d7d31
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-3bb31bc876626512707c5d2a920d7d31
+      - code: WF-UI-F-003615
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/WorkflowMetricsSummary.tsx
+        symbol: WorkflowMetricsSummary
+        lines: 71-486
+        claim_type: limit
+        claim: >-
+          When hasConversionGoal is true, a Conversion rate card displays 'No workflows started' if
+          conversionStats.started === 0, or a percentage capped at 100.0%, with a tooltip noting that date ranges
+          starting before November 13, 2026 count conversions that happened in the range.
+        quote: >-
+          <LemonLabel info="Share of workflow runs started in the selected date range that have converted so far. The
+          rate for recent runs keeps rising until their conversion window closes. A date range that starts before
+          November 13, 2026 counts the conversions that happened in the range.">
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-3bb31bc876626512707c5d2a920d7d31
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-3bb31bc876626512707c5d2a920d7d31
+      - code: WF-UI-F-003622
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/workflowMetricsSummaryLogic.ts
+        symbol: CONVERSION_EVENT
+        lines: 31-31
+        claim_type: fact
+        claim: Workflow conversions are associated with the '$workflows_conversion' event.
+        quote: const CONVERSION_EVENT = '$workflows_conversion'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4d6763594baee238708f9811b24ab901
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4d6763594baee238708f9811b24ab901
+      - code: WF-UI-F-003634
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/workflowMetricsSummaryLogic.ts
+        symbol: METRICS_BAD_WHEN_RISING
+        lines: 241-253
+        claim_type: fact
+        claim: >-
+          Workflow and messaging metrics treated as negative when rising are 'Failed', 'Bounced', 'Bounce prevented',
+          'No email address', 'Frequency capped', 'Marked as spam', 'Suspended', 'Paused', 'Skipped', 'Failure', and
+          'Rate Limited'.
+        quote: export const METRICS_BAD_WHEN_RISING = new Set<string>([
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c172dfe4f4173282a5667df40948a593
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c172dfe4f4173282a5667df40948a593
+      - code: WF-UI-F-003644
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/workflowMetricsSummaryLogic.ts
+        symbol: WORKFLOW_EMAIL_METRICS
+        lines: 298-391
+        claim_type: fact
+        claim: >-
+          The email_untracked metric displays as 'Untracked' for emails sent without open/click tracking because
+          tracking was disabled on the step or the recipient has not consented.
+        quote: '            ''Total number of emails sent without open/click tracking, because tracking was turned off on the step or the recipient has not consented. These sends can never record opens or clicks, so subtract them from sent when judging engagement.'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1bb990d3fd09e23537a690da6dd8d756
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1bb990d3fd09e23537a690da6dd8d756
+      - code: WF-UI-F-003645
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/workflowMetricsSummaryLogic.ts
+        symbol: WORKFLOW_EMAIL_METRICS
+        lines: 298-391
+        claim_type: fact
+        claim: >-
+          The message_frequency_capped metric displays as 'Frequency capped' when a recipient exceeds the project
+          marketing cap configured under Project settings > Workflows > Frequency cap, and the workflow moves on to the
+          next step.
+        quote: '            ''Total number of emails that were not sent because the person already got the most marketing messages the project allows in the cap window. When the project holds capped emails, an email counts here only if no slot opened before the hold ended. The workflow moves on to the next step. Change the cap under Pr'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1bb990d3fd09e23537a690da6dd8d756
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1bb990d3fd09e23537a690da6dd8d756
+      - code: WF-UI-F-003646
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/workflowMetricsSummaryLogic.ts
+        symbol: WORKFLOW_EMAIL_METRICS
+        lines: 298-391
+        claim_type: fact
+        claim: >-
+          The email_delivered metric displays as 'Delivered' and counts emails confirmed accepted by the recipient's
+          mail server.
+        quote: '            "Total number of emails that were successfully delivered to the recipient''s inbox. This is confirmed by the recipient''s mail server accepting the email.",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1bb990d3fd09e23537a690da6dd8d756
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1bb990d3fd09e23537a690da6dd8d756
+      - code: WF-UI-F-003655
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/workflowMetricsSummaryLogic.ts
+        symbol: WORKFLOW_PUSH_METRICS
+        lines: 396-428
+        claim_type: fact
+        claim: >-
+          The push_opened metric displays as 'Opened' for push notifications tapped by the user, requiring the mobile
+          SDK open-tracking integration.
+        quote: '            ''Total number of push notifications a recipient opened, captured by the mobile SDK when the user taps the notification. Requires the SDK open-tracking integration in your app.'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2a11af4025d11c85170898c36a186c1f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2a11af4025d11c85170898c36a186c1f
+      - code: WF-UI-F-003657
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/workflowMetricsSummaryLogic.ts
+        symbol: WORKFLOW_PUSH_METRICS
+        lines: 396-428
+        claim_type: fact
+        claim: >-
+          The push_skipped metric displays as 'Skipped' for recipients with no registered device token or a dead token
+          removed after provider reporting.
+        quote: '            ''Total number of recipients skipped because they had no registered device token, or their token was reported dead by the provider (for example, the app was uninstalled) and removed.'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2a11af4025d11c85170898c36a186c1f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2a11af4025d11c85170898c36a186c1f
+      - code: WF-UI-F-003659
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/workflowMetricsSummaryLogic.ts
+        symbol: WORKFLOW_SUMMARY_METRICS
+        lines: 255-296
+        claim_type: fact
+        claim: >-
+          The 'Workflows converted' summary metric displays metric 'conversion' when a person matches the workflow's
+          conversion goal regardless of exit-on-conversion setting.
+        quote: 'name: ''Workflows converted'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-eba707f0b668876c20147bb8f7a001b4
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-eba707f0b668876c20147bb8f7a001b4
+      - code: WF-UI-F-003672
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/workflowMetricsSummaryLogic.ts
+        symbol: workflowMetricsSummaryLogic
+        lines: 891-1357
+        claim_type: port
+        claim: >-
+          convertedUsersUrl builds a link to ActivityTab.ExploreEvents with an EventsQuery filtered by event
+          CONVERSION_EVENT, $workflow_id exact-matching the workflow id, timestamp DESC ordering, and the active date
+          range.
+        quote: 'return combineUrl(urls.activity(ActivityTab.ExploreEvents), {}, { q: query }).url'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0dd17c4e905d4cdeac075aa3e37629d6
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0dd17c4e905d4cdeac075aa3e37629d6
+      - code: WF-API-F-000547
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/refusals.py
+        symbol: ExplainedRefusal.__init__
+        lines: 13-26
+        claim_type: default
+        claim: >-
+          Defaults status_code to 400 with exception_type set to "server_error" for status codes >= 500 and
+          "invalid_request" otherwise.
+        quote: self.exception_type = "server_error" if status_code >= 500 else "invalid_request"
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c24ad941a9da8cf32b87760745ba88a8
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c24ad941a9da8cf32b87760745ba88a8
+      - code: WF-API-F-000548
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/refusals.py
+        symbol: request_cap
+        lines: 32-33
+        claim_type: limit
+        claim: Computes the maximum request body size in MB from settings.DATA_UPLOAD_MAX_MEMORY_SIZE.
+        quote: return f"{settings.DATA_UPLOAD_MAX_MEMORY_SIZE // (1024 * 1024)} MB"
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-388b69411524ce06147aa268a12f7895
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-388b69411524ce06147aa268a12f7895
+      - code: WF-API-F-000549
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/serializers.py
+        symbol: _DESIGN_OPERATION_REQUIRED_FIELDS
+        lines: 24-34
+        claim_type: schema
+        claim: >-
+          Requires id+patch for update_content/column/row, patch for update_body, column_id+content for add_content, id
+          for remove_content/row, id+column_id for move_content, and row for add_row.
+        quote: '"update_content": ["id", "patch"],'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1b0015d7173c982d37194e34a3d253a3
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1b0015d7173c982d37194e34a3d253a3
+      - code: WF-API-F-000552
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/serializers.py
+        symbol: DesignOperationSerializer.validate
+        lines: 82-95
+        claim_type: error
+        claim: >-
+          Raises ValidationError if required fields for op are missing or if patch, content, or row is not a JSON
+          object.
+        quote: 'raise serializers.ValidationError(f"op ''{op}'' requires: {'', ''.join(missing)}")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-414acf058de37c85ad63ee24764dfe4d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-414acf058de37c85ad63ee24764dfe4d
+      - code: WF-API-F-000737
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/graph_validation.py
+        symbol: validate_graph
+        lines: 26-92
+        claim_type: error
+        claim: >-
+          validate_graph raises ValidationError if any edge's from or to references an unknown action id, or if
+          abort_action is set to an unknown action id.
+        quote: '    if abort_action and abort_action not in actions_by_id:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-06395c7fb14441a9f04174bd7ed7551c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-06395c7fb14441a9f04174bd7ed7551c
+      - code: WF-API-F-000738
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/graph_validation.py
+        symbol: validate_graph
+        lines: 26-92
+        claim_type: error
+        claim: >-
+          validate_graph requires every wait_until_condition action to have a branch edge with index 0 and raises
+          ValidationError under 'graph' if missing.
+        quote: '        if action.get("type") == "wait_until_condition" and (action.get("id"), 0) not in seen_branch_keys:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-06395c7fb14441a9f04174bd7ed7551c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-06395c7fb14441a9f04174bd7ed7551c
+      - code: WF-API-F-000963
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowVersionMetricsRequestSerializer
+        lines: 5904-5914
+        claim_type: fact
+        claim: >-
+          Versioned metrics reads key every run of that version on the workflow, whereas unversioned metrics reads key
+          batch and broadcast runs on the run itself and are not the sum of versions.
+        quote: '            "sum of the versions; compare versions with each other, not with it."'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-07aa457eebe9028188e4861c614adc74
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-07aa457eebe9028188e4861c614adc74
+      - code: WF-API-F-000976
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet
+        lines: 5921-8364
+        claim_type: schema
+        claim: >-
+          HogFlowViewSet is documented under OpenAPI x-product "workflows" and x-swagger-tag "workflows", with list,
+          create, retrieve, update, partial_update, destroy, and metrics also tagged "broadcasts".
+        quote: '@extend_schema(extensions={"x-product": "workflows", "x-swagger-tag": "workflows"})'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-63799e839b25c13e4fd8500233426962
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-63799e839b25c13e4fd8500233426962
+      - code: WF-API-F-001223
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/workflow_import_drafts.py
+        symbol: _NO_LONGER_DRAFT
+        lines: 558-560
+        claim_type: error
+        claim: >-
+          Re-importing an automation whose previously imported workflow is no longer a draft reports the note 'This
+          automation was imported before and that workflow is no longer a draft, so it was left unchanged.'
+        quote: '"This automation was imported before and that workflow is no longer a draft, so it was left unchanged."'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-253cc004a320fb32ce0f056c39d47914
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-253cc004a320fb32ce0f056c39d47914
+      - code: WF-API-F-001226
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/workflow_import_drafts.py
+        symbol: import_campaign
+        lines: 405-512
+        claim_type: branch
+        claim: >-
+          When dry_run is true, import_campaign returns status 'preview' with workflow_id set to the existing draft
+          workflow ID it would replace (or null if new).
+        quote: 'return {**result, "status": "preview", "workflow_id": replaces}'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-83cebe127cc6762c0124e3e6b75f19df
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-83cebe127cc6762c0124e3e6b75f19df
+      - code: WF-MCP-F-000024
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/apps/WorkflowDataSuggestionBuildView.tsx
+        symbol: WorkflowDataSuggestionBuildView
+        lines: 5-36
+        claim_type: branch
+        claim: >-
+          When build.missingInputs is non-empty, WorkflowDataSuggestionBuildView lists each unconfigured input as
+          '{input.field} in "{input.step_name}"' under 'Still to set before you enable it:'.
+        quote: '            {build.missingInputs.length > 0 ? ('
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-3483d92a0e508d02f74e34b517bf9c1e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-3483d92a0e508d02f74e34b517bf9c1e
+      - code: WF-MCP-F-000025
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/apps/WorkflowDataSuggestionBuildView.tsx
+        symbol: WorkflowDataSuggestionBuildView
+        lines: 5-36
+        claim_type: branch
+        claim: >-
+          WorkflowDataSuggestionBuildView displays 'Building your workflow. This takes up to a minute.' when
+          build.status is 'building' and displays build.error when build.status is 'failed'.
+        quote: '    if (build.status === ''building'') {'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-3483d92a0e508d02f74e34b517bf9c1e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-3483d92a0e508d02f74e34b517bf9c1e
+      - code: WF-UI-F-000010
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/audience/BroadcastAudienceCohorts.tsx
+        symbol: BroadcastAudienceCohorts
+        lines: 41-95
+        claim_type: branch
+        claim: >-
+          BroadcastAudienceCohorts returns null when no cohorts are included, and otherwise lists each cohort with a
+          "List" (static) or "Dynamic" tag, member summary or load-failure message, and an external-tab link to the
+          cohort page.
+        quote: to={urls.cohort(id)}
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-25d6806dfe2766c1ab0d8b9b5cc888fe
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-25d6806dfe2766c1ab0d8b9b5cc888fe
+      - code: WF-UI-F-000011
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/audience/BroadcastAudienceCohorts.tsx
+        symbol: CohortMembers
+        lines: 13-38
+        claim_type: branch
+        claim: >-
+          CohortMembers displays "Matching people…" while calculating, a warning when cohort matching fails, unmatched
+          import counts when importTotal and importUnmatched are present, or the formatted person/people count.
+        quote: the list aren't in PostHog and won't get this email.
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-b62c49b41b03c31c30e10766af94f80f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-b62c49b41b03c31c30e10766af94f80f
+      - code: WF-UI-F-000015
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/audience/BroadcastAudienceListModal.tsx
+        symbol: BroadcastAudienceListModal
+        lines: 11-75
+        claim_type: fact
+        claim: >-
+          Non-blank CSV cells overwrite existing person property values, blank cells leave them unchanged, and each row
+          is sent as one event counting toward event usage and triggering destinations that run on all events.
+        quote: replaces its value, and a blank cell leaves it as it is. Each row is sent as one event, so it counts
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-76d1d6997bd7b976416bd74d3646fbda
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-76d1d6997bd7b976416bd74d3646fbda
+      - code: WF-UI-F-000073
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastLifecycle.tsx
+        symbol: movedToBroadcastsMessage
+        lines: 327-331
+        claim_type: branch
+        claim: >-
+          Displays a full-success toast when all requested workflows move to broadcasts, or a partial-failure message
+          noting how many stayed in the Workflows list.
+        quote: '        : `Broadcast saved. ${requested - moved} of ${requested} other workflows did not move. They stay in the Workflows list.`'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-9f66455cb3551318d314f8e759739bec
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-9f66455cb3551318d314f8e759739bec
+      - code: WF-UI-F-000081
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastNotSent.ts
+        symbol: loadBroadcastNotSent
+        lines: 101-153
+        claim_type: branch
+        claim: >-
+          For not-sent rows without an invocation error_message, falls back to the latest matching log_entries message
+          (argMax(message, timestamp)) for that invocation_id.
+        quote: '                FROM log_entries'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-fcfb4eb9fffc5a5b7515423367a54e6f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-fcfb4eb9fffc5a5b7515423367a54e6f
+      - code: WF-UI-F-000082
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastNotSent.ts
+        symbol: loadBroadcastNotSent
+        lines: 101-153
+        claim_type: limit
+        claim: >-
+          Fetches up to NOT_SENT_ROW_LIMIT (100) filtered not-sent rows ordered by latest_scheduled_at DESC while
+          aggregating failed, skipped, and canceled counts across the full unsearched run.
+        quote: '            hogql`SELECT invocation_id, status, error_message, distinct_id, person_id FROM (${listed}) ORDER BY latest_scheduled_at DESC LIMIT ${NOT_SENT_ROW_LIMIT}`,'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-fcfb4eb9fffc5a5b7515423367a54e6f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-fcfb4eb9fffc5a5b7515423367a54e6f
+      - code: WF-UI-F-000083
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastNotSent.ts
+        symbol: NOT_SENT_ROW_LIMIT
+        lines: 6-6
+        claim_type: limit
+        claim: Caps the broadcast 'not sent' recipient list at 100 rows.
+        quote: export const NOT_SENT_ROW_LIMIT = 100
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-a0b0ec05840882b56b60af4c69bee1f9
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-a0b0ec05840882b56b60af4c69bee1f9
+      - code: WF-UI-F-000085
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastNotSent.ts
+        symbol: notSentInvocations
+        lines: 59-98
+        claim_type: input
+        claim: >-
+          When a search term is provided, filters not-sent recipients case-insensitively (with % and _ escaped) across
+          distinct_id, error_message, and matching log_entries.message.
+        quote: '               OR invocation_id IN (SELECT DISTINCT instance_id FROM log_entries WHERE ${logFilter} AND message ILIKE ${like})'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-46ecac1b5284007849d755751e47c776
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-46ecac1b5284007849d755751e47c776
+      - code: WF-UI-F-000086
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastNotSent.ts
+        symbol: notSentKind
+        lines: 29-31
+        claim_type: branch
+        claim: >-
+          Classifies 'failed' and 'canceled' invocation statuses as themselves and maps all other not-sent statuses to
+          'skipped'.
+        quote: '    return status === ''failed'' || status === ''canceled'' ? status : ''skipped'''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7baaed331cc663b56470efb49b68dba7
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7baaed331cc663b56470efb49b68dba7
+      - code: WF-UI-F-000087
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastNotSent.ts
+        symbol: notSentLogFilter
+        lines: 42-51
+        claim_type: guard
+        claim: >-
+          Identifies skip and error log entries for a hog_flow run by matching lower(level) = 'error' or messages
+          starting with 'Skipping send' or containing 'skipping message delivery'.
+        quote: '            OR message ILIKE ''%skipping message delivery%'''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-990670c40a8cb073e3e07649fd319da0
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-990670c40a8cb073e3e07649fd319da0
+      - code: WF-UI-F-000088
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastNotSent.ts
+        symbol: notSentTotal
+        lines: 33-35
+        claim_type: fact
+        claim: Computes the broadcast not-sent total as the sum of failed, skipped, and canceled counts.
+        quote: return counts.failed + counts.skipped + counts.canceled
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-64d6ebb555594e06beede1e4b8845d7a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-64d6ebb555594e06beede1e4b8845d7a
+      - code: WF-UI-F-000089
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastNotSent.ts
+        symbol: windowStart
+        lines: 54-56
+        claim_type: default
+        claim: Opens the not-sent query window 1 day before runCreatedAt in UTC.
+        quote: '    return escapeHogQLString(dayjs.utc(runCreatedAt).subtract(1, ''day'').format(''YYYY-MM-DD HH:mm:ss''))'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0d64b4e05baf0f1c73b391c641d4b3b4
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0d64b4e05baf0f1c73b391c641d4b3b4

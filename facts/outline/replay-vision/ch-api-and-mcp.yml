@@ -1,0 +1,3362 @@
+key: ch-api-and-mcp
+title: APIs, PostHog AI, and MCP tools
+status: stable
+prereqs:
+  - ch-creating-scanners
+intro: >-
+  Build on Replay Vision programmatically via REST APIs and operate scanners, searches, cost estimates, and impact
+  analyses conversationally through MCP and PostHog AI tools.
+sections:
+  - key: sec-rest-api
+    title: Replay Vision REST API endpoints and filtering
+    kind: api
+    status: stable
+    prereqs:
+      - sec-setup-and-drafting
+    summary: >-
+      Documents the REST endpoints for scanners, observations, backfills, observation requests, alerts, and scouts,
+      including required API scopes, CSV filter validation, null-last ordering, pagination, and search rate throttles.
+    procedures:
+      - code: RV-UI-PR-17
+        id: ui-search-and-navigate-observations
+        surface: ui
+        surface_code: UI
+        goal: Search Replay Vision observations and navigate between results while preserving list filters and ordering.
+        entry: ObservationSearch bar and scanner Observations tab
+        steps:
+          - text: >-
+              In the ObservationSearch bar, enter a query in 'Describe what to look for', optionally adjust the
+              DateFilter (default 'All time') and alphabetical scanner scope menu (default 'All scanners'), and click
+              Search (or use the clear button to reset).
+            facts:
+              - RV-UI-F-001632
+          - text: >-
+              Select a result or observation from the list; observationSearchLogic queries search results and
+              suggestions via the vision observations search APIs and records search view events.
+            facts:
+              - RV-UI-F-001634
+          - text: >-
+              Open observation detail links from the Observations tab (tab=ReplayScannerTab.Observations) to preserve
+              active list filters, sorting, pagination, and the resolved API order_by key for prev/next navigation and
+              back links.
+            facts:
+              - RV-UI-F-001263
+        facts:
+          - RV-UI-F-001632
+          - RV-UI-F-001634
+          - RV-UI-F-001263
+      - code: RV-API-PR-39
+        id: api-filter-and-order-observations
+        surface: api
+        surface_code: API
+        goal: Filter and sort Replay Vision observations and project-scoped vision resources through the REST API.
+        entry: GET /api/projects/{project_id}/vision/observations/ and /vision/{quota,alerts,themes,groups}/
+        steps:
+          - text: >-
+              Ensure requests target PostHog Cloud (self-hosted/hobby installs are rejected by ReplayVisionCloudOnly
+              with 'Replay vision is only available on PostHog Cloud.') and note that date bounds are evaluated in the
+              project timezone via _TeamAwareFilterBackend and validated with parse_date_bound.
+            facts:
+              - RV-API-F-000076
+              - RV-API-F-000103
+              - RV-API-F-000158
+          - text: >-
+              Filter observations using comma-separated status (ObservationStatus choices) and triggered_by (schedule,
+              on_demand, retry, backfill) query parameters; CSV values are split, trimmed, and validated against allowed
+              choices, returning a 400 ValidationError on invalid entries.
+            facts:
+              - RV-API-F-000196
+              - RV-API-F-000096
+              - RV-API-F-000097
+              - RV-API-F-000101
+              - RV-API-F-000102
+          - text: >-
+              Sort observations with ?order_by= using top-level fields (created_at, started_at, completed_at, status) or
+              JSONB keys (result_score, result_verdict, result_confidence, scanner_version), prefixing with - for
+              descending order; null values always sort last with id as tiebreaker, and unsupported keys raise a
+              ValidationError.
+            facts:
+              - RV-API-F-000098
+              - RV-API-F-000099
+              - RV-API-F-000100
+              - RV-API-F-000150
+              - RV-API-F-000153
+              - RV-API-F-000154
+          - text: >-
+              Query project-scoped endpoints at vision/quota, vision/alerts, vision/themes, and vision/groups (requiring
+              replay_scanner:read and session_recording:read scopes plus burst/sustained rate throttles on cluster
+              groups).
+            facts:
+              - RV-API-F-001446
+              - RV-API-F-000077
+        facts:
+          - RV-API-F-000076
+          - RV-API-F-000103
+          - RV-API-F-000158
+          - RV-API-F-000196
+          - RV-API-F-000096
+          - RV-API-F-000097
+          - RV-API-F-000101
+          - RV-API-F-000102
+          - RV-API-F-000098
+          - RV-API-F-000099
+          - RV-API-F-000100
+          - RV-API-F-000150
+          - RV-API-F-000153
+          - RV-API-F-000154
+          - RV-API-F-001446
+          - RV-API-F-000077
+      - code: RV-API-PR-40
+        id: api-run-scanners-and-backfills
+        surface: api
+        surface_code: API
+        goal: Invoke scanner actions, backfills, and observation requests with the required API scopes and rate limits.
+        entry: POST /api/projects/{project_id}/vision/scanners/{estimate,observe}/ and /backfills/
+        steps:
+          - text: >-
+              Authenticate with replay_scanner:read and session_recording:read scopes for read actions (GET
+              highlight_feed and POST estimate, which apply burst and sustained rate throttles), or replay_scanner:write
+              and session_recording:read for scanner configuration and write actions (scouts cannot delete scanners and
+              must set enabled: false).
+            facts:
+              - RV-API-F-000483
+              - RV-API-F-000494
+              - RV-API-F-000500
+              - RV-API-F-001694
+          - text: >-
+              Trigger an on-demand scan with POST observe (requiring replay_scanner:write, session_recording:read,
+              session_recording viewer access, and organization is_ai_data_processing_approved): it returns 202 Accepted
+              with {"workflow_id"} on start, 200 OK with {"observation_id"} if already scanned, Throttled at team
+              capacity, or 503 if workflow start fails.
+            facts:
+              - RV-API-F-000510
+              - RV-API-F-000508
+          - text: >-
+              Create or inspect backfills via ReplayScannerBackfillViewSet using replay_scanner:read and
+              session_recording:read for list/retrieve and replay_scanner:write and session_recording:read for
+              create/estimate, or submit ObservationRequestViewSet create/retrieve calls using
+              ProjectSecretAPIKeyAuthentication with both write and read scopes.
+            facts:
+              - RV-API-F-000058
+              - RV-API-F-000126
+        facts:
+          - RV-API-F-000483
+          - RV-API-F-000494
+          - RV-API-F-000500
+          - RV-API-F-001694
+          - RV-API-F-000510
+          - RV-API-F-000508
+          - RV-API-F-000058
+          - RV-API-F-000126
+      - code: RV-MCP-PR-14
+        id: mcp-query-scanners-observations-and-themes
+        surface: mcp
+        surface_code: MCP
+        goal: >-
+          Inspect Replay Vision scanners, observations, search results, themes, groups, and credit quota via read-only
+          MCP tools.
+        entry: >-
+          vision-scanners-list, vision-observations-list, vision-observations-search, vision-themes-list,
+          vision-groups-list, vision-quota-get
+        steps:
+          - text: >-
+              List scanners with vision-scanners-list (replay_scanner:read scope) or fetch the ranked highlight feed
+              with vision-scanners-highlight-feed (replay_scanner:read and session_recording:read).
+            facts:
+              - RV-MCP-F-000117
+              - RV-MCP-F-000108
+          - text: >-
+              Inspect observations using vision-observations-list (requires session_id query parameter),
+              vision-observations-get (enriches with /replay/{session_id} URL), vision-scanners-observations-list, or
+              vision-scanners-observations-get (all require replay_scanner:read and session_recording:read).
+            facts:
+              - RV-MCP-F-000046
+              - RV-MCP-F-000047
+              - RV-MCP-F-000041
+              - RV-MCP-F-000121
+              - RV-MCP-F-000119
+          - text: >-
+              Search observations semantically with vision-observations-search (requires replay_scanner:read,
+              session_recording:read, and AI consent) or list and inspect recurring issue themes and cluster groups via
+              vision-themes-list, vision-themes-get, vision-groups-list, and vision-groups-get (date_from defaults to
+              -30d).
+            facts:
+              - RV-MCP-F-000053
+              - RV-MCP-F-000159
+              - RV-MCP-F-000155
+              - RV-MCP-F-000036
+              - RV-MCP-F-000033
+          - text: >-
+              Check the organization's Replay Vision credit budget and spend series using vision-quota-get (returns
+              credit_limit, credits_used, remaining, exhausted, projected_monthly_credits, period_start, and period_end
+              at 1 credit = $0.01) and vision-quota-spend-series-get.
+            facts:
+              - RV-MCP-F-000058
+              - RV-MCP-F-000231
+              - RV-MCP-F-000235
+        facts:
+          - RV-MCP-F-000117
+          - RV-MCP-F-000108
+          - RV-MCP-F-000046
+          - RV-MCP-F-000047
+          - RV-MCP-F-000041
+          - RV-MCP-F-000121
+          - RV-MCP-F-000119
+          - RV-MCP-F-000053
+          - RV-MCP-F-000159
+          - RV-MCP-F-000155
+          - RV-MCP-F-000036
+          - RV-MCP-F-000033
+          - RV-MCP-F-000058
+          - RV-MCP-F-000231
+          - RV-MCP-F-000235
+      - code: RV-MCP-PR-15
+        id: mcp-trigger-scans-backfills-and-alerts
+        surface: mcp
+        surface_code: MCP
+        goal: Run scans, backfills, observation retries, labels, tasks, and alert management via Replay Vision MCP tools.
+        entry: vision-scanners-estimate, vision-scanners-scan-session, vision-scanners-backfills-create, vision-alerts-list
+        steps:
+          - text: >-
+              Estimate scan volume with vision-scanners-estimate (replay_scanner:read and session_recording:read), then
+              trigger single or bulk scans with vision-scanners-scan-session and vision-scanners-scan-sessions, create a
+              backfill with vision-scanners-backfills-create (requires AI consent), or submit a request via
+              vision-requests-create.
+            facts:
+              - RV-MCP-F-000103
+              - RV-MCP-F-000129
+              - RV-MCP-F-000132
+              - RV-MCP-F-000071
+              - RV-MCP-F-000063
+          - text: >-
+              Retry a failed or ineligible observation with vision-observations-retry (returns workflow_id or 409 if
+              still finishing), label observations via vision-observations-label-create (replay_scanner:write and
+              session_recording:read), or create a PostHog Task with vision-observations-create-task.
+            facts:
+              - RV-MCP-F-000049
+              - RV-MCP-F-000043
+              - RV-MCP-F-000205
+          - text: >-
+              Inspect scout reports with vision-scanners-scout-reports-list and vision-scanners-scout-reports-get
+              (replay_scanner:read, session_recording:read, and inbox read scope), and list, get, reset (from broken
+              state), or delete alerts using vision-alerts-list, vision-alerts-get, vision-alerts-reset, and
+              vision-alerts-delete.
+            facts:
+              - RV-MCP-F-000136
+              - RV-MCP-F-000134
+              - RV-MCP-F-000028
+              - RV-MCP-F-000026
+              - RV-MCP-F-000029
+              - RV-MCP-F-000174
+        facts:
+          - RV-MCP-F-000103
+          - RV-MCP-F-000129
+          - RV-MCP-F-000132
+          - RV-MCP-F-000071
+          - RV-MCP-F-000063
+          - RV-MCP-F-000049
+          - RV-MCP-F-000043
+          - RV-MCP-F-000205
+          - RV-MCP-F-000136
+          - RV-MCP-F-000134
+          - RV-MCP-F-000028
+          - RV-MCP-F-000026
+          - RV-MCP-F-000029
+          - RV-MCP-F-000174
+    unsupported_surfaces: []
+    refs:
+      - code: RV-API-F-000196
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: ReplayObservationFilter
+        lines: 726-954
+        claim_type: input
+        claim: >-
+          ReplayObservationFilter accepts comma-separated `status` (ObservationStatus choices) and `triggered_by`
+          (`schedule`, `on_demand`, `retry`, `backfill`) query parameters.
+        quote: '    status = MultiChoiceFilter('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-26b50fffb58b42992a4dc59bda60d3dc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-26b50fffb58b42992a4dc59bda60d3dc
+      - code: RV-API-F-000434
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerSerializer._scanner_budget
+        lines: 951-969
+        claim_type: guard
+        claim: >-
+          `_scanner_budget` computes limit-facing budgets (including reserved in-flight observations) once per page via
+          `compute_scanner_budgets` and raises `KeyError` if a scanner is missing from the batch.
+        quote: budgets = compute_scanner_budgets(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7f5db8393c594da0c7fbe59ab90a6893
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7f5db8393c594da0c7fbe59ab90a6893
+      - code: RV-API-F-000483
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerViewSet.dangerously_get_required_scopes
+        lines: 2781-2786
+        claim_type: guard
+        claim: >-
+          Configuration actions on ReplayScannerViewSet require both replay_scanner:write and session_recording:read API
+          scopes; other actions fall through to AccessControlViewSetMixin scope requirements.
+        quote: '            return ["replay_scanner:write", "session_recording:read"]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0ddef2a91286ee198f823f9dec01d763
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0ddef2a91286ee198f823f9dec01d763
+      - code: RV-API-F-000494
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerViewSet.estimate
+        lines: 3648-3727
+        claim_type: port
+        claim: >-
+          POST estimate (detail=False) requires scopes replay_scanner:read and session_recording:read, applies
+          ReplayVisionEstimateBurstRateThrottle and ReplayVisionEstimateSustainedRateThrottle, and returns
+          matched_sessions_in_window, window_days, estimated_observations_per_month, credits_per_observation,
+          estimated_credits_per_month, other_enabled_scanners_monthly_credits, active_backfill_credits,
+          free_only_monthly_credits_left (defaulting to 0), and sampling_rate.
+        quote: url_path="estimate",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-57286f80c32391a84d7a4708039e6682
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-57286f80c32391a84d7a4708039e6682
+      - code: RV-API-F-000500
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerViewSet.highlight_feed
+        lines: 2996-3145
+        claim_type: port
+        claim: >-
+          GET highlight_feed requires replay_scanner:read and session_recording:read scopes, applies burst and sustained
+          rate throttles, and returns {"results": [{"observation", "reason"}], "has_more", "as_of"}.
+        quote: '        required_scopes=["replay_scanner:read", "session_recording:read"],'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9ebe0b614fba2ddf8c62cbcbba7f5d12
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9ebe0b614fba2ddf8c62cbcbba7f5d12
+      - code: RV-API-F-000508
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerViewSet.observe
+        lines: 3179-3271
+        claim_type: error
+        claim: >-
+          observe returns 200 OK with {"observation_id"} if already scanned, raises Throttled if capped at team
+          in-flight capacity, and returns 503 Service Unavailable with {"detail"} if workflow start fails.
+        quote: '                {"detail": "Failed to start the observation. Try again in a moment."},'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4b35490bd874540a982fe820c9a81fec
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4b35490bd874540a982fe820c9a81fec
+      - code: RV-API-F-000510
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerViewSet.observe
+        lines: 3179-3271
+        claim_type: port
+        claim: >-
+          POST observe requires replay_scanner:write and session_recording:read scopes, session_recording viewer access,
+          and organization is_ai_data_processing_approved, returning 202 Accepted with {"workflow_id"} when started.
+        quote: '        url_path="observe",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4b35490bd874540a982fe820c9a81fec
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4b35490bd874540a982fe820c9a81fec
+      - code: RV-API-F-001446
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/routes.py
+        symbol: register_routes
+        lines: 19-53
+        claim_type: port
+        claim: >-
+          Exposes project-scoped Replay Vision quota, alerts, themes, and groups endpoints at vision/quota,
+          vision/alerts, vision/themes, and vision/groups.
+        quote: routers.projects.register(r"vision/quota", VisionQuotaViewSet, "project_vision_quota", ["team_id"])
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-acf134badd6d4796c6e7910809f8326e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-acf134badd6d4796c6e7910809f8326e
+      - code: RV-API-F-001694
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scout_writes.py
+        symbol: DELETE_REFUSED
+        lines: 19-19
+        claim_type: error
+        claim: >-
+          Signals scouts granted replay_scanner:write are refused from deleting scanners with the message: "Scouts
+          cannot delete scanners. Set `enabled: false` to stop this one."
+        quote: 'DELETE_REFUSED = "Scouts cannot delete scanners. Set `enabled: false` to stop this one."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-815be98311202dbba5b96635a963618d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-815be98311202dbba5b96635a963618d
+      - code: RV-API-F-002691
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/vision_alerts/match_hook.py
+        symbol: selection_matches
+        lines: 56-86
+        claim_type: guard
+        claim: >-
+          Alert selection matching filters observations by `verdict` (string or list) and `tags` (any-of match against
+          `model_output.tags` or `model_output.tags_freeform`).
+        quote: carried = set(model_output.get("tags") or []) | set(model_output.get("tags_freeform") or [])
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3f90fb5aacd2da290478593a9831852e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3f90fb5aacd2da290478593a9831852e
+      - code: RV-MCP-F-000026
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-alerts-get
+        lines: 96-109
+        claim_type: port
+        claim: >-
+          Exposes read-only, idempotent MCP tool `vision-alerts-get` (`vision_alerts_retrieve`), requiring
+          `vision_alert:read` scope.
+        quote: '    vision-alerts-get:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-53189c7797ae180ce9b291c319f79db9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-53189c7797ae180ce9b291c319f79db9
+      - code: RV-MCP-F-000028
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-alerts-list
+        lines: 110-124
+        claim_type: port
+        claim: >-
+          Exposes read-only, idempotent MCP tool `vision-alerts-list` (`vision_alerts_list`), requiring
+          `vision_alert:read` scope.
+        quote: '    vision-alerts-list:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d2ca16162370b5b18df530f2732a464b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d2ca16162370b5b18df530f2732a464b
+      - code: RV-MCP-F-000029
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-alerts-reset
+        lines: 125-138
+        claim_type: guard
+        claim: >-
+          Clears `consecutive_failures` and schedules an immediate recheck for an alert; only alerts in the `broken`
+          state can be reset.
+        quote: '            Reset a replay vision alert in the `broken` state: clears its consecutive-failure count and schedules an'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-31e46598723c18e3c13e5a1213a8f1b7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-31e46598723c18e3c13e5a1213a8f1b7
+      - code: RV-MCP-F-000031
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-alerts-update
+        lines: 139-154
+        claim_type: fact
+        claim: >-
+          Partially updates an alert while keeping `scanner_id` and `kind` immutable; setting `enabled: false` pauses
+          the alert (resetting metric alerts to `not_firing`), and `snooze_until` accepts an ISO 8601 timestamp or
+          `null` to unsnooze.
+        quote: '            after creation. Set `enabled: false` to pause it (a metric alert resets to `not_firing`), or set'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-030a4d45d01530ee3709f481977fa22c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-030a4d45d01530ee3709f481977fa22c
+      - code: RV-MCP-F-000033
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-groups-get
+        lines: 155-171
+        claim_type: error
+        claim: >-
+          Returns a group's counts and up to three example observations over a window (`date_from` defaults to `-30d`),
+          and returns 404 when the group has no readable member in the window.
+        quote: '            Takes an `id` from `vision-groups-list`. Returns 404 when the group has no readable member in the window.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fa21f77c748e7684c48b50379227f7cc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fa21f77c748e7684c48b50379227f7cc
+      - code: RV-MCP-F-000036
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-groups-list
+        lines: 172-194
+        claim_type: limit
+        claim: >-
+          `date_from` defaults to `-30d` and is capped at 90 days when `scanner_id` is provided or 30 days without
+          `scanner_id`.
+        quote: '            counts readable members in the window (`date_from` defaults to `-30d`; at most 90 days with `scanner_id`, 30'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e367ca30c85a30dea295933a6a617d4a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e367ca30c85a30dea295933a6a617d4a
+      - code: RV-MCP-F-000037
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-groups-list
+        lines: 172-194
+        claim_type: port
+        claim: >-
+          Exposes read-only, idempotent MCP tool `vision-groups-list` (`vision_groups_list`), requiring
+          `replay_scanner:read` and `session_recording:read` scopes.
+        quote: '    vision-groups-list:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e367ca30c85a30dea295933a6a617d4a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e367ca30c85a30dea295933a6a617d4a
+      - code: RV-MCP-F-000038
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-observations-create-task
+        lines: 195-210
+        claim_type: fact
+        claim: >-
+          Creates a PostHog Task from an observation's finding without starting a coding agent; idempotent per
+          observation, returning the same `task_id` on repeat calls.
+        quote: '            agent. Idempotent per observation: once a task exists, later calls return the same `task_id`.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-50e42256585fd2fd9c4f52fff6a4c3a8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-50e42256585fd2fd9c4f52fff6a4c3a8
+      - code: RV-MCP-F-000041
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-observations-get
+        lines: 211-238
+        claim_type: port
+        claim: >-
+          Exposes read-only, idempotent MCP tool `vision-observations-get` (`vision_observations_retrieve`), requiring
+          `replay_scanner:read` and `session_recording:read` scopes, with `/replay/{session_id}` URL enrichment.
+        quote: '    vision-observations-get:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-131a59f6ed5640e5f073d0a5b94cdbee
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-131a59f6ed5640e5f073d0a5b94cdbee
+      - code: RV-MCP-F-000043
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-observations-label-create
+        lines: 239-259
+        claim_type: port
+        claim: >-
+          Exposes idempotent MCP tool `vision-observations-label-create` (`vision_observations_label_create`), requiring
+          `replay_scanner:write` and `session_recording:read` scopes.
+        quote: '    vision-observations-label-create:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-810bf52ff54260e1779ab480aac9bebf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-810bf52ff54260e1779ab480aac9bebf
+      - code: RV-MCP-F-000046
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-observations-list
+        lines: 274-314
+        claim_type: guard
+        claim: The `session_id` query parameter is required; requests without `session_id` are rejected.
+        quote: '            parameter is REQUIRED; without it the request is rejected. Each result includes the scanner that produced'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6c29ec7259bdbd799266ba6dfdae0ff4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6c29ec7259bdbd799266ba6dfdae0ff4
+      - code: RV-MCP-F-000047
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-observations-list
+        lines: 274-314
+        claim_type: port
+        claim: >-
+          Exposes read-only, idempotent MCP tool `vision-observations-list` (`vision_observations_list`), requiring
+          `replay_scanner:read` and `session_recording:read` scopes, rendered with UI app `vision-observation-list` and
+          `/replay/{session_id}` URL enrichment.
+        quote: '    vision-observations-list:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6c29ec7259bdbd799266ba6dfdae0ff4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6c29ec7259bdbd799266ba6dfdae0ff4
+      - code: RV-MCP-F-000049
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-observations-retry
+        lines: 315-332
+        claim_type: error
+        claim: >-
+          Deletes and re-runs a `failed` or `ineligible` observation (costing credits), returning a `workflow_id` and
+          producing a new observation ID; returns 409 if the previous run is still finishing.
+        quote: '            `too_short` or `no_recording` usually comes back ineligible again. A 409 means the previous run is still'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bac4a65efa821dc6ab5287a64cee9e76
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bac4a65efa821dc6ab5287a64cee9e76
+      - code: RV-MCP-F-000053
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-observations-search
+        lines: 333-358
+        claim_type: port
+        claim: >-
+          Exposes read-only, idempotent MCP tool `vision-observations-search` (`vision_observations_search_retrieve`),
+          requiring `replay_scanner:read` and `session_recording:read` scopes and AI consent (`requires_ai_consent:
+          true`).
+        quote: '    vision-observations-search:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e0fe5113ae6ea1b8179240174cccdde6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e0fe5113ae6ea1b8179240174cccdde6
+      - code: RV-MCP-F-000058
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-quota-get
+        lines: 375-393
+        claim_type: schema
+        claim: >-
+          Returns the organization's Replay vision credit budget (1 credit = $0.01): `credit_limit` (`null` when
+          uncapped), `credits_used`, `remaining`, `exhausted`, `projected_monthly_credits`, `period_start`, and
+          `period_end`.
+        quote: '            Returns `credit_limit` (null when uncapped), `credits_used` (in-flight + succeeded observations counted'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c7c08aeb013f7ec3a3daf931fa8ae313
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c7c08aeb013f7ec3a3daf931fa8ae313
+      - code: RV-MCP-F-000059
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-quota-spend-series-get
+        lines: 394-409
+        claim_type: fact
+        claim: >-
+          Returns organization-wide Replay vision credit spend (1 credit = $0.01) per UTC day for the current quota
+          period (`period_start`, `period_end`, and zero-filled `days` through today).
+        quote: '            $0.01). Returns `period_start`, `period_end` and `days`, one entry per day from `period_start` through'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d26d9afde7b3fa6df12880b19d904e5a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d26d9afde7b3fa6df12880b19d904e5a
+      - code: RV-MCP-F-000061
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-requests-create
+        lines: 410-428
+        claim_type: fact
+        claim: >-
+          Sessions exceeding a credit or concurrency limit are recorded as `skipped` with the reason in `scan_outcome`
+          rather than failing the request.
+        quote: '            concurrency limit come back as `skipped` with the reason in `scan_outcome`, rather than failing the call.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7d25061fa5fefedcce60d9aceb777942
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7d25061fa5fefedcce60d9aceb777942
+      - code: RV-MCP-F-000063
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-requests-create
+        lines: 410-428
+        claim_type: port
+        claim: >-
+          Exposes idempotent MCP tool `vision-requests-create` (`vision_requests_create`), requiring AI consent
+          (`requires_ai_consent: true`).
+        quote: '    vision-requests-create:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7d25061fa5fefedcce60d9aceb777942
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7d25061fa5fefedcce60d9aceb777942
+      - code: RV-MCP-F-000064
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-requests-get
+        lines: 429-436
+        claim_type: port
+        claim: Exposes MCP tool `vision-requests-get` (`vision_requests_retrieve`).
+        quote: '    vision-requests-get:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e4828322b367bb14083a01bb9204032d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e4828322b367bb14083a01bb9204032d
+      - code: RV-MCP-F-000071
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-backfills-create
+        lines: 469-488
+        claim_type: port
+        claim: >-
+          Exposes non-destructive, non-idempotent MCP tool `vision-scanners-backfills-create`
+          (`vision_scanners_backfills_create`), requiring `replay_scanner:write` and `session_recording:read` scopes and
+          AI consent (`requires_ai_consent: true`).
+        quote: '    vision-scanners-backfills-create:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d46289d5dc2b119775153ed0defd891
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d46289d5dc2b119775153ed0defd891
+      - code: RV-MCP-F-000101
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-duplicate
+        lines: 681-697
+        claim_type: storage
+        claim: >-
+          Copies a scanner into a new disabled scanner named `"<name> (copy)"` with the same config, query, sampling,
+          model, and tags, without copying observations or alerts.
+        quote: Copy a scanner into a new disabled scanner named "<name> (copy)", with the same config, query, sampling,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e06f0426b4d7325ec4abfaa2a223b60d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e06f0426b4d7325ec4abfaa2a223b60d
+      - code: RV-MCP-F-000103
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-estimate
+        lines: 698-727
+        claim_type: port
+        claim: >-
+          MCP tool `vision-scanners-estimate` (operation `vision_scanners_estimate_create`) is enabled, read-only,
+          non-destructive, idempotent, and requires `replay_scanner:read` and `session_recording:read` scopes.
+        quote: 'vision-scanners-estimate:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dca87f18e59120c14cf0beee274fdc52
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dca87f18e59120c14cf0beee274fdc52
+      - code: RV-MCP-F-000108
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-highlight-feed
+        lines: 746-770
+        claim_type: port
+        claim: >-
+          MCP tool `vision-scanners-highlight-feed` (operation `vision_scanners_highlight_feed_retrieve`) is enabled,
+          read-only, non-destructive, idempotent, and requires `replay_scanner:read` and `session_recording:read`
+          scopes.
+        quote: 'vision-scanners-highlight-feed:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4d65e18a1ab81e53a58dd22b7a66ce72
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4d65e18a1ab81e53a58dd22b7a66ce72
+      - code: RV-MCP-F-000117
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-list
+        lines: 820-843
+        claim_type: port
+        claim: >-
+          MCP tool `vision-scanners-list` (operation `vision_scanners_list`) is enabled, read-only, non-destructive,
+          idempotent, marked as a list tool, and requires the `replay_scanner:read` scope.
+        quote: 'vision-scanners-list:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cca1a45e07ca9147101d40c4ae4c8458
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cca1a45e07ca9147101d40c4ae4c8458
+      - code: RV-MCP-F-000119
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-observations-get
+        lines: 844-870
+        claim_type: port
+        claim: >-
+          MCP tool `vision-scanners-observations-get` (operation `vision_scanners_observations_retrieve`) is enabled,
+          read-only, non-destructive, idempotent, requires `replay_scanner:read` and `session_recording:read` scopes,
+          and enriches `_posthogUrl` with `/replay/{session_id}`.
+        quote: 'vision-scanners-observations-get:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bc8b788cd61ff8cfc46dd05b9fecf04b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bc8b788cd61ff8cfc46dd05b9fecf04b
+      - code: RV-MCP-F-000121
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-observations-list
+        lines: 871-914
+        claim_type: port
+        claim: >-
+          MCP tool `vision-scanners-observations-list` (operation `vision_scanners_observations_list`) is enabled,
+          read-only, non-destructive, idempotent, marked as a list tool, requires `replay_scanner:read` and
+          `session_recording:read` scopes, binds `ui_app: vision-observation-list`, and enriches `_posthogUrl` with
+          `/replay/{session_id}`.
+        quote: 'vision-scanners-observations-list:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ce85bd26bfb50a10eba6d0467fed088f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ce85bd26bfb50a10eba6d0467fed088f
+      - code: RV-MCP-F-000129
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-scan-session
+        lines: 939-960
+        claim_type: port
+        claim: >-
+          MCP tool `vision-scanners-scan-session` (operation `vision_scanners_observe_create`) is enabled,
+          non-read-only, non-destructive, idempotent, requires `replay_scanner:write` and `session_recording:read`
+          scopes, and sets `requires_ai_consent: true`.
+        quote: 'vision-scanners-scan-session:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0af121c7acc9f009dd9a4890559344e9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0af121c7acc9f009dd9a4890559344e9
+      - code: RV-MCP-F-000132
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-scan-sessions
+        lines: 961-980
+        claim_type: port
+        claim: >-
+          MCP tool `vision-scanners-scan-sessions` (operation `vision_scanners_bulk_observe_create`) is enabled,
+          non-read-only, non-destructive, idempotent, requires `replay_scanner:write` and `session_recording:read`
+          scopes, and sets `requires_ai_consent: true`.
+        quote: 'vision-scanners-scan-sessions:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c117d096c08c0826c132aa1f79b40f76
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c117d096c08c0826c132aa1f79b40f76
+      - code: RV-MCP-F-000134
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-scout-reports-get
+        lines: 981-995
+        claim_type: port
+        claim: >-
+          MCP tool `vision-scanners-scout-reports-get` (operation `vision_scanners_scout_reports_retrieve`) is enabled,
+          read-only, non-destructive, idempotent, and requires `replay_scanner:read`, `session_recording:read`, and
+          `inbox:read` scopes.
+        quote: 'vision-scanners-scout-reports-get:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8f860b993e3a7ed0be2c96f2721998f9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8f860b993e3a7ed0be2c96f2721998f9
+      - code: RV-MCP-F-000136
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-scout-reports-list
+        lines: 996-1015
+        claim_type: port
+        claim: >-
+          MCP tool `vision-scanners-scout-reports-list` (operation `vision_scanners_scout_reports_list`) is enabled,
+          read-only, non-destructive, idempotent, and requires `replay_scanner:read`, `session_recording:read`, and
+          `inbox:read` scopes.
+        quote: 'vision-scanners-scout-reports-list:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cd603ff79181564fa2e5397a09c2ebc5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cd603ff79181564fa2e5397a09c2ebc5
+      - code: RV-MCP-F-000155
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-themes-get
+        lines: 1133-1150
+        claim_type: default
+        claim: >-
+          `vision-themes-get` accepts a theme `id` and returns its name, counts, and up to 3 example observations over a
+          window where `date_from` defaults to `-30d`.
+        quote: '            Get one search theme''s name, counts and up to three example observations over a window (`date_from` defaults'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-690729d283b58f754751475152b7d8a9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-690729d283b58f754751475152b7d8a9
+      - code: RV-MCP-F-000158
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-themes-get
+        lines: 1133-1150
+        claim_type: port
+        claim: >-
+          MCP tool `vision-themes-get` (operation `vision_themes_retrieve`, title "Get one theme of recurring issues")
+          is enabled with `readOnly: true`, `destructive: false`, `idempotent: true`.
+        quote: '    vision-themes-get:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-690729d283b58f754751475152b7d8a9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-690729d283b58f754751475152b7d8a9
+      - code: RV-MCP-F-000159
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-themes-list
+        lines: 1151-1173
+        claim_type: guard
+        claim: >-
+          `vision-themes-list` requires scopes `replay_scanner:read` and `session_recording:read`, and only includes
+          issue observations (a theme never spans scanners).
+        quote: '            Only issue observations join a theme, and a theme never spans scanners. Use it to see what comes up often or'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4bbe09ed6b653fbb6dde10f29292baff
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4bbe09ed6b653fbb6dde10f29292baff
+      - code: RV-MCP-F-000162
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-themes-list
+        lines: 1151-1173
+        claim_type: port
+        claim: >-
+          MCP tool `vision-themes-list` (operation `vision_themes_list`, title "List recurring themes of issues") is
+          enabled with `readOnly: true`, `destructive: false`, `idempotent: true`.
+        quote: '    vision-themes-list:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4bbe09ed6b653fbb6dde10f29292baff
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4bbe09ed6b653fbb6dde10f29292baff
+      - code: RV-MCP-F-000163
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: GENERATED_TOOLS
+        lines: 1863-1920
+        claim_type: wiring
+        claim: >-
+          GENERATED_TOOLS registers scanner observation, scout, and theme tools: vision-scanners-observations-get,
+          vision-scanners-observations-list, vision-scanners-observations-stats, vision-scanners-scout-reports-get,
+          vision-scanners-scout-reports-list, vision-scanners-scouts-create, vision-scanners-scouts-templates-list,
+          vision-themes-get, and vision-themes-list.
+        quote: '    ''vision-scanners-scouts-templates-list'': visionScannersScoutsTemplatesList,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9027c16ee2bc0b6f9cc45096770b6534
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9027c16ee2bc0b6f9cc45096770b6534
+      - code: RV-MCP-F-000164
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: GENERATED_TOOLS
+        lines: 1863-1920
+        claim_type: wiring
+        claim: >-
+          GENERATED_TOOLS registers alert tools: vision-alerts-create, vision-alerts-delete,
+          vision-alerts-destinations-create, vision-alerts-destinations-delete, vision-alerts-events-list,
+          vision-alerts-get, vision-alerts-list, vision-alerts-reset, and vision-alerts-update.
+        quote: '    ''vision-alerts-create'': visionAlertsCreate,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9027c16ee2bc0b6f9cc45096770b6534
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9027c16ee2bc0b6f9cc45096770b6534
+      - code: RV-MCP-F-000166
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: GENERATED_TOOLS
+        lines: 1863-1920
+        claim_type: wiring
+        claim: >-
+          GENERATED_TOOLS registers group, quota, and request tools: vision-groups-get, vision-groups-list,
+          vision-quota-get, vision-quota-spend-series-get, vision-requests-create, and vision-requests-get.
+        quote: '    ''vision-groups-get'': visionGroupsGet,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9027c16ee2bc0b6f9cc45096770b6534
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9027c16ee2bc0b6f9cc45096770b6534
+      - code: RV-MCP-F-000167
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: GENERATED_TOOLS
+        lines: 1863-1920
+        claim_type: wiring
+        claim: >-
+          GENERATED_TOOLS registers scanner backfill tools: vision-scanners-backfills-cancel,
+          vision-scanners-backfills-create, vision-scanners-backfills-estimate, vision-scanners-backfills-get,
+          vision-scanners-backfills-list, and vision-scanners-backfills-resume.
+        quote: '    ''vision-scanners-backfills-create'': visionScannersBackfillsCreate,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9027c16ee2bc0b6f9cc45096770b6534
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9027c16ee2bc0b6f9cc45096770b6534
+      - code: RV-MCP-F-000168
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: GENERATED_TOOLS
+        lines: 1863-1920
+        claim_type: wiring
+        claim: >-
+          GENERATED_TOOLS registers observation tools: vision-observations-create-task, vision-observations-get,
+          vision-observations-label-create, vision-observations-label-delete, vision-observations-list,
+          vision-observations-retry, vision-observations-search, and vision-observations-signal-reports-list.
+        quote: '    ''vision-observations-create-task'': visionObservationsCreateTask,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9027c16ee2bc0b6f9cc45096770b6534
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9027c16ee2bc0b6f9cc45096770b6534
+      - code: RV-MCP-F-000174
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionAlertsDelete
+        lines: 97-108
+        claim_type: port
+        claim: MCP tool `vision-alerts-delete` handles alert deletion via `VisionAlertsDeleteSchema`.
+        quote: '    name: ''vision-alerts-delete'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3393f8e56f8a5ffdb60c118fda7136f7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3393f8e56f8a5ffdb60c118fda7136f7
+      - code: RV-MCP-F-000184
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionAlertsEventsList
+        lines: 186-205
+        claim_type: port
+        claim: MCP tool `vision-alerts-events-list` lists alert events via `VisionAlertsEventsListSchema`.
+        quote: '    name: ''vision-alerts-events-list'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1e520867b257a1c3fc9162ff6b2dcf3e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1e520867b257a1c3fc9162ff6b2dcf3e
+      - code: RV-MCP-F-000192
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionAlertsReset
+        lines: 259-273
+        claim_type: port
+        claim: MCP tool `vision-alerts-reset` resets an alert via `VisionAlertsResetSchema`.
+        quote: '    name: ''vision-alerts-reset'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b677eff8d91e0cdc186dff1803321fcb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b677eff8d91e0cdc186dff1803321fcb
+      - code: RV-MCP-F-000198
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionGroupsGet
+        lines: 350-372
+        claim_type: port
+        claim: MCP tool `vision-groups-get` retrieves a cluster group via `VisionGroupsGetSchema`.
+        quote: '    name: ''vision-groups-get'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-62843bb013d9d837e4106db45fc384e8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-62843bb013d9d837e4106db45fc384e8
+      - code: RV-MCP-F-000199
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionGroupsGet
+        lines: 350-372
+        claim_type: port
+        claim: >-
+          `vision-groups-get` sends `GET /api/projects/{project_id}/vision/groups/{id}/` with query parameters
+          `by_variant`, `date_from`, `date_to`, `include_routine`, `scanner_id`, and `variant`, returning
+          `WithAgentNote<Schemas.Cluster>`.
+        quote: '            path: `/api/projects/${encodeURIComponent(String(projectId))}/vision/groups/${encodeURIComponent(String(params.id))}/`,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-62843bb013d9d837e4106db45fc384e8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-62843bb013d9d837e4106db45fc384e8
+      - code: RV-MCP-F-000201
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionGroupsList
+        lines: 379-407
+        claim_type: port
+        claim: >-
+          `vision-groups-list` sends `GET /api/projects/{project_id}/vision/groups/` with query parameters `by_variant`,
+          `date_from`, `date_to`, `include_routine`, `limit`, `offset`, `order`, `scanner_id`, and `variant`, returning
+          `WithAgentNote<Schemas.ClusterList>`.
+        quote: '            path: `/api/projects/${encodeURIComponent(String(projectId))}/vision/groups/`,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cddda765722d5caa18b33c81b36e5f03
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cddda765722d5caa18b33c81b36e5f03
+      - code: RV-MCP-F-000202
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionGroupsList
+        lines: 379-407
+        claim_type: port
+        claim: MCP tool `vision-groups-list` lists cluster groups via `VisionGroupsListSchema`.
+        quote: '    name: ''vision-groups-list'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cddda765722d5caa18b33c81b36e5f03
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cddda765722d5caa18b33c81b36e5f03
+      - code: RV-MCP-F-000205
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionObservationsCreateTask
+        lines: 414-428
+        claim_type: port
+        claim: >-
+          MCP tool `vision-observations-create-task` creates a task from an observation via
+          `VisionObservationsCreateTaskSchema`.
+        quote: '    name: ''vision-observations-create-task'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a42554f88131a411d0fd79dffa171d24
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a42554f88131a411d0fd79dffa171d24
+      - code: RV-MCP-F-000208
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionObservationsGet
+        lines: 438-476
+        claim_type: port
+        claim: MCP tool `vision-observations-get` retrieves a single replay observation via `VisionObservationsGetSchema`.
+        quote: '    name: ''vision-observations-get'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a3125a40f6d27c155fd1b77832878058
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a3125a40f6d27c155fd1b77832878058
+      - code: RV-MCP-F-000223
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionObservationsRetry
+        lines: 581-592
+        claim_type: port
+        claim: Exposes MCP tool `vision-observations-retry`.
+        quote: '    name: ''vision-observations-retry'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2f19ce04330dfa5a43f8ba9a0e9a2cda
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2f19ce04330dfa5a43f8ba9a0e9a2cda
+      - code: RV-MCP-F-000228
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionObservationsSignalReportsList
+        lines: 631-648
+        claim_type: port
+        claim: Exposes MCP tool `vision-observations-signal-reports-list` returning `Schemas.ObservationSignalReport[]`.
+        quote: '    name: ''vision-observations-signal-reports-list'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1effc60f5ca2280aa1e86fd27ce31ca1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1effc60f5ca2280aa1e86fd27ce31ca1
+      - code: RV-MCP-F-000231
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionQuotaGet
+        lines: 652-663
+        claim_type: port
+        claim: Exposes MCP tool `vision-quota-get` returning `Schemas.VisionQuota`.
+        quote: '    name: ''vision-quota-get'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1c02b986f707c6efac09789d40665160
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1c02b986f707c6efac09789d40665160
+      - code: RV-MCP-F-000235
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionQuotaSpendSeriesGet
+        lines: 667-681
+        claim_type: port
+        claim: Exposes MCP tool `vision-quota-spend-series-get` returning `Schemas.VisionSpendSeries`.
+        quote: '    name: ''vision-quota-spend-series-get'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-51e4bcabd74393e0bdcf9eafdb36e291
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-51e4bcabd74393e0bdcf9eafdb36e291
+      - code: RV-MCP-F-000238
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionRequestsCreate
+        lines: 688-722
+        claim_type: port
+        claim: Exposes MCP tool `vision-requests-create` returning `Schemas.ObservationRequest`.
+        quote: '    name: ''vision-requests-create'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c65d4c1c025f9c10303571ac0fbf1b73
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c65d4c1c025f9c10303571ac0fbf1b73
+      - code: RV-MCP-F-000241
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionRequestsGet
+        lines: 729-740
+        claim_type: port
+        claim: Exposes MCP tool `vision-requests-get` returning `Schemas.ObservationRequest`.
+        quote: '    name: ''vision-requests-get'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-efd4e0b3fe9d4a1e14cee4f021b6ebb1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-efd4e0b3fe9d4a1e14cee4f021b6ebb1
+      - code: RV-MCP-F-000312
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionScannersObservationsGet
+        lines: 1366-1404
+        claim_type: port
+        claim: >-
+          Exposes MCP tool `vision-scanners-observations-get` returning
+          `WithAgentNote<WithPostHogUrl<Schemas.ReplayObservation>>`.
+        quote: '    name: ''vision-scanners-observations-get'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-567a3ed36048a0e3c20a576e18967332
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-567a3ed36048a0e3c20a576e18967332
+      - code: RV-MCP-F-000341
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionScannersScoutsTemplatesList
+        lines: 1666-1680
+        claim_type: port
+        claim: Exposes MCP tool 'vision-scanners-scouts-templates-list' using VisionScannersScoutsTemplatesListSchema.
+        quote: '    name: ''vision-scanners-scouts-templates-list'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1aaa30dd07310f3889ace1893502fed6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1aaa30dd07310f3889ace1893502fed6
+      - code: RV-MCP-F-000357
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionThemesGet
+        lines: 1810-1829
+        claim_type: port
+        claim: Exposes MCP tool 'vision-themes-get' using VisionThemesGetSchema and returning WithAgentNote<Schemas.Cluster>.
+        quote: '    name: ''vision-themes-get'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-eeb30b2c8424cc733db6138997a023d8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-eeb30b2c8424cc733db6138997a023d8
+      - code: RV-MCP-F-000360
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionThemesList
+        lines: 1836-1861
+        claim_type: port
+        claim: >-
+          Exposes MCP tool 'vision-themes-list' using VisionThemesListSchema and returning
+          WithAgentNote<Schemas.ClusterList>.
+        quote: '    name: ''vision-themes-list'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7c7657fc6a0c26c48df91c51f447aeb0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7c7657fc6a0c26c48df91c51f447aeb0
+      - code: RV-MCP-F-000361
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionThemesList
+        lines: 1836-1861
+        claim_type: port
+        claim: >-
+          vision-themes-list sends GET /api/projects/{project_id}/vision/themes/ with query parameters date_from,
+          date_to, limit, offset, order, and scanner_id.
+        quote: '            path: `/api/projects/${encodeURIComponent(String(projectId))}/vision/themes/`,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7c7657fc6a0c26c48df91c51f447aeb0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7c7657fc6a0c26c48df91c51f447aeb0
+      - code: RV-UI-F-001263
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/replayScannerLogic.ts
+        symbol: replayScannerLogic
+        lines: 1060-3100
+        claim_type: port
+        claim: >-
+          Links to observation detail pages preserve active list filters, sorting, pagination,
+          tab=ReplayScannerTab.Observations, and the resolved API order_by key so prev/next navigation and back links
+          restore the exact table view.
+        quote: '                    tab: ReplayScannerTab.Observations,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-889390b616314bbcc1d175565892465b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-889390b616314bbcc1d175565892465b
+      - code: RV-UI-F-001632
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/search/ObservationSearch.tsx
+        symbol: ObservationSearch
+        lines: 100-323
+        claim_type: input
+        claim: >-
+          Search bar provides a 'Describe what to look for' query input, clear button, DateFilter defaulting to 'All
+          time', alphabetical scanner scope menu defaulting to 'All scanners', and a Search button disabled with
+          'Describe what to look for first' when empty.
+        quote: 'consentReason ?? (searching ? ''Searching'' : !query.trim() ? ''Describe what to look for first'' : undefined)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-49b022d06e8c6d5102d7299cfb2660e8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-49b022d06e8c6d5102d7299cfb2660e8
+      - code: RV-UI-F-001634
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/search/observationSearchLogic.ts
+        symbol: <module>
+        lines: 1-32
+        claim_type: wiring
+        claim: >-
+          Observation search logic queries observation search results and suggestions and records search view events via
+          the vision observations search APIs.
+        quote: '    visionObservationsSearchViewedCreate,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c202c2f248e7a740554ba5a8ee2090e1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c202c2f248e7a740554ba5a8ee2090e1
+      - code: RV-API-F-000058
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: ReplayScannerBackfillViewSet
+        lines: 173-205
+        claim_type: guard
+        claim: >-
+          ReplayScannerBackfillViewSet enforces ReplayVisionCloudOnly and requires scopes ["replay_scanner:read",
+          "session_recording:read"] for list/retrieve and ["replay_scanner:write", "session_recording:read"] for
+          create/estimate/cancel/resume.
+        quote: '            return ["replay_scanner:write", "session_recording:read"]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1cb91a7c8c19d206c526235da997615b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1cb91a7c8c19d206c526235da997615b
+      - code: RV-API-F-000076
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/cloud_only.py
+        symbol: ReplayVisionCloudOnly
+        lines: 10-21
+        claim_type: error
+        claim: >-
+          ReplayVisionCloudOnly denies Replay Vision requests on self-hosted/hobby installs (when is_hobby() and not
+          settings.TEST) with detail message "Replay vision is only available on PostHog Cloud.".
+        quote: '    message = "Replay vision is only available on PostHog Cloud."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-220fee22dd30a6c182dbf6ec3f2c31db
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-220fee22dd30a6c182dbf6ec3f2c31db
+      - code: RV-API-F-000077
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/clusters.py
+        symbol: _ClusterViewSet
+        lines: 168-227
+        claim_type: guard
+        claim: >-
+          _ClusterViewSet enforces ReplayVisionCloudOnly, requires scopes ["replay_scanner:read",
+          "session_recording:read"] for list and retrieve, and applies ReplayVisionClustersBurstRateThrottle and
+          ReplayVisionClustersSustainedRateThrottle.
+        quote: '    required_scopes = ["replay_scanner:read", "session_recording:read"]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f85ba7b967f89fecc3eeaa2e08904369
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f85ba7b967f89fecc3eeaa2e08904369
+      - code: RV-API-F-000096
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/filters.py
+        symbol: MultiChoiceFilter.__init__
+        lines: 50-60
+        claim_type: input
+        claim: >-
+          MultiChoiceFilter accepts CSV values validated against valid_choices (returning 400 on invalid values) and
+          supports error_key to customize the error response key.
+        quote: '        error_key: str | None = None,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7bc6d62854f865c4f8f56b211912137e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7bc6d62854f865c4f8f56b211912137e
+      - code: RV-API-F-000097
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/filters.py
+        symbol: MultiChoiceFilter.filter
+        lines: 62-71
+        claim_type: input
+        claim: >-
+          MultiChoiceFilter filters by an IN match on comma-separated values, leaves the queryset unfiltered when empty,
+          and validates values against valid_choices when configured.
+        quote: '            values = validate_csv_choices(value, self._valid_choices, self._error_key or self.field_name)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-74736a19a485dc2061074bf9e989c06c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-74736a19a485dc2061074bf9e989c06c
+      - code: RV-API-F-000098
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/filters.py
+        symbol: OrderByFilter
+        lines: 74-100
+        claim_type: input
+        claim: >-
+          OrderByFilter implements ?order_by= filtering against _allowed_keys with id as tiebreaker and nulls_last=True
+          when using _order_nulls_last.
+        quote: '    _tiebreaker: str = "id"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-380c1f39f135255626546772a104a171
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-380c1f39f135255626546772a104a171
+      - code: RV-API-F-000099
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/filters.py
+        symbol: OrderByFilter.filter
+        lines: 80-89
+        claim_type: error
+        claim: >-
+          `order_by` accepts optional `-`-prefixed keys and raises a `ValidationError` listing allowed keys if an
+          unsupported key is passed.
+        quote: '                {"order_by": f"Invalid order_by ''{value}''. Allowed keys: {sorted(self._allowed_keys)}."}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ec3199e977924c98e012aa0d40158ebd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ec3199e977924c98e012aa0d40158ebd
+      - code: RV-API-F-000100
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/filters.py
+        symbol: ordering_enum
+        lines: 42-44
+        claim_type: input
+        claim: Ordering parameters accept both ascending (field) and descending (-field) variants for each supported field.
+        quote: '    return [value for field in fields for value in (field, f"-{field}")]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c8d5ea8fe2da19c7e4ef3122bfddce4c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c8d5ea8fe2da19c7e4ef3122bfddce4c
+      - code: RV-API-F-000101
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/filters.py
+        symbol: split_csv
+        lines: 22-24
+        claim_type: input
+        claim: Comma-separated filter parameters split on commas, trim whitespace from each value, and ignore empty entries.
+        quote: '    return [v for v in (v.strip() for v in value.split(",")) if v]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b5fa0acd1ff6a67657db0b7b17ec8a8c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b5fa0acd1ff6a67657db0b7b17ec8a8c
+      - code: RV-API-F-000102
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/filters.py
+        symbol: validate_csv_choices
+        lines: 27-39
+        claim_type: error
+        claim: >-
+          Comma-separated filter parameters are validated against `valid_choices` and raise a 400 `ValidationError`
+          listing invalid and allowed values when any entry is invalid.
+        quote: '        raise ValidationError({error_key: f"Invalid value(s) {invalid}; allowed: {sorted(valid_choices)}."})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-57cd14ea0a6bb77399ce110b73227e33
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-57cd14ea0a6bb77399ce110b73227e33
+      - code: RV-API-F-000103
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/filters.py
+        symbol: validate_date_bound
+        lines: 14-19
+        claim_type: input
+        claim: >-
+          Date bound query parameters are validated with parse_date_bound and return a ValidationError on invalid
+          formats.
+        quote: '        parse_date_bound(value, None, end_of_range=False)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8e1718764456ab38dd2704b9b3bde6db
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8e1718764456ab38dd2704b9b3bde6db
+      - code: RV-API-F-000126
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_requests.py
+        symbol: ObservationRequestViewSet
+        lines: 213-297
+        claim_type: guard
+        claim: >-
+          ObservationRequestViewSet requires ProjectSecretAPIKeyAuthentication, ReplayVisionCloudOnly permission, and
+          both "replay_scanner:write" and "session_recording:read" scopes, allowing only create and retrieve actions
+          over GET, POST, HEAD, and OPTIONS.
+        quote: '    required_scopes = ["replay_scanner:write", "session_recording:read"]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-54b8954fc91db6c33c4f60ca6b8fc9c9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-54b8954fc91db6c33c4f60ca6b8fc9c9
+      - code: RV-API-F-000150
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: _JSONB_ORDER_KEYS
+        lines: 664-664
+        claim_type: input
+        claim: >-
+          Observations API supports ordering by JSONB result keys result_score, result_verdict, result_confidence, and
+          scanner_version.
+        quote: _JSONB_ORDER_KEYS = ("result_score", "result_verdict", "result_confidence", "scanner_version")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d46932cda7a8ab8f5c3a43239f30ee5b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d46932cda7a8ab8f5c3a43239f30ee5b
+      - code: RV-API-F-000152
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: _ObservationOrderByFilter
+        lines: 675-678
+        claim_type: input
+        claim: >-
+          _ObservationOrderByFilter restricts `order_by` values to `_ALL_ORDER_KEYS` and supports plain columns plus
+          JSONB-backed keys with numeric casts and nulls-last ordering.
+        quote: '    _allowed_keys = frozenset(_ALL_ORDER_KEYS)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1e64ec57f96b47e97d16e61d788f38b8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1e64ec57f96b47e97d16e61d788f38b8
+      - code: RV-API-F-000153
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: _ObservationOrderByFilter._handle
+        lines: 680-716
+        claim_type: fact
+        claim: >-
+          Ordering observations by `started_at`, `completed_at`, `recording_subject_email`, `label`, `result_score`,
+          `result_confidence`, `scanner_version`, or `result_verdict` always places null/unpopulated values last
+          regardless of sort direction.
+        quote: return self._order_nulls_last(qs, "label__is_correct", descending)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7bafe90795e4f5a19e70309cd3375536
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7bafe90795e4f5a19e70309cd3375536
+      - code: RV-API-F-000154
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: _ORDER_BY_PARAMETER
+        lines: 1001-1012
+        claim_type: fact
+        claim: Prefixing an `order_by` key with `-` sorts descending, and nullable keys sort nulls last in both directions.
+        quote: '        "result_confidence, scanner_version. Prefix with `-` for descending; nullable keys sort nulls last either way."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cf80d4b52b850f56420ca8fa02b99637
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cf80d4b52b850f56420ca8fa02b99637
+      - code: RV-API-F-000156
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: _SCORE_FILTER_ALIAS
+        lines: 672-672
+        claim_type: fact
+        claim: >-
+          _SCORE_FILTER_ALIAS sets the queryset annotation key `_filter_score` used when filtering observations by
+          score.
+        quote: _SCORE_FILTER_ALIAS = "_filter_score"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5d36e719e3d41fbcf3707cb12b5245cc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5d36e719e3d41fbcf3707cb12b5245cc
+      - code: RV-API-F-000157
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: _TaskContent
+        lines: 1040-1043
+        claim_type: schema
+        claim: _TaskContent is a frozen dataclass with `title` and `description` strings.
+        quote: 'class _TaskContent:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-eb571324bf467004cde777502325cac4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-eb571324bf467004cde777502325cac4
+      - code: RV-API-F-000158
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: _TeamAwareFilterBackend
+        lines: 719-723
+        claim_type: wiring
+        claim: >-
+          _TeamAwareFilterBackend injects the view's `team` into filterset kwargs so date bounds use the project
+          timezone.
+        quote: '        return {**super().get_filterset_kwargs(request, queryset, view), "team": getattr(view, "team", None)}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2c0133b503e2c3a37575d4f3bc740d8b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2c0133b503e2c3a37575d4f3bc740d8b
+      - code: RV-API-F-000159
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: _THUMBNAIL_REDIRECT_MAX_AGE_S
+        lines: 249-249
+        claim_type: default
+        claim: Observation thumbnail redirects use a cache max-age of `600` seconds.
+        quote: _THUMBNAIL_REDIRECT_MAX_AGE_S = 600
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3ef21f021ffc51990af3a1544c05cbc6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3ef21f021ffc51990af3a1544c05cbc6
+      - code: RV-API-F-000161
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: CoverageStatsSerializer
+        lines: 558-563
+        claim_type: schema
+        claim: >-
+          CoverageStatsSerializer exposes `total_sessions` (integer) for distinct sessions observed overall and
+          `recent_days` (integer) for the recent window size in days.
+        quote: '    total_sessions = serializers.IntegerField(help_text="Distinct sessions observed overall.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-412ce06d8ec3908e7a06989c56fba42f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-412ce06d8ec3908e7a06989c56fba42f
+      - code: RV-API-F-000162
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: CoverageStatsSerializer
+        lines: 558-563
+        claim_type: schema
+        claim: >-
+          CoverageStatsSerializer exposes `recent_sessions` (integer) for distinct sessions observed within the last
+          `recent_days` days.
+        quote: '    recent_sessions = serializers.IntegerField('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-412ce06d8ec3908e7a06989c56fba42f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-412ce06d8ec3908e7a06989c56fba42f
+      - code: RV-API-F-000163
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: CreateTaskFromObservationResponseSerializer
+        lines: 1015-1020
+        claim_type: schema
+        claim: >-
+          CreateTaskFromObservationResponseSerializer returns `task_id` (UUIDField) for the PostHog Task created now
+          (201) or by an earlier call (200).
+        quote: '    task_id = serializers.UUIDField('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c13687ddad729e991ca87ab95e7d2bf7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c13687ddad729e991ca87ab95e7d2bf7
+      - code: RV-API-F-000166
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: OBSERVATION_ORDER_FIELDS
+        lines: 661-661
+        claim_type: input
+        claim: Observations API supports ordering by top-level fields created_at, started_at, completed_at, and status.
+        quote: OBSERVATION_ORDER_FIELDS = ("created_at", "started_at", "completed_at", "status")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-69db0e370d804e797cc65029df1398ed
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-69db0e370d804e797cc65029df1398ed
+  - key: sec-mcp-and-max-tools
+    title: MCP and PostHog AI tools for scanners and analysis
+    kind: integration
+    status: stable
+    prereqs:
+      - sec-setup-and-drafting
+    summary: >-
+      Covers the AI-assistant and MCP tool suite for creating and updating scanners, estimating costs, scanning specific
+      session IDs, searching observations, retrieving scanner stats, analyzing user impact, and comparing experiment
+      variants.
+    procedures:
+      - code: RV-UI-PR-18
+        id: ui-configure-scanner-limits
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Create a scanner from the goal overview and configure its monthly credit or observation limit in the PostHog
+          web app.
+        entry: Replay Vision scanner goal overview and credit limit settings (data-attr="vision-goal-overview-create")
+        steps:
+          - text: >-
+              Review the scanner goal overview; if matched_sessions_in_window is 0 and you have edit permission,
+              acknowledge the warning banner and click Create scanner (data-attr="vision-goal-overview-create") to
+              proceed.
+            facts:
+              - RV-UI-F-000771
+          - text: >-
+              Enable the scanner limit, toggle units between 'credits' and 'observations' (disabled if observation
+              pricing is unknown), and enter an integer limit of at least 1; if the limit is reached, the scanner stops
+              until the next billing period without retroactively scanning skipped sessions.
+            facts:
+              - RV-UI-F-000739
+              - RV-UI-F-001377
+        facts:
+          - RV-UI-F-000771
+          - RV-UI-F-000739
+          - RV-UI-F-001377
+      - code: RV-API-PR-41
+        id: api-create-update-scanner-ai
+        surface: api
+        surface_code: API
+        goal: Create, estimate, and update Replay Vision scanners using PostHog AI tools.
+        entry: 'PostHog AI MaxTools: create_replay_vision_scanner, update_replay_vision_scanner, and estimate scanner tool'
+        steps:
+          - text: >-
+              Ensure organization AI data processing consent is enabled and that you have replay_scanner editor and
+              session_recording viewer access before calling create_replay_vision_scanner.
+            facts:
+              - RV-API-F-000889
+              - RV-API-F-000890
+              - RV-API-F-000892
+          - text: >-
+              Provide CreateScannerArgs including tags for classifier scanners, experiment_id (and optional variants)
+              for experiment scanners, and optional recordings_filters (which ignore date_from, date_to, limit, order,
+              order_direction, and session_ids); omit recordings_filters to watch all new recordings at sampling_rate.
+            facts:
+              - RV-API-F-000885
+              - RV-API-F-000886
+              - RV-API-F-000901
+              - RV-API-F-000902
+              - RV-API-F-000903
+              - RV-API-F-000868
+          - text: >-
+              Set enabled to false to configure the scanner without spending credits, or set enabled to true and confirm
+              the preview showing the 5-minute sweep cadence, sampling percentage, filter scope, and per-recording
+              credit cost.
+            facts:
+              - RV-API-F-000887
+              - RV-API-F-000888
+              - RV-API-F-000896
+          - text: >-
+              Estimate projected monthly recordings, credit cost, and remaining monthly budget for an existing
+              scanner_id (optionally at a custom sampling_rate) without spending credits or scanning sessions.
+            facts:
+              - RV-API-F-000919
+          - text: >-
+              Update a scanner to turn it off, rename it, or rewrite its prompt (applying only to future scans) without
+              confirmation, or confirm the projected spend preview when enabling, raising sampling_rate, or changing
+              recordings_filters.
+            facts:
+              - RV-API-F-001013
+              - RV-API-F-001014
+              - RV-API-F-001015
+              - RV-API-F-001019
+              - RV-API-F-001020
+        facts:
+          - RV-API-F-000889
+          - RV-API-F-000890
+          - RV-API-F-000892
+          - RV-API-F-000885
+          - RV-API-F-000886
+          - RV-API-F-000901
+          - RV-API-F-000902
+          - RV-API-F-000903
+          - RV-API-F-000868
+          - RV-API-F-000887
+          - RV-API-F-000888
+          - RV-API-F-000896
+          - RV-API-F-000919
+          - RV-API-F-001013
+          - RV-API-F-001014
+          - RV-API-F-001015
+          - RV-API-F-001019
+          - RV-API-F-001020
+      - code: RV-API-PR-42
+        id: api-analyze-impact-variants-search
+        surface: api
+        surface_code: API
+        goal: Analyze scanner user impact, compare experiment variants, and search observations using PostHog AI tools.
+        entry: 'PostHog AI MaxTools: analyze_replay_vision_impact and compare_replay_vision_variants'
+        steps:
+          - text: >-
+              Call analyze_replay_vision_impact with scanner_id and optional window_days (default 30, range 1 to 365)
+              and filters (verdict, tag, min_score, max_score) using replay_scanner viewer and session_recording viewer
+              access to retrieve affected_sessions, affected_users, and sessions_without_user.
+            facts:
+              - RV-API-F-000869
+              - RV-API-F-000871
+              - RV-API-F-000872
+              - RV-API-F-000875
+              - RV-API-F-000944
+          - text: >-
+              Set create_cohort to true (requiring scanner editor, cohort editor, and experiment read access) and
+              confirm the preview to export a static, dated cohort of up to 10,000 deduplicated distinct user IDs.
+            facts:
+              - RV-API-F-000827
+              - RV-API-F-000870
+              - RV-API-F-000873
+              - RV-API-F-000874
+              - RV-API-F-000940
+              - RV-API-F-000320
+          - text: >-
+              Call compare_replay_vision_variants (requiring session_recording viewer access and a scanner_id) without
+              confirmation to retrieve per-variant observation counts, distinct people, median session duration,
+              sampling rate, and scout themes when available.
+            facts:
+              - RV-API-F-000876
+              - RV-API-F-000877
+              - RV-API-F-000878
+              - RV-API-F-000879
+              - RV-API-F-000883
+              - RV-API-F-000884
+          - text: >-
+              In child environments or when no current variant analysis scout exists, follow the response prompt to
+              check the scanner's Variants or Scouts tab for scout analysis.
+            facts:
+              - RV-API-F-000880
+              - RV-API-F-000881
+          - text: >-
+              Ensure organization AI data processing consent is approved in Settings > AI before running observation
+              search to avoid ai_consent_required or embedding_unavailable errors.
+            facts:
+              - RV-API-F-001010
+              - RV-API-F-001012
+        facts:
+          - RV-API-F-000869
+          - RV-API-F-000871
+          - RV-API-F-000872
+          - RV-API-F-000875
+          - RV-API-F-000944
+          - RV-API-F-000827
+          - RV-API-F-000870
+          - RV-API-F-000873
+          - RV-API-F-000874
+          - RV-API-F-000940
+          - RV-API-F-000320
+          - RV-API-F-000876
+          - RV-API-F-000877
+          - RV-API-F-000878
+          - RV-API-F-000879
+          - RV-API-F-000883
+          - RV-API-F-000884
+          - RV-API-F-000880
+          - RV-API-F-000881
+          - RV-API-F-001010
+          - RV-API-F-001012
+      - code: RV-MCP-PR-16
+        id: mcp-manage-scanners
+        surface: mcp
+        surface_code: MCP
+        goal: Draft, create, estimate, update, and delete Replay Vision scanners using PostHog MCP tools.
+        entry: >-
+          MCP tools: vision-scanners-draft, vision-scanners-create, vision-scanners-estimate, vision-scanners-update,
+          vision-scanners-delete
+        steps:
+          - text: >-
+              Draft an experiment scanner for a launched experiment using vision-scanners-draft with experiment_id, or
+              create a scanner directly with vision-scanners-create (default sampling_rate 1.0, selecting model for LLM
+              and credit price).
+            facts:
+              - RV-MCP-F-000082
+              - RV-MCP-F-000083
+              - RV-MCP-F-000097
+              - RV-MCP-F-000268
+              - RV-MCP-F-000270
+          - text: >-
+              Estimate monthly observation volume and credit spend from recent traffic using vision-scanners-estimate,
+              and check project-wide scanner counts with vision-scanners-counts.
+            facts:
+              - RV-MCP-F-000081
+              - RV-MCP-F-000104
+              - RV-MCP-F-000265
+              - RV-MCP-F-000287
+          - text: >-
+              Update scanner configuration with vision-scanners-update, which bumps scanner_version (while existing
+              observations retain a snapshot of the previous config) and resumes sweeping up to every 5 minutes.
+            facts:
+              - RV-MCP-F-000145
+              - RV-MCP-F-000149
+              - RV-MCP-F-000150
+              - RV-MCP-F-000349
+          - text: >-
+              Permanently delete a scanner by ID using vision-scanners-delete to stop scanning immediately, remove
+              scheduled Temporal jobs, and delete its past observations.
+            facts:
+              - RV-MCP-F-000095
+              - RV-MCP-F-000276
+        facts:
+          - RV-MCP-F-000082
+          - RV-MCP-F-000083
+          - RV-MCP-F-000097
+          - RV-MCP-F-000268
+          - RV-MCP-F-000270
+          - RV-MCP-F-000081
+          - RV-MCP-F-000104
+          - RV-MCP-F-000265
+          - RV-MCP-F-000287
+          - RV-MCP-F-000145
+          - RV-MCP-F-000149
+          - RV-MCP-F-000150
+          - RV-MCP-F-000349
+          - RV-MCP-F-000095
+          - RV-MCP-F-000276
+      - code: RV-MCP-PR-17
+        id: mcp-run-scans-and-inspect-results
+        surface: mcp
+        surface_code: MCP
+        goal: >-
+          Trigger on-demand session scans and inspect observations, backfills, variant metrics, and scout reports via
+          PostHog MCP tools.
+        entry: >-
+          MCP tools: vision-scanners-scan-session, vision-scanners-scan-sessions, vision-scanners-observations-list,
+          vision-scanners-variants-list
+        steps:
+          - text: >-
+              Trigger an immediate scan on one session with vision-scanners-scan-session (returning HTTP 202 with
+              workflow_id, or HTTP 402 if over budget; re-scanning an already-observed session is a no-op) or up to 200
+              named sessions with vision-scanners-scan-sessions (skipping sessions once quota or in-flight limits are
+              hit).
+            facts:
+              - RV-MCP-F-000056
+              - RV-MCP-F-000127
+              - RV-MCP-F-000128
+              - RV-MCP-F-000130
+              - RV-MCP-F-000131
+              - RV-MCP-F-000324
+          - text: >-
+              List scanner observations with vision-scanners-observations-list or view ranked cross-scanner picks with
+              vision-scanners-highlight-feed, then use vision-observations-get for timestamp deep-linking and
+              vision-observations-label-create for user ratings.
+            facts:
+              - RV-MCP-F-000109
+              - RV-MCP-F-000122
+              - RV-MCP-F-000295
+              - RV-MCP-F-000315
+          - text: >-
+              Inspect or permanently cancel scanner backfills using vision-scanners-backfills-list,
+              vision-scanners-backfills-get, and vision-scanners-backfills-cancel.
+            facts:
+              - RV-MCP-F-000068
+              - RV-MCP-F-000074
+              - RV-MCP-F-000076
+          - text: >-
+              Retrieve experiment variant metrics with vision-scanners-variants-list, list or fetch scout reports with
+              vision-scanners-scout-reports-list and vision-scanners-scout-reports-get, or check signal metrics with
+              vision-scanners-self-driving-stats.
+            facts:
+              - RV-MCP-F-000133
+              - RV-MCP-F-000135
+              - RV-MCP-F-000144
+              - RV-MCP-F-000151
+              - RV-MCP-F-000345
+          - text: >-
+              Export a static cohort of affected users using vision-scanners-affected-cohort-create or fetch observation
+              statistics with vision-scanners-observations-stats.
+            facts:
+              - RV-MCP-F-000244
+              - RV-MCP-F-000321
+        facts:
+          - RV-MCP-F-000056
+          - RV-MCP-F-000127
+          - RV-MCP-F-000128
+          - RV-MCP-F-000130
+          - RV-MCP-F-000131
+          - RV-MCP-F-000324
+          - RV-MCP-F-000109
+          - RV-MCP-F-000122
+          - RV-MCP-F-000295
+          - RV-MCP-F-000315
+          - RV-MCP-F-000068
+          - RV-MCP-F-000074
+          - RV-MCP-F-000076
+          - RV-MCP-F-000133
+          - RV-MCP-F-000135
+          - RV-MCP-F-000144
+          - RV-MCP-F-000151
+          - RV-MCP-F-000345
+          - RV-MCP-F-000244
+          - RV-MCP-F-000321
+    unsupported_surfaces: []
+    refs:
+      - code: RV-API-F-000827
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/impact.py
+        symbol: MAX_COHORT_DISTINCT_IDS
+        lines: 23-23
+        claim_type: limit
+        claim: Static cohorts exported from scanner impact are capped at 10,000 distinct user IDs.
+        quote: MAX_COHORT_DISTINCT_IDS = 10_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1ed574e32326264506bfed2d003e440f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1ed574e32326264506bfed2d003e440f
+      - code: RV-API-F-000876
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: COMPARE_VARIANTS_TOOL_DESCRIPTION
+        lines: 105-118
+        claim_type: fact
+        claim: >-
+          Variant comparison returns per-variant observation counts, distinct people, median session length, and
+          sampling rate, plus per-variant themes and cross-variant differences when a variant analysis scout is present.
+        quote: 'Per variant: observations, distinct people, median session length, and the rate the variant was'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4567728f3c5b21c1173fb00df5d1338f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4567728f3c5b21c1173fb00df5d1338f
+      - code: RV-API-F-000885
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CREATE_SCANNER_TOOL_DESCRIPTION
+        lines: 1333-1374
+        claim_type: default
+        claim: Without `recordings_filters`, a scanner watches every new recording in the project at its `sampling_rate`.
+        quote: '`recordings_filters` is the scanner''s selection. Without it, the scanner scans every new recording in the'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-173153295bdd95d511914520a59d77a8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-173153295bdd95d511914520a59d77a8
+      - code: RV-API-F-000886
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CREATE_SCANNER_TOOL_DESCRIPTION
+        lines: 1333-1374
+        claim_type: fact
+        claim: >-
+          An `experiment` scanner with `experiment_id` scans only the experiment's exposed sessions, records each
+          session's variant from exposure data, samples variants evenly, and is read via
+          `compare_replay_vision_variants`.
+        quote: To watch an A/B test, create an `experiment` scanner with the experiment's `experiment_id`. It scans only
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-173153295bdd95d511914520a59d77a8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-173153295bdd95d511914520a59d77a8
+      - code: RV-API-F-000887
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CREATE_SCANNER_TOOL_DESCRIPTION
+        lines: 1333-1374
+        claim_type: schedule
+        claim: >-
+          Enabled scanners sweep as often as every 5 minutes and spend credits on each matching recording; creating one
+          enabled prompts for user confirmation with projected monthly spend, while `enabled: false` sets it up without
+          spending.
+        quote: >-
+          An enabled scanner sweeps as often as every 5 minutes and spends credits on each matching recording, so it can
+          drain
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-173153295bdd95d511914520a59d77a8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-173153295bdd95d511914520a59d77a8
+      - code: RV-API-F-000896
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CreateReplayVisionScannerTool._preview
+        lines: 1470-1479
+        claim_type: fact
+        claim: >-
+          Confirmation preview states the 5-minute sweep cadence, sampling percentage when below 100%, whether all or
+          filtered new recordings are scanned, and per-recording credit cost.
+        quote: f"**Create and enable** scanner '{name}'. It scans {scope} from now on, "
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5b8900cf793043a003be7404b503daad
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5b8900cf793043a003be7404b503daad
+      - code: RV-API-F-000901
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CreateScannerArgs
+        lines: 1377-1445
+        claim_type: input
+        claim: tags (list[str] | None, default None) is required for classifier scanners to define the fixed tag vocabulary.
+        quote: '            "Classifiers only, and required for them: the fixed vocabulary the model picks from, e.g. "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-447c06335bbbe1cef214b4e5cbac9b48
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-447c06335bbbe1cef214b4e5cbac9b48
+      - code: RV-API-F-000902
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CreateScannerArgs
+        lines: 1377-1445
+        claim_type: input
+        claim: >-
+          experiment_id (int | None, default None) is required for experiment scanners, and optional variants (list[str]
+          | None, default None) filters variant keys.
+        quote: '        description="Experiment scanners only, and required for them: the id of the experiment to watch.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-447c06335bbbe1cef214b4e5cbac9b48
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-447c06335bbbe1cef214b4e5cbac9b48
+      - code: RV-API-F-000903
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CreateScannerArgs
+        lines: 1377-1445
+        claim_type: input
+        claim: >-
+          recordings_filters (MaxRecordingUniversalFilters | None, default None) selects recordings without dates,
+          ordering, or session IDs.
+        quote: '            "Which recordings the scanner picks up, in the same shape as filter_session_recordings takes. "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-447c06335bbbe1cef214b4e5cbac9b48
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-447c06335bbbe1cef214b4e5cbac9b48
+      - code: RV-API-F-000919
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: ESTIMATE_SCANNER_TOOL_DESCRIPTION
+        lines: 1907-1926
+        claim_type: fact
+        claim: >-
+          Estimating a scanner costs nothing and scans nothing, returning projected monthly recordings, credit cost, and
+          remaining monthly budget for an existing `scanner_id` (optionally at a custom `sampling_rate`).
+        quote: Projected recordings a month, what that costs in credits, and what's left in the monthly budget. The
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b6a1efe8ebb82c176bd1702b65098665
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b6a1efe8ebb82c176bd1702b65098665
+      - code: RV-API-F-000940
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: IMPACT_TOOL_DESCRIPTION
+        lines: 2097-2119
+        claim_type: fact
+        claim: >-
+          When `create_cohort` is `true`, creates a static, dated cohort of the affected people that does not update
+          itself.
+        quote: Set `create_cohort` to true only when the user has asked for one. It writes a static, dated cohort of
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7cff77f0d859d8c039d8a580a893d9fa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7cff77f0d859d8c039d8a580a893d9fa
+      - code: RV-API-F-000944
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: ImpactArgs
+        lines: 2122-2134
+        claim_type: limit
+        claim: ImpactArgs requires scanner_id (str) and accepts window_days (int) defaulting to 30 with valid range 1 to 365.
+        quote: '    window_days: int = Field(default=30, ge=1, le=365, description="How many days back to count over, 1 to 365.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a0849d5e774076d4237f2c3e5ae554b7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a0849d5e774076d4237f2c3e5ae554b7
+      - code: RV-API-F-001010
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: SearchReplayVisionObservationsTool._resolve_search_scope
+        lines: 540-567
+        claim_type: guard
+        claim: >-
+          Observation search requires organization AI data processing consent (`Settings > AI`), returning
+          `ai_consent_required` if not approved.
+        quote: 'if not is_ai_data_processing_approved(self._team.id):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bd72a762380068ee204f782e1b3b014e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bd72a762380068ee204f782e1b3b014e
+      - code: RV-API-F-001012
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: SearchReplayVisionObservationsTool._search
+        lines: 513-538
+        claim_type: error
+        claim: >-
+          When the embedding call fails (timeout, transport error, or missing AI consent), search returns error
+          `embedding_unavailable` with a message pointing to `Settings > AI`.
+        quote: '"the organization has enabled AI data processing (Settings > AI).",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5181854215e7a71be7bbad7f22c2ca14
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5181854215e7a71be7bbad7f22c2ca14
+      - code: RV-API-F-001013
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: UPDATE_SCANNER_TOOL_DESCRIPTION
+        lines: 1601-1620
+        claim_type: fact
+        claim: >-
+          Turning a scanner off, renaming it, or rewording its prompt costs nothing and does not ask for confirmation;
+          prompt rewrites apply only to future scans without rescanning already-observed recordings.
+        quote: Turning a scanner off, renaming it, or rewording its prompt spends nothing and doesn't ask.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f1205f987119e68b6684c121cb31e9a7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f1205f987119e68b6684c121cb31e9a7
+      - code: RV-API-F-001014
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: UPDATE_SCANNER_TOOL_DESCRIPTION
+        lines: 1601-1620
+        claim_type: guard
+        claim: >-
+          Enabling a scanner, raising `sampling_rate`, or changing `recordings_filters` on an already-running scanner
+          asks the user for confirmation and shows projected monthly spend.
+        quote: sampling rate or changing the filter on a scanner that is already running does the same, because either
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f1205f987119e68b6684c121cb31e9a7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f1205f987119e68b6684c121cb31e9a7
+      - code: RV-API-F-001015
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: UPDATE_SCANNER_TOOL_DESCRIPTION
+        lines: 1601-1620
+        claim_type: schedule
+        claim: >-
+          Enabling a Replay Vision scanner starts a sweep that runs as often as every 5 minutes and spends credits on
+          each matching recording.
+        quote: Enabling a scanner starts a sweep that runs as often as every 5 minutes and spends credits on each matching
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f1205f987119e68b6684c121cb31e9a7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f1205f987119e68b6684c121cb31e9a7
+      - code: RV-API-F-001019
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: UpdateReplayVisionScannerTool._preview
+        lines: 1690-1710
+        claim_type: branch
+        claim: >-
+          When `recordings_filters` is changed, the confirmation preview states that the new filter's monthly volume is
+          estimated after saving so cost is not known up front; otherwise it includes the projected monthly spend.
+        quote: '"The new filter''s monthly volume is estimated after saving, so its cost isn''t known up front."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-109acbf3360f5f324605c91cfadd7935
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-109acbf3360f5f324605c91cfadd7935
+      - code: RV-API-F-001020
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: UpdateReplayVisionScannerTool._preview
+        lines: 1690-1710
+        claim_type: fact
+        claim: >-
+          Confirmation preview states the action (`Turn on`, `Change the filter on`, or `Widen`), the scanner name, the
+          up-to-every-5-minutes sweep cadence, and the `{rate:.0%}` sampling rate.
+        quote: f"{action} scanner '{scanner.name}'. It sweeps as often as every 5 minutes, scanning "
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-109acbf3360f5f324605c91cfadd7935
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-109acbf3360f5f324605c91cfadd7935
+      - code: RV-MCP-F-000056
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-quota-get
+        lines: 375-393
+        claim_type: error
+        claim: >-
+          When the organization is over budget, scheduled scanner sweeps silently skip observations until the next
+          period, whereas `vision-scanners-scan-session` is rejected with HTTP 402.
+        quote: '            budget, a scanner''s scheduled sweeps silently skip their observations until the next period, while'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c7c08aeb013f7ec3a3daf931fa8ae313
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c7c08aeb013f7ec3a3daf931fa8ae313
+      - code: RV-MCP-F-000068
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-backfills-cancel
+        lines: 455-468
+        claim_type: fact
+        claim: >-
+          Cancels a scanner's active backfill permanently (cannot be resumed); already-dispatched scans finish and are
+          billed, and no new scans start.
+        quote: '            Cancel a scanner''s active backfill. Scans already dispatched finish and are billed; nothing new starts. A'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a9ed94bd68e277f65b20cf8c6c333de5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a9ed94bd68e277f65b20cf8c6c333de5
+      - code: RV-MCP-F-000074
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-backfills-get
+        lines: 506-519
+        claim_type: fact
+        claim: Returns a scanner backfill's status, window, progress, and outcome counts.
+        quote: '            Get one scanner backfill''s status, window, and progress and outcome counts. Read the observations it'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-504210e8e858bb5e033e38ab6373b14c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-504210e8e858bb5e033e38ab6373b14c
+      - code: RV-MCP-F-000076
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-backfills-list
+        lines: 520-533
+        claim_type: fact
+        claim: >-
+          Lists a scanner's backfills newest first, returning each backfill's status, window, progress, and outcome
+          counts.
+        quote: List a scanner's backfills, newest first, with their status, window, and progress and outcome counts.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-67a23d14b293ddf63117d986b0b77273
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-67a23d14b293ddf63117d986b0b77273
+      - code: RV-MCP-F-000081
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-counts
+        lines: 549-561
+        claim_type: schema
+        claim: >-
+          Counts readable replay vision scanners in the project, returning `total`, `enabled`, and per-scanner-type
+          `total` and `enabled` counts in `by_type`.
+        quote: 'Count the project''s replay vision scanners you can read: `total`, `enabled`, and the same two counts per'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6e8cd470b921bff47529a603038b60d8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6e8cd470b921bff47529a603038b60d8
+      - code: RV-MCP-F-000082
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-create
+        lines: 562-622
+        claim_type: default
+        claim: >-
+          `sampling_rate` is a 0..1 random downsample of matched sessions with a default of `1.0`, and `model` selects
+          the LLM and credit price per observation.
+        quote: matched sessions (default 1.0). `model` chooses the LLM and sets the credit price of every observation.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ceb4e93cdc704b925527b34045c8424a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ceb4e93cdc704b925527b34045c8424a
+      - code: RV-MCP-F-000083
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-create
+        lines: 562-622
+        claim_type: fact
+        claim: >-
+          `experiment` scanners scan only exposed sessions, record each session's variant, sample variants evenly, and
+          stop when the experiment ends.
+        quote: '`experiment` type rather than scoping another type to it: it scans only the experiment''s exposed sessions,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ceb4e93cdc704b925527b34045c8424a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ceb4e93cdc704b925527b34045c8424a
+      - code: RV-MCP-F-000095
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-delete
+        lines: 639-653
+        claim_type: storage
+        claim: >-
+          Permanently deletes a replay vision scanner by ID, stopping scanning immediately, removing its scheduled
+          Temporal jobs via the reconciler, and deleting its past observations.
+        quote: Permanently delete a replay vision scanner by ID. The scanner stops scanning immediately and its scheduled
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-535665e0792a1dee6bb8594854ad254d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-535665e0792a1dee6bb8594854ad254d
+      - code: RV-MCP-F-000097
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-draft
+        lines: 654-680
+        claim_type: input
+        claim: Accepts `experiment_id` to draft an `experiment` scanner for a launched experiment.
+        quote: experiment comes back as an `experiment` scanner; pass `experiment_id` to draft one on a launched experiment
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-15dea063d7e5420eeb14ddafdcd78fd6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-15dea063d7e5420eeb14ddafdcd78fd6
+      - code: RV-MCP-F-000104
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-estimate
+        lines: 698-727
+        claim_type: schema
+        claim: >-
+          Returns `matched_sessions_in_window`, `window_days`, `estimated_observations_per_month`,
+          `credits_per_observation`, `estimated_credits_per_month`, and `other_enabled_scanners_monthly_credits`, scaled
+          from the recent window to 30 days.
+        quote: you will save, so the estimate counts only exposed sessions. Returns `matched_sessions_in_window`, the
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dca87f18e59120c14cf0beee274fdc52
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dca87f18e59120c14cf0beee274fdc52
+      - code: RV-MCP-F-000109
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-highlight-feed
+        lines: 746-770
+        claim_type: schema
+        claim: >-
+          Ranks succeeded observations across readable scanners into items pairing `observation` (with `session_id`) and
+          `reason`, stripping nulls and excluding `scanner_snapshot`, `workflow_id`, and `triggered_by_user` from
+          `results.*.observation`.
+        quote: every scanner you can read. Each item pairs the `observation` (with its `session_id`) and the `reason` it
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4d65e18a1ab81e53a58dd22b7a66ce72
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4d65e18a1ab81e53a58dd22b7a66ce72
+      - code: RV-MCP-F-000114
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-inline-scan
+        lines: 787-819
+        claim_type: limit
+        claim: Sessions exceeding the monthly credit quota return `skipped_quota` instead of failing the call.
+        quote: '`skipped_quota` instead of failing the call. If the question would also apply to future recordings, offer a'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-26e71e9ecb3279fd635b84c979a8e4f2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-26e71e9ecb3279fd635b84c979a8e4f2
+      - code: RV-MCP-F-000122
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-observations-list
+        lines: 871-914
+        claim_type: schema
+        claim: >-
+          Lists observations for a single scanner, narrowed in text output to `id`, `session_id`, `status`,
+          `summary_line`, `created_at`, `scanner_id`, and `_posthogUrl`.
+        quote: List the observations recorded by a single scanner. Each observation is one scan of one session and includes
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ce85bd26bfb50a10eba6d0467fed088f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ce85bd26bfb50a10eba6d0467fed088f
+      - code: RV-MCP-F-000127
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-scan-session
+        lines: 939-960
+        claim_type: guard
+        claim: >-
+          A scanner can observe a given session only once; re-triggering on a session with an existing observation (even
+          failed or ineligible) is a no-op.
+        quote: already has an observation (even a failed or ineligible one) is a no-op and will not produce a fresh scan.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0af121c7acc9f009dd9a4890559344e9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0af121c7acc9f009dd9a4890559344e9
+      - code: RV-MCP-F-000128
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-scan-session
+        lines: 939-960
+        claim_type: port
+        claim: >-
+          Triggers a scanner immediately against a specific session, bypassing sampling rate and scheduled sweeps, and
+          returns HTTP 202 with a `workflow_id` for the async Temporal workflow.
+        quote: sweep. Returns 202 with a `workflow_id`; the resulting observation appears under
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0af121c7acc9f009dd9a4890559344e9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0af121c7acc9f009dd9a4890559344e9
+      - code: RV-MCP-F-000130
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-scan-sessions
+        lines: 961-980
+        claim_type: branch
+        claim: >-
+          Stops starting scans once the in-flight limit or monthly credit quota is reached, returning remaining sessions
+          as skipped instead of failing the batch, and treats already-observed sessions as no-ops.
+        quote: in-flight limit or the monthly credit quota is reached; the rest come back as skipped instead of failing the
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c117d096c08c0826c132aa1f79b40f76
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c117d096c08c0826c132aa1f79b40f76
+      - code: RV-MCP-F-000131
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-scan-sessions
+        lines: 961-980
+        claim_type: limit
+        claim: >-
+          Runs an existing scanner on up to 200 named sessions immediately outside its schedule, returning `started` and
+          per-session `results` with `scan_outcome`.
+        quote: Run an existing scanner on up to 200 named sessions now, outside its schedule. Scans start until the
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c117d096c08c0826c132aa1f79b40f76
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c117d096c08c0826c132aa1f79b40f76
+      - code: RV-MCP-F-000133
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-scout-reports-get
+        lines: 981-995
+        claim_type: error
+        claim: >-
+          Gets a single scout report by `report_id` for a scanner, returning not found if the report belongs to a
+          different scanner.
+        quote: Get one report filed by a scanner's scouts by its `report_id`. Returns not found for a report that belongs
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8f860b993e3a7ed0be2c96f2721998f9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8f860b993e3a7ed0be2c96f2721998f9
+      - code: RV-MCP-F-000135
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-scout-reports-list
+        lines: 996-1015
+        claim_type: limit
+        claim: >-
+          Lists up to 50 scout reports for a scanner newest first with `report_id`, `skill_name`, `filed_at`, and
+          `title`, excluding `*.summary` and `*.charts` from the response.
+        quote: 'List the reports filed by a scanner''s scouts, newest first (at most 50): `report_id`, the `skill_name` of'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cd603ff79181564fa2e5397a09c2ebc5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cd603ff79181564fa2e5397a09c2ebc5
+      - code: RV-MCP-F-000144
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-self-driving-stats
+        lines: 1062-1076
+        claim_type: schema
+        claim: >-
+          Returns all-time self-driving metrics for a signal-emitting scanner (`signals_emitted`, `reports_contributed`,
+          `prs_opened`, `prs_merged`), all zero when the scanner does not emit signals.
+        quote: 'What a signal-emitting scanner led to, all time: `signals_emitted` into the Signals inbox,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1c4869c3866bcfdded52c56a729f964d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1c4869c3866bcfdded52c56a729f964d
+      - code: RV-MCP-F-000145
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-update
+        lines: 1077-1110
+        claim_type: fact
+        claim: >-
+          Editing any config field via `vision-scanners-update` bumps `scanner_version`, while existing observations
+          retain a snapshot of the previous config.
+        quote: '            `scanner_version`; existing observations keep a snapshot of the previous config for reproducibility. If you'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4b2cb5782a11aacc1a50577b5a8fa8e9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4b2cb5782a11aacc1a50577b5a8fa8e9
+      - code: RV-MCP-F-000149
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-update
+        lines: 1077-1110
+        claim_type: port
+        claim: >-
+          MCP tool `vision-scanners-update` (operation `vision_scanners_partial_update`, title "Update replay vision
+          scanner") is enabled with annotations `readOnly: false`, `destructive: false`, `idempotent: true`.
+        quote: '    vision-scanners-update:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4b2cb5782a11aacc1a50577b5a8fa8e9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4b2cb5782a11aacc1a50577b5a8fa8e9
+      - code: RV-MCP-F-000150
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-update
+        lines: 1077-1110
+        claim_type: schedule
+        claim: >-
+          After updating a scanner via `vision-scanners-update`, the scanner resumes sweeping as often as every 5
+          minutes at the updated scope.
+        quote: '            as often as every 5 minutes at the new, broader scope.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4b2cb5782a11aacc1a50577b5a8fa8e9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4b2cb5782a11aacc1a50577b5a8fa8e9
+      - code: RV-MCP-F-000151
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-variants-list
+        lines: 1111-1132
+        claim_type: fact
+        claim: >-
+          `vision-scanners-variants-list` returns per-variant observation counts, distinct people counts, median session
+          length, `sampling_rate`, latest observations, and (when a variant analysis scout is present) per-variant
+          digests and differences.
+        quote: '            digests and the differences between variants. Experiment scanners only.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-18a0a26b4103ca548c12632c98adf509
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-18a0a26b4103ca548c12632c98adf509
+      - code: RV-MCP-F-000165
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: GENERATED_TOOLS
+        lines: 1863-1920
+        claim_type: wiring
+        claim: >-
+          GENERATED_TOOLS registers core scanner management and scan tools: vision-scanners-affected-cohort-create,
+          vision-scanners-counts, vision-scanners-create, vision-scanners-dashboard-create, vision-scanners-delete,
+          vision-scanners-draft, vision-scanners-duplicate, vision-scanners-estimate, vision-scanners-get,
+          vision-scanners-highlight-feed, vision-scanners-impact-get, vision-scanners-inline-scan, vision-scanners-list,
+          vision-scanners-scan-session, vision-scanners-scan-sessions, vision-scanners-self-driving-stats,
+          vision-scanners-update, and vision-scanners-variants-list.
+        quote: '    ''vision-scanners-create'': visionScannersCreate,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9027c16ee2bc0b6f9cc45096770b6534
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9027c16ee2bc0b6f9cc45096770b6534
+      - code: RV-MCP-F-000244
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionScannersAffectedCohortCreate
+        lines: 750-781
+        claim_type: port
+        claim: Exposes MCP tool `vision-scanners-affected-cohort-create` returning `Schemas.AffectedCohortResponse`.
+        quote: '    name: ''vision-scanners-affected-cohort-create'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fddcec78ac620e90a92ed64db3e45f39
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fddcec78ac620e90a92ed64db3e45f39
+      - code: RV-MCP-F-000265
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionScannersCounts
+        lines: 949-963
+        claim_type: port
+        claim: Exposes MCP tool `vision-scanners-counts` returning `Schemas.ScannerStatsResponse`.
+        quote: '    name: ''vision-scanners-counts'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ba91623244f32a1d6b4395057e3fd913
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ba91623244f32a1d6b4395057e3fd913
+      - code: RV-MCP-F-000268
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionScannersCreate
+        lines: 970-1043
+        claim_type: port
+        claim: >-
+          Attaches `_posthogUrl` pointing to `/replay-vision/{id}` and an agent note explaining that rating results
+          thumbs up or down at that URL teaches the scanner.
+        quote: '            await withPostHogUrl(context, result, `/replay-vision/${result.id}`),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2e55aca9a7e5528f6834cdaa6fa87798
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2e55aca9a7e5528f6834cdaa6fa87798
+      - code: RV-MCP-F-000270
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionScannersCreate
+        lines: 970-1043
+        claim_type: port
+        claim: Exposes MCP tool `vision-scanners-create` returning `WithAgentNote<WithPostHogUrl<Schemas.ReplayScanner>>`.
+        quote: '    name: ''vision-scanners-create'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2e55aca9a7e5528f6834cdaa6fa87798
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2e55aca9a7e5528f6834cdaa6fa87798
+      - code: RV-MCP-F-000276
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionScannersDelete
+        lines: 1071-1082
+        claim_type: port
+        claim: Exposes MCP tool `vision-scanners-delete` to delete a Replay Vision scanner by `id`.
+        quote: '    name: ''vision-scanners-delete'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-af649d1fbf8409ae6e998919afd857ce
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-af649d1fbf8409ae6e998919afd857ce
+      - code: RV-MCP-F-000287
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionScannersEstimate
+        lines: 1148-1182
+        claim_type: port
+        claim: Exposes MCP tool `vision-scanners-estimate` returning `Schemas.EstimateResponse`.
+        quote: '    name: ''vision-scanners-estimate'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a24917e0efdc3d94277fbb2f984d7d29
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a24917e0efdc3d94277fbb2f984d7d29
+      - code: RV-MCP-F-000291
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionScannersGet
+        lines: 1189-1200
+        claim_type: port
+        claim: Exposes MCP tool `vision-scanners-get` returning `Schemas.ReplayScanner`.
+        quote: '    name: ''vision-scanners-get'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e31e593dee4f4a61753b19a7fdbe462f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e31e593dee4f4a61753b19a7fdbe462f
+      - code: RV-MCP-F-000295
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionScannersHighlightFeed
+        lines: 1207-1243
+        claim_type: port
+        claim: Exposes MCP tool `vision-scanners-highlight-feed` returning `WithAgentNote<Schemas.HighlightFeedResponse>`.
+        quote: '    name: ''vision-scanners-highlight-feed'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a982a5db73d4c068d3feed43961a0702
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a982a5db73d4c068d3feed43961a0702
+      - code: RV-MCP-F-000315
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionScannersObservationsList
+        lines: 1414-1469
+        claim_type: fact
+        claim: >-
+          Attaches an agent note directing callers to `vision-observations-get` for timestamp deep-linking and
+          `vision-observations-label-create` to record team-wide user ratings (never rating autonomously).
+        quote: '                    "Each observation''s `_posthogUrl` opens the recording it analysed. To deep-link the moment a finding turns on, call `vision-observations-get` for that row: its `scanner_result.model_output.reasoning_segments` interleaves prose with `chip` segments, and a chip''s `timestamp_ms` is the recording-relati'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7111a07184f5aa13102bb80ef7818761
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7111a07184f5aa13102bb80ef7818761
+      - code: RV-MCP-F-000321
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionScannersObservationsStats
+        lines: 1480-1518
+        claim_type: port
+        claim: Exposes MCP tool `vision-scanners-observations-stats` returning `WithAgentNote<Schemas.ObservationStats>`.
+        quote: '    name: ''vision-scanners-observations-stats'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1e086fd5066a0d7e7a6f6638a1a9e01c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1e086fd5066a0d7e7a6f6638a1a9e01c
+      - code: RV-MCP-F-000324
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionScannersScanSession
+        lines: 1526-1545
+        claim_type: port
+        claim: Exposes MCP tool `vision-scanners-scan-session` returning `Schemas.ObserveAlreadyScanned`.
+        quote: '    name: ''vision-scanners-scan-session'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ca0e73ff43b660889d8ee8495cc27d88
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ca0e73ff43b660889d8ee8495cc27d88
+      - code: RV-MCP-F-000327
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionScannersScanSessions
+        lines: 1555-1571
+        claim_type: port
+        claim: Exposes MCP tool `vision-scanners-scan-sessions` to scan multiple sessions with a scanner.
+        quote: '    name: ''vision-scanners-scan-sessions'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0fcad73b91691352a28d757bb3adf483
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0fcad73b91691352a28d757bb3adf483
+      - code: RV-MCP-F-000345
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionScannersSelfDrivingStats
+        lines: 1687-1701
+        claim_type: port
+        claim: Exposes MCP tool 'vision-scanners-self-driving-stats' using VisionScannersSelfDrivingStatsSchema.
+        quote: '    name: ''vision-scanners-self-driving-stats'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-62263fff4cc7176e8052c1a1531baf94
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-62263fff4cc7176e8052c1a1531baf94
+      - code: RV-MCP-F-000349
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/replay_vision.ts
+        symbol: visionScannersUpdate
+        lines: 1711-1778
+        claim_type: port
+        claim: >-
+          Exposes MCP tool 'vision-scanners-update' using VisionScannersUpdateSchema and returning
+          Schemas.ReplayScanner.
+        quote: '    name: ''vision-scanners-update'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-aa2ff2c5beb946208ab84e6dd6520c8e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-aa2ff2c5beb946208ab84e6dd6520c8e
+      - code: RV-UI-F-000739
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerCreditLimit.tsx
+        symbol: ScannerCreditLimit
+        lines: 21-172
+        claim_type: input
+        claim: >-
+          When the scanner limit is enabled, users can toggle units between 'credits' and 'observations' (disabled if
+          observation pricing is unknown) and enter an integer limit of at least 1 up to MAX_CREDIT_LIMIT or its
+          observation equivalent.
+        quote: '''The price of one observation for this model is not known yet'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c29bb82ddc8a104d9db46d196469e7b0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c29bb82ddc8a104d9db46d196469e7b0
+      - code: RV-UI-F-000771
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerGoalOverview.tsx
+        symbol: ScannerGoalOverview
+        lines: 309-575
+        claim_type: guard
+        claim: >-
+          When matched_sessions_in_window is 0 and the user has edit permission, shows a warning banner and warning
+          icon/tooltip on the Create scanner button (data-attr="vision-goal-overview-create") while still permitting
+          creation.
+        quote: const zeroMatchesWarning =
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4a4f87fceba5bd6fecab9fd828b84c39
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4a4f87fceba5bd6fecab9fd828b84c39
+      - code: RV-UI-F-001377
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/scannerCopy.ts
+        symbol: LIMIT_REACHED_TOOLTIP
+        lines: 4-6
+        claim_type: fact
+        claim: >-
+          The limit-reached tooltip informs users that the scanner stopped until its credit limit resets at the start of
+          the next billing period and that sessions skipped while capped are not scanned later.
+        quote: '    ''This scanner stopped scanning until its credit limit resets at the start of the next billing period. '' +'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-75599c6ed23dc1577c587d94347a7058
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-75599c6ed23dc1577c587d94347a7058
+      - code: RV-API-F-000320
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: AffectedCohortResponseSerializer
+        lines: 2663-2684
+        claim_type: schema
+        claim: >-
+          AffectedCohortResponseSerializer returns read-only `cohort_id`, `name` (stamped with creation date),
+          `users_in_cohort` (excluding distinct IDs without person profiles and deduplicating merged persons), and
+          `window_days`.
+        quote: '            "Persons actually in the created cohort. Can be lower than `affected_users`: matched "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-652fa205e7f4d6ab34a83733d138ab74
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-652fa205e7f4d6ab34a83733d138ab74
+      - code: RV-API-F-000471
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerViewSet._impact_observations
+        lines: 3461-3466
+        claim_type: guard
+        claim: >-
+          Raises NotFound if the user cannot read the scanner's targeted experiment and filters ReplayObservation rows
+          through accessible_observations for row-level experiment access.
+        quote: 'if not can_read_targeted_experiment(self.user_access_control, self.team_id, scanner):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6890c11da4aca05a7f6386f19f5631aa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6890c11da4aca05a7f6386f19f5631aa
+      - code: RV-API-F-000676
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/embeddings.py
+        symbol: <module>
+        lines: 1-9
+        claim_type: wiring
+        claim: >-
+          Observation embedding writes (embed_observation) and searches (max_tools) share the same (model, product,
+          document_type) identity defined in embeddings.py.
+        quote: '"""Embedding identity shared by the write side (embed_observation) and the search side (max_tools).'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4c2d261eefb47223285d506ace2da616
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4c2d261eefb47223285d506ace2da616
+      - code: RV-API-F-000696
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/enqueue_claims.py
+        symbol: release_enqueue_claim
+        lines: 158-182
+        claim_type: control
+        claim: >-
+          release_enqueue_claim removes the Redis claim immediately when immediately=True, or shortens its expiry to
+          _RELEASE_GRACE_SECONDS otherwise.
+        quote: '            if immediately:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e63604bae520b7b2ac983b0131f24d12
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e63604bae520b7b2ac983b0131f24d12
+      - code: RV-API-F-000867
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: _MAX_LISTED
+        lines: 629-629
+        claim_type: limit
+        claim: Caps listed Replay Vision items at 50 (`_MAX_LISTED = 50`).
+        quote: _MAX_LISTED = 50
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-78016ec0454c5677307cbad9abce51b4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-78016ec0454c5677307cbad9abce51b4
+      - code: RV-API-F-000868
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: _SCANNER_QUERY_IGNORED_KEYS
+        lines: 1312-1312
+        claim_type: input
+        claim: >-
+          Ignores `date_from`, `date_to`, `limit`, `order`, `order_direction`, and `session_ids` when converting
+          recording query filters for a scanner.
+        quote: _SCANNER_QUERY_IGNORED_KEYS = ("date_from", "date_to", "limit", "order", "order_direction", "session_ids")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-032f092fdf7bcb05457cf0a6757079b7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-032f092fdf7bcb05457cf0a6757079b7
+      - code: RV-API-F-000869
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: AnalyzeReplayVisionImpactTool
+        lines: 2137-2151
+        claim_type: guard
+        claim: analyze_replay_vision_impact requires replay_scanner viewer and session_recording viewer access.
+        quote: '        return [("replay_scanner", "viewer"), ("session_recording", "viewer")]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0796633c8eaf94ad68e2fb2128544e73
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0796633c8eaf94ad68e2fb2128544e73
+      - code: RV-API-F-000870
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: AnalyzeReplayVisionImpactTool
+        lines: 2137-2151
+        claim_type: guard
+        claim: >-
+          analyze_replay_vision_impact is treated as a dangerous operation requiring confirmation only when
+          create_cohort is True, previewing static cohort creation.
+        quote: '        return create_cohort'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0796633c8eaf94ad68e2fb2128544e73
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0796633c8eaf94ad68e2fb2128544e73
+      - code: RV-API-F-000871
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: AnalyzeReplayVisionImpactTool
+        lines: 2137-2151
+        claim_type: port
+        claim: Exposes MaxTool analyze_replay_vision_impact using ImpactArgs.
+        quote: '    name: str = "analyze_replay_vision_impact"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0796633c8eaf94ad68e2fb2128544e73
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0796633c8eaf94ad68e2fb2128544e73
+      - code: RV-API-F-000872
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: AnalyzeReplayVisionImpactTool._analyze
+        lines: 2165-2229
+        claim_type: error
+        claim: >-
+          Returns `{"error": "invalid_filters"}` on filter/scanner-type mismatches from `compute_scanner_impact`, and
+          otherwise returns `affected_sessions`, `affected_users`, `sessions_without_user`, and `window_days`.
+        quote: 'return str(exc), {"error": "invalid_filters"}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4ea254be44b3918c131e510beeb21108
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4ea254be44b3918c131e510beeb21108
+      - code: RV-API-F-000873
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: AnalyzeReplayVisionImpactTool._analyze
+        lines: 2165-2229
+        claim_type: guard
+        claim: >-
+          Requires `"editor"` access on the scanner when `create_cohort` is `True` (or `"viewer"` otherwise) and
+          `can_read_targeted_experiment`, returning `{"error": "not_found"}` if missing or unauthorized.
+        quote: scanner = self._scanner_for(scanner_id, "editor" if create_cohort else "viewer")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4ea254be44b3918c131e510beeb21108
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4ea254be44b3918c131e510beeb21108
+      - code: RV-API-F-000874
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: AnalyzeReplayVisionImpactTool._analyze
+        lines: 2165-2229
+        claim_type: guard
+        claim: >-
+          Requires `"editor"` access on the `"cohort"` resource to create a cohort, adding `cohort_id` and
+          `cohort_members` to the artifact when created.
+        quote: 'if not self.user_access_control.check_access_level_for_resource("cohort", required_level="editor"):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4ea254be44b3918c131e510beeb21108
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4ea254be44b3918c131e510beeb21108
+      - code: RV-API-F-000875
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: AnalyzeReplayVisionImpactTool._arun_impl
+        lines: 2153-2163
+        claim_type: default
+        claim: >-
+          Defaults `window_days` to `30` and `create_cohort` to `False`, with optional `verdict`, `tag`, `min_score`,
+          and `max_score` filters.
+        quote: 'window_days: int = 30,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-664df3a747d5cf108431066fd658f0fe
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-664df3a747d5cf108431066fd658f0fe
+      - code: RV-API-F-000877
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CompareReplayVisionVariantsTool
+        lines: 313-322
+        claim_type: fact
+        claim: >-
+          The compare_replay_vision_variants tool compares experiment scanner variants without confirmation
+          (needs_confirmation = False).
+        quote: '    name: str = "compare_replay_vision_variants"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5f7e0addf2f0b3273f5a11492c1ce32c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5f7e0addf2f0b3273f5a11492c1ce32c
+      - code: RV-API-F-000878
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CompareReplayVisionVariantsTool
+        lines: 313-322
+        claim_type: guard
+        claim: compare_replay_vision_variants requires session_recording viewer access.
+        quote: '        return [("session_recording", "viewer")]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5f7e0addf2f0b3273f5a11492c1ce32c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5f7e0addf2f0b3273f5a11492c1ce32c
+      - code: RV-API-F-000879
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CompareReplayVisionVariantsTool._arun_impl
+        lines: 324-335
+        claim_type: error
+        claim: >-
+          Comparing variants without a `scanner_id` argument or `scanner_id` in context returns an `invalid_context`
+          error; unexpected failures return `fetch_failed`.
+        quote: 'return "No scanner specified. Please provide a scanner_id.", {"error": "invalid_context"}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a57836a799bd192e07eecbacc1e6022d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a57836a799bd192e07eecbacc1e6022d
+      - code: RV-API-F-000880
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CompareReplayVisionVariantsTool._compare
+        lines: 337-421
+        claim_type: branch
+        claim: >-
+          In a child environment (`parent_team_id` differs from `team.id`), variant comparison omits scout analysis and
+          directs the user to the scanner's Variants tab.
+        quote: '"This environment''s variant analysis is on the scanner''s Variants tab. Ask the user to open it there."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bdf7a7cadc93a8c7fbfcb3b47f285d39
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bdf7a7cadc93a8c7fbfcb3b47f285d39
+      - code: RV-API-F-000881
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CompareReplayVisionVariantsTool._compare
+        lines: 337-421
+        claim_type: branch
+        claim: >-
+          When no variant analysis scout is configured or no analysis exists for the current scanner version, variant
+          comparison directs the user to the scanner's Scouts tab or notes that the scout runs on its schedule.
+        quote: '"This scanner has no variant analysis scout, so there is no comparison of what users do. "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bdf7a7cadc93a8c7fbfcb3b47f285d39
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bdf7a7cadc93a8c7fbfcb3b47f285d39
+      - code: RV-API-F-000883
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CompareReplayVisionVariantsTool._compare
+        lines: 337-421
+        claim_type: port
+        claim: >-
+          Variant comparison returns `scanner_id`, `variant_count`, and `has_analysis`, along with per-variant counts,
+          median session duration, sampling rate, and (when current) variant themes and differences.
+        quote: '"has_analysis": analysis is not None and analysis.current,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bdf7a7cadc93a8c7fbfcb3b47f285d39
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bdf7a7cadc93a8c7fbfcb3b47f285d39
+      - code: RV-API-F-000884
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CompareVariantsArgs
+        lines: 306-310
+        claim_type: input
+        claim: >-
+          CompareVariantsArgs accepts an optional scanner_id (str | None, default None) when not already available from
+          context.
+        quote: '    scanner_id: str | None = Field('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-db4814f325e5d2f5109ad222e3f0a767
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-db4814f325e5d2f5109ad222e3f0a767
+      - code: RV-API-F-000888
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CreateReplayVisionScannerTool
+        lines: 1448-1459
+        claim_type: guard
+        claim: >-
+          create_replay_vision_scanner is treated as a dangerous operation requiring confirmation only when enabled is
+          True.
+        quote: '        return enabled is True'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a0bcf0a9f6536976c30cb8b047f4c41b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a0bcf0a9f6536976c30cb8b047f4c41b
+      - code: RV-API-F-000889
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CreateReplayVisionScannerTool
+        lines: 1448-1459
+        claim_type: guard
+        claim: create_replay_vision_scanner requires replay_scanner editor and session_recording viewer access.
+        quote: '        return [("replay_scanner", "editor"), ("session_recording", "viewer")]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a0bcf0a9f6536976c30cb8b047f4c41b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a0bcf0a9f6536976c30cb8b047f4c41b
+      - code: RV-API-F-000890
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CreateReplayVisionScannerTool
+        lines: 1448-1459
+        claim_type: port
+        claim: Exposes MaxTool create_replay_vision_scanner using CreateScannerArgs.
+        quote: '    name: str = "create_replay_vision_scanner"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a0bcf0a9f6536976c30cb8b047f4c41b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a0bcf0a9f6536976c30cb8b047f4c41b
+      - code: RV-API-F-000892
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: CreateReplayVisionScannerTool._arun_impl
+        lines: 1481-1513
+        claim_type: guard
+        claim: Requires organization AI data processing consent for creating both enabled and disabled scanners.
+        quote: 'if not await self._consent_given():'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6dd8a3b458d1ab5be1a869050210b514
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6dd8a3b458d1ab5be1a869050210b514
+  - key: sec-programmatic-estimation-and-previews
+    title: Volume estimation, cost previews, and scan widgets
+    kind: api
+    status: stable
+    prereqs:
+      - sec-setup-and-drafting
+      - sec-filters-and-experiment-targeting
+    summary: >-
+      Explains ClickHouse monthly volume estimation, 24-hour exact-estimate backoff, rescaling cached projections when
+      sampling rates change, update confirmation previews for filter edits, and scan widget result limits.
+    procedures:
+      - code: RV-UI-PR-19
+        id: ui-inspect-scanner-cost-forecast
+        surface: ui
+        surface_code: UI
+        goal: Inspect projected monthly credits, observation counts, and per-observation credit costs for a replay scanner.
+        entry: ScannerQuotaForecast ('Estimated cost' card)
+        steps:
+          - text: >-
+              Open the 'Estimated cost' card in ScannerQuotaForecast to view projected monthly credits, the optional USD
+              equivalent (when showUsd is true), observation count, credits_per_observation, and the breakdown tooltip
+              showing spent credits alongside this and other scanners' monthly projections.
+            facts:
+              - RV-UI-F-000828
+          - text: >-
+              Verify the per-observation credit rate by checking the model-name lookup in OBSERVATION_CREDITS_BY_MODEL
+              via creditsFor.
+            facts:
+              - RV-UI-F-001007
+        facts:
+          - RV-UI-F-000828
+          - RV-UI-F-001007
+      - code: RV-API-PR-43
+        id: api-estimate-scanner-volume
+        surface: api
+        surface_code: API
+        goal: >-
+          Estimate monthly scanner session volume in ClickHouse with timeout budgets, caching, and sampling-rate
+          rescaling.
+        entry: products/replay_vision/backend/queries/scanner_volume_estimate.py#estimate_scanner_session_volume
+        steps:
+          - text: >-
+              Construct an EstimateBudget with required keyword-only max_execution_seconds and scan_window_days (default
+              ESTIMATE_WINDOW_DAYS = 30 days, or BATCH_ESTIMATE_BUDGET with max_execution_seconds=30 and
+              scan_window_days=7) plus optional unsampled_scan_window_days, sampled_only, and result_cache_seconds.
+            facts:
+              - RV-API-F-001317
+              - RV-API-F-001323
+              - RV-API-F-001324
+              - RV-API-F-001325
+          - text: >-
+              Run the volume estimate with 0.5 of the timeout budget allocated to an exact count capped at 200 GiB
+              (EXACT_ESTIMATE_MAX_BYTES); on exact-attempt limit or failure, skip exact retries for 24 hours
+              (EXACT_ESTIMATE_SKIP_TTL_SECONDS) and fall back to 0.1 event sampling unless filters combine with OR
+              (_combines_with_or).
+            facts:
+              - RV-API-F-001314
+              - RV-API-F-001315
+              - RV-API-F-001320
+              - RV-API-F-001326
+              - RV-API-F-001327
+          - text: >-
+              Cache ScannerVolumeEstimate results per filter key and user.pk for result_cache_seconds, back off failed
+              estimate retries for 1 hour (ESTIMATE_RETRY_BACKOFF), and treat estimates as stale after 72 hours for
+              enabled scanners (ESTIMATE_STALE_AFTER) or 7 days for disabled scanners (DISABLED_ESTIMATE_STALE_AFTER).
+            facts:
+              - RV-API-F-001318
+              - RV-API-F-001319
+              - RV-API-F-001321
+              - RV-API-F-001322
+          - text: >-
+              When sampling rate changes on a fresh estimate with non-zero scanner.sampling_rate, rescale
+              estimated_monthly_observations by rate / scanner.sampling_rate via
+              EstimateReplayVisionScannerTool._cached_projection without querying ClickHouse, and handle null
+              sampling_rate and estimated_monthly_observations in DraftScannerResponseSerializer if estimation fails.
+            facts:
+              - RV-API-F-000333
+              - RV-API-F-000922
+        facts:
+          - RV-API-F-001317
+          - RV-API-F-001323
+          - RV-API-F-001324
+          - RV-API-F-001325
+          - RV-API-F-001314
+          - RV-API-F-001315
+          - RV-API-F-001320
+          - RV-API-F-001326
+          - RV-API-F-001327
+          - RV-API-F-001318
+          - RV-API-F-001319
+          - RV-API-F-001321
+          - RV-API-F-001322
+          - RV-API-F-000333
+          - RV-API-F-000922
+      - code: RV-API-PR-44
+        id: api-preview-matches-and-action-volume
+        surface: api
+        surface_code: API
+        goal: Preview recent matching recordings, query action session volumes, and compute configuration fingerprints.
+        entry: products/replay_vision/backend/queries/scanner_volume_estimate.py#has_recent_matching_recording
+        steps:
+          - text: >-
+              Call has_recent_matching_recording (default PREVIEW_ESTIMATE_BUDGET) to fetch up to 1,000 recent eligible
+              recordings (_MATCH_CHECK_ROWS) and filter out negative-filter exclusions with
+              ScannerMatchCheckExcludedSessions.
+            facts:
+              - RV-API-F-001316
+              - RV-API-F-001329
+          - text: >-
+              Handle MatchCheckIncomplete when all fetched rows are excluded and has_more_recording is true, as well as
+              TimeoutError when the execution deadline is exhausted.
+            facts:
+              - RV-API-F-001328
+          - text: >-
+              Run recent_action_sessions against events with timeout_overflow_mode='throw', a 7-day lookback window
+              (_ACTION_WINDOW_DAYS), and a 5-second max execution time (_ACTION_QUERY_MAX_EXECUTION_SECONDS) to retrieve
+              distinct $session_id counts per action.
+            facts:
+              - RV-API-F-001235
+              - RV-API-F-001236
+              - RV-API-F-001237
+          - text: >-
+              Generate deterministic SHA-256 hashes via config_fingerprint(payload, length=None), using 16 hex
+              characters (SCHEDULE_FINGERPRINT_LENGTH = 16) for Temporal schedule change detection and the full digest
+              for inline scan keys.
+            facts:
+              - RV-API-F-000756
+              - RV-API-F-000757
+              - RV-API-F-000758
+        facts:
+          - RV-API-F-001316
+          - RV-API-F-001329
+          - RV-API-F-001328
+          - RV-API-F-001235
+          - RV-API-F-001236
+          - RV-API-F-001237
+          - RV-API-F-000756
+          - RV-API-F-000757
+          - RV-API-F-000758
+      - code: RV-MCP-PR-18
+        id: mcp-list-scanner-cost-estimates
+        surface: mcp
+        surface_code: MCP
+        goal: List replay vision scanners with their estimated monthly credits and per-observation credit rates.
+        entry: vision-scanners-list
+        steps:
+          - text: >-
+              Invoke vision-scanners-list to retrieve all replay vision scanners in the current project along with
+              enabled state, sampling settings, last_swept_at, credits_per_observation, estimated_monthly_credits, and
+              credits_this_month.
+            facts:
+              - RV-MCP-F-000118
+        facts:
+          - RV-MCP-F-000118
+    unsupported_surfaces: []
+    refs:
+      - code: RV-MCP-F-000118
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-list
+        lines: 820-843
+        claim_type: schema
+        claim: >-
+          Lists all replay vision scanners in the current project with configuration, enabled state, sampling settings,
+          `last_swept_at`, `credits_per_observation`, `estimated_monthly_credits`, and `credits_this_month`.
+        quote: (`credits_per_observation`, `estimated_monthly_credits`, `credits_this_month`).
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cca1a45e07ca9147101d40c4ae4c8458
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cca1a45e07ca9147101d40c4ae4c8458
+      - code: RV-UI-F-000828
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerQuotaForecast.tsx
+        symbol: ScannerQuotaForecast
+        lines: 27-233
+        claim_type: fact
+        claim: >-
+          The 'Estimated cost' card shows projected monthly credits, optional USD equivalent when showUsd is true,
+          observation count, credits_per_observation, and a breakdown tooltip with spent credits, this/other scanner
+          monthly projections, active backfill credits, monthly limit, startupCapCredits (when showStartupCapLine is
+          true), and resetsOn.
+        quote: <LemonLabel>Estimated cost</LemonLabel>
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e6a0fab81eb719bab3a39b4520b4f2e2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e6a0fab81eb719bab3a39b4520b4f2e2
+      - code: RV-UI-F-001007
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/draftChanges.ts
+        symbol: creditsFor
+        lines: 56-58
+        claim_type: fact
+        claim: Per-observation credit cost is looked up by model name from `OBSERVATION_CREDITS_BY_MODEL`.
+        quote: return OBSERVATION_CREDITS_BY_MODEL[model as keyof typeof OBSERVATION_CREDITS_BY_MODEL]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1b5b41b3495633c9f8a1e2f39db5cc36
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1b5b41b3495633c9f8a1e2f39db5cc36
+      - code: RV-API-F-000333
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: DraftScannerResponseSerializer
+        lines: 2517-2578
+        claim_type: branch
+        claim: When costing estimation fails, `sampling_rate` and `estimated_monthly_observations` are returned as `null`.
+        quote: '            "exceeds the budget. Null whenever `sampling_rate` is."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-459fa2e3a08860a7adf12e64c08d0be6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-459fa2e3a08860a7adf12e64c08d0be6
+      - code: RV-API-F-000756
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/fingerprint.py
+        symbol: <module>
+        lines: 1-14
+        claim_type: fact
+        claim: >-
+          Schedule fingerprints use 16 hex characters for change detection on live Temporal schedules, while inline scan
+          keys use the full digest to avoid merging distinct questions.
+        quote: costs one skipped reconcile and 16 hex is plenty. An inline scan's key is an identity, so a collision
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1b5b773450ca73f8722a7818afbf3e85
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1b5b773450ca73f8722a7818afbf3e85
+      - code: RV-API-F-000757
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/fingerprint.py
+        symbol: config_fingerprint
+        lines: 20-23
+        claim_type: fact
+        claim: >-
+          `config_fingerprint(payload, length=None)` canonicalizes `payload or {}` via sorted compact JSON
+          (`separators=(",", ":")`) and returns the full SHA-256 hex digest or its first `length` characters.
+        quote: canonical = json.dumps(payload or {}, sort_keys=True, separators=(",", ":"))
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5adf19fd2a27db25a8f9d9c0e88240c6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5adf19fd2a27db25a8f9d9c0e88240c6
+      - code: RV-API-F-000758
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/fingerprint.py
+        symbol: SCHEDULE_FINGERPRINT_LENGTH
+        lines: 17-17
+        claim_type: limit
+        claim: Temporal schedule fingerprints are truncated to 16 hex characters (`SCHEDULE_FINGERPRINT_LENGTH = 16`).
+        quote: SCHEDULE_FINGERPRINT_LENGTH = 16
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1580e9b14831e51b92ef1866bc52c2d8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1580e9b14831e51b92ef1866bc52c2d8
+      - code: RV-API-F-000922
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: EstimateReplayVisionScannerTool._cached_projection
+        lines: 1951-1962
+        claim_type: branch
+        claim: >-
+          Reuses and rescales `estimated_monthly_observations` by `rate / scanner.sampling_rate` without querying
+          ClickHouse when `_estimate_is_fresh(scanner)` is true and `scanner.sampling_rate` is non-zero.
+        quote: return round(scanner.estimated_monthly_observations * rate / scanner.sampling_rate)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dc6ba1c9eacad0ba821a443f824585c7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dc6ba1c9eacad0ba821a443f824585c7
+      - code: RV-API-F-001235
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/action_volume.py
+        symbol: _ACTION_QUERY_MAX_EXECUTION_SECONDS
+        lines: 18-18
+        claim_type: limit
+        claim: Action session volume queries enforce a 5-second max execution time.
+        quote: _ACTION_QUERY_MAX_EXECUTION_SECONDS = 5
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-586bc1babd1d5b7cfb51824da89c1c5d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-586bc1babd1d5b7cfb51824da89c1c5d
+      - code: RV-API-F-001236
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/action_volume.py
+        symbol: _ACTION_WINDOW_DAYS
+        lines: 16-16
+        claim_type: default
+        claim: Action session volume queries default to a 7-day lookback window.
+        quote: _ACTION_WINDOW_DAYS = 7
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4c46e5ca87d2bb5d213a5e34c1ca90bf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4c46e5ca87d2bb5d213a5e34c1ca90bf
+      - code: RV-API-F-001237
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/action_volume.py
+        symbol: recent_action_sessions
+        lines: 26-92
+        claim_type: port
+        claim: >-
+          recent_action_sessions runs ReplayVisionActionVolumeQuery against events with timeout_overflow_mode='throw',
+          returning distinct $session_id counts per action (0 if none fired, omitted if unreadable or uncompilable) and
+          raising on query failure.
+        quote: query_type="ReplayVisionActionVolumeQuery",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fe20cb7b1f6681d098c15377ceaf4a25
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fe20cb7b1f6681d098c15377ceaf4a25
+      - code: RV-API-F-001314
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_volume_estimate.py
+        symbol: _ESTIMATE_EVENTS_SAMPLE_FACTOR
+        lines: 39-39
+        claim_type: default
+        claim: Uses an events sample factor of 0.1 for sampled scanner volume estimates.
+        quote: _ESTIMATE_EVENTS_SAMPLE_FACTOR = 0.1
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6d9ec0775e7a9837782f5249ec7cff91
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6d9ec0775e7a9837782f5249ec7cff91
+      - code: RV-API-F-001315
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_volume_estimate.py
+        symbol: _EXACT_ATTEMPT_BUDGET_FRACTION
+        lines: 40-40
+        claim_type: limit
+        claim: >-
+          Allocates 0.5 of the execution timeout budget to the exact count attempt before falling back to sampled
+          estimation.
+        quote: _EXACT_ATTEMPT_BUDGET_FRACTION = 0.5
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c4e2992e85802f229453f7d50f85c397
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c4e2992e85802f229453f7d50f85c397
+      - code: RV-API-F-001316
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_volume_estimate.py
+        symbol: _MATCH_CHECK_ROWS
+        lines: 117-117
+        claim_type: limit
+        claim: Recent matching recording checks inspect up to 1,000 rows in a single batch.
+        quote: _MATCH_CHECK_ROWS = 1_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-eabcf081d596305b4b197534b83ac32f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-eabcf081d596305b4b197534b83ac32f
+      - code: RV-API-F-001317
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_volume_estimate.py
+        symbol: BATCH_ESTIMATE_BUDGET
+        lines: 72-72
+        claim_type: limit
+        claim: BATCH_ESTIMATE_BUDGET allows max_execution_seconds=30 over scan_window_days=7.
+        quote: BATCH_ESTIMATE_BUDGET = EstimateBudget(max_execution_seconds=30, scan_window_days=7)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c65a0302e9c95768a6817d6d687ccd0c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c65a0302e9c95768a6817d6d687ccd0c
+      - code: RV-API-F-001318
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_volume_estimate.py
+        symbol: DISABLED_ESTIMATE_STALE_AFTER
+        lines: 99-99
+        claim_type: limit
+        claim: Marks disabled scanner volume estimates as stale after 7 days.
+        quote: DISABLED_ESTIMATE_STALE_AFTER = dt.timedelta(days=7)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2e654428aac691ca295e51c80721309c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2e654428aac691ca295e51c80721309c
+      - code: RV-API-F-001319
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_volume_estimate.py
+        symbol: ESTIMATE_RETRY_BACKOFF
+        lines: 96-96
+        claim_type: limit
+        claim: Backs off retrying failed scanner volume estimates for 1 hour.
+        quote: ESTIMATE_RETRY_BACKOFF = dt.timedelta(hours=1)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1b347f8db7bb94ad8ff07a6245897e4a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1b347f8db7bb94ad8ff07a6245897e4a
+      - code: RV-API-F-001320
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_volume_estimate.py
+        symbol: estimate_scanner_session_volume
+        lines: 195-242
+        claim_type: branch
+        claim: >-
+          Disables 0.1 event sampling when the query combines filters with OR (_combines_with_or), using
+          budget.window_days(unsampled=...) instead.
+        quote: '    sample_factor = None if unsampled else _ESTIMATE_EVENTS_SAMPLE_FACTOR'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f9b316ee0238f7d2a320a8602f2b127e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f9b316ee0238f7d2a320a8602f2b127e
+      - code: RV-API-F-001321
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_volume_estimate.py
+        symbol: estimate_scanner_session_volume
+        lines: 195-242
+        claim_type: storage
+        claim: >-
+          Caches ScannerVolumeEstimate results per filter key and user.pk for budget.result_cache_seconds when
+          result_cache_seconds is non-zero.
+        quote: '        safe_cache_set(result_key, dataclasses.asdict(estimate), budget.result_cache_seconds)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f9b316ee0238f7d2a320a8602f2b127e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f9b316ee0238f7d2a320a8602f2b127e
+      - code: RV-API-F-001322
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_volume_estimate.py
+        symbol: ESTIMATE_STALE_AFTER
+        lines: 93-93
+        claim_type: limit
+        claim: Marks enabled scanner volume estimates as stale after 72 hours.
+        quote: ESTIMATE_STALE_AFTER = dt.timedelta(hours=72)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1e25daf3f7f6d9a112153b5ff60b9342
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1e25daf3f7f6d9a112153b5ff60b9342
+      - code: RV-API-F-001323
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_volume_estimate.py
+        symbol: ESTIMATE_WINDOW_DAYS
+        lines: 37-37
+        claim_type: default
+        claim: Sets ESTIMATE_WINDOW_DAYS to ESTIMATE_MONTH_DAYS (30 days).
+        quote: ESTIMATE_WINDOW_DAYS = ESTIMATE_MONTH_DAYS
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f0b424fe63fda621d80f5fc934a3d42c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f0b424fe63fda621d80f5fc934a3d42c
+      - code: RV-API-F-001324
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_volume_estimate.py
+        symbol: EstimateBudget
+        lines: 43-68
+        claim_type: branch
+        claim: >-
+          EstimateBudget.window_days(*, unsampled) returns unsampled_scan_window_days when unsampled is True and
+          unsampled_scan_window_days is set; otherwise it returns scan_window_days.
+        quote: '    def window_days(self, *, unsampled: bool) -> int:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8da133fe1e5e0337ef9b6d6e16dd1ce9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8da133fe1e5e0337ef9b6d6e16dd1ce9
+      - code: RV-API-F-001325
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_volume_estimate.py
+        symbol: EstimateBudget
+        lines: 43-68
+        claim_type: schema
+        claim: >-
+          EstimateBudget requires keyword-only fields max_execution_seconds (int) and scan_window_days (int), with
+          optional defaults unsampled_scan_window_days=None, sampled_only=False, and result_cache_seconds=0.
+        quote: '    unsampled_scan_window_days: int | None = None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8da133fe1e5e0337ef9b6d6e16dd1ce9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8da133fe1e5e0337ef9b6d6e16dd1ce9
+      - code: RV-API-F-001326
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_volume_estimate.py
+        symbol: EXACT_ESTIMATE_MAX_BYTES
+        lines: 85-85
+        claim_type: limit
+        claim: Caps exact volume estimate scans at 200 * 1024**3 bytes (200 GiB).
+        quote: EXACT_ESTIMATE_MAX_BYTES = 200 * 1024**3
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5c7f8c1cf6feea541a75daf9d882ca77
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5c7f8c1cf6feea541a75daf9d882ca77
+      - code: RV-API-F-001327
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_volume_estimate.py
+        symbol: EXACT_ESTIMATE_SKIP_TTL_SECONDS
+        lines: 88-88
+        claim_type: limit
+        claim: Skips exact volume estimate retries for 24 * 3600 seconds (24 hours) after an exact-attempt limit or failure.
+        quote: EXACT_ESTIMATE_SKIP_TTL_SECONDS = 24 * 3600
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7e5d0a9217db60ac1e2db518ddfd411a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7e5d0a9217db60ac1e2db518ddfd411a
+      - code: RV-API-F-001328
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_volume_estimate.py
+        symbol: has_recent_matching_recording
+        lines: 129-192
+        claim_type: error
+        claim: >-
+          Raises MatchCheckIncomplete if all fetched rows are excluded and has_more_recording is true, or TimeoutError
+          if the execution deadline is exhausted.
+        quote: '    if page.has_more_recording:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4b744eb44c67f7428a044f6ae846baff
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4b744eb44c67f7428a044f6ae846baff
+      - code: RV-API-F-001329
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_volume_estimate.py
+        symbol: has_recent_matching_recording
+        lines: 129-192
+        claim_type: port
+        claim: >-
+          Queries up to 1,000 recent eligible recordings within budget (default PREVIEW_ESTIMATE_BUDGET) and runs
+          ScannerMatchCheckExcludedSessions to filter negative-filter exclusions.
+        quote: '            query_type="ScannerMatchCheckExcludedSessions",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4b744eb44c67f7428a044f6ae846baff
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4b744eb44c67f7428a044f6ae846baff

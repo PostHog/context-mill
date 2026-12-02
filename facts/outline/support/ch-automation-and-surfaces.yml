@@ -1,0 +1,2342 @@
+key: ch-automation-and-surfaces
+title: Workflows, MCP & Internal Triage Surfaces
+status: stable
+prereqs:
+  - ch-widget-and-sdk
+  - ch-external-channels
+  - ch-inbox-and-triage
+intro: >-
+  Extend ticket triage beyond the web inbox with event-driven Support workflows, MCP server tools for AI coding agents,
+  and internal Slack unfurling and channel summaries.
+sections:
+  - key: sec-workflows-and-automation
+    title: Support workflows, automated tagging & replies
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-widget-configuration
+      - sec-ticket-lifecycle-and-sla
+    summary: >-
+      Trigger automated workflows on ticket events to apply tags, route or update tickets, and post replay-safe
+      Workflow-authored replies using dispatch keys.
+    procedures:
+      - code: SUP-UI-PR-18
+        id: ui-configure-workflow-tags-and-inspect-activity
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Configure workflow ticket tag inputs and inspect workflow-triggered activity and agent thread entries in the
+          PostHog ticket UI.
+        entry: CyclotronJobInputTicketTags and ticket thread activity view
+        steps:
+          - text: >-
+              Configure ticket tags in the workflow input using CyclotronJobInputTicketTags, which defaults tags to an
+              empty array [] when the value is null or undefined.
+            facts:
+              - SUP-UI-F-000566
+          - text: >-
+              Inspect workflow-driven ticket changes in the activity log via ticketActivityDescriber, which attributes
+              changes to WorkflowActivityLink resolved by job_id when detail.trigger.job_type is 'hog_flow'.
+            facts:
+              - SUP-UI-F-000011
+          - text: >-
+              Review thread messages and automated reports in the ticket view, where chatMessages resolves author
+              display names (falling back to 'Support' or 'PostHog Assistant' for author_type 'AI') and
+              ThreadReportEntry displays AI investigation reports under 'Self-driving' ('PostHog agent') with an
+              'Internal' badge.
+            facts:
+              - SUP-UI-F-000936
+              - SUP-UI-F-000988
+        facts:
+          - SUP-UI-F-000566
+          - SUP-UI-F-000011
+          - SUP-UI-F-000936
+          - SUP-UI-F-000988
+      - code: SUP-API-PR-38
+        id: api-execute-internal-workflow-ticket-actions
+        surface: api
+        surface_code: API
+        goal: Fetch, update, and post replay-safe workflow-authored replies on a ticket using the internal ticket endpoints.
+        entry: GET/PATCH/POST /api/projects/<team_id>/internal/conversations/tickets/<ticket_id>
+        steps:
+          - text: >-
+              Authenticate internal requests (mounted under /api/projects/<team_id>/internal/, not exposed to public
+              ingress) with a scoped service JWT for CONVERSATIONS_TICKETS_PURPOSE (audience
+              PosthogJwtAudience.CONVERSATIONS_TICKETS, setting CONVERSATIONS_TICKETS_JWT_SECRETS), and send
+              X-PostHog-Hog-Flow-Id as a valid UUID so workflow_trigger_from_request records a hog_flow activity
+              Trigger.
+            facts:
+              - SUP-API-F-000272
+              - SUP-API-F-000273
+              - SUP-API-F-000274
+              - SUP-API-F-000457
+              - SUP-API-F-000473
+          - text: >-
+              Call GET /api/projects/<team_id>/internal/conversations/tickets/<ticket_id> via InternalTicketView.get
+              (optionally passing first_customer_message_max_bytes) to fetch ticket data before applying workflow
+              updates.
+            facts:
+              - SUP-API-F-000277
+              - SUP-API-F-000279
+          - text: >-
+              Call PATCH /api/projects/<team_id>/internal/conversations/tickets/<ticket_id> via InternalTicketView.patch
+              to update status (new, open, pending, on_hold, resolved), priority (low, medium, high, critical, or null),
+              sla_due_at, or up to MAX_TAGS_ADDED_PER_UPDATE (100) new tags per request.
+            facts:
+              - SUP-API-F-000276
+              - SUP-API-F-000598
+              - SUP-API-F-000911
+              - SUP-API-F-000915
+              - SUP-API-F-000566
+          - text: >-
+              Call POST /api/projects/<team_id>/internal/conversations/tickets/<ticket_id> (InternalTicketView.post)
+              with message, is_private, and idempotency_key so handle_ticket_message creates a WORKFLOW_AUTHOR_TYPE
+              (WORKFLOW_AUTHOR_NAME) comment and returns 200 OK or 201 Created with {"id": comment.id, "is_private":
+              is_private}.
+            facts:
+              - SUP-API-F-000281
+              - SUP-API-F-000448
+        facts:
+          - SUP-API-F-000272
+          - SUP-API-F-000273
+          - SUP-API-F-000274
+          - SUP-API-F-000457
+          - SUP-API-F-000473
+          - SUP-API-F-000277
+          - SUP-API-F-000279
+          - SUP-API-F-000276
+          - SUP-API-F-000598
+          - SUP-API-F-000911
+          - SUP-API-F-000915
+          - SUP-API-F-000566
+          - SUP-API-F-000281
+          - SUP-API-F-000448
+      - code: SUP-API-PR-39
+        id: api-post-automated-updates-and-notes
+        surface: api
+        surface_code: API
+        goal: >-
+          Post deduplicated automated Slack updates or private internal notes on tickets and account for workflow
+          message visibility and analytics.
+        entry: products/conversations/backend/facade/api.py#post_ticket_automated_update and post_ticket_internal_note
+        steps:
+          - text: >-
+              Call post_ticket_automated_update with a dedupe_key to post public_content (is_private=False,
+              internal_channel_only=True) on a Channel.SLACK ticket when slack_channel_id, slack_thread_ts, and
+              automated_update_slack_channel_ids allow it; duplicate calls with an existing automated_update_key return
+              None without writing.
+            facts:
+              - SUP-API-F-000831
+              - SUP-API-F-000832
+              - SUP-API-F-000907
+          - text: >-
+              Call post_ticket_internal_note with dedupe_key (internal_note_key) to create a private Comment
+              (scope="conversations_ticket", author_type="AI", is_private=True) and return the new comment ID as a
+              string.
+            facts:
+              - SUP-API-F-000834
+          - text: >-
+              Expect WidgetMessagesView.get to exclude private messages (item_context.is_private=True) and map
+              WORKFLOW_AUTHOR_TYPE to 'support' in widget responses, while update_ticket_on_message.do_update excludes
+              WORKFLOW_AUTHOR_TYPE from $conversation_message_sent events.
+            facts:
+              - SUP-API-F-000713
+              - SUP-API-F-001453
+        facts:
+          - SUP-API-F-000831
+          - SUP-API-F-000832
+          - SUP-API-F-000907
+          - SUP-API-F-000834
+          - SUP-API-F-000713
+          - SUP-API-F-001453
+      - code: SUP-MCP-PR-04
+        id: mcp-compose-ticket
+        surface: mcp
+        surface_code: MCP
+        goal: Create and send a new support ticket message using PostHog MCP.
+        entry: MCP tool conversations-tickets-compose-create
+        steps:
+          - text: >-
+              Invoke conversations-tickets-compose-create (calling POST
+              /api/projects/{project_id}/conversations/tickets/compose/) with optional body fields recipient_email,
+              recipient_distinct_id, email_subject, email_config_id, and message.
+            facts:
+              - SUP-MCP-F-000054
+        facts:
+          - SUP-MCP-F-000054
+      - code: SUP-WEB-PR-05
+        id: web-render-automated-and-workflow-messages
+        surface: sdk:web
+        surface_code: WEB
+        goal: >-
+          Configure the default widget greeting message and render incoming workflow or automated messages in the web
+          widget.
+        entry: ConversationsWidget and Message type in packages/browser/src/posthog-conversations-types.ts
+        steps:
+          - text: >-
+              Set config.greetingText (defaulting to 'Hi! How can we help?') so ConversationsWidget._addGreetingMessage
+              creates the initial greeting with id: 'greeting', author_type: 'AI', author_name: 'Support', and
+              is_private: false.
+            facts:
+              - SUP-WEB-F-000018
+          - text: >-
+              Render Message items using rich_content (TipTapDoc, preferred for rendering) with plain-text fallback
+              content, displaying author_type, optional author_name, and ISO timestamp created_at while respecting
+              is_private.
+            facts:
+              - SUP-WEB-F-000297
+        facts:
+          - SUP-WEB-F-000018
+          - SUP-WEB-F-000297
+    unsupported_surfaces: []
+    refs:
+      - code: SUP-API-F-000081
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestFormatConversation.test_author_labels
+        lines: 66-81
+        claim_type: fact
+        claim: >-
+          format_conversation labels messages by author_type and is_private as [Customer], [Support], [Support (private
+          note)], [AI assistant], and [AI (private note)].
+        quote: '            ("human_private", {"author_type": "team", "is_private": True}, "[Support (private note)]: hi"),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-67f5152465d422bb50cb58aa41abf399
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-67f5152465d422bb50cb58aa41abf399
+      - code: SUP-API-F-000276
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/internal.py
+        symbol: InternalTicketView
+        lines: 47-58
+        claim_type: port
+        claim: >-
+          InternalTicketView handles PATCH /api/projects/<team_id>/internal/conversations/tickets/<ticket_id> to update
+          ticket fields.
+        quote: '    PATCH /api/projects/<team_id>/internal/conversations/tickets/<ticket_id> — Update ticket fields'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3a3049ab5b690372914395a92a5ef6d2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3a3049ab5b690372914395a92a5ef6d2
+      - code: SUP-API-F-000277
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/internal.py
+        symbol: InternalTicketView
+        lines: 47-58
+        claim_type: port
+        claim: >-
+          InternalTicketView handles GET /api/projects/<team_id>/internal/conversations/tickets/<ticket_id> to fetch
+          ticket data.
+        quote: '    GET /api/projects/<team_id>/internal/conversations/tickets/<ticket_id> — Fetch ticket data'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3a3049ab5b690372914395a92a5ef6d2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3a3049ab5b690372914395a92a5ef6d2
+      - code: SUP-API-F-000282
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: <module>
+        lines: 1-35
+        claim_type: guard
+        claim: >-
+          Pylon historical import API endpoints require `IsConversationsAdmin`, resolve Pylon credentials, manage
+          `PylonImportJob` records, and start Temporal import workflows via `start_pylon_import_workflow`.
+        quote: '"""Pylon historical import API for Conversations settings."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9e682caa04995aed3cdd65543ec86dde
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9e682caa04995aed3cdd65543ec86dde
+      - code: SUP-API-F-000598
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketSerializer.Meta.extra_kwargs
+        lines: 564-595
+        claim_type: schema
+        claim: >-
+          Ticket status supports new, open, pending, on_hold, or resolved; priority supports low, medium, high,
+          critical, or null if unset; sla_due_at is an SLA deadline set via workflows (null means no SLA).
+        quote: '            "status": {"help_text": "Ticket status: new, open, pending, on_hold, or resolved"},'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2950ffb66f0c3336ea7c1bfd6ebc152b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2950ffb66f0c3336ea7c1bfd6ebc152b
+      - code: SUP-API-F-000632
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketViewSet._serialize_message
+        lines: 1693-1736
+        claim_type: fact
+        claim: >-
+          Message author_name resolves in order: created_by full name or email; "PostHog Assistant" for author_type
+          "AI"; per-message context identity (author_name, author_email, slack_author_name, teams_author_name,
+          teams_author_email, github_login, email_from_name); ticket anonymous_traits name/email or "Customer" for
+          customers; otherwise "Support".
+        quote: author_name = "PostHog Assistant"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-200605f107af75fe67ec41cac89a5669
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-200605f107af75fe67ec41cac89a5669
+      - code: SUP-API-F-000713
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/widget.py
+        symbol: WidgetMessagesView.get
+        lines: 602-728
+        claim_type: fact
+        claim: >-
+          WidgetMessagesView.get excludes private messages (item_context.is_private=True), maps WORKFLOW_AUTHOR_TYPE to
+          'support', and resolves author_name from created_by (first_name or email), customer anonymous_traits ('name',
+          'email', or 'You'), 'PostHog Assistant' for 'AI', or 'Support'.
+        quote: 'if author_type == WORKFLOW_AUTHOR_TYPE:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c5a9814ca0fd7e1f4db418690533829c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c5a9814ca0fd7e1f4db418690533829c
+      - code: SUP-API-F-000781
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/events.py
+        symbol: capture_message_received
+        lines: 750-804
+        claim_type: port
+        claim: >-
+          Emits `$conversation_message_received` with `message_id`, `message_content` truncated to 1000 characters,
+          `author_type="customer"`, and `customer_email_verified` true only when the ticket's email is verified and
+          matches the author identity case-insensitively.
+        quote: event_name="$conversation_message_received",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f3a546569b1a47e19029522554be14aa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f3a546569b1a47e19029522554be14aa
+      - code: SUP-API-F-000911
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/constants.py
+        symbol: Priority
+        lines: 42-46
+        claim_type: schema
+        claim: >-
+          Priority defines ticket priority levels: LOW ("low", "Low"), MEDIUM ("medium", "Medium"), HIGH ("high",
+          "High"), and CRITICAL ("critical", "Critical").
+        quote: 'class Priority(models.TextChoices):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e9a74ecbaf399bf4bf665306fef505de
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e9a74ecbaf399bf4bf665306fef505de
+      - code: SUP-API-F-000914
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/constants.py
+        symbol: TicketMessageType
+        lines: 49-53
+        claim_type: schema
+        claim: >-
+          TicketMessageType defines four ticket message type choices: customer_message ("Customer message"), sent_reply
+          ("Sent reply"), internal_note ("Internal note"), and ai_draft ("AI draft").
+        quote: '    CUSTOMER_MESSAGE = "customer_message", "Customer message"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1cd938e3beb2c62d164f5b4eff797789
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1cd938e3beb2c62d164f5b4eff797789
+      - code: SUP-API-F-000915
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/constants.py
+        symbol: TicketStatus
+        lines: 29-34
+        claim_type: schema
+        claim: >-
+          TicketStatus defines ticket statuses: NEW ("new", "New"), OPEN ("open", "Open"), PENDING ("pending",
+          "Pending"), ON_HOLD ("on_hold", "On hold"), and RESOLVED ("resolved", "Resolved").
+        quote: 'class TicketStatus(models.TextChoices):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-339416ebf43ed1f3c0ef5afa1ca95d3a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-339416ebf43ed1f3c0ef5afa1ca95d3a
+      - code: SUP-API-F-001453
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/signals.py
+        symbol: update_ticket_on_message.do_update
+        lines: 221-327
+        claim_type: port
+        claim: >-
+          Non-private team/AI replies (excluding WORKFLOW_AUTHOR_TYPE) emit $conversation_message_sent via
+          capture_message_sent and internal "support message sent" analytics; customer messages emit
+          capture_message_received and "support message received".
+        quote: '                capture_message_sent(ticket, comment_id, content or "", author=author)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-46ee3798926254238952dc0f908f499c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-46ee3798926254238952dc0f908f499c
+      - code: SUP-API-F-001493
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: handle_support_reaction
+        lines: 1777-1884
+        claim_type: branch
+        claim: >-
+          Reacting with the configured ticket emoji seeds the ticket from the reacted message (requiring non-empty text
+          or files), keys slack_thread_ts on the thread root, and only backfills replies posted after the reacted
+          message.
+        quote: channel_detail=ChannelDetail.SLACK_EMOJI_REACTION,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fa8d88534bce9ba6bb9bdc3875e1fa93
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fa8d88534bce9ba6bb9bdc3875e1fa93
+      - code: SUP-API-F-001986
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/mappers.py
+        symbol: INTERCOM_PRIORITY_MAP
+        lines: 13-19
+        claim_type: schema
+        claim: >-
+          Maps Intercom priorities to Support priorities: `none` -> `None`, `low` -> `Priority.LOW`, `medium` ->
+          `Priority.MEDIUM`, `high` and `urgent` -> `Priority.HIGH`.
+        quote: '"urgent": Priority.HIGH,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0f837fe6233024334d4baf98dfce72c1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0f837fe6233024334d4baf98dfce72c1
+      - code: SUP-API-F-001988
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/mappers.py
+        symbol: map_intercom_author_type
+        lines: 36-50
+        claim_type: branch
+        claim: >-
+          Marks Intercom parts where `part_type` contains `note`, equals `unknown`, or starts with `side_conversation`
+          as private internal comments (`("support", True)`).
+        quote: 'if "note" in kind or kind == "unknown" or kind.startswith("side_conversation"):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-402db16a40db97d85b3bc33213588feb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-402db16a40db97d85b3bc33213588feb
+      - code: SUP-MCP-F-000054
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/conversations.ts
+        symbol: conversationsTicketsComposeCreate
+        lines: 95-132
+        claim_type: port
+        claim: >-
+          MCP tool conversations-tickets-compose-create calls POST
+          /api/projects/{project_id}/conversations/tickets/compose/ with optional body fields recipient_email,
+          recipient_distinct_id, email_subject, email_config_id, message, rich_content, and tags.
+        quote: 'path: `/api/projects/${encodeURIComponent(String(projectId))}/conversations/tickets/compose/`,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d1891500c09fcfefd620354e1de68630
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d1891500c09fcfefd620354e1de68630
+      - code: SUP-UI-F-000011
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/activityDescriber.tsx
+        symbol: ticketActivityDescriber
+        lines: 166-270
+        claim_type: fact
+        claim: >-
+          When detail.trigger.job_type is 'hog_flow' with a job_id, ticketActivityDescriber attributes the change to
+          WorkflowActivityLink resolved by job_id.
+        quote: trigger?.job_type === 'hog_flow' && trigger.job_id ? (
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c4e29bc2bf3cbee0ea1751c8488e6b1f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c4e29bc2bf3cbee0ea1751c8488e6b1f
+      - code: SUP-UI-F-000566
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/TicketTags/CyclotronJobInputTicketTags.tsx
+        symbol: CyclotronJobInputTicketTags
+        lines: 5-7
+        claim_type: default
+        claim: CyclotronJobInputTicketTags defaults tags to an empty array [] when value is null or undefined.
+        quote: '    return <TicketTags tags={value ?? []} onChange={onChange} className="justify-start" />'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9b220ff2be503039658ebcb662f01805
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9b220ff2be503039658ebcb662f01805
+      - code: SUP-UI-F-000936
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/ticket/supportTicketSceneLogic.ts
+        symbol: supportTicketSceneLogic
+        lines: 665-2020
+        claim_type: branch
+        claim: >-
+          chatMessages resolves author display names in precedence order: created_by name/email/'Support', 'PostHog
+          Assistant' when item_context.author_type is 'AI', per-message item_context author fields (author_name,
+          author_email, slack_author_name, teams_author_name, teams_author_email, github_login, email_from_name), ticket
+          person/anonymous_traits name or email for 'customer', and 'Anonymous user' as fallback.
+        quote: '                        displayName = ''PostHog Assistant'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-baa8a45a9430d889f944efa158f82436
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-baa8a45a9430d889f944efa158f82436
+      - code: SUP-UI-F-000988
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/ticket/ThreadReports.tsx
+        symbol: ThreadReportEntry
+        lines: 26-81
+        claim_type: fact
+        claim: >-
+          Ticket thread displays AI investigation reports under the 'Self-driving' ('PostHog agent') label with an
+          'Internal' team-only badge and updated timestamp.
+        quote: <span className="text-sm font-medium text-ai">Self-driving</span>
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-93074abe411e6d23012df719643d7e53
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-93074abe411e6d23012df719643d7e53
+      - code: SUP-WEB-F-000018
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/extensions/conversations/external/components/ConversationsWidget.tsx
+        symbol: ConversationsWidget._addGreetingMessage
+        lines: 171-181
+        claim_type: default
+        claim: >-
+          Creates the greeting message with `id: 'greeting'`, `author_type: 'AI'`, `author_name: 'Support'`,
+          `is_private: false`, and content from `config.greetingText` (defaulting to `'Hi! How can we help?'`).
+        quote: 'content: this.props.config.greetingText || ''Hi! How can we help?'','
+        pin: 6f0a733514454bf78db72a17af611e2df90251ac-259a939ab87766a1a6e25787482bf28e
+        affirmed: 6f0a733514454bf78db72a17af611e2df90251ac-259a939ab87766a1a6e25787482bf28e
+      - code: SUP-WEB-F-000297
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/posthog-conversations-types.ts
+        symbol: Message
+        lines: 43-79
+        claim_type: schema
+        claim: >-
+          Message includes id, plain-text fallback content, optional rich_content (TipTapDoc, preferred for rendering),
+          author_type (MessageAuthorType), optional author_name, ISO timestamp created_at, and is_private (internal note
+          flag not shown to customers).
+        quote: export interface Message {
+        pin: 6f0a733514454bf78db72a17af611e2df90251ac-f0ba749aacb66448d79c6282d11a9e07
+        affirmed: 6f0a733514454bf78db72a17af611e2df90251ac-f0ba749aacb66448d79c6282d11a9e07
+      - code: SUP-API-F-000069
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_suggest.py
+        symbol: TestBuildTicketContext.test_final_reply_ignores_team_and_ai_author_types
+        lines: 315-330
+        claim_type: guard
+        claim: >-
+          Prior ticket final reply selection includes human/support replies and ignores comments with author_type='team'
+          or author_type='AI'.
+        quote: '        assert "AI draft" not in context'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d3c96070852a58a88775c50f2e11e2ef
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d3c96070852a58a88775c50f2e11e2ef
+      - code: SUP-API-F-000272
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/internal.py
+        symbol: <module>
+        lines: 1-35
+        claim_type: guard
+        claim: >-
+          Internal ticket endpoints are mounted under /api/projects/<team_id>/internal/, which Contour ingress does not
+          expose to the public internet.
+        quote: under /api/projects/<team_id>/internal/ in posthog/urls.py, a namespace Contour ingress
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f4a0ad40f1060530dbedfd491d8e57fa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f4a0ad40f1060530dbedfd491d8e57fa
+      - code: SUP-API-F-000273
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/internal.py
+        symbol: CONVERSATIONS_TICKETS_PURPOSE
+        lines: 37-40
+        claim_type: wiring
+        claim: >-
+          Internal ticket endpoints authenticate callers using a scoped service JWT with audience
+          PosthogJwtAudience.CONVERSATIONS_TICKETS and setting CONVERSATIONS_TICKETS_JWT_SECRETS.
+        quote: audience=PosthogJwtAudience.CONVERSATIONS_TICKETS,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-56140e90c7aa284f9eaa0ce4097a39d8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-56140e90c7aa284f9eaa0ce4097a39d8
+      - code: SUP-API-F-000274
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/internal.py
+        symbol: ConversationsTicketJWTAuthentication
+        lines: 43-44
+        claim_type: guard
+        claim: >-
+          ConversationsTicketJWTAuthentication authenticates requests using ScopedServiceJWTAuthentication with purpose
+          CONVERSATIONS_TICKETS_PURPOSE.
+        quote: '    purpose = CONVERSATIONS_TICKETS_PURPOSE'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1855d3119480736c92b11e8ab159d956
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1855d3119480736c92b11e8ab159d956
+      - code: SUP-API-F-000279
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/internal.py
+        symbol: InternalTicketView.get
+        lines: 60-79
+        claim_type: port
+        claim: >-
+          InternalTicketView.get authenticates via scoped service JWT, validates optional
+          first_customer_message_max_bytes via TicketActionGetQuerySerializer when first customer message text is
+          requested (returning 400 on invalid params), and delegates to handle_ticket_get.
+        quote: 'def get(self, request: Request, team_id: str, ticket_id: uuid.UUID) -> Response:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-168d5527b92cd7d5274f27d0e3f567f8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-168d5527b92cd7d5274f27d0e3f567f8
+      - code: SUP-API-F-000281
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/internal.py
+        symbol: InternalTicketView.post
+        lines: 89-102
+        claim_type: port
+        claim: >-
+          InternalTicketView.post handles POST requests using scoped JWT authentication, accepts
+          TicketActionMessageSerializer, and returns 200 OK or 201 Created with TicketActionMessageResponseSerializer.
+        quote: '    def post(self, request: Request, team_id: str, ticket_id: uuid.UUID) -> Response:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cd92f80012f25b9e0b75273b73b8e6e1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cd92f80012f25b9e0b75273b73b8e6e1
+      - code: SUP-API-F-000448
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ticket_actions.py
+        symbol: handle_ticket_message
+        lines: 675-739
+        claim_type: schema
+        claim: >-
+          Creates a workflow comment with `message`, `is_private`, and `idempotency_key`
+          (`author_type=WORKFLOW_AUTHOR_TYPE`, `author_name=WORKFLOW_AUTHOR_NAME`) and returns `{"id": comment.id,
+          "is_private": is_private}`.
+        quote: '        TicketActionMessageResponseSerializer({"id": comment.id, "is_private": is_private}).data,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-03ec0657dbd178012b87e0676b29f175
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-03ec0657dbd178012b87e0676b29f175
+      - code: SUP-API-F-000457
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ticket_actions.py
+        symbol: HOG_FLOW_ID_HEADER
+        lines: 153-153
+        claim_type: input
+        claim: The HTTP header used to attribute ticket action requests to a HogFlow workflow is `X-PostHog-Hog-Flow-Id`.
+        quote: HOG_FLOW_ID_HEADER = "X-PostHog-Hog-Flow-Id"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e50139861a4b6705d7e2417a61eec373
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e50139861a4b6705d7e2417a61eec373
+      - code: SUP-API-F-000473
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ticket_actions.py
+        symbol: workflow_trigger_from_request
+        lines: 156-173
+        claim_type: input
+        claim: >-
+          Reads `X-PostHog-Hog-Flow-Id` from request headers and, when it is a valid UUID, produces an activity-log
+          `Trigger` with `job_type="hog_flow"` and `job_id` set to that UUID; missing or invalid values return `None`.
+        quote: '    hog_flow_id = request.headers.get(HOG_FLOW_ID_HEADER)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-53d1020bc3de642f3f7e62382a526108
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-53d1020bc3de642f3f7e62382a526108
+      - code: SUP-API-F-000494
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ticket_filters.py
+        symbol: TICKET_TAGS_MATCH_CHOICES
+        lines: 75-75
+        claim_type: input
+        claim: Ticket tag match mode choices are `TicketTagsMatch.values`.
+        quote: TICKET_TAGS_MATCH_CHOICES = list(TicketTagsMatch.values)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-877c1670b1e8bedcd3c0ebb94a96028d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-877c1670b1e8bedcd3c0ebb94a96028d
+      - code: SUP-API-F-000566
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: MAX_TAGS_ADDED_PER_UPDATE
+        lines: 649-649
+        claim_type: limit
+        claim: A single ticket update request can add at most 100 new tags (MAX_TAGS_ADDED_PER_UPDATE = 100).
+        quote: MAX_TAGS_ADDED_PER_UPDATE = 100
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c9978a9e3d01667e41608a52ad17d1ce
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c9978a9e3d01667e41608a52ad17d1ce
+      - code: SUP-API-F-000583
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketMessageSerializer
+        lines: 157-192
+        claim_type: schema
+        claim: >-
+          TicketMessageSerializer exposes author_type (customer, support, or AI), author_name, and nullable author_email
+          (null for customer and AI messages).
+        quote: '    author_type = serializers.CharField(read_only=True, help_text="One of: customer, support, AI.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-efd7ded151bc8a3e77c11be398564711
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-efd7ded151bc8a3e77c11be398564711
+      - code: SUP-API-F-000631
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketViewSet._serialize_message
+        lines: 1693-1736
+        claim_type: default
+        claim: Ticket message author_type defaults to "customer" when omitted from item_context.
+        quote: author_type = item_context.get("author_type", "customer")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-200605f107af75fe67ec41cac89a5669
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-200605f107af75fe67ec41cac89a5669
+      - code: SUP-API-F-000633
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketViewSet._serialize_message
+        lines: 1693-1736
+        claim_type: schema
+        claim: >-
+          Serialized ticket messages expose id, message_type, content, rich_content, author_type, author_name,
+          author_email, is_private, has_full_email_content, version, and created_at.
+        quote: '"is_private": item_context.get("is_private") is True,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-200605f107af75fe67ec41cac89a5669
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-200605f107af75fe67ec41cac89a5669
+      - code: SUP-API-F-000660
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketViewSet.compose.create_ticket
+        lines: 2354-2385
+        claim_type: storage
+        claim: >-
+          Creates an initial public Comment with scope='conversations_ticket', author_type='human', and
+          is_private=False, and applies any provided tags to the ticket.
+        quote: '                    scope="conversations_ticket",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6cf7beaa18b704fde0f531c444e6bb58
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6cf7beaa18b704fde0f531c444e6bb58
+      - code: SUP-API-F-000831
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/facade/api.py
+        symbol: post_ticket_automated_update
+        lines: 443-493
+        claim_type: branch
+        claim: >-
+          Posts public_content with is_private=False and internal_channel_only=True only when channel_source is
+          Channel.SLACK, slack_channel_id and slack_thread_ts are present, automated_update_channel_allowed passes, and
+          _is_internal_channel is true; otherwise posts private_content with is_private=True and
+          internal_note_key=dedupe_key.
+        quote: content=public_content if send_to_slack else private_content,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d8f9baf54ca8d514248bfe82915954d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d8f9baf54ca8d514248bfe82915954d
+      - code: SUP-API-F-000832
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/facade/api.py
+        symbol: post_ticket_automated_update
+        lines: 443-493
+        claim_type: guard
+        claim: >-
+          Returns None without writing if the ticket does not exist for team_id or a non-deleted comment with
+          item_context__automated_update_key=dedupe_key already exists.
+        quote: item_context__automated_update_key=dedupe_key,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d8f9baf54ca8d514248bfe82915954d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d8f9baf54ca8d514248bfe82915954d
+      - code: SUP-API-F-000834
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/facade/api.py
+        symbol: post_ticket_internal_note
+        lines: 413-440
+        claim_type: storage
+        claim: >-
+          Creates a private Comment (scope="conversations_ticket", author_type="AI", is_private=True,
+          internal_note_key=dedupe_key) on the ticket and returns the new comment ID as a string.
+        quote: 'item_context={"author_type": "AI", "is_private": True, "internal_note_key": dedupe_key},'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fd1568388fd71f52ccaa66fb9ccf4dee
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fd1568388fd71f52ccaa66fb9ccf4dee
+      - code: SUP-API-F-000849
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/facade/temporal.py
+        symbol: TEMPORAL
+        lines: 14-23
+        claim_type: wiring
+        claim: Registers conversations Temporal workflows and activities on the VIDEO_EXPORT_TASK_QUEUE queue.
+        quote: queue_setting="VIDEO_EXPORT_TASK_QUEUE",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-139647c569b4a9b463473538666b7da7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-139647c569b4a9b463473538666b7da7
+      - code: SUP-API-F-000906
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/constants.py
+        symbol: AiFeedbackReason
+        lines: 56-61
+        claim_type: schema
+        claim: >-
+          AiFeedbackReason defines five AI feedback reason choices: wrong_facts ("Wrong or made-up facts"),
+          missed_question ("Missed the customer's question"), too_vague ("Too vague to act on"), wrong_tone ("Wrong tone
+          or style"), and should_not_run ("Should not have run on this ticket").
+        quote: '    WRONG_FACTS = "wrong_facts", "Wrong or made-up facts"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-af72c9b4b872adf6554d85edaa980f1c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-af72c9b4b872adf6554d85edaa980f1c
+      - code: SUP-API-F-000907
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/constants.py
+        symbol: AUTOMATED_UPDATE_SLACK_CHANNEL_IDS
+        lines: 3-3
+        claim_type: schema
+        claim: AUTOMATED_UPDATE_SLACK_CHANNEL_IDS uses the key "automated_update_slack_channel_ids".
+        quote: AUTOMATED_UPDATE_SLACK_CHANNEL_IDS = "automated_update_slack_channel_ids"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4b2a7548ef323d7dfe83380cbcbf751d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4b2a7548ef323d7dfe83380cbcbf751d
+      - code: SUP-API-F-000910
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/constants.py
+        symbol: OrganizationIdSource
+        lines: 64-66
+        claim_type: schema
+        claim: >-
+          OrganizationIdSource defines two organization ID source choices: person ("Requester identity") and
+          slack_channel_account ("Slack channel account").
+        quote: '    PERSON = "person", "Requester identity"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-05455a83512ba299ee932157b10b48ce
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-05455a83512ba299ee932157b10b48ce
+      - code: SUP-API-F-000912
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/constants.py
+        symbol: RuleType
+        lines: 69-71
+        claim_type: schema
+        claim: 'RuleType defines two rule type choices: tone ("Tone") and escalation ("Escalation").'
+        quote: '    TONE = "tone", "Tone"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e2af85064345bf050504353770b2a0ad
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e2af85064345bf050504353770b2a0ad
+      - code: SUP-API-F-000913
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/constants.py
+        symbol: Status
+        lines: 39-39
+        claim_type: schema
+        claim: Status aliases TicketStatus.
+        quote: Status = TicketStatus
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-70c22332bbf5da26380b38bb357e1a66
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-70c22332bbf5da26380b38bb357e1a66
+  - key: sec-mcp-surface
+    title: MCP server tools for external AI agents
+    kind: api
+    status: stable
+    prereqs: []
+    summary: >-
+      Query, inspect, and update support tickets from external IDEs and agent clients over the PostHog MCP surface with
+      validated ticket IDs and structured ticket actions.
+    procedures:
+      - code: SUP-UI-PR-19
+        id: ui-filter-support-tickets
+        surface: ui
+        surface_code: UI
+        goal: Filter and load support tickets in the PostHog web app ticket list.
+        entry: Support tickets scene (supportTicketsSceneLogic)
+        steps:
+          - text: >-
+              Query the ticket list using api.conversationsTickets.list with filters for distinct_ids, status, priority,
+              ai_triage_result, channel_source, sla, assignee, tags/tags_all, tags_exclude, search, date_from, date_to,
+              order_by, and limit.
+            facts:
+              - SUP-UI-F-001027
+        facts:
+          - SUP-UI-F-001027
+      - code: SUP-API-PR-40
+        id: api-update-tickets-and-track-outcomes
+        surface: api
+        surface_code: API
+        goal: >-
+          Validate ticket IDs, update ticket SLAs, tags, and replies via the REST API, and record AI draft human
+          outcomes.
+        entry: Ticket actions serializers (TicketActionUpdateSerializer, TicketActionMessageSerializer) and TicketSerializer
+        steps:
+          - text: >-
+              Pass a valid uuid.UUID or UUID string as ticket_id; invalid formats return HTTP 400 with {"error":
+              "Invalid ticket_id format"}.
+            facts:
+              - SUP-API-F-000471
+              - SUP-API-F-000602
+          - text: >-
+              Update ticket SLA and tags via TicketActionUpdateSerializer using sla_due_at (or null to clear),
+              sla_amount (>= 0.000001), sla_unit ('minute', 'hour', or 'day'; default 'hour'), sla_business_hours, and
+              up to 100 tags (max_length 200 each) with tags_mode ('add', 'set', or 'remove'; default 'add').
+            facts:
+              - SUP-API-F-000464
+              - SUP-API-F-000465
+          - text: >-
+              Send replies or internal notes via TicketActionMessageSerializer using is_private (default False; true
+              hides the note from the customer), and check ai_triage.result ('persisted') and ai_triage.published to see
+              whether an AI draft was published or kept private.
+            facts:
+              - SUP-API-F-000461
+              - SUP-API-F-002018
+          - text: >-
+              Track AI draft adoption on ai_triage.human_outcome ('used' for similarity >= 0.85, 'edited' for >= 0.4 and
+              < 0.85, or 'ignored' below 0.4, skipping drafts/replies over 20,000 characters) via
+              maybe_record_human_outcome (source='reply') or record_human_outcome (source='draft_button'), which emits
+              the 'support ai draft outcome recorded' event.
+            facts:
+              - SUP-API-F-000015
+              - SUP-API-F-000017
+              - SUP-API-F-000018
+              - SUP-API-F-000021
+              - SUP-API-F-000024
+              - SUP-API-F-000025
+        facts:
+          - SUP-API-F-000471
+          - SUP-API-F-000602
+          - SUP-API-F-000464
+          - SUP-API-F-000465
+          - SUP-API-F-000461
+          - SUP-API-F-002018
+          - SUP-API-F-000015
+          - SUP-API-F-000017
+          - SUP-API-F-000018
+          - SUP-API-F-000021
+          - SUP-API-F-000024
+          - SUP-API-F-000025
+      - code: SUP-API-PR-41
+        id: api-trigger-manual-ai-rerun
+        surface: api
+        surface_code: API
+        goal: Trigger a manual Support AI rerun on a ticket and handle claim locks and refusal errors.
+        entry: start_manual_rerun(ticket, team)
+        steps:
+          - text: >-
+              Ensure Support AI is enabled for the project and AI data processing is active; otherwise
+              start_manual_rerun raises ManualRerunRefused with error_type 'ai_rerun_unavailable'.
+            facts:
+              - SUP-API-F-000039
+              - SUP-API-F-000034
+          - text: >-
+              Invoke start_manual_rerun to acquire the 2-minute 'manual_run_claimed_at' claim in ticket.ai_triage and
+              launch the Temporal workflow 'support-reply-{ticket_id}-m{int(latest_activity.timestamp())}' with
+              TRIGGER_MANUAL (auto_publish_ticket_types is empty for manual runs; runs over 30 minutes are treated as
+              stale).
+            facts:
+              - SUP-API-F-000030
+              - SUP-API-F-000031
+              - SUP-API-F-000032
+              - SUP-API-F-000033
+              - SUP-API-F-000035
+              - SUP-API-F-000059
+          - text: >-
+              Handle ManualRerunRefused errors when the claim is released: 'ai_rerun_nothing_new' (conflict=True) if
+              WorkflowAlreadyStartedError occurs, or 'ai_rerun_failed' (conflict=False) on Temporal RPCError.
+            facts:
+              - SUP-API-F-000036
+              - SUP-API-F-000037
+              - SUP-API-F-000034
+        facts:
+          - SUP-API-F-000039
+          - SUP-API-F-000034
+          - SUP-API-F-000030
+          - SUP-API-F-000031
+          - SUP-API-F-000032
+          - SUP-API-F-000033
+          - SUP-API-F-000035
+          - SUP-API-F-000059
+          - SUP-API-F-000036
+          - SUP-API-F-000037
+      - code: SUP-MCP-PR-05
+        id: mcp-manage-tickets-and-macros
+        surface: mcp
+        surface_code: MCP
+        goal: Query, inspect, reply to, and update support tickets and macros using PostHog MCP tools.
+        entry: >-
+          PostHog MCP tools (conversations-tickets-list, conversations-tickets-retrieve, conversations-tickets-update,
+          conversations-tickets-reply-create, conversations-tickets-compose-create, conversations-macros-list,
+          conversations-macros-retrieve)
+        steps:
+          - text: >-
+              List and read tickets using conversations-tickets-list, conversations-tickets-retrieve (with enrich_url
+              '{id}'), and conversations-tickets-messages-retrieve; all three are read-only, non-destructive, idempotent
+              tools requiring the ticket:read scope.
+            facts:
+              - SUP-MCP-F-000011
+              - SUP-MCP-F-000014
+              - SUP-MCP-F-000032
+              - SUP-MCP-F-000070
+          - text: >-
+              List shared and personal macros (ordered most used first) with conversations-macros-list and fetch a
+              specific macro by UUID with conversations-macros-retrieve (returns <support-macro-data> fields) using the
+              ticket:read scope.
+            facts:
+              - SUP-MCP-F-000001
+              - SUP-MCP-F-000002
+              - SUP-MCP-F-000004
+              - SUP-MCP-F-000005
+          - text: >-
+              Update ticket fields with conversations-tickets-update (idempotent, non-destructive, maps to
+              conversations_tickets_partial_update) using the ticket:write scope.
+            facts:
+              - SUP-MCP-F-000035
+              - SUP-MCP-F-000076
+          - text: >-
+              Reply to an existing ticket with conversations-tickets-reply-create (non-destructive, non-idempotent) or
+              start a new email ticket with conversations-tickets-compose-create (destructive, non-idempotent), both
+              requiring the ticket:write scope.
+            facts:
+              - SUP-MCP-F-000030
+              - SUP-MCP-F-000008
+        facts:
+          - SUP-MCP-F-000011
+          - SUP-MCP-F-000014
+          - SUP-MCP-F-000032
+          - SUP-MCP-F-000070
+          - SUP-MCP-F-000001
+          - SUP-MCP-F-000002
+          - SUP-MCP-F-000004
+          - SUP-MCP-F-000005
+          - SUP-MCP-F-000035
+          - SUP-MCP-F-000076
+          - SUP-MCP-F-000030
+          - SUP-MCP-F-000008
+      - code: SUP-WEB-PR-06
+        id: web-customize-widget-theme-and-recovery
+        surface: sdk:web
+        surface_code: WEB
+        goal: >-
+          Theme the Conversations widget with CSS variables and dark defaults and control ticket recovery footer
+          visibility.
+        entry: ConversationsWidget and mergeThemes(base, patch)
+        steps:
+          - text: >-
+              Use mergeThemes(base, patch) to apply a ConversationsTheme patch over a base theme with deep-merged dark
+              overrides while stripping undefined keys.
+            facts:
+              - SUP-WEB-F-000249
+          - text: >-
+              Configure the 12 supported ThemeToken CSS variables ('primary', 'on-primary', 'bg', 'surface', 'text',
+              'muted', 'border', 'agent-bubble', 'font', 'radius', 'launcher-shadow', 'window-shadow'), with dark mode
+              defaulting to background '#18181b', surface '#27272a', text '#fafafa', mutedText '#a1a1aa', border
+              '#3f3f46', and agentBubble '#27272a'.
+            facts:
+              - SUP-WEB-F-000250
+              - SUP-WEB-F-000103
+              - SUP-WEB-F-000244
+          - text: >-
+              Control the "Don't see your previous tickets? Recover them here" footer in ConversationsWidget, which
+              renders only in 'tickets' or 'messages' views and is hidden when isIdentityMode is true.
+            facts:
+              - SUP-WEB-F-000043
+        facts:
+          - SUP-WEB-F-000249
+          - SUP-WEB-F-000250
+          - SUP-WEB-F-000103
+          - SUP-WEB-F-000244
+          - SUP-WEB-F-000043
+    unsupported_surfaces: []
+    refs:
+      - code: SUP-API-F-000039
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/rerun.py
+        symbol: start_manual_rerun
+        lines: 92-144
+        claim_type: guard
+        claim: >-
+          start_manual_rerun(ticket, team) raises ManualRerunRefused("ai_rerun_unavailable", "Support AI is not turned
+          on for this project.", conflict=False) when ai_suggestions_enabled is false,
+          organization.is_ai_data_processing_approved is false, or the master flag is disabled.
+        quote: '            "ai_rerun_unavailable", "Support AI is not turned on for this project.", conflict=False'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-07618e73a9ab004330fbe8b9cd6365f5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-07618e73a9ab004330fbe8b9cd6365f5
+      - code: SUP-API-F-000461
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ticket_actions.py
+        symbol: TicketActionMessageSerializer
+        lines: 109-128
+        claim_type: default
+        claim: >-
+          TicketActionMessageSerializer accepts optional is_private boolean defaulting to False; when true, stores an
+          internal note hidden from and not delivered to the customer.
+        quote: '        help_text="When true, store an internal note. The customer does not see it and it is not delivered.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b8889e30cb757e503148977eebea45c0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b8889e30cb757e503148977eebea45c0
+      - code: SUP-API-F-000464
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ticket_actions.py
+        symbol: TicketActionUpdateSerializer
+        lines: 55-68
+        claim_type: input
+        claim: >-
+          TicketActionUpdateSerializer accepts sla_due_at (nullable datetime, pass null to clear) or sla_amount (float
+          >= 0.000001), sla_unit ('minute', 'hour', or 'day'; default 'hour'), and sla_business_hours (nullable JSON)
+          for backend SLA calculation.
+        quote: '    sla_unit = serializers.ChoiceField(choices=["minute", "hour", "day"], required=False, default="hour")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-99a08653fd1a2b7204a549f78dd9b8c8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-99a08653fd1a2b7204a549f78dd9b8c8
+      - code: SUP-API-F-000465
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ticket_actions.py
+        symbol: TicketActionUpdateSerializer
+        lines: 55-68
+        claim_type: limit
+        claim: >-
+          TicketActionUpdateSerializer accepts up to 100 tags (each max_length 200) and tags_mode ('add', 'set', or
+          'remove'; default 'add').
+        quote: '    tags = serializers.ListField(child=serializers.CharField(max_length=200), required=False, max_length=100)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-99a08653fd1a2b7204a549f78dd9b8c8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-99a08653fd1a2b7204a549f78dd9b8c8
+      - code: SUP-API-F-000471
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/ticket_actions.py
+        symbol: validate_ticket_id
+        lines: 139-149
+        claim_type: error
+        claim: >-
+          Returns HTTP 400 (`{"error": "Invalid ticket_id format"}`) when `ticket_id` is neither a `uuid.UUID` nor a
+          valid UUID string.
+        quote: '        return Response({"error": "Invalid ticket_id format"}, status=status.HTTP_400_BAD_REQUEST)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6e82bfc31c46bf8d490b2b8610433cc7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6e82bfc31c46bf8d490b2b8610433cc7
+      - code: SUP-API-F-000602
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketSerializer.Meta.fields
+        lines: 488-530
+        claim_type: schema
+        claim: >-
+          TicketSerializer exposes ticket metadata, status/priority/assignee/SLA/snooze fields, AI fields (ai_resolved,
+          escalation_reason, ai_triage), unread counts, session_id/session_context, channel/integration IDs (Slack,
+          Email, GitHub, Zendesk, Intercom, Pylon), organization_id, person, tags, and user_access_level.
+        quote: '            "user_access_level",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-32b1e05edf1c6417de69f03c721e7f4d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-32b1e05edf1c6417de69f03c721e7f4d
+      - code: SUP-API-F-002018
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pipeline.py
+        symbol: SupportReplyWorkflow
+        lines: 92-128
+        claim_type: branch
+        claim: >-
+          SupportReplyWorkflow sets ai_triage.result to 'persisted' when a draft clears the auto-send and output review
+          gates; the customer sees it only when ai_triage.published is true (otherwise kept as a private note per the
+          channel's reply mode).
+        quote: 'The customer saw it only when `ai_triage.published` is true: the channel''s'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-33443b39c52f1b70d8ab6182f2dab0e6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-33443b39c52f1b70d8ab6182f2dab0e6
+      - code: SUP-MCP-F-000001
+        surface: MCP
+        repo: posthog
+        path: products/conversations/mcp/tools.yaml
+        symbol: conversations-macros-list
+        lines: 10-39
+        claim_type: fact
+        claim: >-
+          Lists macros shared with the project plus the caller's personal macros (visibility 'personal'), ordered most
+          used first, where shortcut is the slash command without the leading slash or null.
+        quote: '            List the reply macros the caller can use, most used first: the macros shared with the project, plus the'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9cf1191d89737ae1fecd209f5cbc7070
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9cf1191d89737ae1fecd209f5cbc7070
+      - code: SUP-MCP-F-000002
+        surface: MCP
+        repo: posthog
+        path: products/conversations/mcp/tools.yaml
+        symbol: conversations-macros-list
+        lines: 10-39
+        claim_type: port
+        claim: >-
+          MCP tool conversations-macros-list (operation conversations_macros_list, title 'List support macros') is
+          enabled, read-only, non-destructive, idempotent, and requires the ticket:read scope.
+        quote: '    conversations-macros-list:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9cf1191d89737ae1fecd209f5cbc7070
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9cf1191d89737ae1fecd209f5cbc7070
+      - code: SUP-MCP-F-000004
+        surface: MCP
+        repo: posthog
+        path: products/conversations/mcp/tools.yaml
+        symbol: conversations-macros-retrieve
+        lines: 40-69
+        claim_type: port
+        claim: >-
+          MCP tool conversations-macros-retrieve (operation conversations_macros_retrieve, title 'Get support macro') is
+          enabled, read-only, non-destructive, idempotent, and requires the ticket:read scope.
+        quote: '    conversations-macros-retrieve:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-61a0d24adc06e1826ba9e39402d70f4e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-61a0d24adc06e1826ba9e39402d70f4e
+      - code: SUP-MCP-F-000005
+        surface: MCP
+        repo: posthog
+        path: products/conversations/mcp/tools.yaml
+        symbol: conversations-macros-retrieve
+        lines: 40-69
+        claim_type: schema
+        claim: >-
+          Accepts macro UUID id and returns id, name, shortcut, body, visibility, usage_count, and last_used_at wrapped
+          in <support-macro-data> tags.
+        quote: '                description: UUID of the macro, as returned by conversations-macros-list.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-61a0d24adc06e1826ba9e39402d70f4e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-61a0d24adc06e1826ba9e39402d70f4e
+      - code: SUP-MCP-F-000008
+        surface: MCP
+        repo: posthog
+        path: products/conversations/mcp/tools.yaml
+        symbol: conversations-tickets-compose-create
+        lines: 70-86
+        claim_type: port
+        claim: >-
+          MCP tool conversations-tickets-compose-create (operation conversations_tickets_compose_create, title 'Start a
+          support ticket by email') is enabled, destructive, non-idempotent, and requires the ticket:write scope.
+        quote: '    conversations-tickets-compose-create:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c976acc3fec0431491248ad691b0f2d1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c976acc3fec0431491248ad691b0f2d1
+      - code: SUP-MCP-F-000011
+        surface: MCP
+        repo: posthog
+        path: products/conversations/mcp/tools.yaml
+        symbol: conversations-tickets-list
+        lines: 87-119
+        claim_type: port
+        claim: >-
+          MCP tool conversations-tickets-list (operation conversations_tickets_list, title 'List support tickets') is
+          enabled, read-only, non-destructive, idempotent, and requires the ticket:read scope.
+        quote: '    conversations-tickets-list:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c2979714f74194af0a4c8a342e423913
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c2979714f74194af0a4c8a342e423913
+      - code: SUP-MCP-F-000014
+        surface: MCP
+        repo: posthog
+        path: products/conversations/mcp/tools.yaml
+        symbol: conversations-tickets-messages-retrieve
+        lines: 120-140
+        claim_type: port
+        claim: >-
+          MCP tool conversations-tickets-messages-retrieve (operation conversations_tickets_messages_list, title 'Read
+          support ticket messages') is enabled, read-only, non-destructive, idempotent, and requires the ticket:read
+          scope.
+        quote: '    conversations-tickets-messages-retrieve:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-654ec17993c102d45f9aaaf6561ceb70
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-654ec17993c102d45f9aaaf6561ceb70
+      - code: SUP-MCP-F-000030
+        surface: MCP
+        repo: posthog
+        path: products/conversations/mcp/tools.yaml
+        symbol: conversations-tickets-reply-create
+        lines: 191-210
+        claim_type: port
+        claim: >-
+          MCP tool conversations-tickets-reply-create is enabled, requires ticket:write scope, and is annotated
+          readOnly=false, destructive=false, idempotent=false.
+        quote: 'operation: conversations_tickets_reply_create'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d1329517044efdaf26d18c559d358cd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d1329517044efdaf26d18c559d358cd
+      - code: SUP-MCP-F-000032
+        surface: MCP
+        repo: posthog
+        path: products/conversations/mcp/tools.yaml
+        symbol: conversations-tickets-retrieve
+        lines: 211-253
+        claim_type: port
+        claim: >-
+          MCP tool conversations-tickets-retrieve is enabled, requires ticket:read scope, is annotated readOnly=true,
+          destructive=false, idempotent=true, and uses enrich_url '{id}'.
+        quote: 'operation: conversations_tickets_retrieve'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-849d3ea5e8afe9d41a20e7129d5c20c6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-849d3ea5e8afe9d41a20e7129d5c20c6
+      - code: SUP-MCP-F-000035
+        surface: MCP
+        repo: posthog
+        path: products/conversations/mcp/tools.yaml
+        symbol: conversations-tickets-update
+        lines: 254-272
+        claim_type: port
+        claim: >-
+          MCP tool conversations-tickets-update maps to operation conversations_tickets_partial_update, requires
+          ticket:write scope, is annotated readOnly=false, destructive=false, idempotent=true, and uses enrich_url
+          '{id}'.
+        quote: 'operation: conversations_tickets_partial_update'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2c5521a075ad7fd9d023da6c995162d9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2c5521a075ad7fd9d023da6c995162d9
+      - code: SUP-MCP-F-000070
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/conversations.ts
+        symbol: conversationsTicketsRetrieve
+        lines: 354-395
+        claim_type: port
+        claim: Exposes the conversations-tickets-retrieve MCP tool.
+        quote: '    name: ''conversations-tickets-retrieve'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-675c336903dfd20728fa198e55f94085
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-675c336903dfd20728fa198e55f94085
+      - code: SUP-MCP-F-000076
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/conversations.ts
+        symbol: conversationsTicketsUpdate
+        lines: 405-439
+        claim_type: port
+        claim: Exposes the conversations-tickets-update MCP tool.
+        quote: '    name: ''conversations-tickets-update'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-83d62078e095f5cc93d2ad6ec5acc8e6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-83d62078e095f5cc93d2ad6ec5acc8e6
+      - code: SUP-UI-F-001027
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/tickets/supportTicketsSceneLogic.ts
+        symbol: supportTicketsSceneLogic
+        lines: 399-1088
+        claim_type: port
+        claim: >-
+          Ticket list loading queries api.conversationsTickets.list with distinct_ids, status, priority,
+          ai_triage_result, channel_source, sla, assignee, tags/tags_all, tags_exclude, search, date_from, date_to,
+          order_by, limit (SUPPORT_TICKETS_PAGE_SIZE), and offset.
+        quote: '                const response = await api.conversationsTickets.list(params)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fac70dcc98aa3c48cf45dc5b19b3050c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fac70dcc98aa3c48cf45dc5b19b3050c
+      - code: SUP-WEB-F-000043
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/extensions/conversations/external/components/ConversationsWidget.tsx
+        symbol: ConversationsWidget.render
+        lines: 666-726
+        claim_type: guard
+        claim: >-
+          Shows the `"Don't see your previous tickets? Recover them here"` footer only in `'tickets'` or `'messages'`
+          views and hides it when `isIdentityMode` is true.
+        quote: const showRecoverFooter = !this.state.isIdentityMode && (view === 'tickets' || view === 'messages')
+        pin: 6f0a733514454bf78db72a17af611e2df90251ac-966734f35b3ecfc94846246cd9da6956
+        affirmed: 6f0a733514454bf78db72a17af611e2df90251ac-966734f35b3ecfc94846246cd9da6956
+      - code: SUP-WEB-F-000103
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/extensions/conversations/external/components/styles.ts
+        symbol: getStyles
+        lines: 13-552
+        claim_type: input
+        claim: >-
+          The widget exposes CSS variables via cssVar for theming: primary, on-primary, font, launcher-shadow, radius,
+          window-shadow, muted, agent-bubble, border, and surface.
+        quote: '            background: cssVar(''agent-bubble'', ''white''),'
+        pin: 6f0a733514454bf78db72a17af611e2df90251ac-3908a93b20fb38cb6ddd34b950d99508
+        affirmed: 6f0a733514454bf78db72a17af611e2df90251ac-3908a93b20fb38cb6ddd34b950d99508
+      - code: SUP-WEB-F-000244
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/extensions/conversations/external/theme.ts
+        symbol: DARK_COLORS
+        lines: 29-36
+        claim_type: default
+        claim: >-
+          Dark color scheme defaults are background '#18181b', surface '#27272a', text '#fafafa', mutedText '#a1a1aa',
+          border '#3f3f46', and agentBubble '#27272a'.
+        quote: 'background: ''#18181b'','
+        pin: 6f0a733514454bf78db72a17af611e2df90251ac-4f469e7a2690fcff96bba2a7100881ca
+        affirmed: 6f0a733514454bf78db72a17af611e2df90251ac-4f469e7a2690fcff96bba2a7100881ca
+      - code: SUP-WEB-F-000249
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/extensions/conversations/external/theme.ts
+        symbol: mergeThemes
+        lines: 75-77
+        claim_type: fact
+        claim: >-
+          mergeThemes(base, patch) merges a ConversationsTheme patch over base (including deep-merging dark overrides)
+          and strips undefined keys so unset properties do not overwrite existing values.
+        quote: 'export function mergeThemes(base: ConversationsTheme | undefined, patch: ConversationsTheme | undefined) {'
+        pin: 6f0a733514454bf78db72a17af611e2df90251ac-fc54e66ad8c1db8ef8faff54d90e2b5f
+        affirmed: 6f0a733514454bf78db72a17af611e2df90251ac-fc54e66ad8c1db8ef8faff54d90e2b5f
+      - code: SUP-WEB-F-000250
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/extensions/conversations/external/theme.ts
+        symbol: ThemeToken
+        lines: 13-25
+        claim_type: schema
+        claim: >-
+          ThemeToken defines the 12 supported CSS theme tokens: 'primary', 'on-primary', 'bg', 'surface', 'text',
+          'muted', 'border', 'agent-bubble', 'font', 'radius', 'launcher-shadow', and 'window-shadow'.
+        quote: export type ThemeToken =
+        pin: 6f0a733514454bf78db72a17af611e2df90251ac-4e21a882a9743fdcf527c5971a6d6cb0
+        affirmed: 6f0a733514454bf78db72a17af611e2df90251ac-4e21a882a9743fdcf527c5971a6d6cb0
+      - code: SUP-API-F-000015
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/human_outcome.py
+        symbol: <module>
+        lines: 1-22
+        claim_type: fact
+        claim: >-
+          Human public replies to Support tickets are evaluated against the AI draft and recorded as a metric on
+          `ai_triage.human_outcome` (used, edited, or ignored) rather than as a learning input.
+        quote: A metric on `ai_triage.human_outcome`, not a learning input.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3fdcdc94bda3163a0f5eb13d18520964
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3fdcdc94bda3163a0f5eb13d18520964
+      - code: SUP-API-F-000016
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/human_outcome.py
+        symbol: AiDraftHumanOutcome
+        lines: 31-33
+        claim_type: schema
+        claim: AiDraftHumanOutcome defines TextChoices values "used" and "edited".
+        quote: '    EDITED = "edited", "edited"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c7e527ed39c2865ed61caffaf674152f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c7e527ed39c2865ed61caffaf674152f
+      - code: SUP-API-F-000017
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/human_outcome.py
+        symbol: classify_human_outcome
+        lines: 52-78
+        claim_type: fact
+        claim: >-
+          classify_human_outcome tokenizes spaced words and individual CJK/unspaced-script characters, returning "used"
+          for exact matches or Indel token similarity >= 0.85, "edited" for >= 0.4, and "ignored" otherwise (or None
+          above 20,000 chars).
+        quote: '    ratio = Indel.normalized_similarity(draft_tokens, reply_tokens)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-abe876695fd643bc297180d0ed68dcd6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-abe876695fd643bc297180d0ed68dcd6
+      - code: SUP-API-F-000018
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/human_outcome.py
+        symbol: EDITED_RATIO
+        lines: 38-38
+        claim_type: limit
+        claim: >-
+          A human reply with token similarity >= 0.4 (EDITED_RATIO) and < 0.85 to the AI draft is classified as
+          "edited", and below 0.4 is "ignored".
+        quote: EDITED_RATIO = 0.4
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-67b640a404e47eb97db6bc0e08675eae
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-67b640a404e47eb97db6bc0e08675eae
+      - code: SUP-API-F-000019
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/human_outcome.py
+        symbol: HumanOutcome
+        lines: 24-24
+        claim_type: schema
+        claim: ai_triage.human_outcome values are "used", "edited", or "ignored".
+        quote: HumanOutcome = Literal["used", "edited", "ignored"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-43cf2f3b1f2835811079b2f3a259e486
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-43cf2f3b1f2835811079b2f3a259e486
+      - code: SUP-API-F-000020
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/human_outcome.py
+        symbol: HumanOutcomeSource
+        lines: 25-25
+        claim_type: schema
+        claim: HumanOutcomeSource is a Literal type restricted to "draft_button" or "reply".
+        quote: HumanOutcomeSource = Literal["draft_button", "reply"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6c035f62ed03c3d93a6741d12a36b6f1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6c035f62ed03c3d93a6741d12a36b6f1
+      - code: SUP-API-F-000021
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/human_outcome.py
+        symbol: MAX_SCORED_CHARS
+        lines: 42-42
+        claim_type: limit
+        claim: >-
+          classify_human_outcome skips scoring and returns None if either the AI draft or human reply exceeds
+          MAX_SCORED_CHARS (20,000 characters).
+        quote: MAX_SCORED_CHARS = 20_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bad35c6a88febc95b89b3c6ea385eb19
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bad35c6a88febc95b89b3c6ea385eb19
+      - code: SUP-API-F-000022
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/human_outcome.py
+        symbol: maybe_record_human_outcome
+        lines: 181-223
+        claim_type: guard
+        claim: >-
+          maybe_record_human_outcome skips recording when the AI note has no inserted draft text or when
+          ai_triage["human_outcome"] is already set to a value other than "used".
+        quote: '        if current and current != "used":'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-32898a143900803298f41e33de40543f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-32898a143900803298f41e33de40543f
+      - code: SUP-API-F-000023
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/human_outcome.py
+        symbol: maybe_record_human_outcome
+        lines: 181-223
+        claim_type: guard
+        claim: >-
+          maybe_record_human_outcome(*, team_id, ticket_id, comment_id, human_content) ignores blank human_content and
+          only records an outcome for the first public human reply created after the latest non-empty AI draft note.
+        quote: '        if first_after is None or str(first_after.id) != str(comment_id):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-32898a143900803298f41e33de40543f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-32898a143900803298f41e33de40543f
+      - code: SUP-API-F-000024
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/human_outcome.py
+        symbol: maybe_record_human_outcome
+        lines: 181-223
+        claim_type: port
+        claim: >-
+          maybe_record_human_outcome writes the classified outcome to ticket.ai_triage["human_outcome"] and emits the
+          outcome event on commit with source="reply".
+        quote: '        _report_outcome_on_commit(ticket, outcome=classified, previous_outcome=current, source="reply")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-32898a143900803298f41e33de40543f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-32898a143900803298f41e33de40543f
+      - code: SUP-API-F-000025
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/human_outcome.py
+        symbol: OUTCOME_RECORDED_EVENT
+        lines: 28-28
+        claim_type: port
+        claim: OUTCOME_RECORDED_EVENT defines the analytics event name "support ai draft outcome recorded".
+        quote: OUTCOME_RECORDED_EVENT = "support ai draft outcome recorded"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ac60770daaa1df2b87dae8ef4a0d5832
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ac60770daaa1df2b87dae8ef4a0d5832
+      - code: SUP-API-F-000026
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/human_outcome.py
+        symbol: record_human_outcome
+        lines: 154-178
+        claim_type: branch
+        claim: >-
+          record_human_outcome(*, team_id, ticket_id, draft_message_id, outcome) returns False if the ticket is missing
+          or draft_message_id does not match the latest AI draft on the ticket.
+        quote: '        if latest_ai_draft_id is None or str(latest_ai_draft_id) != draft_message_id:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f283e82778136d1095d02ebaaea9ada8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f283e82778136d1095d02ebaaea9ada8
+      - code: SUP-API-F-000027
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/human_outcome.py
+        symbol: record_human_outcome
+        lines: 154-178
+        claim_type: guard
+        claim: >-
+          record_human_outcome returns True idempotently if ai_triage["human_outcome"] already equals outcome, allows
+          upgrading "used" to "edited", and returns False for any other existing outcome.
+        quote: '        if current and not (current == "used" and outcome == "edited"):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f283e82778136d1095d02ebaaea9ada8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f283e82778136d1095d02ebaaea9ada8
+      - code: SUP-API-F-000028
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/human_outcome.py
+        symbol: record_human_outcome
+        lines: 154-178
+        claim_type: port
+        claim: >-
+          record_human_outcome persists ai_triage["human_outcome"] on the Ticket and emits the outcome event on
+          transaction commit with source="draft_button".
+        quote: '        _report_outcome_on_commit(ticket, outcome=outcome, previous_outcome=current, source="draft_button")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f283e82778136d1095d02ebaaea9ada8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f283e82778136d1095d02ebaaea9ada8
+      - code: SUP-API-F-000029
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/human_outcome.py
+        symbol: USED_RATIO
+        lines: 37-37
+        claim_type: limit
+        claim: A human reply with token similarity >= 0.85 (USED_RATIO) to the AI draft is classified as "used".
+        quote: USED_RATIO = 0.85
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4661f83bf0ce11891bd8b3512c0c868b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4661f83bf0ce11891bd8b3512c0c868b
+      - code: SUP-API-F-000030
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/rerun.py
+        symbol: <module>
+        lines: 1-22
+        claim_type: wiring
+        claim: >-
+          Teammate-initiated Support AI reruns on a single ticket trigger the Support AI reply Temporal workflow using
+          `TRIGGER_MANUAL`.
+        quote: from products.conversations.backend.temporal.ai_reply.constants import TRIGGER_MANUAL
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7b86f7b8a9f20418fa9ff7fa94de36cc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7b86f7b8a9f20418fa9ff7fa94de36cc
+      - code: SUP-API-F-000031
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/rerun.py
+        symbol: CLAIM_HOLDS_FOR
+        lines: 28-28
+        claim_type: limit
+        claim: CLAIM_HOLDS_FOR is 2 minutes, defining how long a manual rerun claim is held.
+        quote: CLAIM_HOLDS_FOR = timedelta(minutes=2)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4ea37ff3d730faafacb20eb66cca7acf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4ea37ff3d730faafacb20eb66cca7acf
+      - code: SUP-API-F-000032
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/rerun.py
+        symbol: CLAIM_KEY
+        lines: 27-27
+        claim_type: storage
+        claim: CLAIM_KEY is "manual_run_claimed_at", stored in ticket.ai_triage to coordinate concurrent manual rerun starts.
+        quote: CLAIM_KEY = "manual_run_claimed_at"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-043fd6d7270c065be599dcfa05758804
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-043fd6d7270c065be599dcfa05758804
+      - code: SUP-API-F-000033
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/rerun.py
+        symbol: manual_rerun_workflow_id
+        lines: 41-43
+        claim_type: fact
+        claim: >-
+          manual_rerun_workflow_id(ticket_id, latest_activity) formats the Temporal workflow ID as
+          "support-reply-{ticket_id}-m{int(latest_activity.timestamp())}".
+        quote: '    return f"support-reply-{ticket_id}-m{int(latest_activity.timestamp())}"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ce645bb0d46a628cbabb25c56b55afc2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ce645bb0d46a628cbabb25c56b55afc2
+      - code: SUP-API-F-000034
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/rerun.py
+        symbol: ManualRerunRefused
+        lines: 31-38
+        claim_type: error
+        claim: >-
+          ManualRerunRefused exposes error_type (str), detail (str), and conflict (bool) when a manual Support AI rerun
+          is refused.
+        quote: '    def __init__(self, error_type: str, detail: str, *, conflict: bool) -> None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ea5b6c822f0b724701a622c00d27f24b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ea5b6c822f0b724701a622c00d27f24b
+      - code: SUP-API-F-000035
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/rerun.py
+        symbol: STALE_RUN_AFTER
+        lines: 25-25
+        claim_type: limit
+        claim: STALE_RUN_AFTER is 30 minutes, defining when an in-progress Support AI run is considered stale.
+        quote: STALE_RUN_AFTER = timedelta(minutes=30)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1433fc1a68958f5b842e24ef9fc64c2e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1433fc1a68958f5b842e24ef9fc64c2e
+      - code: SUP-API-F-000036
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/rerun.py
+        symbol: start_manual_rerun
+        lines: 92-144
+        claim_type: error
+        claim: >-
+          start_manual_rerun releases the claim and raises ManualRerunRefused("ai_rerun_nothing_new", "Support AI
+          already ran on this ticket and no new message has arrived since.", conflict=True) on
+          WorkflowAlreadyStartedError.
+        quote: '            "Support AI already ran on this ticket and no new message has arrived since.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-07618e73a9ab004330fbe8b9cd6365f5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-07618e73a9ab004330fbe8b9cd6365f5
+      - code: SUP-API-F-000037
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/rerun.py
+        symbol: start_manual_rerun
+        lines: 92-144
+        claim_type: error
+        claim: >-
+          start_manual_rerun releases the claim and raises ManualRerunRefused("ai_rerun_failed", "Could not start
+          Support AI. Try again in a minute.", conflict=False) on Temporal RPCError.
+        quote: '            "ai_rerun_failed", "Could not start Support AI. Try again in a minute.", conflict=False'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-07618e73a9ab004330fbe8b9cd6365f5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-07618e73a9ab004330fbe8b9cd6365f5
+      - code: SUP-API-F-000059
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/test_rerun.py
+        symbol: TestAiRerunAPI
+        lines: 23-156
+        claim_type: fact
+        claim: >-
+          _build_context_sync sets auto_publish_ticket_types to [] for trigger="manual", whereas "first_message" and
+          "customer_reply" preserve configured auto-publish ticket types.
+        quote: '    @parameterized.expand([("first_message", ["how_to"]), ("customer_reply", ["how_to"]), ("manual", [])])'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0e3523de0cde58f0878ea234b989dbbb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0e3523de0cde58f0878ea234b989dbbb
+  - key: sec-slack-triage-and-summaries
+    title: Internal Slack triage, unfurling & channel summaries
+    kind: integration
+    status: stable
+    prereqs:
+      - sec-slack-channel
+    summary: >-
+      Unfurl ticket links exclusively in internal Slack channels, track nudge classifier verdicts and bot joins,
+      backfill threads, resolve Slack sender identities, and summarize Slack channels via Temporal.
+    procedures:
+      - code: SUP-UI-PR-20
+        id: ui-configure-slack-triage
+        surface: ui
+        surface_code: UI
+        goal: Configure internal Slack support channels, ticket nudges, and emoji triggers in Support settings.
+        entry: QuillSlackSection in Support Slack settings
+        steps:
+          - text: >-
+              In the connected Slack settings (`QuillSlackSection`), configure 'Support channels' to auto-create tickets
+              from messages and thread replies, toggle 'Ticket nudges' ('Nudge users to open tickets'), and set the
+              'Ticket emoji trigger' (placeholder 'ticket').
+            facts:
+              - SUP-UI-F-000365
+          - text: >-
+              Verify Slack-sourced tickets display the Slack icon mapped by `channelIcon` alongside the other supported
+              `TicketChannel` values (widget, teams, email, github).
+            facts:
+              - SUP-UI-F-000070
+        facts:
+          - SUP-UI-F-000365
+          - SUP-UI-F-000070
+      - code: SUP-API-PR-42
+        id: api-handle-slack-triage-and-unfurling
+        surface: api
+        surface_code: API
+        goal: >-
+          Process Slack ticket nudges, emoji reactions, bot mentions, thread backfills, and internal ticket link
+          unfurling.
+        entry: >-
+          Slack Events and Interactivity webhook handlers (`supporthog_interactivity_handler`, `handle_support_message`,
+          `handle_support_reaction`, `handle_support_mention`, `handle_link_shared`)
+        steps:
+          - text: >-
+              Screen top-level messages outside configured support channels using `slack_nudge_enabled` (on by default),
+              suppressing trivial messages with at most `NUDGE_TRIVIAL_MAX_WORDS = 3` words or casual chatter classified
+              as `'no'` by `NUDGE_CLASSIFIER_SYSTEM_PROMPT`, and recording `'support nudge suppressed'` via
+              `capture_nudge_event`.
+            facts:
+              - SUP-API-F-000369
+              - SUP-API-F-001492
+              - SUP-API-F-001503
+              - SUP-API-F-001506
+              - SUP-API-F-001464
+          - text: >-
+              Verify Slack interactivity webhook signatures with `get_support_slack_signing_secret` in
+              `supporthog_interactivity_handler`, and idempotently create tickets on confirmation clicks via
+              `create_ticket_from_confirmation` only when the source message in `conversations_history` was not deleted
+              and has a user plus text or files.
+            facts:
+              - SUP-API-F-000370
+              - SUP-API-F-001471
+              - SUP-API-F-001472
+          - text: >-
+              Handle `reaction_added` events in `handle_support_reaction` using
+              `conversations_settings["slack_ticket_emoji"]` (validated against `^[a-z0-9_'+-]+$` or falling back to
+              `"ticket"`), and handle `app_mention` replies in `handle_support_mention` by ignoring bare mentions and
+              backfilling up to `BACKFILL_THREAD_MAX_PAGES = 25` pages when seeding from a thread parent message.
+            facts:
+              - SUP-API-F-001495
+              - SUP-API-F-001473
+              - SUP-API-F-001478
+              - SUP-API-F-001485
+              - SUP-API-F-001486
+              - SUP-API-F-001463
+          - text: >-
+              Download and split Slack attachments into inline images and non-inline files via `extract_slack_files` and
+              `split_slack_attachments` (falling back to Slack-hosted link metadata if `files:read` is missing or
+              re-hosting fails), then format confirmations with `ticket_created_text` (`":ticket: Ticket
+              #<ticket_number> created"`).
+            facts:
+              - SUP-API-F-001474
+              - SUP-API-F-001514
+              - SUP-API-F-001519
+          - text: >-
+              Unfurl up to 5 unique ticket URLs per `link_shared` event in `handle_link_shared` only when
+              `slack_enabled` is true, the channel has no non-internal flags (`is_ext_shared`, `is_pending_ext_shared`,
+              `is_org_shared`, `is_shared`, `is_im`, `is_mpim`), and the sharer has `UserAccessControl` read access to
+              `'ticket'`, emitting `'support slack ticket unfurled'`.
+            facts:
+              - SUP-API-F-001480
+              - SUP-API-F-001457
+              - SUP-API-F-001481
+              - SUP-API-F-001482
+        facts:
+          - SUP-API-F-000369
+          - SUP-API-F-001492
+          - SUP-API-F-001503
+          - SUP-API-F-001506
+          - SUP-API-F-001464
+          - SUP-API-F-000370
+          - SUP-API-F-001471
+          - SUP-API-F-001472
+          - SUP-API-F-001495
+          - SUP-API-F-001473
+          - SUP-API-F-001478
+          - SUP-API-F-001485
+          - SUP-API-F-001486
+          - SUP-API-F-001463
+          - SUP-API-F-001474
+          - SUP-API-F-001514
+          - SUP-API-F-001519
+          - SUP-API-F-001480
+          - SUP-API-F-001457
+          - SUP-API-F-001481
+          - SUP-API-F-001482
+      - code: SUP-API-PR-43
+        id: api-manage-slack-bot-and-summaries
+        surface: api
+        surface_code: API
+        goal: >-
+          Resolve Slack sender identities, post bot messages, track channel membership, and trigger Temporal channel
+          summaries.
+        entry: >-
+          `SlackChannelsView.post`, `resolve_support_slack_sender`, `post_support_message`, and
+          `trigger_immediate_channel_summary`
+        steps:
+          - text: >-
+              Initialize the team-scoped Slack `WebClient` via `get_slack_client` (raising `ValueError` if
+              unconfigured), cache the bot's `user_id` from `client.auth_test()` in `get_bot_user_id_cached`, and list
+              channels via `POST` to `SlackChannelsView` returning `{"channels": [{"id": ..., "name": ...}]}`.
+            facts:
+              - SUP-API-F-001479
+              - SUP-API-F-001476
+              - SUP-API-F-001477
+              - SUP-API-F-000367
+          - text: >-
+              Resolve a workspace member's email to `SupportSlackSender(name, icon_url)` via
+              `resolve_support_slack_sender` (raising `SupportSlackNotConfigured` or `SupportSenderIdentityUnavailable`
+              when unavailable or lacking scope), then post via `post_support_message` using `chat_postMessage`
+              (requiring `chat:write.customize` for custom sender identity).
+            facts:
+              - SUP-API-F-000838
+              - SUP-API-F-000837
+              - SUP-API-F-000830
+          - text: >-
+              Track SupportHog bot channel joins and departures via `handle_member_joined_channel` and
+              `handle_member_left_channel`, and record internal analytics via `capture_support_event`
+              (`distinct_id=str(team.uuid)`).
+            facts:
+              - SUP-API-F-001483
+              - SUP-API-F-001484
+              - SUP-API-F-001465
+          - text: >-
+              Trigger a channel summary via `trigger_immediate_channel_summary`, which requires
+              `organization.is_ai_data_processing_approved` and `get_support_slack_bot_token(team)` before starting
+              `AccountChannelSummaryWorkflow.run` on `settings.VIDEO_EXPORT_TASK_QUEUE` with deterministic ID
+              `account-channel-summary-{account_id}-{cadence}-{period_start.isoformat()}` and
+              `WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY`.
+            facts:
+              - SUP-API-F-000845
+              - SUP-API-F-000846
+              - SUP-API-F-000775
+        facts:
+          - SUP-API-F-001479
+          - SUP-API-F-001476
+          - SUP-API-F-001477
+          - SUP-API-F-000367
+          - SUP-API-F-000838
+          - SUP-API-F-000837
+          - SUP-API-F-000830
+          - SUP-API-F-001483
+          - SUP-API-F-001484
+          - SUP-API-F-001465
+          - SUP-API-F-000845
+          - SUP-API-F-000846
+          - SUP-API-F-000775
+    unsupported_surfaces: []
+    refs:
+      - code: SUP-API-F-000369
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/slack_interactivity.py
+        symbol: <module>
+        lines: 1-12
+        claim_type: default
+        claim: >-
+          The Slack "open a ticket?" nudge prompt in channels outside configured support channels is controlled by
+          slack_nudge_enabled, which is on by default.
+        quote: outside the configured support channels (``slack_nudge_enabled``, on by default).
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6fa6eea3640fbe49495cba67a6643e2a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6fa6eea3640fbe49495cba67a6643e2a
+      - code: SUP-API-F-000370
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/slack_interactivity.py
+        symbol: supporthog_interactivity_handler
+        lines: 14-16
+        claim_type: port
+        claim: >-
+          supporthog_interactivity_handler handles Slack interactivity webhook button clicks for SupportHog, verifying
+          signatures with get_support_slack_signing_secret.
+        quote: '    build_slack_interactivity_provider(secret_getter=get_support_slack_signing_secret)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2cae64b643c18eb212ac4909c6987bac
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2cae64b643c18eb212ac4909c6987bac
+      - code: SUP-API-F-000830
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/facade/api.py
+        symbol: post_support_message
+        lines: 364-410
+        claim_type: port
+        claim: >-
+          Posts text to a Slack channel_id via chat_postMessage as the SupportHog bot (using the team's configured
+          display name and icon) or with a custom sender identity (requiring chat:write.customize scope), returning the
+          posted message's Slack ts.
+        quote: response = client.chat_postMessage(channel=channel_id, text=text, **message_kwargs)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4cabf5e004acc75f31b54d816715ee83
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4cabf5e004acc75f31b54d816715ee83
+      - code: SUP-API-F-000838
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/facade/api.py
+        symbol: resolve_support_slack_sender
+        lines: 337-361
+        claim_type: wiring
+        claim: >-
+          Resolves a workspace member's email to `SupportSlackSender(name, icon_url)` (or `None` if no Slack user
+          matches or `name` is missing) so SupportHog bot messages can render under that teammate's name and avatar.
+        quote: return SupportSlackSender(name=str(profile["name"]), icon_url=str(profile.get("avatar") or ""))
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e7b809c22f494f0f909778cbba025ff4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e7b809c22f494f0f909778cbba025ff4
+      - code: SUP-API-F-000908
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/constants.py
+        symbol: Channel
+        lines: 6-11
+        claim_type: schema
+        claim: >-
+          Channel defines supported ticket channels: WIDGET ("widget", "Widget"), EMAIL ("email", "Email"), SLACK
+          ("slack", "Slack"), TEAMS ("teams", "Microsoft Teams"), and GITHUB ("github", "GitHub").
+        quote: 'class Channel(models.TextChoices):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-03cd6ab47534cdbfaab22bd01ea2450d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-03cd6ab47534cdbfaab22bd01ea2450d
+      - code: SUP-API-F-001473
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: DEFAULT_TICKET_EMOJI
+        lines: 104-104
+        claim_type: default
+        claim: Default Slack emoji reaction for creating a support ticket is "ticket".
+        quote: DEFAULT_TICKET_EMOJI = "ticket"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a8965e1f46b8a6da019caada5f5f5348
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a8965e1f46b8a6da019caada5f5f5348
+      - code: SUP-API-F-001474
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: extract_slack_files
+        lines: 431-469
+        claim_type: guard
+        claim: >-
+          Skips downloading Slack files and falls back to Slack-hosted link metadata if the SupportHog install lacks the
+          files:read scope or re-hosting to UploadedMedia fails.
+        quote: can_read_files = SUPPORT_SLACK_FILE_READ_SCOPE not in missing_file_scopes
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-885386370bc6ee68ad8f6581237b27bf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-885386370bc6ee68ad8f6581237b27bf
+      - code: SUP-API-F-001479
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: get_slack_client
+        lines: 200-214
+        claim_type: error
+        claim: >-
+          Creates a Slack WebClient using the team-scoped SupportHog bot token (source="conversations",
+          app_id="support") and raises ValueError("Support Slack bot token is not configured") if unconfigured.
+        quote: raise ValueError("Support Slack bot token is not configured")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4406eea073898a8b3ef81c2abdfeae43
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4406eea073898a8b3ef81c2abdfeae43
+      - code: SUP-API-F-001480
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: handle_link_shared
+        lines: 1701-1774
+        claim_type: guard
+        claim: >-
+          Slack link_shared ticket unfurling requires slack_enabled, an internal channel, a sharer in the same
+          slack_team_id who resolves to a PostHog user, and UserAccessControl read access to the 'ticket' resource.
+        quote: Ticket.objects.filter(team=team, ticket_number__in=set(candidates.values())), resource="ticket"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8c8a415baa093502c9827a074de0717c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8c8a415baa093502c9827a074de0717c
+      - code: SUP-API-F-001485
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: handle_support_mention
+        lines: 1294-1387
+        claim_type: branch
+        claim: >-
+          When an app_mention is posted as a reply on an untracked Slack thread, the ticket is seeded from the thread's
+          parent message (if it has a user and non-empty text or files) and in-between replies are backfilled with
+          channel detail SLACK_BOT_MENTION.
+        quote: channel_detail=ChannelDetail.SLACK_BOT_MENTION,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-eb4d2966be01634b3afe930fa71804f6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-eb4d2966be01634b3afe930fa71804f6
+      - code: SUP-API-F-001492
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: handle_support_message
+        lines: 758-877
+        claim_type: port
+        claim: >-
+          Emits the 'support nudge suppressed' analytics event when the LLM nudge classifier returns 'no' for a
+          top-level message outside configured support channels.
+        quote: '"support nudge suppressed",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b0e5ac506778f656d292580294fb912a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b0e5ac506778f656d292580294fb912a
+      - code: SUP-API-F-001495
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: handle_support_reaction
+        lines: 1777-1884
+        claim_type: port
+        claim: Handles Slack reaction_added events to create a support ticket from the reacted message.
+        quote: 'def handle_support_reaction(event: dict, team: Team, slack_team_id: str) -> None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fa8d88534bce9ba6bb9bdc3875e1fa93
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fa8d88534bce9ba6bb9bdc3875e1fa93
+      - code: SUP-API-F-001503
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: NUDGE_CLASSIFIER_SYSTEM_PROMPT
+        lines: 904-912
+        claim_type: branch
+        claim: >-
+          Shared Slack channel messages are screened as genuine support requests (product questions, bug reports, help
+          requests) versus casual chatter, thanks, greetings, scheduling, FYIs, or internal teammate discussions,
+          returning "yes" or "no" (defaulting to "no" when unsure).
+        quote: '    ''Answer with exactly one word: "yes" or "no". If unsure, answer "no".'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-428aebae877932c9d3396f80b2634b77
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-428aebae877932c9d3396f80b2634b77
+      - code: SUP-API-F-001506
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: NUDGE_TRIVIAL_MAX_WORDS
+        lines: 106-106
+        claim_type: limit
+        claim: >-
+          Slack messages with 3 or fewer words are treated as trivial for ticket nudge suppression
+          (NUDGE_TRIVIAL_MAX_WORDS = 3).
+        quote: NUDGE_TRIVIAL_MAX_WORDS = 3
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6269b59e72e0fab85cc5bbaefe93c592
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6269b59e72e0fab85cc5bbaefe93c592
+      - code: SUP-API-F-001514
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: split_slack_attachments
+        lines: 336-344
+        claim_type: branch
+        claim: >-
+          Splits Slack attachments into inline images and non-inline files; attachments that could not be re-hosted are
+          placed in files regardless of mimetype so they render as links.
+        quote: images = [a for a in attachments if _is_inline_image(a)]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f7e8aa5dc2a7e85a5e03c453ab297fc7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f7e8aa5dc2a7e85a5e03c453ab297fc7
+      - code: SUP-API-F-001519
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: ticket_created_text
+        lines: 146-148
+        claim_type: fact
+        claim: >-
+          Formats Slack ticket confirmation text as ":ticket: Ticket #<ticket_number> created" when a ticket is present,
+          or ":ticket: Ticket created" otherwise.
+        quote: 'return f":ticket: Ticket #{ticket.ticket_number} created" if ticket else ":ticket: Ticket created"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7aa7463378ad2081f054ee33bc2419ce
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7aa7463378ad2081f054ee33bc2419ce
+      - code: SUP-UI-F-000070
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/Channels/ChannelsTag.tsx
+        symbol: channelIcon
+        lines: 16-22
+        claim_type: fact
+        claim: >-
+          channelIcon maps the five supported TicketChannel values (widget, slack, teams, email, github) to distinct UI
+          icons.
+        quote: 'export const channelIcon: Record<TicketChannel, JSX.Element> = {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ffa0eba4446cd18f5cfd7b3d6be2a406
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ffa0eba4446cd18f5cfd7b3d6be2a406
+      - code: SUP-UI-F-000365
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/QuillSlackSection/QuillSlackSection.tsx
+        symbol: QuillSlackSection
+        lines: 36-340
+        claim_type: control
+        claim: >-
+          When Slack is connected, users can configure 'Support channels' (auto-creating tickets from messages and
+          thread replies), 'Ticket nudges' ('Nudge users to open tickets'), 'Ticket emoji trigger' (placeholder
+          'ticket', Save disabled when empty), and 'Bot appearance' (display name and icon URL overrides).
+        quote: '                            <FieldLabel htmlFor={emojiId}>Ticket emoji trigger</FieldLabel>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a1ed67ab156adc1585a28095b6482d96
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a1ed67ab156adc1585a28095b6482d96
+      - code: SUP-API-F-000367
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/slack_channels.py
+        symbol: SlackChannelsView.post
+        lines: 27-60
+        claim_type: schema
+        claim: >-
+          SlackChannelsView POST returns JSON {"channels": [{"id": ..., "name": ...}]} without exposing internal fields
+          such as is_member.
+        quote: '        return Response({"channels": [{"id": c["id"], "name": c["name"]} for c in resolved]})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-88c309c30ee0b12088a98e08866244cb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-88c309c30ee0b12088a98e08866244cb
+      - code: SUP-API-F-000775
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/channel_summary_ids.py
+        symbol: build_channel_summary_workflow_id
+        lines: 12-15
+        claim_type: wiring
+        claim: >-
+          Derives the deterministic workflow ID
+          `account-channel-summary-{account_id}-{cadence}-{period_start.isoformat()}` shared by the scheduled
+          coordinator and opt-in backfill so the same period is not summarized twice.
+        quote: return f"account-channel-summary-{account_id}-{cadence}-{period_start.isoformat()}"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ad2c4eaf2679aeedc8f973d5423fa313
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ad2c4eaf2679aeedc8f973d5423fa313
+      - code: SUP-API-F-000837
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/facade/api.py
+        symbol: resolve_support_slack_sender
+        lines: 337-361
+        claim_type: error
+        claim: >-
+          Raises `SupportSlackNotConfigured` when the team or Slack client is unavailable, and
+          `SupportSenderIdentityUnavailable` when the SupportHog install lacks the custom identity scope.
+        quote: raise SupportSenderIdentityUnavailable()
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e7b809c22f494f0f909778cbba025ff4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e7b809c22f494f0f909778cbba025ff4
+      - code: SUP-API-F-000845
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/facade/api.py
+        symbol: trigger_immediate_channel_summary
+        lines: 496-558
+        claim_type: guard
+        claim: >-
+          Returns False without starting a summary workflow if the team does not exist,
+          organization.is_ai_data_processing_approved is false, or get_support_slack_bot_token(team) is falsy.
+        quote: 'if team is None or not team.organization.is_ai_data_processing_approved:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-156dc14c4b85337422362a8f283cdc0b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-156dc14c4b85337422362a8f283cdc0b
+      - code: SUP-API-F-000846
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/facade/api.py
+        symbol: trigger_immediate_channel_summary
+        lines: 496-558
+        claim_type: port
+        claim: >-
+          Starts Temporal workflow AccountChannelSummaryWorkflow.run on settings.VIDEO_EXPORT_TASK_QUEUE with
+          WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY, returning True on dispatch or False on
+          WorkflowAlreadyStartedError or RPCError.
+        quote: AccountChannelSummaryWorkflow.run,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-156dc14c4b85337422362a8f283cdc0b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-156dc14c4b85337422362a8f283cdc0b
+      - code: SUP-API-F-000909
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/constants.py
+        symbol: ChannelDetail
+        lines: 14-26
+        claim_type: schema
+        claim: >-
+          ChannelDetail defines ticket channel sub-types: SLACK_CHANNEL_MESSAGE ("slack_channel_message"),
+          SLACK_BOT_MENTION ("slack_bot_mention"), SLACK_EMOJI_REACTION ("slack_emoji_reaction"), TEAMS_CHANNEL_MESSAGE
+          ("teams_channel_message"), TEAMS_BOT_MENTION ("teams_bot_mention"), WIDGET_EMBEDDED ("widget_embedded"),
+          WIDGET_API ("widget_api"), and GITHUB_ISSUE ("github_issue").
+        quote: 'class ChannelDetail(models.TextChoices):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1f3c241fa4a339d784dcbd8f09cf57c9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1f3c241fa4a339d784dcbd8f09cf57c9
+      - code: SUP-API-F-001456
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: _EMOJI_SHORTCODE_RE
+        lines: 880-880
+        claim_type: guard
+        claim: Slack emoji shortcodes match `:[a-z0-9_'+-]+:`.
+        quote: _EMOJI_SHORTCODE_RE = re.compile(r":[a-z0-9_'+-]+:")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1fbee3a9d4f4c92caa18e61e9b3eadaa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1fbee3a9d4f4c92caa18e61e9b3eadaa
+      - code: SUP-API-F-001457
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: _NON_INTERNAL_CHANNEL_FLAGS
+        lines: 1608-1615
+        claim_type: guard
+        claim: >-
+          Slack channels flagged with is_ext_shared, is_pending_ext_shared, is_org_shared, is_shared, is_im, or is_mpim
+          are treated as non-internal and excluded from ticket link unfurling.
+        quote: '"is_ext_shared",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-80898a4378d879275873c07d68258a5d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-80898a4378d879275873c07d68258a5d
+      - code: SUP-API-F-001458
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: _SLACK_CHANNEL_ID_RE
+        lines: 111-111
+        claim_type: guard
+        claim: >-
+          Slack channel IDs must match `^[CGD][A-Z0-9_]+$` (starting with `C`, `G`, or `D` followed by uppercase
+          alphanumeric characters or underscores).
+        quote: _SLACK_CHANNEL_ID_RE = re.compile(r"^[CGD][A-Z0-9_]+$")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-56ca817bbb0dbc6d7ddadf4056a51aaf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-56ca817bbb0dbc6d7ddadf4056a51aaf
+      - code: SUP-API-F-001459
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: _SLACK_EMOJI_NAME_RE
+        lines: 113-113
+        claim_type: guard
+        claim: Slack emoji names must match `^[a-z0-9_'+-]+$`.
+        quote: _SLACK_EMOJI_NAME_RE = re.compile(r"^[a-z0-9_'+-]+$")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6cddfefb2de8889d75a5b2ab5bb205a0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6cddfefb2de8889d75a5b2ab5bb205a0
+      - code: SUP-API-F-001460
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: _SLACK_USER_ID_RE
+        lines: 110-110
+        claim_type: schema
+        claim: >-
+          _SLACK_USER_ID_RE matches Slack user IDs beginning with U or W followed by uppercase alphanumeric characters
+          or underscores.
+        quote: _SLACK_USER_ID_RE = re.compile(r"^[UW][A-Z0-9_]+$")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d55c23ba4ffd1be668eb24a874894b49
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d55c23ba4ffd1be668eb24a874894b49
+      - code: SUP-API-F-001463
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: BACKFILL_THREAD_MAX_PAGES
+        lines: 80-80
+        claim_type: limit
+        claim: Backfilling a Slack thread fetches at most 25 pages (BACKFILL_THREAD_MAX_PAGES = 25).
+        quote: BACKFILL_THREAD_MAX_PAGES = 25
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ee35bdd0be8882977c798edf4f5c67b4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ee35bdd0be8882977c798edf4f5c67b4
+      - code: SUP-API-F-001464
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: capture_nudge_event
+        lines: 955-957
+        claim_type: fact
+        claim: >-
+          `capture_nudge_event(team: Team, event: str, properties: dict[str, Any]) -> None` records internal nudge
+          funnel analytics events via `capture_support_event`.
+        quote: 'def capture_nudge_event(team: Team, event: str, properties: dict[str, Any]) -> None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-05983c2235a7b226b0d8ce2764cb5f89
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-05983c2235a7b226b0d8ce2764cb5f89
+      - code: SUP-API-F-001465
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: capture_support_event
+        lines: 942-952
+        claim_type: fact
+        claim: >-
+          `capture_support_event(team: Team, event: str, properties: dict[str, Any]) -> None` records internal product
+          analytics events via `ph_scoped_capture()` with `distinct_id=str(team.uuid)` and `groups=groups(team=team)`.
+        quote: 'def capture_support_event(team: Team, event: str, properties: dict[str, Any]) -> None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-daa0bba65f9145ddc577f6c45018a875
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-daa0bba65f9145ddc577f6c45018a875
+      - code: SUP-API-F-001471
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: create_ticket_from_confirmation
+        lines: 1228-1291
+        claim_type: guard
+        claim: >-
+          Idempotently returns an existing ticket for (team, slack_channel_id, message_ts) when the confirmation prompt
+          is clicked more than once.
+        quote: >-
+          existing = Ticket.objects.filter(team=team, slack_channel_id=slack_channel_id,
+          slack_thread_ts=message_ts).first()
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c0fde596288373c71218a5c3c1b3c3a4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c0fde596288373c71218a5c3c1b3c3a4
+      - code: SUP-API-F-001472
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: create_ticket_from_confirmation
+        lines: 1228-1291
+        claim_type: guard
+        claim: >-
+          Refuses to create a ticket from confirmation (returning None) if the source message fetched via
+          conversations_history was deleted (ts != message_ts), lacks a user, or has neither text nor files.
+        quote: 'if original_msg.get("ts") != message_ts:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c0fde596288373c71218a5c3c1b3c3a4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c0fde596288373c71218a5c3c1b3c3a4
+      - code: SUP-API-F-001476
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: get_bot_user_id_cached
+        lines: 226-240
+        claim_type: storage
+        claim: >-
+          Caches the Slack bot's user_id per team from auth.test only when a non-empty user_id is returned so transient
+          auth.test failures retry on the next event.
+        quote: set_cached_bot_user_id(team_id, user_id)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-80070e1ee1b400ed95b4d478b8a78d6b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-80070e1ee1b400ed95b4d478b8a78d6b
+      - code: SUP-API-F-001477
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: get_bot_user_id
+        lines: 217-223
+        claim_type: fact
+        claim: >-
+          `get_bot_user_id(client: WebClient) -> str | None` calls `client.auth_test()` to return the bot's `user_id`,
+          or `None` if an exception occurs.
+        quote: 'def get_bot_user_id(client: WebClient) -> str | None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-13ea214e894ee59f8acce3007eb1508b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-13ea214e894ee59f8acce3007eb1508b
+      - code: SUP-API-F-001478
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: get_safe_ticket_emoji
+        lines: 116-126
+        claim_type: default
+        claim: >-
+          Uses conversations_settings["slack_ticket_emoji"] when it matches ^[a-z0-9_'+-]+$; otherwise falls back to
+          "ticket" to prevent mrkdwn mention injection.
+        quote: emoji = settings_dict.get("slack_ticket_emoji") or DEFAULT_TICKET_EMOJI
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-589a2a24497debf23e0bc789c2836874
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-589a2a24497debf23e0bc789c2836874
+      - code: SUP-API-F-001481
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: handle_link_shared
+        lines: 1701-1774
+        claim_type: limit
+        claim: >-
+          Only the first 5 unique ticket URLs in a link_shared event are unfurled; unrelated PostHog links do not count
+          toward the cap.
+        quote: 'if len(candidates) >= MAX_UNFURLS_PER_MESSAGE:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8c8a415baa093502c9827a074de0717c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8c8a415baa093502c9827a074de0717c
+      - code: SUP-API-F-001482
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: handle_link_shared
+        lines: 1701-1774
+        claim_type: port
+        claim: >-
+          Emits the 'support slack ticket unfurled' analytics event with slack_team_id, slack_channel_id, and
+          ticket_count after chat_unfurl succeeds.
+        quote: '"support slack ticket unfurled",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8c8a415baa093502c9827a074de0717c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8c8a415baa093502c9827a074de0717c
+      - code: SUP-API-F-001483
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: handle_member_joined_channel
+        lines: 2001-2010
+        claim_type: port
+        claim: Handles Slack member_joined_channel events by tracking bot joins and alerting the configured channel.
+        quote: 'def handle_member_joined_channel(event: dict, team: Team, slack_team_id: str) -> None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e4df116713d0465265bcb48a55acc4e9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e4df116713d0465265bcb48a55acc4e9
+      - code: SUP-API-F-001484
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: handle_member_left_channel
+        lines: 2013-2015
+        claim_type: port
+        claim: Handles Slack member_left_channel events by alerting the configured channel.
+        quote: 'def handle_member_left_channel(event: dict, team: Team, slack_team_id: str) -> None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-51c5ec59ee45b5728728427bb0338557
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-51c5ec59ee45b5728728427bb0338557
+      - code: SUP-API-F-001486
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/slack.py
+        symbol: handle_support_mention
+        lines: 1294-1387
+        claim_type: guard
+        claim: A bare @supporthog mention with no non-mention text and no attached files does not create a support ticket.
+        quote: 'if not strip_slack_user_mentions(text).strip() and not files:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-eb4d2966be01634b3afe930fa71804f6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-eb4d2966be01634b3afe930fa71804f6

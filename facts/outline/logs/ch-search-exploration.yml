@@ -1,0 +1,3195 @@
+key: ch-search-exploration
+title: Log Search, Filtering & Viewer Experience
+status: stable
+prereqs:
+  - ch-ingestion-enrichment
+intro: >-
+  Explore high-volume log streams in the web viewer using structured filters, interactive facets, natural language
+  queries, volume sparklines, custom columns, saved views, and AI explanations.
+sections:
+  - key: sec-filter-bar-facets
+    title: Structured Filtering, Facet Rail & Filter History
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-sdk-otlp-ingestion
+      - sec-log-schema-attributes
+    prereq_codes:
+      - LOG-UI-P-02
+      - LOG-API-P-03
+      - LOG-MCP-P-01
+      - LOG-RB-P-03
+    summary: >-
+      Filter logs by severity, service, message text, and nested AND/OR attribute groups, narrow results through the
+      collapsible facet rail (including Kubernetes pod and custom attribute facets), and recall recent filter history.
+    procedures:
+      - code: LOG-UI-PR-04
+        id: ui-filter-logs-and-facets
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Filter logs in the PostHog Logs viewer using severity levels, attribute filters, and the collapsible facet
+          rail.
+        entry: PostHog web app -> Logs viewer (LogsViewerContent with LogsFilterBar and FacetRail)
+        steps:
+          - text: >-
+              Filter by severity level using trace, debug, info, warn, error, or fatal, and add attribute filters in
+              LogsFilterBar (where matching target attributes reconcile with existing chips and FilterGroupValues opens
+              the newly focused chip).
+            facts:
+              - LOG-UI-F-000852
+              - LOG-UI-F-000853
+              - LOG-UI-F-000795
+              - LOG-UI-F-000814
+          - text: >-
+              Narrow results in the facet rail across the 8 curated facets (Level, Service, Environment, Namespace,
+              Deployment, Pod, Node, and Host) plus any custom attribute facets, noting that resource-attribute facets
+              only appear when present in your logs while custom facets bypass the presence gate.
+            facts:
+              - LOG-UI-F-000733
+              - LOG-UI-F-000736
+              - LOG-UI-F-000748
+              - LOG-UI-F-000746
+              - LOG-UI-F-000755
+              - LOG-UI-F-000747
+          - text: >-
+              Click facet values via toggleFacetValue / cycleFacetValue to cycle a value through unselected -> included
+              -> excluded -> unselected, storing exact (include) and is_not (exclude) filters in filterGroup while
+              preserving other operators on the same key; fixed facets like severity show 0 dimmed counts when no logs
+              match.
+            facts:
+              - LOG-UI-F-000718
+              - LOG-UI-F-000719
+              - LOG-UI-F-000737
+              - LOG-UI-F-000762
+              - LOG-UI-F-000773
+          - text: >-
+              Switch the LogsViewerContent results region between the default log list, patterns (LogsPatterns), and
+              group (LogsGroupByResults) while keeping the shared query bar, sparkline, and facet rail active.
+            facts:
+              - LOG-UI-F-001023
+        facts:
+          - LOG-UI-F-000852
+          - LOG-UI-F-000853
+          - LOG-UI-F-000795
+          - LOG-UI-F-000814
+          - LOG-UI-F-000733
+          - LOG-UI-F-000736
+          - LOG-UI-F-000748
+          - LOG-UI-F-000746
+          - LOG-UI-F-000755
+          - LOG-UI-F-000747
+          - LOG-UI-F-000718
+          - LOG-UI-F-000719
+          - LOG-UI-F-000737
+          - LOG-UI-F-000762
+          - LOG-UI-F-000773
+          - LOG-UI-F-001023
+      - code: LOG-API-PR-09
+        id: api-filter-groups-and-url-params
+        surface: api
+        surface_code: API
+        goal: Construct, validate, and URL-encode structured filterGroup queries for logs.
+        entry: LogsFilterBuilder / validate_nested_filter_groups and build_logs_url_params
+        steps:
+          - text: >-
+              Structure filterGroup.values with LOG_RESOURCE_ATTRIBUTE, LOG, type-mapped LOG_ATTRIBUTE, and nested
+              PropertyGroupFilterValue (AND/OR) nodes, ensuring every AND/OR group has a non-empty values list and at
+              least one leaf (including value-less leaves such as is_set).
+            facts:
+              - LOG-API-F-000549
+              - LOG-API-F-000577
+              - LOG-API-F-000833
+              - LOG-API-F-000834
+          - text: >-
+              Keep nested filter groups within validation limits: maximum nesting depth of 16 (MAX_FILTER_GROUP_DEPTH),
+              at most 256 total nodes (MAX_FILTER_GROUP_NODES), at most 256 leaf values (MAX_FILTER_GROUP_LEAF_VALUES),
+              and string leaf values at most 1024 characters (MAX_FILTER_GROUP_VALUE_LENGTH).
+            facts:
+              - LOG-API-F-000832
+              - LOG-API-F-000835
+              - LOG-API-F-000836
+              - LOG-API-F-000837
+              - LOG-API-F-000838
+          - text: >-
+              Serialize non-empty severityLevels, serviceNames, filterGroup (checked via has_filter_values), and
+              ISO-8601 dateRange (date_from, date_to) into query parameters using build_logs_url_params, or pass them in
+              LogsAlertConfigurationSerializer.filters.
+            facts:
+              - LOG-API-F-000578
+              - LOG-API-F-000579
+              - LOG-API-F-000580
+              - LOG-API-F-000864
+        facts:
+          - LOG-API-F-000549
+          - LOG-API-F-000577
+          - LOG-API-F-000833
+          - LOG-API-F-000834
+          - LOG-API-F-000832
+          - LOG-API-F-000835
+          - LOG-API-F-000836
+          - LOG-API-F-000837
+          - LOG-API-F-000838
+          - LOG-API-F-000578
+          - LOG-API-F-000579
+          - LOG-API-F-000580
+          - LOG-API-F-000864
+      - code: LOG-API-PR-10
+        id: api-query-attributes-and-facet-values
+        surface: api
+        surface_code: API
+        goal: Query log attribute keys, attribute values, and facet value counts via the Logs query runners.
+        entry: LogAttributesQueryRunner and LogValuesQueryRunner / _LogsFacetValuesBodySerializer
+        steps:
+          - text: >-
+              Query attribute keys with LogAttributesQueryRunner using optional serviceNames, filterGroup,
+              attributeKeys, and search, evaluated in 10-minute UTC buckets with convertToProjectTimezone set to False.
+            facts:
+              - LOG-API-F-000450
+              - LOG-API-F-000454
+              - LOG-API-F-000457
+              - LOG-API-F-000459
+              - LOG-API-F-001010
+              - LOG-API-F-001012
+          - text: >-
+              Enable searchValues with a search string of at least 4 characters (MIN_VALUE_SEARCH_LENGTH) to union key
+              ILIKE matches above value ILIKE matches, returning matchedOn as KEY or VALUE with matchedValue populated
+              for value matches.
+            facts:
+              - LOG-API-F-000452
+              - LOG-API-F-000453
+              - LOG-API-F-000455
+              - LOG-API-F-000456
+              - LOG-API-F-000461
+          - text: >-
+              Fetch facet and attribute values via LogValuesQueryRunner (query_type='LogsQuery', 10-minute UTC
+              intervals) and _LogsFacetValuesBodySerializer, where facetAttribute counts honour severity, service, and
+              resource-attribute filters while ignoring body search, other log-attribute filters, and the facet's own
+              filter.
+            facts:
+              - LOG-API-F-000535
+              - LOG-API-F-000536
+              - LOG-API-F-000537
+              - LOG-API-F-001025
+        facts:
+          - LOG-API-F-000450
+          - LOG-API-F-000454
+          - LOG-API-F-000457
+          - LOG-API-F-000459
+          - LOG-API-F-001010
+          - LOG-API-F-001012
+          - LOG-API-F-000452
+          - LOG-API-F-000453
+          - LOG-API-F-000455
+          - LOG-API-F-000456
+          - LOG-API-F-000461
+          - LOG-API-F-000535
+          - LOG-API-F-000536
+          - LOG-API-F-000537
+          - LOG-API-F-001025
+      - code: LOG-MCP-PR-01
+        id: mcp-list-attribute-values
+        surface: mcp
+        surface_code: MCP
+        goal: List and partially match log attribute values through the PostHog MCP server.
+        entry: MCP tool logs-attribute-values-list
+        steps:
+          - text: >-
+              Call logs-attribute-values-list with optional serviceNames, dateRange, filterGroup, and value for partial
+              matching (other keys such as search are ignored).
+            facts:
+              - LOG-MCP-F-000023
+        facts:
+          - LOG-MCP-F-000023
+      - code: LOG-RB-PR-04
+        id: rb-emit-rails-severity-and-attributes
+        surface: sdk:ruby
+        surface_code: RB
+        goal: >-
+          Emit OpenTelemetry severities and Rails framework attributes from posthog-rails so logs can be filtered by
+          severity and structured attributes.
+        entry: PostHog::Rails::Logs::Notifications and PostHog::Rails::Logs severity mapping
+        steps:
+          - text: >-
+              Log using standard severity names (debug, info, warn, error, fatal), which map to OpenTelemetry severity
+              numbers and text ([5, 'DEBUG'], [9, 'INFO'], [13, 'WARN'], [17, 'ERROR'], [21, 'FATAL'], with unrecognized
+              names falling back to INFO).
+            facts:
+              - LOG-RB-F-000068
+          - text: >-
+              Emit :action_controller and :action_mailer notifications to attach filterable attributes including
+              rails.controller, rails.action, http.request.method, http.response.status_code, filtered JSON
+              rails.params, and rails.mailer.
+            facts:
+              - LOG-RB-F-000022
+              - LOG-RB-F-000023
+          - text: >-
+              Enable PostHog::Rails.config.auto_instrument_active_job and set posthog_logs_context on jobs to emit
+              :active_job attributes (rails.job.class, rails.job.id, rails.job.queue, rails.job.executions,
+              rails.job.priority, and rails.job.retry_wait), noting that non-Hash arguments or argument lists over 100
+              items are replaced with '[FILTERED]'.
+            facts:
+              - LOG-RB-F-000031
+              - LOG-RB-F-000034
+              - LOG-RB-F-000036
+        facts:
+          - LOG-RB-F-000068
+          - LOG-RB-F-000022
+          - LOG-RB-F-000023
+          - LOG-RB-F-000031
+          - LOG-RB-F-000034
+          - LOG-RB-F-000036
+    unsupported_surfaces: []
+    refs:
+      - code: LOG-API-F-000459
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_attributes_query_runner.py
+        symbol: LogAttributesQueryRunner.where
+        lines: 174-192
+        claim_type: input
+        claim: LogAttributesQueryRunner.where filters by serviceNames, column_filter_exprs(), and resource_filter().
+        quote: '"service_name IN {serviceNames}",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7a533d0a47fa2c18e2c5742ea4f28808
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7a533d0a47fa2c18e2c5742ea4f28808
+      - code: LOG-API-F-000864
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/alerts_api.py
+        symbol: LogsAlertConfigurationSerializer
+        lines: 476-960
+        claim_type: schema
+        claim: >-
+          The optional `filters` field accepts a subset of `LogsViewerFilters` containing at least one of
+          `severityLevels` (list of severity strings), `serviceNames` (list of service name strings), or `filterGroup`
+          (property filter group object), and may be empty when `enabled=false`.
+        quote: '        "severityLevels (list of severity strings), serviceNames (list of service name strings), "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-25c461791769c1c059a21001c9b7ba67
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-25c461791769c1c059a21001c9b7ba67
+      - code: LOG-API-F-001010
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: _LogsAttributesQuerySerializer
+        lines: 258-299
+        claim_type: input
+        claim: '`_LogsAttributesQuerySerializer.search` is an optional string filtering attribute names.'
+        quote: '    search = serializers.CharField(required=False, help_text="Search filter for attribute names")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a54f9e51a185fc920afe8d7641fa4d8e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a54f9e51a185fc920afe8d7641fa4d8e
+      - code: LOG-API-F-001012
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: _LogsAttributesQuerySerializer
+        lines: 258-299
+        claim_type: input
+        claim: >-
+          `_LogsAttributesQuerySerializer.serviceNames` (default `[]`) and `filterGroup` (list of
+          `_LogPropertyFilterSerializer`, default `[]`) narrow which logs are scanned for attributes.
+        quote: '        help_text="Filter attributes to those appearing in logs from these services.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a54f9e51a185fc920afe8d7641fa4d8e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a54f9e51a185fc920afe8d7641fa4d8e
+      - code: LOG-API-F-001025
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: _LogsFacetValuesBodySerializer
+        lines: 595-647
+        claim_type: branch
+        claim: >-
+          When faceting `facetAttribute`, counts honour severity, service, and resource-attribute filters, but ignore
+          body search, other log-attribute filters, and the facet's own filter.
+        quote: '        "filters, but not body search, other log-attribute filters, or this facet''s own filter.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fcacc052df3e818dff16bab2e6b9f07e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fcacc052df3e818dff16bab2e6b9f07e
+      - code: LOG-MCP-F-000023
+        surface: MCP
+        repo: posthog
+        path: products/logs/mcp/tools.yaml
+        symbol: logs-attribute-values-list
+        lines: 346-366
+        claim_type: input
+        claim: >-
+          logs-attribute-values-list accepts optional serviceNames, dateRange, filterGroup, and value for partial
+          matching (ignoring other keys such as search), and returns results.
+        quote: '            you are investigating, because the default is the last hour. To match part of a value, pass it in `value`.'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6116f5477429c981c478e4966911d897
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6116f5477429c981c478e4966911d897
+      - code: LOG-RB-F-000022
+        surface: RB
+        repo: posthog-ruby
+        path: posthog-rails/lib/posthog/rails/logs/notifications.rb
+        symbol: PostHog.Rails.Logs.Notifications.attributes_for
+        lines: 128-149
+        claim_type: schema
+        claim: ':action_mailer notifications emit rails.mailer and rails.action attributes.'
+        quote: '              pick(payload, mailer: ''rails.mailer'', action: ''rails.action'')'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-c7fe91fc40092c496f002cab3f52f2a3
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-c7fe91fc40092c496f002cab3f52f2a3
+      - code: LOG-RB-F-000023
+        surface: RB
+        repo: posthog-ruby
+        path: posthog-rails/lib/posthog/rails/logs/notifications.rb
+        symbol: PostHog.Rails.Logs.Notifications.attributes_for
+        lines: 128-149
+        claim_type: schema
+        claim: >-
+          :action_controller notifications emit rails.controller, rails.action, http.request.method,
+          http.response.status_code, and filtered JSON rails.params.
+        quote: '              attributes = pick(payload, controller: ''rails.controller'', action: ''rails.action'','
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-c7fe91fc40092c496f002cab3f52f2a3
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-c7fe91fc40092c496f002cab3f52f2a3
+      - code: LOG-RB-F-000031
+        surface: RB
+        repo: posthog-ruby
+        path: posthog-rails/lib/posthog/rails/logs/notifications.rb
+        symbol: PostHog.Rails.Logs.Notifications.emit_in_context
+        lines: 116-126
+        claim_type: wiring
+        claim: >-
+          When PostHog::Rails.config.auto_instrument_active_job is enabled and the job has posthog_logs_context,
+          :active_job notification logs emit inside that context without enriching the current span.
+        quote: '            if component == :active_job && PostHog::Rails.config.auto_instrument_active_job &&'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-5a2989aa4ad59067dbd9f912dd6bead6
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-5a2989aa4ad59067dbd9f912dd6bead6
+      - code: LOG-RB-F-000034
+        surface: RB
+        repo: posthog-ruby
+        path: posthog-rails/lib/posthog/rails/logs/notifications.rb
+        symbol: PostHog.Rails.Logs.Notifications.job_attributes
+        lines: 151-179
+        claim_type: guard
+        claim: >-
+          Non-Hash ActiveJob arguments are replaced with '[FILTERED]', Hash arguments are filtered with Rails parameter
+          filters, and argument lists over 100 items are replaced with '[FILTERED]'.
+        quote: '                            argument.is_a?(Hash) ? filtered_params(argument, budget) : ''[FILTERED]'''
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-18d03d9663c347ea7709a87f4fcff19a
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-18d03d9663c347ea7709a87f4fcff19a
+      - code: LOG-RB-F-000036
+        surface: RB
+        repo: posthog-ruby
+        path: posthog-rails/lib/posthog/rails/logs/notifications.rb
+        symbol: PostHog.Rails.Logs.Notifications.job_attributes
+        lines: 151-179
+        claim_type: schema
+        claim: >-
+          :active_job notifications emit rails.job.class, rails.job.id, rails.job.queue, rails.job.executions,
+          rails.job.priority, and rails.job.retry_wait.
+        quote: '              job_class: ''rails.job.class'', id: ''rails.job.id'', queue: ''rails.job.queue'','
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-18d03d9663c347ea7709a87f4fcff19a
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-18d03d9663c347ea7709a87f4fcff19a
+      - code: LOG-RB-F-000068
+        surface: RB
+        repo: posthog-ruby
+        path: posthog-rails/lib/posthog/rails/logs/severity.rb
+        symbol: PostHog
+        lines: 5-49
+        claim_type: schema
+        claim: >-
+          Maps severity names to OpenTelemetry severity numbers and text: `debug: [5, 'DEBUG']`, `info: [9, 'INFO']`,
+          `warn: [13, 'WARN']`, `error: [17, 'ERROR']`, `fatal: [21, 'FATAL']`, with unrecognized names falling back to
+          `INFO`.
+        quote: '          OTEL.fetch(name.to_s.downcase.to_sym, OTEL[:info])'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-85a88017845f6c29fe41455bad4b1cd7
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-85a88017845f6c29fe41455bad4b1cd7
+      - code: LOG-UI-F-000718
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/FacetRail/facetFilters.ts
+        symbol: <module>
+        lines: 1-181
+        claim_type: fact
+        claim: >-
+          A facet's selection in the Logs viewer is stored in the filterGroup property filter using exact (include) and
+          is_not (exclude) operators; updating included values preserves existing exclusions.
+        quote: /** A facet's selection, read from the exact (include) and is_not (exclude) filters it owns. */
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ce199b94707a73daf58575ab81406e3b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ce199b94707a73daf58575ab81406e3b
+      - code: LOG-UI-F-000719
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/FacetRail/facetFilters.ts
+        symbol: cycleFacetValue
+        lines: 162-179
+        claim_type: branch
+        claim: >-
+          cycleFacetValue cycles a facet value through unselected -> included -> excluded -> unselected, avoiding
+          duplicate entries if the value is already in excluded.
+        quote: 'excluded: excluded.includes(value) ? excluded : [...excluded, value],'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b50e56d7391eec78cf6e30098229fd92
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b50e56d7391eec78cf6e30098229fd92
+      - code: LOG-UI-F-000733
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/FacetRail/facetPresenceLogic.ts
+        symbol: facetPresenceLogic
+        lines: 103-200
+        claim_type: fact
+        claim: >-
+          visibleFacets renders curated resolvedFacets (column facets always shown; resource-attribute facets gated by
+          presence/aliases) followed by user-added customFacets (which bypass the presence gate).
+        quote: '(resolvedFacets: FacetConfig[], customFacets: FacetConfig[]): FacetConfig[] => ['
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b5be2511f7df99c45ce169fafe06b504
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b5be2511f7df99c45ce169fafe06b504
+      - code: LOG-UI-F-000736
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/FacetRail/facetPresenceLogic.ts
+        symbol: PRESENCE_KEYS
+        lines: 17-17
+        claim_type: fact
+        claim: >-
+          PRESENCE_KEYS holds the deduplicated resource attribute keys and aliases from FACETS to probe for tenant
+          presence.
+        quote: const PRESENCE_KEYS = presenceProbeKeys(FACETS)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-62b29a6474c739db9e403e845eb2c4cb
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-62b29a6474c739db9e403e845eb2c4cb
+      - code: LOG-UI-F-000737
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/FacetRail/facetRailLogic.ts
+        symbol: facetRailLogic
+        lines: 57-103
+        claim_type: control
+        claim: >-
+          toggleFacetValue(source, value) cycles value (included -> excluded -> cleared) in
+          logsViewerFiltersLogic.filterGroup via setFilterGroup(..., false), leaving non-Exact/non-IsNot filters on the
+          same key untouched.
+        quote: actions.setFilterGroup(cycleFacetValue(filterGroup, facetFilterTarget(source), value), false)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4700fa0a98fb9013dad7785a46c95894
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4700fa0a98fb9013dad7785a46c95894
+      - code: LOG-UI-F-000746
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/FacetRail/facets.ts
+        symbol: DEPLOYMENT_FACET
+        lines: 207-207
+        claim_type: schema
+        claim: >-
+          DEPLOYMENT_FACET defines facet key 'deployment' (title 'Deployment', group 'Kubernetes') for resource
+          attribute 'k8s.deployment.name'.
+        quote: >-
+          const DEPLOYMENT_FACET = resourceAttributeFacet('k8s.deployment.name', 'deployment', 'Deployment',
+          'Kubernetes')
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-420f58468b0f205586b26aee3f9e401f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-420f58468b0f205586b26aee3f9e401f
+      - code: LOG-UI-F-000747
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/FacetRail/facets.ts
+        symbol: ENVIRONMENT_FACET
+        lines: 199-205
+        claim_type: schema
+        claim: >-
+          ENVIRONMENT_FACET defines facet key 'environment' (title 'Environment', group 'Standard') for resource
+          attribute 'deployment.environment.name' with aliases ['deployment.environment', 'env'].
+        quote: '[''deployment.environment'', ''env'']'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6bf3f305b4c4383b61a78e24588ba6e9
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6bf3f305b4c4383b61a78e24588ba6e9
+      - code: LOG-UI-F-000748
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/FacetRail/facets.ts
+        symbol: FACETS
+        lines: 218-227
+        claim_type: schema
+        claim: >-
+          FACETS lists the 8 curated facets in display order: Level, Service, Environment, Namespace, Deployment, Pod,
+          Node, and Host.
+        quote: 'export const FACETS: FacetConfig[] = ['
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-54e178e3d873b214b4f2e99a8df683fe
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-54e178e3d873b214b4f2e99a8df683fe
+      - code: LOG-UI-F-000751
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/FacetRail/facets.ts
+        symbol: HOST_FACET
+        lines: 210-210
+        claim_type: schema
+        claim: HOST_FACET defines facet key 'host' (title 'Host', group 'Infrastructure') for resource attribute 'host.name'.
+        quote: const HOST_FACET = resourceAttributeFacet('host.name', 'host', 'Host', 'Infrastructure')
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4f689e0a61e2d51444b64fd7537b315b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4f689e0a61e2d51444b64fd7537b315b
+      - code: LOG-UI-F-000753
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/FacetRail/facets.ts
+        symbol: NAMESPACE_FACET
+        lines: 206-206
+        claim_type: schema
+        claim: >-
+          NAMESPACE_FACET defines facet key 'namespace' (title 'Namespace', group 'Kubernetes') for resource attribute
+          'k8s.namespace.name'.
+        quote: const NAMESPACE_FACET = resourceAttributeFacet('k8s.namespace.name', 'namespace', 'Namespace', 'Kubernetes')
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a2f078846fd0e852f83897015dea0896
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a2f078846fd0e852f83897015dea0896
+      - code: LOG-UI-F-000754
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/FacetRail/facets.ts
+        symbol: NODE_FACET
+        lines: 209-209
+        claim_type: schema
+        claim: NODE_FACET defines facet key 'node' (title 'Node', group 'Kubernetes') for resource attribute 'k8s.node.name'.
+        quote: const NODE_FACET = resourceAttributeFacet('k8s.node.name', 'node', 'Node', 'Kubernetes')
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d83931b38ef90f09a71f2c06ab9e629d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d83931b38ef90f09a71f2c06ab9e629d
+      - code: LOG-UI-F-000755
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/FacetRail/facets.ts
+        symbol: POD_FACET
+        lines: 208-208
+        claim_type: schema
+        claim: POD_FACET defines facet key 'pod' (title 'Pod', group 'Kubernetes') for resource attribute 'k8s.pod.name'.
+        quote: const POD_FACET = resourceAttributeFacet('k8s.pod.name', 'pod', 'Pod', 'Kubernetes')
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a0c4490168f8b71b05885a55cda2784a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a0c4490168f8b71b05885a55cda2784a
+      - code: LOG-UI-F-000762
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/FacetRail/facets.ts
+        symbol: SEVERITY_OPTIONS
+        lines: 140-149
+        claim_type: schema
+        claim: >-
+          SEVERITY_OPTIONS defines six fixed severity levels in order: trace ('Trace'), debug ('Debug'), info ('Info'),
+          warn ('Warn'), error ('Error'), and fatal ('Fatal'), colored via SEVERITY_BAR_COLORS.
+        quote: '[''trace'', ''Trace''],'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-76b68d68e1947192ee701f41320a6c0e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-76b68d68e1947192ee701f41320a6c0e
+      - code: LOG-UI-F-000773
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/FacetRail/RailFacet.tsx
+        symbol: RailFacet
+        lines: 26-129
+        claim_type: fact
+        claim: >-
+          For fixed facets, RailFacet overlays fetched counts onto facet.fixedOptions (defaulting missing counts to 0)
+          with dimZeroCounts and zeroCountReason='No matching logs for the current filters'.
+        quote: '                zeroCountReason="No matching logs for the current filters"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cafbaaa0528c7b3cf53a16ba70834a29
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cafbaaa0528c7b3cf53a16ba70834a29
+      - code: LOG-UI-F-000795
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/Filters/logsFilterAdd.ts
+        symbol: <module>
+        lines: 1-215
+        claim_type: fact
+        claim: >-
+          Adding a filter from the dropdown reconciles it against existing filter bar entries; two filters reconcile
+          only when both parts of their target attribute match, while nested groups and entities target no attribute
+          (`null`).
+        quote: /** The attribute a filter applies to. Two filters reconcile only when both parts match. */
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-871a85bda238272ce2864b3ff8d133de
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-871a85bda238272ce2864b3ff8d133de
+      - code: LOG-UI-F-000814
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/Filters/LogsFilterBar/LogsFilterBar.tsx
+        symbol: FilterGroupValues
+        lines: 231-300
+        claim_type: control
+        claim: >-
+          When focusable is true, FilterGroupValues opens only the first chip matching focusedFilter and clears
+          focusFilter(null) when that chip is closed or removed.
+        quote: focusFilter(null)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-513d6f1c76dca191ceb9dbc1f8b26cbe
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-513d6f1c76dca191ceb9dbc1f8b26cbe
+      - code: LOG-UI-F-000852
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/Filters/logsViewerFiltersLogic.ts
+        symbol: VALID_SEVERITY_LEVELS
+        lines: 44-44
+        claim_type: schema
+        claim: >-
+          VALID_SEVERITY_LEVELS defines the six supported log severity levels: 'trace', 'debug', 'info', 'warn',
+          'error', and 'fatal'.
+        quote: >-
+          const VALID_SEVERITY_LEVELS: readonly LogSeverityLevel[] = ['trace', 'debug', 'info', 'warn', 'error',
+          'fatal']
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-eba0b5431a3fb936eb25c483ee0a02c4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-eba0b5431a3fb936eb25c483ee0a02c4
+      - code: LOG-UI-F-000853
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/Filters/SeverityLevelsFilter.tsx
+        symbol: SEVERITY_OPTIONS
+        lines: 6-13
+        claim_type: schema
+        claim: >-
+          SEVERITY_OPTIONS defines the six log severity levels in order: 'trace' ('Trace'), 'debug' ('Debug'), 'info'
+          ('Info'), 'warn' ('Warn'), 'error' ('Error'), and 'fatal' ('Fatal').
+        quote: 'const SEVERITY_OPTIONS: { key: LogMessage[''severity_text'']; label: string }[] = ['
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ee3c065ad96c0153621d556a7e46481e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ee3c065ad96c0153621d556a7e46481e
+      - code: LOG-UI-F-001023
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogsViewer.tsx
+        symbol: LogsViewerContent
+        lines: 112-472
+        claim_type: branch
+        claim: >-
+          LogsViewerContent switches the results region between 'patterns' (LogsPatterns), 'group' (LogsGroupByResults),
+          and the default log list while sharing the query bar, sparkline, and facet rail.
+        quote: const inPatternsMode = viewMode === 'patterns'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bacbf6bd5c8a6a4471eeba104e336f05
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bacbf6bd5c8a6a4471eeba104e336f05
+      - code: LOG-UI-F-001182
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/emptyState/logsEmptyState.tsx
+        symbol: logsEmptyState
+        lines: 14-34
+        claim_type: fact
+        claim: >-
+          The Logs empty state (ProductKey.LOGS) displays the 'needs-setup' headline 'Search every log from your stack
+          in one place' and lead text describing OpenTelemetry OTLP ingestion, severity/attribute filtering, SQL
+          querying, and alerting.
+        quote: '                headline: ''Search every log from your stack in one place'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-adfd8bda365d2f38a87b552d18af0e1e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-adfd8bda365d2f38a87b552d18af0e1e
+      - code: LOG-API-F-000254
+        surface: API
+        repo: posthog
+        path: products/logs/backend/context_query_runner.py
+        symbol: _NOISE_KEYS
+        lines: 46-48
+        claim_type: fact
+        claim: >-
+          _NOISE_KEYS excludes standard timestamp, level/severity, message, logtag, logger, caller, and service.name
+          keys from differing row attributes.
+        quote: '    "time ts timestamp @timestamp level severity msg message logtag logger caller service.name".split()'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1737c19d09141b28db09aa8be4545852
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1737c19d09141b28db09aa8be4545852
+      - code: LOG-API-F-000450
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_attributes_query_runner.py
+        symbol: LogAttributesQueryRunner
+        lines: 29-56
+        claim_type: fact
+        claim: >-
+          LogAttributesQueryRunner sets convertToProjectTimezone to False and uses value search only when searchValues
+          is truthy, search is non-empty, and len(search) >= MIN_VALUE_SEARCH_LENGTH.
+        quote: self.modifiers.convertToProjectTimezone = False
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b551c918ed9338955cb0dd9e73f45c70
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b551c918ed9338955cb0dd9e73f45c70
+      - code: LOG-API-F-000452
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_attributes_query_runner.py
+        symbol: LogAttributesQueryRunner._format_keys_only_response
+        lines: 211-226
+        claim_type: schema
+        claim: >-
+          _format_keys_only_response returns LogAttributesQueryResponse with matchedOn=MatchedOn.KEY and count equal to
+          total_count + (offset or 0).
+        quote: total_count = response.results[0][1] + (self.query.offset or 0)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fb4524275116e0b33e84cddb798324ba
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fb4524275116e0b33e84cddb798324ba
+      - code: LOG-API-F-000453
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_attributes_query_runner.py
+        symbol: LogAttributesQueryRunner._format_value_search_response
+        lines: 228-251
+        claim_type: schema
+        claim: >-
+          _format_value_search_response returns LogAttributesQueryResponse with matchedOn=KEY or VALUE, matchedValue set
+          only for value matches, and count equal to len(formatted_results) + (offset or 0).
+        quote: matchedValue=None if matched_on_key else (sample_value or None),
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b358563fb641cde3f63a63e2889308ea
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b358563fb641cde3f63a63e2889308ea
+      - code: LOG-API-F-000454
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_attributes_query_runner.py
+        symbol: LogAttributesQueryRunner._key_filter
+        lines: 164-172
+        claim_type: input
+        claim: _key_filter restricts attribute_key to query.attributeKeys when provided.
+        quote: '"attribute_key IN {keys}",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-22f87f4682bd67543ede7cabb4276f02
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-22f87f4682bd67543ede7cabb4276f02
+      - code: LOG-API-F-000455
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_attributes_query_runner.py
+        symbol: LogAttributesQueryRunner._to_query_keys_only
+        lines: 58-93
+        claim_type: fact
+        claim: >-
+          _to_query_keys_only queries log_attributes by attribute_key ILIKE search, ordering exact lowercase matches
+          first, then splitByNonAlpha token matches, then sum(attribute_count) descending, then attribute_key ascending
+          with limit and offset.
+        quote: >-
+          ORDER BY lower(attribute_key) = lower({exact}) DESC, has(splitByNonAlpha(lower(attribute_key)),
+          lower({exact})) DESC, sum(attribute_count) desc, attribute_key asc
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c38619b32f5a9374560d3b4ac214cae2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c38619b32f5a9374560d3b4ac214cae2
+      - code: LOG-API-F-000456
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_attributes_query_runner.py
+        symbol: LogAttributesQueryRunner._to_query_with_value_search
+        lines: 95-162
+        claim_type: fact
+        claim: >-
+          _to_query_with_value_search unions key ILIKE matches above value ILIKE matches (with sample_value via argMax)
+          and applies LIMIT and OFFSET.
+        quote: argMax(attribute_value, attribute_count) AS sample_value,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1ae095b7f50a986e1872751486ee228b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1ae095b7f50a986e1872751486ee228b
+      - code: LOG-API-F-000457
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_attributes_query_runner.py
+        symbol: LogAttributesQueryRunner.query_date_range
+        lines: 37-46
+        claim_type: default
+        claim: LogAttributesQueryRunner.query_date_range buckets queries into 10-minute intervals in UTC.
+        quote: timezone_info=ZoneInfo("UTC"),
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3715694ded7d0a947f00cc56ccd6e02b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3715694ded7d0a947f00cc56ccd6e02b
+      - code: LOG-API-F-000461
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_attributes_query_runner.py
+        symbol: MIN_VALUE_SEARCH_LENGTH
+        lines: 26-26
+        claim_type: limit
+        claim: MIN_VALUE_SEARCH_LENGTH requires at least 4 characters in search before searching attribute values.
+        quote: MIN_VALUE_SEARCH_LENGTH = 4
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-83a1760a6c967714dd366ca90657c657
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-83a1760a6c967714dd366ca90657c657
+      - code: LOG-API-F-000535
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_values_query_runner.py
+        symbol: LogValuesQueryRunner
+        lines: 24-30
+        claim_type: fact
+        claim: >-
+          LogValuesQueryRunner accepts a LogValuesQuery and disables project timezone conversion
+          (convertToProjectTimezone = False).
+        quote: self.modifiers.convertToProjectTimezone = False
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-30786864f9d7a3b08af815f7bf35e54b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-30786864f9d7a3b08af815f7bf35e54b
+      - code: LOG-API-F-000536
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_values_query_runner.py
+        symbol: LogValuesQueryRunner._calculate
+        lines: 100-117
+        claim_type: fact
+        claim: >-
+          LogValuesQueryRunner._calculate executes the HogQL query with query_type='LogsQuery' and Workload.LOGS and
+          returns LogValuesQueryResponse containing LogValueResult(id, name, count) items.
+        quote: query_type="LogsQuery",
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bf4cdf4f084024d76f8427df7c94f56c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bf4cdf4f084024d76f8427df7c94f56c
+      - code: LOG-API-F-000537
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_values_query_runner.py
+        symbol: LogValuesQueryRunner.query_date_range
+        lines: 32-41
+        claim_type: default
+        claim: >-
+          LogValuesQueryRunner.query_date_range evaluates dateRange in UTC using 10-minute intervals
+          (IntervalType.MINUTE, interval_count=10).
+        quote: interval=IntervalType.MINUTE,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3715694ded7d0a947f00cc56ccd6e02b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3715694ded7d0a947f00cc56ccd6e02b
+      - code: LOG-API-F-000549
+        surface: API
+        repo: posthog
+        path: products/logs/backend/logs_query_runner.py
+        symbol: LogsFilterBuilder.__init__
+        lines: 280-350
+        claim_type: input
+        claim: >-
+          LogsFilterBuilder splits `query.filterGroup.values` into positive/negative `LOG_RESOURCE_ATTRIBUTE` filters,
+          `LOG` filters, type-mapped `LOG_ATTRIBUTE` filters (when `value` is truthy), and nested
+          `PropertyGroupFilterValue` attribute groups.
+        quote: 'if property_filter.type != LogPropertyFilterType.LOG_ATTRIBUTE:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b16f4c86415b8e2ae0c653699aa35d47
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b16f4c86415b8e2ae0c653699aa35d47
+      - code: LOG-API-F-000577
+        surface: API
+        repo: posthog
+        path: products/logs/backend/logs_query_runner.py
+        symbol: validate_nested_filter_groups
+        lines: 267-271
+        claim_type: guard
+        claim: >-
+          validate_nested_filter_groups validates every nested `PropertyGroupFilterValue` inside `filter_group.values`
+          via `_validated_attribute_group`.
+        quote: 'if isinstance(nested_group, PropertyGroupFilterValue):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a7af3cbeeaa4fd126b17538dd095288f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a7af3cbeeaa4fd126b17538dd095288f
+      - code: LOG-API-F-000578
+        surface: API
+        repo: posthog
+        path: products/logs/backend/logs_url_params.py
+        symbol: <module>
+        lines: 1-16
+        claim_type: schema
+        claim: >-
+          Logs scene URL search params parsed by logsSceneLogic.tsx support JSON-encoded severityLevels, serviceNames,
+          filterGroup (PropertyGroupFilter), and dateRange (date_from, date_to).
+        quote: The logs scene (logsSceneLogic.tsx) parses URL search params to restore
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b61862e2f541213a34dd45c5e048f398
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b61862e2f541213a34dd45c5e048f398
+      - code: LOG-API-F-000579
+        surface: API
+        repo: posthog
+        path: products/logs/backend/logs_url_params.py
+        symbol: build_logs_url_params
+        lines: 19-62
+        claim_type: schema
+        claim: >-
+          build_logs_url_params(filters, *, date_from=None, date_to=None) URL-encodes non-empty severityLevels,
+          serviceNames, filterGroup (via has_filter_values), and ISO-8601 dateRange without a leading '?', returning ''
+          if no params apply.
+        quote: def build_logs_url_params(
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-29ea5e4ed8671977bdb2fdb0142cd8e0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-29ea5e4ed8671977bdb2fdb0142cd8e0
+      - code: LOG-API-F-000580
+        surface: API
+        repo: posthog
+        path: products/logs/backend/logs_url_params.py
+        symbol: has_filter_values
+        lines: 65-70
+        claim_type: fact
+        claim: >-
+          has_filter_values(filter_group) returns True if any group in filter_group['values'] has a non-empty 'values'
+          list, and False otherwise.
+        quote: 'def has_filter_values(filter_group: dict) -> bool:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-801d39d039e04db05114d0550d7fd5e8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-801d39d039e04db05114d0550d7fd5e8
+      - code: LOG-API-F-000832
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/filter_group_validation.py
+        symbol: filter_group_depth
+        lines: 22-39
+        claim_type: limit
+        claim: >-
+          filter_group_depth(node, depth=0) computes the nesting depth of "AND"/"OR" group nodes with list values and
+          short-circuits once depth > MAX_FILTER_GROUP_DEPTH (16).
+        quote: 'if depth > MAX_FILTER_GROUP_DEPTH:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-482d989c467813b4ce7c0cbda4dad6f5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-482d989c467813b4ce7c0cbda4dad6f5
+      - code: LOG-API-F-000833
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/filter_group_validation.py
+        symbol: filter_group_has_empty_group
+        lines: 102-118
+        claim_type: guard
+        claim: >-
+          filter_group_has_empty_group(node) returns True when any "AND" or "OR" group node has an empty values list
+          ([]), which would otherwise fail closed as no-match.
+        quote: 'if len(values) == 0:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0d11b1d7d06a27f3cf94ade862036a58
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0d11b1d7d06a27f3cf94ade862036a58
+      - code: LOG-API-F-000834
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/filter_group_validation.py
+        symbol: filter_group_has_leaf
+        lines: 77-87
+        claim_type: fact
+        claim: >-
+          filter_group_has_leaf(node, depth=0) returns True when the filter group contains at least one non-empty leaf
+          (including value-less leaves such as is_set), or when depth exceeds MAX_FILTER_GROUP_DEPTH (16).
+        quote: 'def filter_group_has_leaf(node: Any, depth: int = 0) -> bool:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-aa97421d31a2efdf9ea04ff356e3f143
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-aa97421d31a2efdf9ea04ff356e3f143
+      - code: LOG-API-F-000835
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/filter_group_validation.py
+        symbol: filter_group_has_oversized_value
+        lines: 90-99
+        claim_type: limit
+        claim: >-
+          filter_group_has_oversized_value(node) returns True when any string leaf value (or string element of a list
+          leaf value) has length greater than MAX_FILTER_GROUP_VALUE_LENGTH (1024).
+        quote: return any(isinstance(v, str) and len(v) > MAX_FILTER_GROUP_VALUE_LENGTH for v in candidates)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-454a25f7cf694a5475bb563da136f453
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-454a25f7cf694a5475bb563da136f453
+      - code: LOG-API-F-000836
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/filter_group_validation.py
+        symbol: filter_group_leaf_value_count
+        lines: 58-74
+        claim_type: limit
+        claim: >-
+          filter_group_leaf_value_count(node) counts leaf filter values (array length for list values, 0 for None, 1 for
+          other scalars) and short-circuits once total exceeds MAX_FILTER_GROUP_LEAF_VALUES (256).
+        quote: 'if total > MAX_FILTER_GROUP_LEAF_VALUES:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-92613dcf694f2fce4d25ff870c676a24
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-92613dcf694f2fce4d25ff870c676a24
+      - code: LOG-API-F-000837
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/filter_group_validation.py
+        symbol: filter_group_node_count
+        lines: 42-55
+        claim_type: limit
+        claim: >-
+          filter_group_node_count(node) counts total group and leaf nodes in a filter group and short-circuits once
+          total exceeds MAX_FILTER_GROUP_NODES (256).
+        quote: 'if total > MAX_FILTER_GROUP_NODES:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-341f5b3fc3f3b11565b4a8fc3ca6698d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-341f5b3fc3f3b11565b4a8fc3ca6698d
+      - code: LOG-API-F-000838
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/filter_group_validation.py
+        symbol: MAX_FILTER_GROUP_DEPTH
+        lines: 12-12
+        claim_type: limit
+        claim: Maximum nesting depth allowed for a logs filter group is 16 (MAX_FILTER_GROUP_DEPTH = 16).
+        quote: MAX_FILTER_GROUP_DEPTH = 16
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e61d4c4f8dac1d0a9d21f0316bf44af9
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e61d4c4f8dac1d0a9d21f0316bf44af9
+  - key: sec-natural-language-search
+    title: Natural Language Log Search
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-sdk-otlp-ingestion
+      - sec-filter-bar-facets
+    summary: >-
+      Translate plain-English prompts into ranked viewer filter proposals constrained to the project's actual services,
+      log attribute keys, and resource attribute keys.
+    procedures:
+      - code: LOG-API-PR-11
+        id: api-translate-natural-language-query
+        surface: api
+        surface_code: API
+        goal: >-
+          Translate a plain-English log search prompt into ranked filter candidates constrained to the project's
+          services and attribute keys.
+        entry: products.logs.backend.facade.api.translate_natural_language_query
+        steps:
+          - text: >-
+              Validate the natural language prompt (maximum 500 characters per MAX_REQUEST_CHARS) and date range via
+              is_valid_date, which accepts None, "all" when allow_all=True, ISO-8601 datetimes with optional trailing
+              "Z", or relative date strings matching ^(-\d+)?(s|m|h|d|w|M|y|q)(Start|End)?$.
+            facts:
+              - LOG-API-F-000323
+              - LOG-API-F-000664
+              - LOG-API-F-000661
+              - LOG-API-F-000648
+          - text: >-
+              Gather project filter context via gather_filter_context(team, date_range), querying up to 200 service_name
+              values (MAX_SERVICES) with LogFacetValuesQueryRunner and up to 150 attribute keys per type
+              (MAX_ATTRIBUTE_KEYS) with LogAttributesQueryRunner into FilterContext.
+            facts:
+              - LOG-API-F-000659
+              - LOG-API-F-000660
+              - LOG-API-F-000665
+              - LOG-API-F-000662
+              - LOG-API-F-000656
+          - text: >-
+              Send only metadata (the sentence, service names, and attribute keys—never log rows) under AI product
+              "logs_natural_language_search" to propose filter candidates, dropping unknown services or attribute keys
+              and raising NaturalLanguageQueryFailed if no usable candidates are returned.
+            facts:
+              - LOG-API-F-000650
+              - LOG-API-F-000651
+              - LOG-API-F-000652
+              - LOG-API-F-000666
+          - text: >-
+              Score and rank up to 5 candidates (MAX_CANDIDATES) using the decision model while enforcing a 5-second
+              timeout (DECISION_TIMEOUT_SECONDS = 5).
+            facts:
+              - LOG-API-F-000650
+              - LOG-API-F-000654
+              - LOG-API-F-000663
+        facts:
+          - LOG-API-F-000323
+          - LOG-API-F-000664
+          - LOG-API-F-000661
+          - LOG-API-F-000648
+          - LOG-API-F-000659
+          - LOG-API-F-000660
+          - LOG-API-F-000665
+          - LOG-API-F-000662
+          - LOG-API-F-000656
+          - LOG-API-F-000650
+          - LOG-API-F-000651
+          - LOG-API-F-000652
+          - LOG-API-F-000666
+          - LOG-API-F-000654
+          - LOG-API-F-000663
+      - code: LOG-API-PR-12
+        id: api-apply-natural-language-candidates
+        surface: api
+        surface_code: API
+        goal: Parse and apply ranked natural language filter candidates to a LogsQuery filter payload.
+        entry: CandidateRanking / _LogsNaturalLanguageCandidateFilterSerializer
+        steps:
+          - text: >-
+              Read the returned CandidateRanking dataclass to inspect candidates (ordered best-first), confidence (the
+              first candidate's probability for viewer auto-apply), and ranked_by ("decision_model" or proposal
+              fallback).
+            facts:
+              - LOG-API-F-000653
+              - LOG-API-F-000655
+          - text: >-
+              Extract each FilterCandidate's label, probability, and query dict containing dateRange, serviceNames,
+              severityLevels (from "trace", "debug", "info", "warn", "error", and "fatal"), and filterGroup.
+            facts:
+              - LOG-API-F-000655
+              - LOG-API-F-000680
+          - text: >-
+              Map each filter in filterGroup using key ("message" or attribute key), type ("log" for "message",
+              "log_attribute", or "log_resource_attribute"), operator ("exact", "is_not", "icontains", "not_icontains",
+              "regex", "not_regex", "gt", "gte", "lt", "lte", "is_set", "is_not_set"), and value (list values for
+              "exact" and "is_not"; empty or omitted for valueless "is_set" and "is_not_set").
+            facts:
+              - LOG-API-F-001245
+              - LOG-API-F-000643
+              - LOG-API-F-000658
+              - LOG-API-F-000657
+              - LOG-API-F-000644
+              - LOG-API-F-000649
+        facts:
+          - LOG-API-F-000653
+          - LOG-API-F-000655
+          - LOG-API-F-000680
+          - LOG-API-F-001245
+          - LOG-API-F-000643
+          - LOG-API-F-000658
+          - LOG-API-F-000657
+          - LOG-API-F-000644
+          - LOG-API-F-000649
+    unsupported_surfaces: []
+    refs:
+      - code: LOG-API-F-000680
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: Severity
+        lines: 70-70
+        claim_type: schema
+        claim: >-
+          Supported severity levels in logs natural language queries are "trace", "debug", "info", "warn", "error", and
+          "fatal".
+        quote: Severity = Literal["trace", "debug", "info", "warn", "error", "fatal"]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-101e52b4c679563ebd1a3d73ec3d957b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-101e52b4c679563ebd1a3d73ec3d957b
+      - code: LOG-API-F-001245
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/natural_language_api.py
+        symbol: _LogsNaturalLanguageCandidateFilterSerializer
+        lines: 81-91
+        claim_type: schema
+        claim: >-
+          Each candidate filter in `filterGroup` includes `key` (attribute key or `"message"`), `type` (`log`,
+          `log_attribute`, `log_resource_attribute`), `operator` (e.g., `exact`, `icontains`, `is_set`), and optional
+          `value` (list of strings for `exact`/`is_not`, string for text operators, omitted for `is_set`).
+        quote: '    key = serializers.CharField(help_text=''Attribute key, or "message" for the log body text.'')'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-aca9ae441632436a3e00fc3eab8eb724
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-aca9ae441632436a3e00fc3eab8eb724
+      - code: LOG-API-F-000323
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/api.py
+        symbol: <module>
+        lines: 1-27
+        claim_type: fact
+        claim: >-
+          products.logs.backend.facade.api exposes natural language query translation via
+          translate_natural_language_query, is_valid_date, NaturalLanguageQueryFailed, and
+          NaturalLanguageQueryUnavailable.
+        quote: '    translate_natural_language_query,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d95e7ad23c1ecb422427a7ade9dd48cc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d95e7ad23c1ecb422427a7ade9dd48cc
+      - code: LOG-API-F-000643
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: _FILTER_TYPES
+        lines: 87-91
+        claim_type: schema
+        claim: >-
+          Filter sources map to PostHog property filter types: "message" -> "log", "log_attribute" -> "log_attribute",
+          and "resource_attribute" -> "log_resource_attribute".
+        quote: '    "resource_attribute": "log_resource_attribute",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-33241fbd57eedf10eff0f5761b2600bc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-33241fbd57eedf10eff0f5761b2600bc
+      - code: LOG-API-F-000644
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: _LIST_VALUE_OPERATORS
+        lines: 68-68
+        claim_type: schema
+        claim: Operators "exact" and "is_not" take list values in logs natural language query filters.
+        quote: _LIST_VALUE_OPERATORS = frozenset({"exact", "is_not"})
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b2f10e6dad1bb21cb8726dc6a2139948
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b2f10e6dad1bb21cb8726dc6a2139948
+      - code: LOG-API-F-000646
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: _ProposedCandidates
+        lines: 135-138
+        claim_type: schema
+        claim: '_ProposedCandidates forbids extra fields and contains candidates: list[_ProposedCandidate].'
+        quote: '    candidates: list[_ProposedCandidate]'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-33c8d6c1ace05115a66463ce79784f64
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-33c8d6c1ace05115a66463ce79784f64
+      - code: LOG-API-F-000647
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: _ProposedFilter
+        lines: 115-121
+        claim_type: schema
+        claim: >-
+          _ProposedFilter forbids extra fields and requires source (FilterSource), key (str, "message" when source is
+          "message"), operator (FilterOperator), and values (list[str], empty for is_set and is_not_set).
+        quote: '    key: str = Field(description="Attribute key from the provided lists. Use ''message'' when source is message.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e8b6fb952d50a05e8146e908af34f2f8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e8b6fb952d50a05e8146e908af34f2f8
+      - code: LOG-API-F-000648
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: _RELATIVE_DATE
+        lines: 66-66
+        claim_type: schema
+        claim: Relative date strings in logs natural language queries must match ^(-\d+)?(s|m|h|d|w|M|y|q)(Start|End)?$.
+        quote: _RELATIVE_DATE = re.compile(r"^(-\d+)?(s|m|h|d|w|M|y|q)(Start|End)?$")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-92e0ba40ebfb9709daedf46480856234
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-92e0ba40ebfb9709daedf46480856234
+      - code: LOG-API-F-000649
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: _VALUELESS_OPERATORS
+        lines: 67-67
+        claim_type: schema
+        claim: Operators "is_set" and "is_not_set" are valueless in logs natural language query filters.
+        quote: _VALUELESS_OPERATORS = frozenset({"is_set", "is_not_set"})
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b87d995047739728af46586a7d2d8f61
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b87d995047739728af46586a7d2d8f61
+      - code: LOG-API-F-000650
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: <module>
+        lines: 1-51
+        claim_type: fact
+        claim: >-
+          Logs natural language search translates a search bar sentence into ranked filter candidates using an LLM
+          proposal step, drops candidates referencing unknown services or attribute keys, and scores/ranks them with Jev
+          (the decision model).
+        quote: A fast LLM proposes several readings of the sentence, each one a set of viewer filters. Readings
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f5ad45f52d15894ecd486fc81a4043e5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f5ad45f52d15894ecd486fc81a4043e5
+      - code: LOG-API-F-000651
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: <module>
+        lines: 1-51
+        claim_type: guard
+        claim: >-
+          Logs natural language search sends only metadata (the sentence, service names, and attribute keys) to the
+          proposal and decision models, never log rows.
+        quote: 'Only metadata reaches either model: the sentence, service names and attribute keys. No log rows.'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f5ad45f52d15894ecd486fc81a4043e5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f5ad45f52d15894ecd486fc81a4043e5
+      - code: LOG-API-F-000652
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: AI_PRODUCT
+        lines: 55-55
+        claim_type: fact
+        claim: Logs natural language search uses AI product identifier "logs_natural_language_search".
+        quote: AI_PRODUCT = "logs_natural_language_search"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-de89ca4cffda1df22209a196ad49d1d4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-de89ca4cffda1df22209a196ad49d1d4
+      - code: LOG-API-F-000653
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: CandidateRanking
+        lines: 168-174
+        claim_type: schema
+        claim: >-
+          CandidateRanking is a frozen dataclass with candidates (tuple[FilterCandidate, ...], best first), confidence
+          (float | None, the first candidate's probability for viewer auto-apply), and ranked_by ("decision_model" or
+          "proposal_order").
+        quote: '    """Best first. `confidence` is the first candidate''s probability, the number the viewer auto-applies on."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7e932c1bca62398751c9fd8ab00bcd00
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7e932c1bca62398751c9fd8ab00bcd00
+      - code: LOG-API-F-000654
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: DECISION_TIMEOUT_SECONDS
+        lines: 60-60
+        claim_type: limit
+        claim: >-
+          Logs natural language search enforces a 5-second timeout (DECISION_TIMEOUT_SECONDS = 5) on the decision model
+          request.
+        quote: DECISION_TIMEOUT_SECONDS = 5
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5b1dfc3d981f9960f223e58efd753bac
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5b1dfc3d981f9960f223e58efd753bac
+      - code: LOG-API-F-000655
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: FilterCandidate
+        lines: 159-165
+        claim_type: schema
+        claim: >-
+          FilterCandidate is a frozen dataclass with label (str), query (dict[str, Any] shaped as a LogsQuery subset
+          with dateRange, severityLevels, serviceNames, and filterGroup), and probability (float | None).
+        quote: '    # A LogsQuery-shaped subset the viewer applies as-is: dateRange, severityLevels, serviceNames,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-58894a4a352c3ac57d3b63ce29fd9d3b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-58894a4a352c3ac57d3b63ce29fd9d3b
+      - code: LOG-API-F-000656
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: FilterContext
+        lines: 149-156
+        claim_type: schema
+        claim: >-
+          FilterContext is a frozen dataclass with fields services, services_truncated, log_attribute_keys,
+          log_attribute_keys_truncated, resource_attribute_keys, and resource_attribute_keys_truncated.
+        quote: '    resource_attribute_keys_truncated: bool'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-95a56011b32541acb9ce5b389039173d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-95a56011b32541acb9ce5b389039173d
+      - code: LOG-API-F-000657
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: FilterOperator
+        lines: 71-84
+        claim_type: schema
+        claim: >-
+          Supported filter operators in logs natural language queries are "exact", "is_not", "icontains",
+          "not_icontains", "regex", "not_regex", "gt", "gte", "lt", "lte", "is_set", and "is_not_set".
+        quote: FilterOperator = Literal[
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7a81fc2158d74b7692f45c74eea5473d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7a81fc2158d74b7692f45c74eea5473d
+      - code: LOG-API-F-000658
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: FilterSource
+        lines: 85-85
+        claim_type: schema
+        claim: >-
+          Supported filter sources in logs natural language queries are "message", "log_attribute", and
+          "resource_attribute".
+        quote: FilterSource = Literal["message", "log_attribute", "resource_attribute"]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3cb1cf42f9684aee17b324c38f61e08b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3cb1cf42f9684aee17b324c38f61e08b
+      - code: LOG-API-F-000659
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: gather_filter_context
+        lines: 186-220
+        claim_type: fact
+        claim: >-
+          gather_filter_context(team: Team, date_range: DateRange) queries service_name facet values (limit MAX_SERVICES
+          + 1 to detect truncation) via LogFacetValuesQueryRunner in RECENT_CACHE_CALCULATE_BLOCKING_IF_STALE mode and
+          returns a FilterContext with services[:200], log_attribute_keys, resource_attribute_keys, and their truncation
+          flags.
+        quote: '    ).run(ExecutionMode.RECENT_CACHE_CALCULATE_BLOCKING_IF_STALE)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-30d1f88fd7b0b31dc31d6d74e34a5b0d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-30d1f88fd7b0b31dc31d6d74e34a5b0d
+      - code: LOG-API-F-000660
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: gather_filter_context.attribute_keys
+        lines: 202-209
+        claim_type: fact
+        claim: >-
+          attribute_keys(attribute_type: str) queries LogAttributesQueryRunner with
+          LogAttributesQuery(dateRange=date_range, attributeType=attribute_type, limit=150, offset=0) and returns
+          (names, total_count).
+        quote: '            query=LogAttributesQuery('
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c46b864622cd2e780c8e70f0798f480d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c46b864622cd2e780c8e70f0798f480d
+      - code: LOG-API-F-000661
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: is_valid_date
+        lines: 273-284
+        claim_type: input
+        claim: >-
+          is_valid_date(value: str | None, *, allow_all: bool = False) returns True for None, "all" when allow_all=True,
+          strings matching _RELATIVE_DATE, or valid ISO-8601 datetimes (accepting trailing "Z"), and False otherwise.
+        quote: 'def is_valid_date(value: str | None, *, allow_all: bool = False) -> bool:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3bdc9fbf635ea09961b0c4696d7f9ca6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3bdc9fbf635ea09961b0c4696d7f9ca6
+      - code: LOG-API-F-000662
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: MAX_ATTRIBUTE_KEYS
+        lines: 64-64
+        claim_type: limit
+        claim: >-
+          Logs natural language search limits attribute keys context per attribute type to 150 entries
+          (MAX_ATTRIBUTE_KEYS = 150).
+        quote: MAX_ATTRIBUTE_KEYS = 150
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1675ddb7ff4cd5e29c2eeddfa838dd51
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1675ddb7ff4cd5e29c2eeddfa838dd51
+      - code: LOG-API-F-000663
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: MAX_CANDIDATES
+        lines: 61-61
+        claim_type: limit
+        claim: Logs natural language search returns at most 5 filter candidates (MAX_CANDIDATES = 5).
+        quote: MAX_CANDIDATES = 5
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7bb53438ec77209f71afd82147f2bb85
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7bb53438ec77209f71afd82147f2bb85
+      - code: LOG-API-F-000664
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: MAX_REQUEST_CHARS
+        lines: 62-62
+        claim_type: limit
+        claim: >-
+          Logs natural language search limits the natural language query input to 500 characters (MAX_REQUEST_CHARS =
+          500).
+        quote: MAX_REQUEST_CHARS = 500
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3d89764d5b31b84baf830491da30178b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3d89764d5b31b84baf830491da30178b
+      - code: LOG-API-F-000665
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: MAX_SERVICES
+        lines: 63-63
+        claim_type: limit
+        claim: Logs natural language search limits the service names context to 200 entries (MAX_SERVICES = 200).
+        quote: MAX_SERVICES = 200
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4203ef24fdfc968a862d7c84434fda22
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4203ef24fdfc968a862d7c84434fda22
+      - code: LOG-API-F-000666
+        surface: API
+        repo: posthog
+        path: products/logs/backend/natural_language_query.py
+        symbol: NaturalLanguageQueryFailed
+        lines: 145-146
+        claim_type: error
+        claim: NaturalLanguageQueryFailed is raised when the proposal model does not return usable candidates.
+        quote: '    """The proposal model did not return usable candidates."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8e9936337a1dd644db4f7a3d8ffc3c40
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8e9936337a1dd644db4f7a3d8ffc3c40
+  - key: sec-viewer-columns-views
+    title: Virtualized Table, Custom Columns, Pinning & Saved Views
+    kind: setting
+    status: stable
+    prereqs:
+      - sec-sdk-otlp-ingestion
+    summary: >-
+      Customize log table columns with attribute, resource, body-path, or HogQL expressions, navigate the virtualized
+      list with cursor and horizontal cell scroll controls, pin key log lines, export results, and persist shareable
+      saved views.
+    procedures:
+      - code: LOG-UI-PR-05
+        id: ui-inspect-logs-and-save-views
+        surface: ui
+        surface_code: UI
+        goal: Inspect log rows and session errors in the virtualized logs table and save customized column views.
+        entry: VirtualizedLogsList in the PostHog Logs viewer
+        steps:
+          - text: >-
+              Select or configure built-in columns from LOGS_COLUMN_REGISTRY, including 'person' ('Person'), 'session'
+              ('Session'), and 'pattern' ('Pattern' with server expression 'pattern').
+            facts:
+              - LOG-UI-F-000622
+          - text: >-
+              Click a log row in VirtualizedLogsList to open the log details modal via openLogDetails(log) and update
+              userSetCursorIndex(index) (unless disableCursor is true), or click SessionErrorsBadge when errorCount > 0
+              to open related session errors via openLogRelatedErrors(log, 'session').
+            facts:
+              - LOG-UI-F-001174
+              - LOG-UI-F-001123
+          - text: >-
+              Save the current filters and column layout by creating a view, which sends an HTTP POST to
+              api/projects/${currentTeamId}/logs/views/ with { name, filters, columns: columnsForSavedView(columns) }
+              and displays the 'View saved' toast on success.
+            facts:
+              - LOG-UI-F-001094
+        facts:
+          - LOG-UI-F-000622
+          - LOG-UI-F-001174
+          - LOG-UI-F-001123
+          - LOG-UI-F-001094
+      - code: LOG-API-PR-13
+        id: api-query-and-export-custom-columns
+        surface: api
+        surface_code: API
+        goal: Query and export logs with validated custom attribute, body-path, or per-row scalar HogQL columns.
+        entry: LogsViewSet.query and LogsViewSet.export
+        steps:
+          - text: >-
+              Define custom columns in customColumns using '<source>.<path>' shorthands (with 'body' via
+              JSON_BODY_SOURCE or sources in FLAT_MAP_SOURCES and no empty dot-separated segments) or raw per-row scalar
+              HogQL expressions parsed by column_to_expr.
+            facts:
+              - LOG-API-F-000240
+              - LOG-API-F-000242
+              - LOG-API-F-000243
+              - LOG-API-F-000244
+          - text: >-
+              Ensure custom column expressions omit disallowed constructs rejected by _ScalarValidator, including
+              subqueries, placeholders, window functions, HogQL aggregations, row-multiplying functions such as
+              'arrayjoin', and the 13 _VALUE_GENERATING_FUNCTIONS.
+            facts:
+              - LOG-API-F-000232
+              - LOG-API-F-000233
+              - LOG-API-F-000234
+              - LOG-API-F-000235
+              - LOG-API-F-000236
+              - LOG-API-F-000237
+          - text: >-
+              Run the log query via LogsViewSet.query to receive HTTP 200 with query, results, hasMore, nextCursor,
+              maxExportableLogs (LOGS_MAX_EXPORT_ROWS), and canonicalized columns (or null).
+            facts:
+              - LOG-API-F-001073
+              - LOG-API-F-001144
+          - text: >-
+              Export matching results via LogsViewSet.export, ensuring query is provided and customColumns does not
+              exceed MAX_CUSTOM_COLUMNS to avoid 400 Bad Request errors.
+            facts:
+              - LOG-API-F-001113
+        facts:
+          - LOG-API-F-000240
+          - LOG-API-F-000242
+          - LOG-API-F-000243
+          - LOG-API-F-000244
+          - LOG-API-F-000232
+          - LOG-API-F-000233
+          - LOG-API-F-000234
+          - LOG-API-F-000235
+          - LOG-API-F-000236
+          - LOG-API-F-000237
+          - LOG-API-F-001073
+          - LOG-API-F-001144
+          - LOG-API-F-001113
+      - code: LOG-API-PR-14
+        id: api-discover-attributes-and-saved-views
+        surface: api
+        surface_code: API
+        goal: Discover log or resource attribute keys and values for columns and persist team-scoped saved log views.
+        entry: LogsViewSet.attributes and LogsView
+        steps:
+          - text: >-
+              Query LogsViewSet.attributes with attribute_type ('log' or 'resource', default 'log'), search (default
+              ''), search_values (default 'false'), limit (default 100), offset (default 0), and serviceNames (default
+              []) to retrieve matching attribute results and total count.
+            facts:
+              - LOG-API-F-001104
+              - LOG-API-F-001007
+              - LOG-API-F-001014
+          - text: >-
+              Fetch attribute values with _LogsValuesQuerySerializer by passing an optional value string (or
+              omitting/passing blank to list all values) to receive results from _LogsValuesResponseSerializer.
+            facts:
+              - LOG-API-F-001082
+              - LOG-API-F-001085
+          - text: >-
+              Persist a saved log view in LogsView with a unique (team, short_id) (max_length=12), name
+              (max_length=400), filters JSON, optional columns JSON (null for the default column set), and pinned
+              (default False).
+            facts:
+              - LOG-API-F-000613
+        facts:
+          - LOG-API-F-001104
+          - LOG-API-F-001007
+          - LOG-API-F-001014
+          - LOG-API-F-001082
+          - LOG-API-F-001085
+          - LOG-API-F-000613
+    unsupported_surfaces: []
+    refs:
+      - code: LOG-UI-F-000622
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/config/columns.ts
+        symbol: LOGS_COLUMN_REGISTRY
+        lines: 56-66
+        claim_type: schema
+        claim: >-
+          LOGS_COLUMN_REGISTRY also defines 'person' ('Person'), 'session' ('Session'), and 'pattern' ('Pattern' with
+          server expression 'pattern').
+        quote: 'pattern: { label: ''Pattern'', expression: ''pattern'' },'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2150cbda6e122f2917a9b6fc9e937ad9
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2150cbda6e122f2917a9b6fc9e937ad9
+      - code: LOG-UI-F-001094
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViews/logsViewsLogic.ts
+        symbol: logsViewsLogic
+        lines: 107-179
+        claim_type: port
+        claim: >-
+          createView sends HTTP POST to api/projects/${currentTeamId}/logs/views/ with { name, filters, columns:
+          columnsForSavedView(columns) }, prepends the created view, and shows toast 'View saved' (or 'Failed to save
+          view' on error).
+        quote: 'const created: LogsView = await api.create(`${logsViewsUrl(values.currentTeamId)}/`, {'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f83ff2b1bc0e885528a3131ca5642179
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f83ff2b1bc0e885528a3131ca5642179
+      - code: LOG-UI-F-001123
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/VirtualizedLogsList/cells/SessionErrorsCell.tsx
+        symbol: SessionErrorsCell
+        lines: 13-30
+        claim_type: control
+        claim: When errorCount > 0, renders SessionErrorsBadge which triggers openLogRelatedErrors(log, 'session') on click.
+        quote: <SessionErrorsBadge errorCount={errorCount} onClick={() => openLogRelatedErrors(log, 'session')} />
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d2a306f3307794dc4b5248de4e156529
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d2a306f3307794dc4b5248de4e156529
+      - code: LOG-UI-F-001174
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/VirtualizedLogsList/VirtualizedLogsList.tsx
+        symbol: VirtualizedLogsList
+        lines: 162-501
+        claim_type: control
+        claim: >-
+          Clicking a log row opens the log details modal via openLogDetails(log) and updates userSetCursorIndex(index)
+          unless disableCursor is true.
+        quote: openLogDetails(log)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a52aa0681cb3717b93aacfff5b8609cc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a52aa0681cb3717b93aacfff5b8609cc
+      - code: LOG-API-F-000232
+        surface: API
+        repo: posthog
+        path: products/logs/backend/column_expressions.py
+        symbol: _ROW_MULTIPLYING_FUNCTIONS
+        lines: 55-55
+        claim_type: guard
+        claim: _ROW_MULTIPLYING_FUNCTIONS disallows "arrayjoin" in custom log column expressions.
+        quote: _ROW_MULTIPLYING_FUNCTIONS = {"arrayjoin"}
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a17c2e6036c1c7565b4c5f229e21db6e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a17c2e6036c1c7565b4c5f229e21db6e
+      - code: LOG-API-F-000233
+        surface: API
+        repo: posthog
+        path: products/logs/backend/column_expressions.py
+        symbol: _ScalarValidator
+        lines: 80-94
+        claim_type: error
+        claim: >-
+          _ScalarValidator rejects subqueries (SelectQuery, SelectSetQuery) with ValueError("Custom columns cannot
+          contain subqueries"), placeholders with ValueError("Custom columns cannot contain placeholders"), and window
+          functions with ValueError("Custom columns cannot contain window functions").
+        quote: '        raise ValueError("Custom columns cannot contain subqueries")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-69955fbf22b5fbf232b0d13f5dc6487b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-69955fbf22b5fbf232b0d13f5dc6487b
+      - code: LOG-API-F-000234
+        surface: API
+        repo: posthog
+        path: products/logs/backend/column_expressions.py
+        symbol: _ScalarValidator.visit_call
+        lines: 96-106
+        claim_type: error
+        claim: >-
+          Raises ValueError 'Custom columns must be per-row: aggregation {node.name!r} is not allowed' when a custom
+          column expression calls any HogQL aggregation function.
+        quote: '            raise ValueError(f"Custom columns must be per-row: aggregation {node.name!r} is not allowed")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bb53a8bac2ccf9d9967ca3a73176d877
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bb53a8bac2ccf9d9967ca3a73176d877
+      - code: LOG-API-F-000235
+        surface: API
+        repo: posthog
+        path: products/logs/backend/column_expressions.py
+        symbol: _ScalarValidator.visit_call
+        lines: 96-106
+        claim_type: error
+        claim: >-
+          Raises ValueError 'Custom columns must be bounded: {node.name!r} can generate arbitrarily large values and is
+          not allowed' when a custom column calls a function in _VALUE_GENERATING_FUNCTIONS.
+        quote: '                f"Custom columns must be bounded: {node.name!r} can generate arbitrarily large values and is not allowed"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bb53a8bac2ccf9d9967ca3a73176d877
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bb53a8bac2ccf9d9967ca3a73176d877
+      - code: LOG-API-F-000236
+        surface: API
+        repo: posthog
+        path: products/logs/backend/column_expressions.py
+        symbol: _ScalarValidator.visit_call
+        lines: 96-106
+        claim_type: error
+        claim: >-
+          Raises ValueError 'Custom columns must be per-row: {node.name!r} can multiply rows and is not allowed' when a
+          custom column calls a function in _ROW_MULTIPLYING_FUNCTIONS.
+        quote: '            raise ValueError(f"Custom columns must be per-row: {node.name!r} can multiply rows and is not allowed")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bb53a8bac2ccf9d9967ca3a73176d877
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bb53a8bac2ccf9d9967ca3a73176d877
+      - code: LOG-API-F-000237
+        surface: API
+        repo: posthog
+        path: products/logs/backend/column_expressions.py
+        symbol: _VALUE_GENERATING_FUNCTIONS
+        lines: 63-77
+        claim_type: guard
+        claim: >-
+          _VALUE_GENERATING_FUNCTIONS lists 13 disallowed ClickHouse value-generating functions (range,
+          arraywithconstant, arrayresize, repeat, space, randomstring, randomstringutf8, randomprintableascii,
+          randomfixedstring, leftpad, rightpad, leftpadutf8, rightpadutf8) for custom log column expressions.
+        quote: _VALUE_GENERATING_FUNCTIONS = {
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8336691170ddf6a2c5e4c90a863d6e3a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8336691170ddf6a2c5e4c90a863d6e3a
+      - code: LOG-API-F-000239
+        surface: API
+        repo: posthog
+        path: products/logs/backend/column_expressions.py
+        symbol: column_to_expr
+        lines: 119-131
+        claim_type: error
+        claim: column_to_expr raises ValueError for non-scalar expressions and HogQL syntax errors for unparsable input.
+        quote: '    `ValueError` for non-scalar expressions and HogQL syntax errors for unparsable input.'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-da5738d2905225a7a9b9d28d20dabe36
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-da5738d2905225a7a9b9d28d20dabe36
+      - code: LOG-API-F-000240
+        surface: API
+        repo: posthog
+        path: products/logs/backend/column_expressions.py
+        symbol: column_to_expr
+        lines: 119-131
+        claim_type: input
+        claim: >-
+          column_to_expr(text: str) -> ast.Expr trims whitespace, lowers recognized source-prefix shorthands via
+          parse_shorthand or parses raw HogQL via parse_expr without SQL interpolation, and validates per-row scalar
+          constraints.
+        quote: 'def column_to_expr(text: str) -> ast.Expr:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-da5738d2905225a7a9b9d28d20dabe36
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-da5738d2905225a7a9b9d28d20dabe36
+      - code: LOG-API-F-000242
+        surface: API
+        repo: posthog
+        path: products/logs/backend/column_expressions.py
+        symbol: JSON_BODY_SOURCE
+        lines: 11-11
+        claim_type: fact
+        claim: JSON_BODY_SOURCE defines "body" as the JSON body source for custom log columns.
+        quote: JSON_BODY_SOURCE = "body"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-53ebec768b2ac0bae426f347d260fbfa
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-53ebec768b2ac0bae426f347d260fbfa
+      - code: LOG-API-F-000243
+        surface: API
+        repo: posthog
+        path: products/logs/backend/column_expressions.py
+        symbol: parse_shorthand
+        lines: 37-48
+        claim_type: fact
+        claim: >-
+          parse_shorthand(text: str) -> ast.Expr | None lowers "<source>.<path>" shorthand via path_to_expr when source
+          is in FLAT_MAP_SOURCES or equals "body" and path is non-empty, otherwise returning None.
+        quote: 'def parse_shorthand(text: str) -> ast.Expr | None:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e0f4a64f7f780f1e85daba18c1917bc8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e0f4a64f7f780f1e85daba18c1917bc8
+      - code: LOG-API-F-000244
+        surface: API
+        repo: posthog
+        path: products/logs/backend/column_expressions.py
+        symbol: path_to_expr
+        lines: 14-34
+        claim_type: error
+        claim: >-
+          path_to_expr raises ValueError("Body path {path!r} contains an empty segment") when a body path has an empty
+          dot-separated segment, or ValueError("Unknown custom-column source: {source!r}") for unsupported sources.
+        quote: '            raise ValueError(f"Body path {path!r} contains an empty segment")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9686035c6a9847d9724162bad862cbf8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9686035c6a9847d9724162bad862cbf8
+      - code: LOG-API-F-000361
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: LogsGroupByQueryRunner.__init__
+        lines: 101-129
+        claim_type: guard
+        claim: >-
+          LogsGroupByQueryRunner.__init__ validates body (JSON_BODY_SOURCE) dimension keys via
+          path_to_expr(JSON_BODY_SOURCE, dimension.key).
+        quote: '            if dimension.source == JSON_BODY_SOURCE:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fca6b64bde2807928684b0744910d953
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fca6b64bde2807928684b0744910d953
+      - code: LOG-API-F-000364
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: LogsGroupByQueryRunner._dimension_expr
+        lines: 174-193
+        claim_type: fact
+        claim: >-
+          LogsGroupByQueryRunner._dimension_expr reads log dimensions via arrayElement(attributes_map_str,
+          '<key>__str'), body dimensions via path_to_expr(JSON_BODY_SOURCE, dimension.key), and column dimensions from
+          GROUPABLE_COLUMNS.
+        quote: '                args=[ast.Field(chain=["attributes_map_str"]), ast.Constant(value=f"{dimension.key}__str")],'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1a482c4f32ddba49d655cf341ef7aebd
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1a482c4f32ddba49d655cf341ef7aebd
+      - code: LOG-API-F-000613
+        surface: API
+        repo: posthog
+        path: products/logs/backend/models.py
+        symbol: LogsView
+        lines: 226-243
+        claim_type: schema
+        claim: >-
+          LogsView stores saved log views per team with unique (team, short_id) (max_length=12), name (max_length=400),
+          filters JSON, optional columns JSON (null means default column set), and pinned (default False).
+        quote: '    # Display config (LogsColumnConfig[]), separate from filter state. Null = default column set.'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b6d1dc60aa51a52fac5af50165e67f2b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b6d1dc60aa51a52fac5af50165e67f2b
+      - code: LOG-API-F-000937
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/alerts_api.py
+        symbol: LogsAlertViewSet.customize_destination
+        lines: 2041-2086
+        claim_type: fact
+        claim: >-
+          Makes a destination's message editable by creating per-event-kind HogFunctions with the standard message (or
+          keeping existing HogFunctions) and stops sending from the alerts platform.
+        quote: '            "Make a destination''s message editable. A destination that sends the standard message from the "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-05d6fd8e4845f1dbbd4f7ad734ec7788
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-05d6fd8e4845f1dbbd4f7ad734ec7788
+      - code: LOG-API-F-001007
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: _LogsAttributesQuerySerializer
+        lines: 258-299
+        claim_type: default
+        claim: >-
+          `_LogsAttributesQuerySerializer.search_values` defaults to `false`; when `true`, `search` also matches
+          attribute values and each result indicates whether it matched on key or value.
+        quote: '        help_text="When true, the search query also matches attribute values (not just keys). Each result indicates whether it matched on key or value.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a54f9e51a185fc920afe8d7641fa4d8e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a54f9e51a185fc920afe8d7641fa4d8e
+      - code: LOG-API-F-001014
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: _LogsAttributesResponseSerializer
+        lines: 1488-1490
+        claim_type: schema
+        claim: >-
+          _LogsAttributesResponseSerializer returns `results` (list of _LogAttributeEntrySerializer) and `count` (total
+          matching attribute keys, not paginated).
+        quote: '    count = serializers.IntegerField(help_text="Total attribute keys matched (not paginated).")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-08bc64794488ae8d2b86d3caeecf8a26
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-08bc64794488ae8d2b86d3caeecf8a26
+      - code: LOG-API-F-001046
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: _LogsImpactGroupKeySerializer
+        lines: 536-541
+        claim_type: schema
+        claim: >-
+          `_LogsImpactGroupKeySerializer` returns `source` (`LogsGroupBySource.choices`, `"log"` or `"resource"`) and
+          `key` (the attribute key carrying the ID on most matching logs).
+        quote: '        help_text=''Attribute map the key lives in, in the group-by endpoint\''s vocabulary: "log" or "resource".'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-229706de03f085697ed911f7f66701e1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-229706de03f085697ed911f7f66701e1
+      - code: LOG-API-F-001073
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: _LogsQueryResponseSerializer
+        lines: 828-850
+        claim_type: schema
+        claim: >-
+          Logs query response returns `query` (dict echoing the parsed query), `results` (list of log entries),
+          `hasMore` (boolean), `nextCursor` (nullable string), `maxExportableLogs` (integer), and `columns` (nullable
+          list of strings).
+        quote: '    results = _LogEntrySerializer(many=True, help_text="Log entries matching the query.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-55a301177224bc0f52ebcb91b8f74c6f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-55a301177224bc0f52ebcb91b8f74c6f
+      - code: LOG-API-F-001082
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: _LogsValuesQuerySerializer
+        lines: 302-329
+        claim_type: input
+        claim: >-
+          `_LogsValuesQuerySerializer.value` is an optional string (allowing blank) to search attribute values; omitting
+          it or passing an empty string lists all values.
+        quote: '        help_text="Search filter for attribute values. Omit it or pass an empty string to list all values.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5f1c0941a013831cba22befc6f926ded
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5f1c0941a013831cba22befc6f926ded
+      - code: LOG-API-F-001085
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: _LogsValuesResponseSerializer
+        lines: 1502-1506
+        claim_type: schema
+        claim: >-
+          _LogsValuesResponseSerializer returns `results` (list of _LogAttributeValueSerializer) for the requested
+          attribute.
+        quote: '    results = _LogAttributeValueSerializer(many=True, help_text="Distinct values observed for the requested attribute.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-89d42047b9af5a85587c9983f3b45892
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-89d42047b9af5a85587c9983f3b45892
+      - code: LOG-API-F-001104
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: LogsViewSet.attributes
+        lines: 2200-2271
+        claim_type: default
+        claim: >-
+          Accepts query params search (default ''), search_values (default 'false'), limit (default 100), offset
+          (default 0), serviceNames (JSON array, default []), and attribute_type ('log' or 'resource', defaulting to
+          'log').
+        quote: attributeType = request.GET.get("attribute_type", "log")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9aac39ee40e4e79c5c694ab704668646
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9aac39ee40e4e79c5c694ab704668646
+      - code: LOG-API-F-001113
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: LogsViewSet.export
+        lines: 2363-2418
+        claim_type: error
+        claim: >-
+          Returns 400 Bad Request with 'No query provided' if query is omitted, or 'Too many custom columns: {count}
+          (max {MAX_CUSTOM_COLUMNS})' if customColumns exceeds MAX_CUSTOM_COLUMNS.
+        quote: 'if len(custom_columns) > MAX_CUSTOM_COLUMNS:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9abdb1c890e92d7acebe9ab8e34c0dd6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9abdb1c890e92d7acebe9ab8e34c0dd6
+      - code: LOG-API-F-001144
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: LogsViewSet.query
+        lines: 1657-1806
+        claim_type: schema
+        claim: >-
+          `query` returns HTTP 200 with `query`, `results`, `hasMore`, `nextCursor`, `maxExportableLogs`
+          (`LOGS_MAX_EXPORT_ROWS`), and `columns` (canonicalized `customColumns` or `null`).
+        quote: '                "maxExportableLogs": LOGS_MAX_EXPORT_ROWS,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-32ecd47f3c541fc53d61a51dda04f281
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-32ecd47f3c541fc53d61a51dda04f281
+  - key: sec-log-details-ai-explain
+    title: Log Details Inspection & AI Explanation
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-sdk-otlp-ingestion
+    summary: >-
+      Inspect individual log records across Details, Raw, Related errors, Explore with AI, and Comments tabs, deep-link
+      directly to specific log IDs, and generate AI-assisted probable causes and key field explanations.
+    procedures:
+      - code: LOG-UI-PR-06
+        id: ui-inspect-and-explain-log
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Inspect an individual log record across its detail tabs, view related errors, and generate an AI explanation
+          in the Logs viewer.
+        entry: Logs viewer row floating action bar (LogRowFAB) -> LogDetailsModal ('Log details' LemonDrawer)
+        steps:
+          - text: >-
+              Open a log record from the row floating action bar (LogRowFAB) to launch the LogDetailsModal drawer ('Log
+              details'), which renders at 100vw on mobile or a resizable 50vw on desktop and provides five tabs:
+              'Details', 'Raw', 'Related errors', 'Explore with AI', and 'Comments'.
+            facts:
+              - LOG-UI-F-000952
+              - LOG-UI-F-000902
+              - LOG-UI-F-000898
+          - text: >-
+              Switch to the 'Related errors' tab to inspect associated error issues; if neither a trace ID nor session
+              ID is present (effectiveScope is null), it displays 'No trace or session ID found', and on load failure it
+              shows 'Failed to load related errors' with a retry handler (loadIssues).
+            facts:
+              - LOG-UI-F-000944
+              - LOG-UI-F-000946
+          - text: >-
+              Open the 'Explore with AI' tab and click 'Analyze this log' (disabled with 'AI data processing must be
+              approved to generate analysis' until dataProcessingAccepted is true) to call
+              api.logs.explain(props.logUuid, props.logTimestamp) and fetch the LogExplanation.
+            facts:
+              - LOG-UI-F-000917
+              - LOG-UI-F-000928
+              - LOG-UI-F-000930
+          - text: >-
+              Review the ExplanationContent output: check the SeverityBanner ('ok', 'warning', 'error', or 'critical'),
+              optional markdown technical_explanation, and collapsible 'AI hypotheses' panel showing 1-indexed probable
+              causes with confidence tags and reasoning.
+            facts:
+              - LOG-UI-F-000919
+              - LOG-UI-F-000939
+              - LOG-UI-F-000916
+              - LOG-UI-F-000937
+          - text: >-
+              Inspect the 'Suggested actions' panel (sorted by priority 'now', 'soon', 'later' with tooltips and why
+              explanations) and the 'Key fields' panel, where each field shows an info tooltip for field.significance
+              and a CopyToClipboardInline control for field.value.
+            facts:
+              - LOG-UI-F-000920
+              - LOG-UI-F-000915
+              - LOG-UI-F-000923
+              - LOG-UI-F-000924
+        facts:
+          - LOG-UI-F-000952
+          - LOG-UI-F-000902
+          - LOG-UI-F-000898
+          - LOG-UI-F-000944
+          - LOG-UI-F-000946
+          - LOG-UI-F-000917
+          - LOG-UI-F-000928
+          - LOG-UI-F-000930
+          - LOG-UI-F-000919
+          - LOG-UI-F-000939
+          - LOG-UI-F-000916
+          - LOG-UI-F-000937
+          - LOG-UI-F-000920
+          - LOG-UI-F-000915
+          - LOG-UI-F-000923
+          - LOG-UI-F-000924
+      - code: LOG-API-PR-15
+        id: api-explain-log-with-ai
+        surface: api
+        surface_code: API
+        goal: Generate or retrieve a cached AI-assisted explanation for an individual log record via the Logs API.
+        entry: POST /api/environments/:id/logs/explainLogWithAI/
+        steps:
+          - text: >-
+              Authenticate with access to scope_object = 'logs' (unauthenticated requests receive NotAuthenticated) and
+              send POST /api/environments/:id/logs/explainLogWithAI/ within the
+              AIObservabilitySummarizationBurstThrottle, AIObservabilitySummarizationSustainedThrottle, and
+              AIObservabilitySummarizationDailyThrottle limits.
+            facts:
+              - LOG-API-F-001177
+              - LOG-API-F-001192
+              - LOG-API-F-001194
+              - LOG-API-F-001200
+          - text: >-
+              Pass a JSON payload matching ExplainRequestSerializer: required uuid (string) and timestamp (DateTime),
+              plus an optional force_refresh boolean that defaults to False.
+            facts:
+              - LOG-API-F-001185
+              - LOG-API-F-001184
+              - LOG-API-F-001198
+          - text: >-
+              When force_refresh is False and a cached explanation exists (cached for 3600 seconds), the endpoint
+              returns HTTP 200 immediately; otherwise it calls gpt-4.1 (ai_product='logs', ai_feature='explain-log',
+              privacy_mode=True) with a 60-second EXPLAIN_TIMEOUT and emits the 'logs explain requested' analytics
+              event.
+            facts:
+              - LOG-API-F-001199
+              - LOG-API-F-001182
+              - LOG-API-F-001183
+              - LOG-API-F-001197
+          - text: >-
+              Handle error responses: HTTP 400 on serializer validation errors, HTTP 404 with {"error": "Log not found"}
+              when no log matches uuid and timestamp, or HTTP 500 with {"error": "Failed to generate explanation",
+              "detail": "An error occurred while generating the explanation"} on unexpected errors or OpenAI failures.
+            facts:
+              - LOG-API-F-001196
+              - LOG-API-F-001195
+              - LOG-API-F-001181
+          - text: >-
+              Read the ExplainResponseSerializer payload containing headline, severity_assessment
+              ('ok'|'warning'|'error'|'critical'), impact_summary, probable_causes (1-3 items with hypothesis,
+              confidence, reasoning), immediate_actions (1-5 items with action, priority, why), technical_explanation,
+              and key_fields (field, value, significance, attribute_type).
+            facts:
+              - LOG-API-F-001201
+              - LOG-API-F-001186
+              - LOG-API-F-001204
+              - LOG-API-F-001202
+              - LOG-API-F-001188
+              - LOG-API-F-001191
+        facts:
+          - LOG-API-F-001177
+          - LOG-API-F-001192
+          - LOG-API-F-001194
+          - LOG-API-F-001200
+          - LOG-API-F-001185
+          - LOG-API-F-001184
+          - LOG-API-F-001198
+          - LOG-API-F-001199
+          - LOG-API-F-001182
+          - LOG-API-F-001183
+          - LOG-API-F-001197
+          - LOG-API-F-001196
+          - LOG-API-F-001195
+          - LOG-API-F-001181
+          - LOG-API-F-001201
+          - LOG-API-F-001186
+          - LOG-API-F-001204
+          - LOG-API-F-001202
+          - LOG-API-F-001188
+          - LOG-API-F-001191
+    unsupported_surfaces: []
+    refs:
+      - code: LOG-API-F-001177
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: <module>
+        lines: 1-40
+        claim_type: port
+        claim: Exposes POST /api/environments/:id/logs/explainLogWithAI/ to explain an individual log entry using AI.
+        quote: '- POST /api/environments/:id/logs/explainLogWithAI/ - Explain a log entry using AI'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-263ce0e15fb83d2e4e05588f52cc5f8f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-263ce0e15fb83d2e4e05588f52cc5f8f
+      - code: LOG-API-F-001188
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: ImmediateAction
+        lines: 63-70
+        claim_type: schema
+        claim: >-
+          ImmediateAction forbids extra fields and includes action (str), priority ('now'|'soon'|'later'), and why
+          (str).
+        quote: '    priority: ActionPriority = Field(description="Priority level: ''now'', ''soon'', or ''later''")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0146171c14c5b02396d413495ba474c3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0146171c14c5b02396d413495ba474c3
+      - code: LOG-API-F-001199
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: LogExplainViewSet.create
+        lines: 300-384
+        claim_type: storage
+        claim: >-
+          Caches generated log explanations for 3600 seconds (1 hour) and returns cached results with HTTP 200 unless
+          force_refresh=True.
+        quote: '            cache.set(cache_key, result, timeout=3600)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b5dbeb35f7449f127d4dc25f1a6e9325
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b5dbeb35f7449f127d4dc25f1a6e9325
+      - code: LOG-API-F-001201
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: LogExplanationResponse
+        lines: 86-114
+        claim_type: schema
+        claim: >-
+          LogExplanationResponse forbids extra fields and returns headline, severity_assessment, impact_summary,
+          probable_causes (1-3 items), immediate_actions (1-5 items), technical_explanation, and key_fields.
+        quote: '        description="Ranked list of 1-3 hypotheses for why this occurred, highest confidence first"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-db765493f70a9d1effcfc1d9ca540e92
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-db765493f70a9d1effcfc1d9ca540e92
+      - code: LOG-API-F-001202
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: ProbableCause
+        lines: 53-60
+        claim_type: schema
+        claim: >-
+          ProbableCause forbids extra fields and includes hypothesis (str), confidence ('high'|'medium'|'low'), and
+          reasoning (str).
+        quote: '    hypothesis: str = Field(description="What likely caused this log entry")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d41a3a166dae9217b29df3d65fd92f79
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d41a3a166dae9217b29df3d65fd92f79
+      - code: LOG-UI-F-000898
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogDetailsModal/LogDetailsModal.tsx
+        symbol: LogDetailsModal
+        lines: 61-228
+        claim_type: control
+        claim: >-
+          LogDetailsModal provides five tabs: 'Details' (key 'details'), 'Raw' (key 'raw'), 'Related errors' (key
+          'related-errors'), 'Explore with AI' (key 'explore-ai'), and 'Comments' (key 'comments').
+        quote: '                                label: ''Related errors'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-05d44b64e78c8819ab5d315409397f2a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-05d44b64e78c8819ab5d315409397f2a
+      - code: LOG-UI-F-000902
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogDetailsModal/LogDetailsModal.tsx
+        symbol: LogDetailsModal
+        lines: 61-228
+        claim_type: guard
+        claim: >-
+          LogDetailsModal returns null when no selectedLog is present, and otherwise renders a LemonDrawer labeled 'Log
+          details' at '100vw' on mobile or resizable '50vw' on desktop.
+        quote: '            width={mobileLayout ? ''100vw'' : ''50vw''}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-05d44b64e78c8819ab5d315409397f2a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-05d44b64e78c8819ab5d315409397f2a
+      - code: LOG-UI-F-000915
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogDetailsModal/Tabs/ExploreWithAI/constants.ts
+        symbol: PRIORITY_TOOLTIP
+        lines: 25-29
+        claim_type: schema
+        claim: >-
+          PRIORITY_TOOLTIP maps ActionPriority values: now -> 'AI suggests: do immediately', soon -> 'AI suggests:
+          address soon', later -> 'AI suggests: can wait'.
+        quote: 'now: ''AI suggests: do immediately'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-18592a8b800851d34efada68ecc7fc2a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-18592a8b800851d34efada68ecc7fc2a
+      - code: LOG-UI-F-000916
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogDetailsModal/Tabs/ExploreWithAI/constants.ts
+        symbol: SEVERITY_CONFIG
+        lines: 3-11
+        claim_type: schema
+        claim: >-
+          SEVERITY_CONFIG maps SeverityAssessment values: ok -> success/'Likely not an issue', warning -> warning/'May
+          need attention', error -> error/'Likely an issue', critical -> error/'Likely critical'.
+        quote: 'ok: { banner: ''success'', label: ''Likely not an issue'' },'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c4f9c0eb9a5436af5c4a2e5f6f7a7ed4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c4f9c0eb9a5436af5c4a2e5f6f7a7ed4
+      - code: LOG-UI-F-000917
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogDetailsModal/Tabs/ExploreWithAI/EmptyState.tsx
+        symbol: EmptyState
+        lines: 12-35
+        claim_type: control
+        claim: >-
+          ExploreWithAI EmptyState renders 'AI-powered incident analysis' with an 'Analyze this log' button that is
+          disabled with reason 'AI data processing must be approved to generate analysis' until dataProcessingAccepted
+          is true.
+        quote: '                        !dataProcessingAccepted ? ''AI data processing must be approved to generate analysis'' : undefined'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-38fe5b41cc5478f00e04b946a1dc4bc0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-38fe5b41cc5478f00e04b946a1dc4bc0
+      - code: LOG-UI-F-000919
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogDetailsModal/Tabs/ExploreWithAI/ExplanationContent.tsx
+        symbol: ExplanationContent
+        lines: 17-80
+        claim_type: fact
+        claim: >-
+          ExplanationContent renders a SeverityBanner, optional markdown technical_explanation, collapsible panels for
+          'AI hypotheses (N)', 'Suggested actions (N urgent)', and 'Key fields (N)', and an AI accuracy disclaimer.
+        quote: '                This analysis is AI-generated and may be inaccurate. Always verify with your own investigation.'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-16e3733089025f98396c2702b8b2a7dc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-16e3733089025f98396c2702b8b2a7dc
+      - code: LOG-UI-F-000920
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogDetailsModal/Tabs/ExploreWithAI/ImmediateActionsSection.tsx
+        symbol: ImmediateActionsSection
+        lines: 10-33
+        claim_type: fact
+        claim: >-
+          ImmediateActionsSection sorts actions by priority ('now', then 'soon', then 'later') and displays each with an
+          uppercase priority tag, tooltip, action text, and why explanation.
+        quote: '        const order: Record<string, number> = { now: 0, soon: 1, later: 2 }'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a23cb8e97bc77c13500e46ac307d8199
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a23cb8e97bc77c13500e46ac307d8199
+      - code: LOG-UI-F-000923
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogDetailsModal/Tabs/ExploreWithAI/KeyFieldsSection.tsx
+        symbol: KeyFieldsSection
+        lines: 13-44
+        claim_type: fact
+        claim: >-
+          KeyFieldsSection renders each key field's name and provides a CopyToClipboardInline control with explicitValue
+          set to field.value.
+        quote: <CopyToClipboardInline explicitValue={field.value} className="font-mono truncate">
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8b837253e368dfaf9982b9064b39f872
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8b837253e368dfaf9982b9064b39f872
+      - code: LOG-UI-F-000924
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogDetailsModal/Tabs/ExploreWithAI/KeyFieldsSection.tsx
+        symbol: KeyFieldsSection
+        lines: 13-44
+        claim_type: fact
+        claim: KeyFieldsSection displays an info icon with a tooltip showing field.significance for each key field.
+        quote: <Tooltip title={field.significance}>
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8b837253e368dfaf9982b9064b39f872
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8b837253e368dfaf9982b9064b39f872
+      - code: LOG-UI-F-000928
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogDetailsModal/Tabs/ExploreWithAI/logExploreAILogic.ts
+        symbol: logExploreAILogic
+        lines: 59-108
+        claim_type: error
+        claim: >-
+          loadExplanation throws 'AI data processing must be approved before generating explanations' when
+          dataProcessingAccepted is false.
+        quote: throw new Error('AI data processing must be approved before generating explanations')
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-027a0e3068e6bed98a67933d349987c8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-027a0e3068e6bed98a67933d349987c8
+      - code: LOG-UI-F-000930
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogDetailsModal/Tabs/ExploreWithAI/logExploreAILogic.ts
+        symbol: logExploreAILogic
+        lines: 59-108
+        claim_type: port
+        claim: loadExplanation calls api.logs.explain(props.logUuid, props.logTimestamp) to fetch LogExplanation.
+        quote: return await api.logs.explain(props.logUuid, props.logTimestamp)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-027a0e3068e6bed98a67933d349987c8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-027a0e3068e6bed98a67933d349987c8
+      - code: LOG-UI-F-000937
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogDetailsModal/Tabs/ExploreWithAI/ProbableCausesSection.tsx
+        symbol: ProbableCausesSection
+        lines: 10-29
+        claim_type: fact
+        claim: >-
+          ProbableCausesSection renders 1-indexed probable causes with a confidence LemonTag (tooltip "AI's confidence
+          in this hypothesis"), hypothesis text, and reasoning text.
+        quote: <Tooltip title="AI's confidence in this hypothesis">
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2d69e51bed0a19898e28cd3accab5729
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2d69e51bed0a19898e28cd3accab5729
+      - code: LOG-UI-F-000939
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogDetailsModal/Tabs/ExploreWithAI/SeverityBanner.tsx
+        symbol: SeverityBanner
+        lines: 18-34
+        claim_type: fact
+        claim: >-
+          SeverityBanner renders a LemonBanner of the given type containing a severityLabel LemonTag (tooltip "AI's
+          assessment of this log's severity"), headline, and impact.
+        quote: <Tooltip title="AI's assessment of this log's severity">
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3686586725e75d68e7e5d6fcf0493d2e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3686586725e75d68e7e5d6fcf0493d2e
+      - code: LOG-UI-F-000944
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogDetailsModal/Tabs/RelatedErrors/RelatedErrorsTab.tsx
+        symbol: RelatedErrorsTabContent
+        lines: 65-119
+        claim_type: branch
+        claim: >-
+          When effectiveScope is null, RelatedErrorsTabContent displays EmptyMessage 'No trace or session ID found' with
+          a 'Learn more' link to https://posthog.com/docs/logs/link-session-replay.
+        quote: title="No trace or session ID found"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7d8a088cf0c7d81e42e0f27a568488b0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7d8a088cf0c7d81e42e0f27a568488b0
+      - code: LOG-UI-F-000946
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogDetailsModal/Tabs/RelatedErrors/RelatedErrorsTab.tsx
+        symbol: RelatedErrorsTabContent
+        lines: 65-119
+        claim_type: error
+        claim: >-
+          RelatedErrorsTabContent renders ErrorIssuesList with failedMessage 'Failed to load related errors' and retry
+          handler loadIssues.
+        quote: failedMessage="Failed to load related errors"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7d8a088cf0c7d81e42e0f27a568488b0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7d8a088cf0c7d81e42e0f27a568488b0
+      - code: LOG-UI-F-000952
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogRowFAB/LogRowFAB.tsx
+        symbol: <module>
+        lines: 1-37
+        claim_type: wiring
+        claim: >-
+          Log row floating action bar provides actions to copy the log (`CopyLogButton`), open the log details modal,
+          create a metric rule (`logsMetricRuleQuickCreateLogic`), view the session recording (`ViewRecordingButton`),
+          open the trace dialog (`useOpenTraceDialog`), and switch log context (`LogContextSelector`).
+        quote: >-
+          import { logsMetricRuleQuickCreateLogic } from
+          'products/logs/frontend/components/LogsMetricRules/logsMetricRuleQuickCreateLogic'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-874ae5fae7e8e7b7f300d3b0a70cab5d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-874ae5fae7e8e7b7f300d3b0a70cab5d
+      - code: LOG-UI-F-000962
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogRowFAB/LogRowFAB.tsx
+        symbol: LogRowFAB
+        lines: 48-223
+        claim_type: guard
+        claim: >-
+          The 'Create log-based metric' button (data-attr='logs-viewer-create-metric-rule') is gated behind the
+          'METRICS' feature flag and disabled if the user lacks AccessControlResourceType.Metrics Editor permission.
+        quote: '    const metricRulesEnabled = useFeatureFlag(''METRICS'')'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5fdd1ddb21f72076fcd95f9cd1f560ce
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5fdd1ddb21f72076fcd95f9cd1f560ce
+      - code: LOG-API-F-000776
+        surface: API
+        repo: posthog
+        path: products/logs/backend/platform_alert_legacy_events.py
+        symbol: _Alert.event
+        lines: 75-86
+        claim_type: fact
+        claim: >-
+          _Alert.event generates deterministic uuid5(NAMESPACE_URL, ...) event IDs seeded by alert_id, grouping_key,
+          event_name, evaluation_key, and occurred_at.isoformat().
+        quote: '            uuid=str(uuid5(NAMESPACE_URL, seed)),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0b43aec2d4f5b435593e2615990f2b67
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0b43aec2d4f5b435593e2615990f2b67
+      - code: LOG-API-F-000974
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: __all__
+        lines: 106-114
+        claim_type: wiring
+        claim: >-
+          The Logs API presentation module exports LogsViewSet, LogExplainViewSet, LogsAlertViewSet,
+          LogsMetricRuleViewSet, LogsRetentionRuleViewSet, LogsSamplingRuleViewSet, and LogsViewViewSet.
+        quote: '    "LogsRetentionRuleViewSet",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2c8fdaa5f0e34badbf8161819484c82b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2c8fdaa5f0e34badbf8161819484c82b
+      - code: LOG-API-F-001178
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: ActionPriority
+        lines: 48-48
+        claim_type: schema
+        claim: ActionPriority is restricted to 'now', 'soon', or 'later'.
+        quote: ActionPriority = Literal["now", "soon", "later"]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-802c996bfe7483cbaf09414d839eb14a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-802c996bfe7483cbaf09414d839eb14a
+      - code: LOG-API-F-001180
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: ConfidenceLevel
+        lines: 47-47
+        claim_type: schema
+        claim: ConfidenceLevel is restricted to 'high', 'medium', or 'low'.
+        quote: ConfidenceLevel = Literal["high", "medium", "low"]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-da2e9c653e8d8c2997b71309e4a11bb9
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-da2e9c653e8d8c2997b71309e4a11bb9
+      - code: LOG-API-F-001181
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: explain_log_with_openai
+        lines: 220-265
+        claim_type: error
+        claim: >-
+          Raises ValidationError('OpenAI returned empty response') when OpenAI returns empty content, and
+          APIException('Failed to generate log explanation') on other failures.
+        quote: '            raise exceptions.ValidationError("OpenAI returned empty response")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a60481a1556fbbca6669f2548efb7ef1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a60481a1556fbbca6669f2548efb7ef1
+      - code: LOG-API-F-001182
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: explain_log_with_openai
+        lines: 220-265
+        claim_type: port
+        claim: >-
+          Calls OpenAI model gpt-4.1 with strict JSON schema log_explanation_response, ai_product='logs',
+          ai_feature='explain-log', privacy_mode=True, and timeout=EXPLAIN_TIMEOUT.
+        quote: '                model="gpt-4.1",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a60481a1556fbbca6669f2548efb7ef1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a60481a1556fbbca6669f2548efb7ef1
+      - code: LOG-API-F-001183
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: EXPLAIN_TIMEOUT
+        lines: 44-44
+        claim_type: limit
+        claim: AI log explanation OpenAI requests time out after 60 seconds (EXPLAIN_TIMEOUT = 60).
+        quote: EXPLAIN_TIMEOUT = 60
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1f258bb42c504176c3a99c0dbfa86345
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1f258bb42c504176c3a99c0dbfa86345
+      - code: LOG-API-F-001184
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: ExplainRequestSerializer
+        lines: 117-124
+        claim_type: default
+        claim: ExplainRequestSerializer.force_refresh is optional and defaults to False.
+        quote: '        default=False,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-629b1a3fdef8747b73a4ad656416d480
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-629b1a3fdef8747b73a4ad656416d480
+      - code: LOG-API-F-001185
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: ExplainRequestSerializer
+        lines: 117-124
+        claim_type: input
+        claim: >-
+          ExplainRequestSerializer requires uuid (string) and timestamp (DateTime) and accepts an optional force_refresh
+          boolean.
+        quote: '    timestamp = serializers.DateTimeField(help_text="Timestamp of the log entry (used for efficient lookup)")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-629b1a3fdef8747b73a4ad656416d480
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-629b1a3fdef8747b73a4ad656416d480
+      - code: LOG-API-F-001186
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: ExplainResponseSerializer
+        lines: 146-153
+        claim_type: schema
+        claim: >-
+          ExplainResponseSerializer returns headline, severity_assessment, impact_summary, probable_causes,
+          immediate_actions, technical_explanation, and key_fields.
+        quote: 'class ExplainResponseSerializer(serializers.Serializer):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4ca2f23a374fa0689bf6578ab2c4e0ad
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4ca2f23a374fa0689bf6578ab2c4e0ad
+      - code: LOG-API-F-001189
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: ImmediateActionSerializer
+        lines: 133-136
+        claim_type: schema
+        claim: ImmediateActionSerializer exposes action, priority, and why as string fields.
+        quote: 'class ImmediateActionSerializer(serializers.Serializer):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-eb9b762713e65b3d1e1efa2f4766d2d3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-eb9b762713e65b3d1e1efa2f4766d2d3
+      - code: LOG-API-F-001191
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: KeyFieldSerializer
+        lines: 139-143
+        claim_type: schema
+        claim: KeyFieldSerializer exposes field, value, significance, and attribute_type as string fields.
+        quote: 'class KeyFieldSerializer(serializers.Serializer):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-aa6c8f6bd18dbe26308beec974b9c3f1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-aa6c8f6bd18dbe26308beec974b9c3f1
+      - code: LOG-API-F-001192
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: LogExplainViewSet
+        lines: 268-298
+        claim_type: guard
+        claim: LogExplainViewSet scopes access control checks to scope_object = 'logs'.
+        quote: '    scope_object = "logs"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3b3e4f61ba6c27c8af184c8865f2c2c0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3b3e4f61ba6c27c8af184c8865f2c2c0
+      - code: LOG-API-F-001194
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: LogExplainViewSet._validate_feature_access
+        lines: 286-294
+        claim_type: guard
+        claim: Rejects unauthenticated users with NotAuthenticated.
+        quote: '        if not request.user.is_authenticated:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-997f25b8ecefde841587ef8dc183307c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-997f25b8ecefde841587ef8dc183307c
+      - code: LOG-API-F-001195
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: LogExplainViewSet.create
+        lines: 300-384
+        claim_type: error
+        claim: >-
+          Returns HTTP 500 with {"error": "Failed to generate explanation", "detail": "An error occurred while
+          generating the explanation"} on unexpected errors.
+        quote: '                    "error": "Failed to generate explanation",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b5dbeb35f7449f127d4dc25f1a6e9325
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b5dbeb35f7449f127d4dc25f1a6e9325
+      - code: LOG-API-F-001196
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: LogExplainViewSet.create
+        lines: 300-384
+        claim_type: error
+        claim: 'Returns HTTP 404 with {"error": "Log not found"} when no log matches the provided uuid and timestamp.'
+        quote: '                return Response({"error": "Log not found"}, status=status.HTTP_404_NOT_FOUND)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b5dbeb35f7449f127d4dc25f1a6e9325
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b5dbeb35f7449f127d4dc25f1a6e9325
+      - code: LOG-API-F-001197
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: LogExplainViewSet.create
+        lines: 300-384
+        claim_type: port
+        claim: Emits the 'logs explain requested' analytics event with force_refresh and cached boolean properties.
+        quote: '                        "logs explain requested",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b5dbeb35f7449f127d4dc25f1a6e9325
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b5dbeb35f7449f127d4dc25f1a6e9325
+      - code: LOG-API-F-001198
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: LogExplainViewSet.create
+        lines: 300-384
+        claim_type: port
+        claim: Handles POST /api/environments/:id/logs/explainLogWithAI/, returning HTTP 400 on serializer validation errors.
+        quote: '        POST /api/environments/:id/logs/explainLogWithAI/'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b5dbeb35f7449f127d4dc25f1a6e9325
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b5dbeb35f7449f127d4dc25f1a6e9325
+      - code: LOG-API-F-001200
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: LogExplainViewSet.get_throttles
+        lines: 278-284
+        claim_type: limit
+        claim: >-
+          LogExplainViewSet enforces AIObservabilitySummarizationBurstThrottle,
+          AIObservabilitySummarizationSustainedThrottle, and AIObservabilitySummarizationDailyThrottle.
+        quote: '            AIObservabilitySummarizationBurstThrottle(),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9e7ba2a4cabce1e6573ba98d052e80b3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9e7ba2a4cabce1e6573ba98d052e80b3
+      - code: LOG-API-F-001203
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: ProbableCauseSerializer
+        lines: 127-130
+        claim_type: schema
+        claim: ProbableCauseSerializer exposes hypothesis, confidence, and reasoning as string fields.
+        quote: 'class ProbableCauseSerializer(serializers.Serializer):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-db710f9dba7f84aac5991c6aad64b013
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-db710f9dba7f84aac5991c6aad64b013
+      - code: LOG-API-F-001204
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/explain.py
+        symbol: SeverityAssessment
+        lines: 49-49
+        claim_type: schema
+        claim: SeverityAssessment is restricted to 'ok', 'warning', 'error', or 'critical'.
+        quote: SeverityAssessment = Literal["ok", "warning", "error", "critical"]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0545306b03312c6fd4fad93cc915e5a8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0545306b03312c6fd4fad93cc915e5a8
+      - code: LOG-API-F-001868
+        surface: API
+        repo: posthog
+        path: rust/capture-logs/src/secret_key.rs
+        symbol: tests.a_sender_cannot_send_a_digest
+        lines: 204-211
+        claim_type: error
+        claim: >-
+          Clients sending a pre-computed `sha256$` digest directly in `Authorization` (raw, `Bearer sha256$...`, or
+          `Bearer Bearer sha256$...`) receive `401 Unauthorized`.
+        quote: assert_eq!(call(&[sent]).await.0, StatusCode::UNAUTHORIZED, "{sent:?}");
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-495ac6af6438856ace884332024e7cb7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-495ac6af6438856ace884332024e7cb7
+      - code: LOG-API-F-002767
+        surface: API
+        repo: posthog
+        path: rust/logs-ingestion/src/property_filter/mod.rs
+        symbol: PropertyFilterLeaf
+        lines: 72-125
+        claim_type: schema
+        claim: >-
+          Public struct PropertyFilterLeaf exposes public fields key: Option<JsValue>, operator: Option<JsValue>, value:
+          Option<JsValue>, and filter_type: Option<JsValue>.
+        quote: pub struct PropertyFilterLeaf {
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9f5303cbe8c3ea745901bf41c6eb57fe
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9f5303cbe8c3ea745901bf41c6eb57fe
+      - code: LOG-API-F-002770
+        surface: API
+        repo: posthog
+        path: rust/logs-ingestion/src/property_filter/mod.rs
+        symbol: PropertyFilterLeaf.from_json
+        lines: 84-108
+        claim_type: schema
+        claim: >-
+          Public method PropertyFilterLeaf::from_json(node: &JsValue) -> PropertyFilterLeaf extracts "key", "operator",
+          "value", and "type" (into filter_type) from a JSON object, yielding None fields for non-objects.
+        quote: 'pub fn from_json(node: &JsValue) -> PropertyFilterLeaf {'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9a34ff0627eb75b474363bf73d8a5f34
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9a34ff0627eb75b474363bf73d8a5f34
+  - key: sec-sparkline-grouping
+    title: Volume Sparklines, Time Zooming & Group-By Aggregations
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-sdk-otlp-ingestion
+      - sec-log-schema-attributes
+    summary: >-
+      Visualize log volume buckets broken down by severity or service, zoom time ranges directly on the sparkline, and
+      group matching logs by log attributes, resource attributes, columns, or body paths.
+    procedures:
+      - code: LOG-UI-PR-07
+        id: ui-switch-group-view-and-inspect-sessions
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Switch between Logs, Patterns, and Group view modes and inspect top impacted sessions in the PostHog Logs
+          viewer.
+        entry: LogsViewer (LogsDisplayBar and LogsImpactCounts)
+        steps:
+          - text: >-
+              Select 'Logs', 'Patterns', or 'Group' in the LogsDisplayBar segmented view mode switcher to change the log
+              display mode.
+            facts:
+              - LOG-UI-F-000973
+          - text: >-
+              Click the sessions impact button in LogsImpactCounts to open the bottom-start dropdown listing
+              impact.topSessions as ViewRecordingButton links in modal mode.
+            facts:
+              - LOG-UI-F-000998
+        facts:
+          - LOG-UI-F-000973
+          - LOG-UI-F-000998
+      - code: LOG-API-PR-16
+        id: api-query-log-count-ranges
+        surface: api
+        surface_code: API
+        goal: Query time-bucketed log volume ranges using CountRangesQueryRunner.
+        entry: CountRangesQueryRunner (LogsQuery with Workload.LOGS)
+        steps:
+          - text: >-
+              Configure CountRangesQueryRunner with target_buckets (defaults to DEFAULT_TARGET_BUCKETS = 10 and is
+              clamped between 1 and MAX_TARGET_BUCKETS = 100), which is included in get_cache_payload().
+            facts:
+              - LOG-API-F-000297
+              - LOG-API-F-000303
+              - LOG-API-F-000304
+          - text: >-
+              Run the query through to_query and _calculate against Workload.LOGS with fail_fast_aggregate_settings
+              (max_bytes_to_read=1_000_000_000) to group the logs table by toStartOfInterval(timestamp,
+              {one_interval_period}) ordered ascending by bucket_start.
+            facts:
+              - LOG-API-F-000298
+              - LOG-API-F-000299
+              - LOG-API-F-000302
+          - text: >-
+              Read the returned LogsQueryResponse containing results.ranges (with Z-suffixed UTC ISO strings) and
+              results.interval formatted by _interval_short as '{count}s', '{count // 1440}d', '{count // 60}h', or
+              '{count}m' (raising ValueError if interval_name is neither 'second' nor 'minute').
+            facts:
+              - LOG-API-F-000299
+              - LOG-API-F-000300
+              - LOG-API-F-000301
+        facts:
+          - LOG-API-F-000297
+          - LOG-API-F-000303
+          - LOG-API-F-000304
+          - LOG-API-F-000298
+          - LOG-API-F-000299
+          - LOG-API-F-000302
+          - LOG-API-F-000300
+          - LOG-API-F-000301
+      - code: LOG-API-PR-17
+        id: api-group-logs-by-dimensions
+        surface: api
+        surface_code: API
+        goal: Aggregate and group matching logs by log, resource, column, or body dimensions using LogsGroupByQueryRunner.
+        entry: LogsGroupByQueryRunner (LogsQuery with Workload.LOGS)
+        steps:
+          - text: >-
+              Initialize LogsGroupByQueryRunner with 1 to MAX_GROUP_DIMENSIONS (4) GroupByDimension (key, source)
+              entries using allowed GROUP_SOURCES values (log, resource, column, body), order_groups_by (default
+              "log_count"), and group_limit (default DEFAULT_GROUP_LIMIT = 100, clamped between 1 and MAX_GROUP_LIMIT =
+              500).
+            facts:
+              - LOG-API-F-000354
+              - LOG-API-F-000355
+              - LOG-API-F-000357
+              - LOG-API-F-000359
+              - LOG-API-F-000360
+              - LOG-API-F-000370
+          - text: >-
+              Apply _base_where and to_query so queries enforce half-open timestamp bounds (timestamp >= date_from AND
+              timestamp < date_to) and exclude rows where any non-resource dimension is NULL or empty or where a
+              resource dimension lacks a non-empty entry in log_attributes within the 10-minute time_bucket window.
+            facts:
+              - LOG-API-F-000362
+              - LOG-API-F-000367
+              - LOG-API-F-000372
+              - LOG-API-F-000373
+          - text: >-
+              Execute _calculate against Workload.LOGS within the 60-second MAX_EXECUTION_TIME cap to compute
+              _TOTALS_WINDOW (group_count and log_count_sum before LIMIT) and return groups containing value, values,
+              log_count, error_count, and UTC ISO-8601 first_seen and last_seen.
+            facts:
+              - LOG-API-F-000352
+              - LOG-API-F-000353
+              - LOG-API-F-000363
+              - LOG-API-F-000371
+          - text: >-
+              Use CachedLogsQueryResponse caching keyed by group_bys, order_groups_by, and group_limit via
+              get_cache_payload(), treating results as stale when last_refresh is None or older than
+              RESULT_CACHE_SECONDS (60 seconds).
+            facts:
+              - LOG-API-F-000358
+              - LOG-API-F-000365
+        facts:
+          - LOG-API-F-000354
+          - LOG-API-F-000355
+          - LOG-API-F-000357
+          - LOG-API-F-000359
+          - LOG-API-F-000360
+          - LOG-API-F-000370
+          - LOG-API-F-000362
+          - LOG-API-F-000367
+          - LOG-API-F-000372
+          - LOG-API-F-000373
+          - LOG-API-F-000352
+          - LOG-API-F-000353
+          - LOG-API-F-000363
+          - LOG-API-F-000371
+          - LOG-API-F-000358
+          - LOG-API-F-000365
+      - code: LOG-RB-PR-05
+        id: rb-configure-rails-logs-appender
+        surface: sdk:ruby
+        surface_code: RB
+        goal: Forward Ruby on Rails Logger records as OTLP logs with severity filtering and before_send transformation.
+        entry: PostHog::Rails::Logs::Appender
+        steps:
+          - text: >-
+              Attach PostHog::Rails::Logs::Appender to forward Logger records to an OpenTelemetry logger as OTLP log
+              records stamped with request-scoped identity from PostHog::Rails::RequestContext, keeping the inherited
+              Logger#level pinned to ::Logger::UNKNOWN for Rails 7.1+ BroadcastLogger compatibility.
+            facts:
+              - LOG-RB-F-000001
+              - LOG-RB-F-000015
+          - text: >-
+              Filter incoming logs in Appender#add so records below the configured severity threshold, nil messages, and
+              SDK self-logs are dropped while still returning true.
+            facts:
+              - LOG-RB-F-000008
+          - text: >-
+              Configure a before_send callback to inspect or modify each record hash (:timestamp, :severity symbol from
+              Severity.name_for, :body, and :attributes) or return nil to drop it, noting that invalid return types or
+              exceptions log at most one warning via PostHog::Logging.logger.warn.
+            facts:
+              - LOG-RB-F-000002
+              - LOG-RB-F-000011
+              - LOG-RB-F-000018
+        facts:
+          - LOG-RB-F-000001
+          - LOG-RB-F-000015
+          - LOG-RB-F-000008
+          - LOG-RB-F-000002
+          - LOG-RB-F-000011
+          - LOG-RB-F-000018
+    unsupported_surfaces: []
+    refs:
+      - code: LOG-RB-F-000001
+        surface: RB
+        repo: posthog-ruby
+        path: posthog-rails/lib/posthog/rails/logs/appender.rb
+        symbol: PostHog.Rails.Logs
+        lines: 11-266
+        claim_type: wiring
+        claim: >-
+          PostHog::Rails::Logs forwards Logger records to an OpenTelemetry logger as OTLP log records stamped with
+          request-scoped PostHog identity from PostHog::Rails::RequestContext.
+        quote: '      # OpenTelemetry logger as an OTLP log record.'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-49cb90089b598d00f3c02e12174da278
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-49cb90089b598d00f3c02e12174da278
+      - code: LOG-RB-F-000002
+        surface: RB
+        repo: posthog-ruby
+        path: posthog-rails/lib/posthog/rails/logs/appender.rb
+        symbol: PostHog.Rails.Logs.Appender
+        lines: 31-265
+        claim_type: input
+        claim: >-
+          before_send callback receives a record hash (:timestamp, :severity, :body, :attributes where :severity is a
+          symbol such as :warn) and can return a modified hash or nil to drop the record.
+        quote: '        # @param before_send [#call, nil] Optional callback invoked with each record hash'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-58b7bb9aa2a17f533b717342622e1f1a
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-58b7bb9aa2a17f533b717342622e1f1a
+      - code: LOG-RB-F-000008
+        surface: RB
+        repo: posthog-ruby
+        path: posthog-rails/lib/posthog/rails/logs/appender.rb
+        symbol: PostHog.Rails.Logs.Appender.add
+        lines: 85-130
+        claim_type: guard
+        claim: >-
+          Records below the configured severity threshold, nil messages, and SDK self-logs are dropped while returning
+          true for broadcast logger compatibility.
+        quote: '            return true unless accepts_severity?(severity)'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-e1f95f1c776174bffd1ba3b5a6312a2e
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-e1f95f1c776174bffd1ba3b5a6312a2e
+      - code: LOG-RB-F-000011
+        surface: RB
+        repo: posthog-ruby
+        path: posthog-rails/lib/posthog/rails/logs/appender.rb
+        symbol: PostHog.Rails.Logs.Appender.build_record
+        lines: 134-141
+        claim_type: schema
+        claim: >-
+          Each log record hash passed to before_send contains :timestamp (Time.now), :severity (symbol from
+          Severity.name_for), :body, and :attributes.
+        quote: '            severity: Severity.name_for(severity),'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-2dbee2450cf9b6b80fc02bc57f676da4
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-2dbee2450cf9b6b80fc02bc57f676da4
+      - code: LOG-RB-F-000015
+        surface: RB
+        repo: posthog-ruby
+        path: posthog-rails/lib/posthog/rails/logs/appender.rb
+        symbol: PostHog.Rails.Logs.Appender.initialize
+        lines: 52-68
+        claim_type: guard
+        claim: >-
+          The inherited Logger#level is pinned to ::Logger::UNKNOWN so Rails 7.1+ BroadcastLogger predicates (#level,
+          #debug?) are not widened by logs_level.
+        quote: '          self.level = ::Logger::UNKNOWN'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-0d448d51c385257d915cd7ed6f852c53
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-0d448d51c385257d915cd7ed6f852c53
+      - code: LOG-RB-F-000018
+        surface: RB
+        repo: posthog-ruby
+        path: posthog-rails/lib/posthog/rails/logs/appender.rb
+        symbol: PostHog.Rails.Logs.Appender.warn_before_send
+        lines: 193-199
+        claim_type: error
+        claim: >-
+          Invalid return types or exceptions from logs_before_send log at most one warning via
+          PostHog::Logging.logger.warn.
+        quote: '          PostHog::Logging.logger.warn("logs_before_send #{description}; dropping the record")'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-8d91f350de023d23b48628e709201fe6
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-8d91f350de023d23b48628e709201fe6
+      - code: LOG-UI-F-000973
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogsDisplayBar.tsx
+        symbol: LogsDisplayBar
+        lines: 41-106
+        claim_type: control
+        claim: >-
+          LogsDisplayBar renders a segmented view mode switcher with three options: 'Logs' ('logs'), 'Patterns'
+          ('patterns'), and 'Group' ('group').
+        quote: '        { value: ''patterns'' as const, label: ''Patterns'' },'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d6712328e29c43bef4914574f9c46358
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d6712328e29c43bef4914574f9c46358
+      - code: LOG-UI-F-000998
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsViewer/LogsImpactCounts.tsx
+        symbol: LogsImpactCounts
+        lines: 30-148
+        claim_type: control
+        claim: >-
+          Clicking the sessions impact button opens a bottom-start dropdown (closeOnClickInside={false}) listing
+          impact.topSessions as ViewRecordingButton links (RecordingPlayerType.Modal, checkRecordingExists,
+          data-attr='logs-impact-top-session') and a 'Group logs by session ID' button
+          (data-attr='logs-impact-group-by-sessions') calling onGroupBySessions.
+        quote: groupByLabel="Group logs by session ID"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-08ae9c1360f6943bf31404232a85cd33
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-08ae9c1360f6943bf31404232a85cd33
+      - code: LOG-API-F-000297
+        surface: API
+        repo: posthog
+        path: products/logs/backend/count_ranges_query_runner.py
+        symbol: CountRangesQueryRunner
+        lines: 29-51
+        claim_type: input
+        claim: >-
+          CountRangesQueryRunner accepts target_buckets: int (default DEFAULT_TARGET_BUCKETS = 10), clamps BUCKET_TARGET
+          to [1, MAX_TARGET_BUCKETS (100)], and includes target_buckets in get_cache_payload().
+        quote: self.BUCKET_TARGET = max(1, min(target_buckets, MAX_TARGET_BUCKETS))
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7c275ab6d4a944587003344f131ee39e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7c275ab6d4a944587003344f131ee39e
+      - code: LOG-API-F-000298
+        surface: API
+        repo: posthog
+        path: products/logs/backend/count_ranges_query_runner.py
+        symbol: CountRangesQueryRunner
+        lines: 29-51
+        claim_type: limit
+        claim: CountRangesQueryRunner configures fail_fast_aggregate_settings with max_bytes_to_read=1_000_000_000 (1 GB).
+        quote: return fail_fast_aggregate_settings(max_bytes_to_read=1_000_000_000)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7c275ab6d4a944587003344f131ee39e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7c275ab6d4a944587003344f131ee39e
+      - code: LOG-API-F-000299
+        surface: API
+        repo: posthog
+        path: products/logs/backend/count_ranges_query_runner.py
+        symbol: CountRangesQueryRunner._calculate
+        lines: 53-83
+        claim_type: port
+        claim: >-
+          CountRangesQueryRunner._calculate executes LogsQuery with Workload.LOGS and returns
+          LogsQueryResponse(results={'ranges': ranges, 'interval': self._interval_short()}), where each range contains
+          Z-suffixed UTC ISO strings date_from and date_to and integer count.
+        quote: 'results={"ranges": ranges, "interval": self._interval_short()},'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7fc40e0266fecc53f6b6638193b4fce5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7fc40e0266fecc53f6b6638193b4fce5
+      - code: LOG-API-F-000300
+        surface: API
+        repo: posthog
+        path: products/logs/backend/count_ranges_query_runner.py
+        symbol: CountRangesQueryRunner._interval_short
+        lines: 85-97
+        claim_type: error
+        claim: CountRangesQueryRunner._interval_short raises ValueError if interval_name is neither 'second' nor 'minute'.
+        quote: 'raise ValueError(f"Unexpected interval unit from picker: {unit!r} (expected ''second'' or ''minute'')")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8fe251d361100f631bb5ddb217351794
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8fe251d361100f631bb5ddb217351794
+      - code: LOG-API-F-000301
+        surface: API
+        repo: posthog
+        path: products/logs/backend/count_ranges_query_runner.py
+        symbol: CountRangesQueryRunner._interval_short
+        lines: 85-97
+        claim_type: schema
+        claim: >-
+          CountRangesQueryRunner._interval_short formats interval strings as '{count}s' for 'second', '{count // 1440}d'
+          for multiples of 1440 minutes, '{count // 60}h' for multiples of 60 minutes, and '{count}m' otherwise.
+        quote: 'if count and count % 1440 == 0:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8fe251d361100f631bb5ddb217351794
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8fe251d361100f631bb5ddb217351794
+      - code: LOG-API-F-000302
+        surface: API
+        repo: posthog
+        path: products/logs/backend/count_ranges_query_runner.py
+        symbol: CountRangesQueryRunner.to_query
+        lines: 99-117
+        claim_type: port
+        claim: >-
+          CountRangesQueryRunner.to_query queries the logs table grouped by toStartOfInterval(timestamp,
+          {one_interval_period}) as bucket_start, returning bucket_start, bucket_end, and count() AS event_count ordered
+          ascending by bucket_start.
+        quote: toStartOfInterval(timestamp, {one_interval_period}) AS bucket_start,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1da87fdea6c1b6a446dc40eeecd30d79
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1da87fdea6c1b6a446dc40eeecd30d79
+      - code: LOG-API-F-000303
+        surface: API
+        repo: posthog
+        path: products/logs/backend/count_ranges_query_runner.py
+        symbol: DEFAULT_TARGET_BUCKETS
+        lines: 20-20
+        claim_type: default
+        claim: DEFAULT_TARGET_BUCKETS defaults to 10.
+        quote: DEFAULT_TARGET_BUCKETS = 10
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3430a9465c8e0f4c20a43f41587b10f4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3430a9465c8e0f4c20a43f41587b10f4
+      - code: LOG-API-F-000304
+        surface: API
+        repo: posthog
+        path: products/logs/backend/count_ranges_query_runner.py
+        symbol: MAX_TARGET_BUCKETS
+        lines: 21-21
+        claim_type: limit
+        claim: MAX_TARGET_BUCKETS is 100.
+        quote: MAX_TARGET_BUCKETS = 100
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6bf9f63727a283a8361f27316473cc09
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6bf9f63727a283a8361f27316473cc09
+      - code: LOG-API-F-000352
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: _TOTALS_WINDOW
+        lines: 73-73
+        claim_type: fact
+        claim: >-
+          _TOTALS_WINDOW computes total distinct groups (group_count) and total log count (log_count_sum) across all
+          groups before LIMIT.
+        quote: _TOTALS_WINDOW = "count() OVER () AS group_count, sum(log_count) OVER () AS log_count_sum"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2abf6a95ecb6a33ac42affd51c60bb9f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2abf6a95ecb6a33ac42affd51c60bb9f
+      - code: LOG-API-F-000353
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: <module>
+        lines: 1-25
+        claim_type: wiring
+        claim: group_by_query_runner uses LogsQuery and CachedLogsQueryResponse schemas for LogsGroupByQueryRunner.
+        quote: from posthog.schema import CachedLogsQueryResponse, LogsQuery
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cb862df5fa50bee36393bb9d020b9981
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cb862df5fa50bee36393bb9d020b9981
+      - code: LOG-API-F-000354
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: DEFAULT_GROUP_LIMIT
+        lines: 33-33
+        claim_type: default
+        claim: DEFAULT_GROUP_LIMIT defaults to 100 groups.
+        quote: DEFAULT_GROUP_LIMIT = 100
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-042f28bdc2a58f33ee1a5b93896453f5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-042f28bdc2a58f33ee1a5b93896453f5
+      - code: LOG-API-F-000355
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: GROUP_SOURCES
+        lines: 61-61
+        claim_type: schema
+        claim: GROUP_SOURCES lists the allowed LogsGroupBySource values (log, resource, column, body).
+        quote: GROUP_SOURCES = tuple(LogsGroupBySource.values)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-076c2e75dcc7f5ddf282f1886714a982
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-076c2e75dcc7f5ddf282f1886714a982
+      - code: LOG-API-F-000357
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: GroupByDimension
+        lines: 65-67
+        claim_type: schema
+        claim: 'GroupByDimension is a NamedTuple with fields key: str and source: str.'
+        quote: 'class GroupByDimension(NamedTuple):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-06f7359bac6707bb50b497f5449bfde1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-06f7359bac6707bb50b497f5449bfde1
+      - code: LOG-API-F-000358
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: LogsGroupByQueryRunner
+        lines: 76-155
+        claim_type: fact
+        claim: >-
+          LogsGroupByQueryRunner caches results in CachedLogsQueryResponse and treats them as stale when last_refresh is
+          None or older than RESULT_CACHE_SECONDS (60 seconds).
+        quote: '        return datetime.now(UTC) > last_refresh + timedelta(seconds=RESULT_CACHE_SECONDS)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1b4f6dd8ecb4902e48d09dcaf88553f6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1b4f6dd8ecb4902e48d09dcaf88553f6
+      - code: LOG-API-F-000359
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: LogsGroupByQueryRunner.__init__
+        lines: 101-129
+        claim_type: default
+        claim: >-
+          LogsGroupByQueryRunner.__init__ accepts group_bys: Sequence[tuple[str, str]], order_groups_by: str =
+          "log_count", and group_limit: int = DEFAULT_GROUP_LIMIT (100), clamping group_limit between 1 and
+          MAX_GROUP_LIMIT (500).
+        quote: '        self.group_limit = max(1, min(group_limit, MAX_GROUP_LIMIT))'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fca6b64bde2807928684b0744910d953
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fca6b64bde2807928684b0744910d953
+      - code: LOG-API-F-000360
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: LogsGroupByQueryRunner.__init__
+        lines: 101-129
+        claim_type: error
+        claim: >-
+          LogsGroupByQueryRunner.__init__ raises ValueError if group_bys does not contain between 1 and
+          MAX_GROUP_DIMENSIONS (4) dimensions, if any dimension has an empty key, if source is not in GROUP_SOURCES, if
+          a column dimension's key is not in GROUPABLE_COLUMNS, if group_bys contains duplicate dimensions, or if
+          order_groups_by is not in ORDER_FIELDS.
+        quote: '            raise ValueError(f"group_bys must contain between 1 and {MAX_GROUP_DIMENSIONS} dimensions")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fca6b64bde2807928684b0744910d953
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fca6b64bde2807928684b0744910d953
+      - code: LOG-API-F-000362
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: LogsGroupByQueryRunner._base_where
+        lines: 304-316
+        claim_type: guard
+        claim: >-
+          LogsGroupByQueryRunner._base_where enforces half-open per-row timestamp bounds (timestamp >= date_from AND
+          timestamp < date_to) on top of self.where().
+        quote: '                "timestamp >= {date_from} AND timestamp < {date_to}",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-75d29a7641ce554af6bd563755650e4e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-75d29a7641ce554af6bd563755650e4e
+      - code: LOG-API-F-000363
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: LogsGroupByQueryRunner._calculate
+        lines: 318-363
+        claim_type: schema
+        claim: >-
+          LogsGroupByQueryRunner._calculate executes LogsQuery against Workload.LOGS and returns LogsQueryResponse with
+          results containing groups (value, values, log_count, error_count, UTC ISO-8601 first_seen and last_seen),
+          total_groups, total_logs, and truncated (total_groups > len(groups)).
+        quote: '                "truncated": int(total_groups) > len(groups),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5f30e42df972680ce449e4a12635ed73
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5f30e42df972680ce449e4a12635ed73
+      - code: LOG-API-F-000365
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: LogsGroupByQueryRunner.get_cache_payload
+        lines: 139-145
+        claim_type: schema
+        claim: >-
+          LogsGroupByQueryRunner.get_cache_payload adds group_bys, order_groups_by, and group_limit to the cache key
+          payload.
+        quote: '            "group_bys": [list(dimension) for dimension in self.group_bys],'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fc7f2ea1a7830646b35483c75ef01cae
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fc7f2ea1a7830646b35483c75ef01cae
+      - code: LOG-API-F-000367
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: LogsGroupByQueryRunner.to_query
+        lines: 195-302
+        claim_type: guard
+        claim: >-
+          LogsGroupByQueryRunner.to_query excludes rows where any non-resource dimension is NULL or empty string or
+          where any resource dimension lacks a non-empty entry in log_attributes within the 10-minute time_bucket
+          window.
+        quote: '                parse_expr("coalesce({expr}, '''') != ''''", placeholders={"expr": self._dimension_expr(dimension)})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-41350318de5f6d2d2e88187cb835d403
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-41350318de5f6d2d2e88187cb835d403
+      - code: LOG-API-F-000370
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: LogsGroupBySource
+        lines: 54-58
+        claim_type: schema
+        claim: 'LogsGroupBySource defines valid group-by dimension sources: log, resource, column, and body.'
+        quote: '    RESOURCE = "resource", "resource"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1249dc40afde6d8542b09c2f00fe27d2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1249dc40afde6d8542b09c2f00fe27d2
+      - code: LOG-API-F-000371
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: MAX_EXECUTION_TIME
+        lines: 31-31
+        claim_type: limit
+        claim: MAX_EXECUTION_TIME caps logs group-by query execution time at 60 seconds.
+        quote: MAX_EXECUTION_TIME = 60
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-788c1e2cb7090de09b22d031979196d0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-788c1e2cb7090de09b22d031979196d0
+      - code: LOG-API-F-000372
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: MAX_GROUP_DIMENSIONS
+        lines: 40-40
+        claim_type: limit
+        claim: MAX_GROUP_DIMENSIONS caps the number of group-by dimensions per query at 4.
+        quote: MAX_GROUP_DIMENSIONS = 4
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c6f2a2203e76e59efbbf0b38d5f34d70
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c6f2a2203e76e59efbbf0b38d5f34d70
+      - code: LOG-API-F-000373
+        surface: API
+        repo: posthog
+        path: products/logs/backend/group_by_query_runner.py
+        symbol: MAX_GROUP_LIMIT
+        lines: 34-34
+        claim_type: limit
+        claim: MAX_GROUP_LIMIT caps the maximum number of returned groups at 500.
+        quote: MAX_GROUP_LIMIT = 500
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-03120135dfca9530140ce22db10bc338
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-03120135dfca9530140ce22db10bc338

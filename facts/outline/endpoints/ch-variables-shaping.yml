@@ -1,0 +1,1924 @@
+key: ch-variables-shaping
+title: Parameterize queries and shape responses
+status: stable
+prereqs:
+  - ch-create-manage
+intro: >-
+  Bind runtime parameters via HogQL variables or insight breakdowns, control optional filters and safety warnings, and
+  paginate or reshape query results.
+sections:
+  - key: sec-hogql-variables
+    title: HogQL variables and placeholder syncing
+    kind: setting
+    status: stable
+    prereqs:
+      - sec-create-sql-insight
+    summary: >-
+      Sync {variables.*} placeholders in HogQL queries with team insight variables by UUID and code_name, backfill
+      default values and isNull flags, validate references on save, and generate default request payloads.
+    procedures:
+      - code: EP-UI-PR-05
+        id: ui-configure-hogql-variables
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Edit HogQL query variables, inspect materialized execution previews, and generate default request payloads in
+          the endpoint editor.
+        entry: Endpoint editor Query and Configuration tabs
+        steps:
+          - text: >-
+              Edit the HogQLQuery SQL text, variables, or filters in the query editor; changes update localQuery while
+              reverting to the saved query resets localQuery to null.
+            facts:
+              - EP-UI-F-000056
+          - text: >-
+              Open the Configuration tab to view the 'Variables' panel (displayed when breakdownProperties is non-empty)
+              and toggle the 'Required' checkbox for variables that must be passed on every execution rather than
+              omitted to aggregate across all values.
+            facts:
+              - EP-UI-F-000019
+              - EP-UI-F-000022
+          - text: >-
+              Expand the 'Materialization' panel to inspect the 'Query we materialize' and 'Query we run' SQL previews,
+              where ExecutionQueryPanel displays how request variables are applied as WHERE filters against the
+              pre-computed table.
+            facts:
+              - EP-UI-F-000022
+              - EP-UI-F-000027
+          - text: >-
+              Use the generated request payload, which maps each HogQLQuery variable's code_name to its default value
+              (or {} when query.variables is empty) and includes date_from: '-7d' and date_to: '' for non-materialized
+              insight queries.
+            facts:
+              - EP-UI-F-000135
+              - EP-UI-F-000136
+        facts:
+          - EP-UI-F-000056
+          - EP-UI-F-000019
+          - EP-UI-F-000022
+          - EP-UI-F-000027
+          - EP-UI-F-000135
+          - EP-UI-F-000136
+      - code: EP-API-PR-05
+        id: api-validate-sync-hogql-variables
+        surface: api
+        surface_code: API
+        goal: >-
+          Validate and sync {variables.*} placeholders with team insight variables when creating or updating a HogQL
+          endpoint.
+        entry: POST or PATCH /api/projects/{team_id}/endpoints/
+        steps:
+          - text: >-
+              Send an EndpointRequest payload with both query and name (required when strict=True) to
+              projects/{team_id}/endpoints so the backend normalizes and validates the name, freshness buckets, HogQL
+              parseability, and variable consistency.
+            facts:
+              - EP-API-F-000217
+              - EP-API-F-000224
+              - EP-API-F-000441
+          - text: >-
+              Define query.variables with valid UUID keys referencing existing team insight variables and ensure every
+              {variables.X} placeholder in the HogQL query has a matching code_name in variables, or validation raises a
+              ValidationError on query.
+            facts:
+              - EP-API-F-000226
+              - EP-API-F-000233
+              - EP-API-F-000234
+          - text: >-
+              Allow sync_hogql_query_variables on save to retain matching variables, backfill value and isNull from the
+              team variable's default_value when value is None and isNull is not True, or clear query.variables to None
+              when no placeholders exist.
+            facts:
+              - EP-API-F-000219
+              - EP-API-F-000220
+        facts:
+          - EP-API-F-000217
+          - EP-API-F-000224
+          - EP-API-F-000441
+          - EP-API-F-000226
+          - EP-API-F-000233
+          - EP-API-F-000234
+          - EP-API-F-000219
+          - EP-API-F-000220
+      - code: EP-API-PR-06
+        id: api-execute-materialize-hogql-variables
+        surface: api
+        surface_code: API
+        goal: >-
+          Pass HogQL variables at execution time and apply materialization transforms for pre-computed variable
+          filtering.
+        entry: POST /api/projects/{team_id}/endpoints/{name}/run/
+        steps:
+          - text: >-
+              Pass variables keyed by each defined code_name in query['variables'];
+              HogQLEndpointStrategy._parse_variables raises a ValidationError for unknown code_name keys and sets
+              isNull=True when a value is None (while inline insight endpoints raise ValidationError if breakdown filter
+              construction fails).
+            facts:
+              - EP-API-F-000187
+              - EP-API-F-000192
+              - EP-API-F-000194
+              - EP-API-F-000203
+              - EP-API-F-000216
+          - text: >-
+              For materialized HogQL endpoints, ensure variable operators are within =, >=, >, <, <=, LIKE, ILIKE, NOT
+              LIKE, and NOT ILIKE, and avoid code_name conflicts with existing SELECT aliases (which raise
+              MaterializationNotSupportedError as an HTTP 400 error).
+            facts:
+              - EP-API-F-000198
+              - EP-API-F-000266
+              - EP-API-F-000281
+          - text: >-
+              During materialization, transform_query_for_materialization strips variable WHERE filters, adds
+              code_name-aliased variable columns to SELECT and deduplicated columns to GROUP BY, and resets the query's
+              variables dict to {}.
+            facts:
+              - EP-API-F-000263
+              - EP-API-F-000282
+              - EP-API-F-000294
+          - text: >-
+              At query execution time, HogQLEndpointStrategy applies non-None data.variables as WHERE filters against
+              the materialized table, re-aggregates aggregate columns when bucket_fn range variables or ungrouped
+              aggregates are present, preserves constant numeric LIMIT values, and cleans breakdown sentinels while
+              preserving empty strings.
+            facts:
+              - EP-API-F-000131
+              - EP-API-F-000190
+              - EP-API-F-000193
+              - EP-API-F-000195
+              - EP-API-F-000197
+          - text: >-
+              Use variables listed in MaterializedServingState.servable_variables so requests qualify for the
+              materialized-serving rate-limit budget without a database read.
+            facts:
+              - EP-API-F-000150
+              - EP-API-F-000151
+              - EP-API-F-000153
+              - EP-API-F-000156
+        facts:
+          - EP-API-F-000187
+          - EP-API-F-000192
+          - EP-API-F-000194
+          - EP-API-F-000203
+          - EP-API-F-000216
+          - EP-API-F-000198
+          - EP-API-F-000266
+          - EP-API-F-000281
+          - EP-API-F-000263
+          - EP-API-F-000282
+          - EP-API-F-000294
+          - EP-API-F-000131
+          - EP-API-F-000190
+          - EP-API-F-000193
+          - EP-API-F-000195
+          - EP-API-F-000197
+          - EP-API-F-000150
+          - EP-API-F-000151
+          - EP-API-F-000153
+          - EP-API-F-000156
+      - code: EP-MCP-PR-03
+        id: mcp-run-endpoint-with-variables
+        surface: mcp
+        surface_code: MCP
+        goal: Execute a HogQL endpoint via MCP using variable code_name keys and pagination parameters.
+        entry: MCP tool endpoint-run
+        steps:
+          - text: >-
+              Invoke the endpoint-run MCP tool with variables keyed by each HogQL variable's code_name (or by breakdown
+              property name for insight endpoints), omitting project_id, client_query_id, debug, filters_override, and
+              version as defined by EndpointRunSchema.
+            facts:
+              - EP-MCP-F-000016
+              - EP-MCP-F-000049
+          - text: Pass limit and offset on HogQL endpoints to paginate results; insight endpoints reject limit and offset.
+            facts:
+              - EP-MCP-F-000016
+        facts:
+          - EP-MCP-F-000016
+          - EP-MCP-F-000049
+    unsupported_surfaces: []
+    refs:
+      - code: EP-API-F-000117
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization_dependencies.py
+        symbol: EndpointMaterializationDependencyService._fallback_dependents
+        lines: 40-64
+        claim_type: fact
+        claim: >-
+          Fallback dependency detection flags non-endpoint saved queries (excluding
+          DataWarehouseSavedQueryOrigin.ENDPOINT) whose HogQL references the saved query name as kind 'matview' or
+          'view', and referencing endpoint versions as kind 'endpoint'.
+        quote: kind="matview" if definition.materializes else "view",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-eb7cc7cc43572e1383573b3c03c69f4d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-eb7cc7cc43572e1383573b3c03c69f4d
+      - code: EP-API-F-000192
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: HogQLEndpointStrategy
+        lines: 468-626
+        claim_type: input
+        claim: >-
+          HogQLEndpointStrategy.allowed_variables returns the set of code_name values defined in query['variables'] (or
+          an empty set).
+        quote: '        return {v.get("code_name") for v in variables.values() if v.get("code_name")} if variables else set()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-08ccb89d6117926b8eaeba1f4ae8d08a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-08ccb89d6117926b8eaeba1f4ae8d08a
+      - code: EP-API-F-000194
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: HogQLEndpointStrategy._parse_variables
+        lines: 628-651
+        claim_type: error
+        claim: >-
+          Passing a variable `code_name` in `variables` that does not exist in the HogQL query raises a
+          `ValidationError` on `variables`; passing `None` sets `isNull=True`.
+        quote: 'raise ValidationError({"variables": f"Variable ''{request_variable_code_name}'' not found in query"})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9c7140b5c90658186aa2271cd3af0e19
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9c7140b5c90658186aa2271cd3af0e19
+      - code: EP-API-F-000195
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: HogQLEndpointStrategy.apply_materialized_filters
+        lines: 599-621
+        claim_type: input
+        claim: >-
+          Materialized HogQL endpoints filter by matching `data.variables` keys against each materializable variable's
+          `code_name` when the value is not `None`, applying its operator, `value_wrapper_fns`, `bucket_fn`, and
+          ClickHouse column type.
+        quote: var_value = data.variables.get(mat_var.code_name)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e4823e2acdfd78a7f092de9bba2d092d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e4823e2acdfd78a7f092de9bba2d092d
+      - code: EP-API-F-000197
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: HogQLEndpointStrategy.build_materialized_select
+        lines: 526-587
+        claim_type: fact
+        claim: >-
+          Materialized HogQL endpoints re-aggregate aggregate columns when range variables (`bucket_fn`) are present or
+          when the query has no `GROUP BY` and only aggregate columns, and preserve the original query `LIMIT`.
+        quote: needs_reaggregation = has_range_vars or (not has_group_by and all_aggregates)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b73d9d7150e969b2ee130b43b06cb53e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b73d9d7150e969b2ee130b43b06cb53e
+      - code: EP-API-F-000217
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: <module>
+        lines: 1-42
+        claim_type: guard
+        claim: >-
+          Endpoint create and update `EndpointRequest` payloads are validated and normalized for name format, data
+          freshness buckets, HogQL parseability, and consistency between variable placeholders and definitions.
+        quote: 'it reaches the CRUD service: name format, data freshness buckets, HogQL'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-911a0d49ea797d6fe9d74cdc927feb91
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-911a0d49ea797d6fe9d74cdc927feb91
+      - code: EP-API-F-000220
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: sync_hogql_query_variables
+        lines: 138-195
+        claim_type: fact
+        claim: >-
+          Syncs query.variables to match placeholders in the HogQL query: retains existing matching variables
+          (backfilling value and isNull from the team variable's default_value when value is None and isNull is not
+          True) and adds missing placeholders from team insight variables by code_name.
+        quote: '        missing_variables = insight_variables_by_code_names(team.pk, missing_code_names)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f32d1a147d5020d9a49b7ee9c75e6807
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f32d1a147d5020d9a49b7ee9c75e6807
+      - code: EP-API-F-000233
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: validate_variable_placeholders
+        lines: 198-247
+        claim_type: guard
+        claim: >-
+          Requires every {variables.X} placeholder in a HogQL query to have a matching code_name in variables; otherwise
+          raises ValidationError on query listing the undefined variables and linking to
+          https://posthog.com/docs/endpoints/variables.
+        quote: '                "query": f"Query references undefined variable(s): {'', ''.join(undefined)}. "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-de46cb81445229bdffc8153e990d80e2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-de46cb81445229bdffc8153e990d80e2
+      - code: EP-API-F-000234
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: validate_variable_placeholders
+        lines: 198-247
+        claim_type: guard
+        claim: >-
+          Requires all variable keys in query.variables to be valid UUIDs referencing existing team insight variables;
+          invalid UUIDs or missing IDs raise ValidationError on query.
+        quote: '            raise ValidationError({"query": f"Variable ID(s) not valid UUIDs: {'', ''.join(sorted(invalid_uuids))}. "})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-de46cb81445229bdffc8153e990d80e2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-de46cb81445229bdffc8153e990d80e2
+      - code: EP-API-F-000281
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: SUPPORTED_MATERIALIZATION_OPS
+        lines: 267-279
+        claim_type: fact
+        claim: Materializable HogQL variables support =, >=, >, <, <=, LIKE, ILIKE, NOT LIKE, and NOT ILIKE operators.
+        quote: '        ast.CompareOperationOp.Eq,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b33bfdc37654ee96746e81c5b99c7bd2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b33bfdc37654ee96746e81c5b99c7bd2
+      - code: EP-API-F-000282
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: transform_query_for_materialization
+        lines: 1407-1465
+        claim_type: fact
+        claim: >-
+          Transforming a HogQL query for materialization strips variable WHERE filters, adds variable columns to SELECT
+          (aliased by code_name) and GROUP BY, and resets the query's variables dict to {}.
+        quote: '        "variables": {},'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-68bf96d62edd7c46b7bb9ffd1002b1ba
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-68bf96d62edd7c46b7bb9ffd1002b1ba
+      - code: EP-API-F-000294
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: VariablePlaceholderFinder
+        lines: 1077-1086
+        claim_type: fact
+        claim: >-
+          VariablePlaceholderFinder collects all ast.Placeholder nodes with chain[0] == "variables" into
+          self.variable_placeholders.
+        quote: '        if node.chain and node.chain[0] == "variables":'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cbcef7077f31d4906466af78d90a64ac
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cbcef7077f31d4906466af78d90a64ac
+      - code: EP-API-F-000424
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: MaterializationPreviewRangePairSerializer
+        lines: 118-124
+        claim_type: schema
+        claim: >-
+          MaterializationPreviewRangePairSerializer returns 'column' (string), 'variables' (list of strings), and
+          'bucket_fn' (string).
+        quote: '    bucket_fn = serializers.CharField(help_text="Bucket function applied to the column.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cb2b10ce4ed88366ed38e3ba4c0ddc1c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cb2b10ce4ed88366ed38e3ba4c0ddc1c
+      - code: EP-API-F-000441
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/routes.py
+        symbol: register_routes
+        lines: 6-7
+        claim_type: port
+        claim: Registers EndpointViewSet under the project-scoped endpoints route (projects/{team_id}/endpoints).
+        quote: '    routers.projects.register(r"endpoints", EndpointViewSet, "project_endpoints", ["team_id"])'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5bea58c61dbe70e0a387f12fac9de8c1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5bea58c61dbe70e0a387f12fac9de8c1
+      - code: EP-MCP-F-000016
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-run
+        lines: 114-141
+        claim_type: guard
+        claim: >-
+          HogQL endpoints require variable keys to match code_name and support pagination via limit and offset, whereas
+          insight endpoints use the breakdown property name as the variable key and reject limit and offset.
+        quote: limit and offset in that body. Insight endpoints reject limit and offset.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ec663d7062d64b10e7a46c174a0bb4bf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ec663d7062d64b10e7a46c174a0bb4bf
+      - code: EP-MCP-F-000049
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: EndpointRunSchema
+        lines: 181-194
+        claim_type: schema
+        claim: >-
+          EndpointRunSchema omits project_id from params and omits client_query_id, debug, filters_override, and version
+          from EndpointsRunCreateBody, documenting variables as key-value pairs matching variable code_name for HogQL
+          endpoints or breakdown property name for insight endpoints.
+        quote: '            EndpointsRunCreateBody.omit({ client_query_id: true, debug: true, filters_override: true, version: true })'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-82b787da554b8400d9abcfe35400e45c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-82b787da554b8400d9abcfe35400e45c
+      - code: EP-UI-F-000019
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointConfiguration.tsx
+        symbol: BreakdownRequirementContent
+        lines: 258-311
+        claim_type: input
+        claim: >-
+          BreakdownRequirementContent renders a 'Required' checkbox for each breakdown property; required variables must
+          be passed on every execution, whereas optional ones may be omitted to aggregate across every value.
+        quote: '                                        : ''Must be passed on every execution.''}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-88758841f9c91a2d109ffac8a597772f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-88758841f9c91a2d109ffac8a597772f
+      - code: EP-UI-F-000022
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointConfiguration.tsx
+        symbol: EndpointConfiguration
+        lines: 75-256
+        claim_type: branch
+        claim: >-
+          EndpointConfiguration displays a 'Variables' panel when breakdownProperties is non-empty, and renders 'Query
+          we materialize' and (when available) 'Query we run' SQL preview panels when the 'Materialization' panel is
+          expanded and materialization is enabled.
+        quote: '            {materializationExpanded && isMaterialized && ('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-79527c2d36dd658de6f7b4027d2a1f6a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-79527c2d36dd658de6f7b4027d2a1f6a
+      - code: EP-UI-F-000027
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointConfiguration.tsx
+        symbol: ExecutionQueryPanel
+        lines: 313-339
+        claim_type: fact
+        claim: >-
+          ExecutionQueryPanel displays display_execution_query (falling back to execution_query) as the SQL query run
+          against the pre-computed table with request variables applied as WHERE filters.
+        quote: '    const displayQuery = materializationPreview.display_execution_query || materializationPreview.execution_query'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c8cdc15be748c4b18707c16c84b1ca08
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c8cdc15be748c4b18707c16c84b1ca08
+      - code: EP-UI-F-000056
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointQuery.tsx
+        symbol: EndpointHogQLQuery
+        lines: 63-130
+        claim_type: control
+        claim: >-
+          Updates `localQuery` with the edited `HogQLQuery` when SQL text, variables, or filters differ from the saved
+          query, or resets `localQuery` to `null` when unchanged.
+        quote: '        if (!hasQueryChanges && !hasVariableChanges && !hasFilterChanges) {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-df938255ea58d91eb12580cdf1ac7623
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-df938255ea58d91eb12580cdf1ac7623
+      - code: EP-UI-F-000135
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointSceneLogic.tsx
+        symbol: generateEndpointPayload
+        lines: 50-101
+        claim_type: default
+        claim: >-
+          For non-materialized insight queries (!endpoint.is_materialized), generateEndpointPayload includes date_from:
+          '-7d' and date_to: '' in variables.
+        quote: variablesValues['date_from'] = '-7d'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-278876959ac94913edec683170983854
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-278876959ac94913edec683170983854
+      - code: EP-UI-F-000136
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointSceneLogic.tsx
+        symbol: generateEndpointPayload
+        lines: 50-101
+        claim_type: fact
+        claim: >-
+          For NodeKind.HogQLQuery endpoints, generateEndpointPayload builds { variables } keyed by each variable's
+          code_name with its default value, or returns {} when query.variables is empty.
+        quote: if (queryKind === NodeKind.HogQLQuery) {
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-278876959ac94913edec683170983854
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-278876959ac94913edec683170983854
+      - code: EP-API-F-000131
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: EndpointMaterializationService._build_preview._build_exec_preview
+        lines: 564-578
+        claim_type: fact
+        claim: >-
+          The execution query preview applies WHERE filters using {variables.<code_name>} placeholders for each
+          materializable variable.
+        quote: f"{{variables.{v.code_name}}}",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2404249144babbc1660c7cbe07934f05
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2404249144babbc1660c7cbe07934f05
+      - code: EP-API-F-000150
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialized_serving.py
+        symbol: <module>
+        lines: 1-17
+        claim_type: fact
+        claim: >-
+          Endpoint execution and run throttling share the same materialized-serving eligibility check so requests
+          eligible for materialized serving receive the materialized rate-limit budget.
+        quote: throttle (which grants the materialized rate budget), so the two cannot disagree.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4c6555254bda7244e0c641b45fd32693
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4c6555254bda7244e0c641b45fd32693
+      - code: EP-API-F-000151
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialized_serving.py
+        symbol: CachedServingSnapshot
+        lines: 20-26
+        claim_type: schema
+        claim: >-
+          CachedServingSnapshot defines the throttle cache snapshot TypedDict with fields ready, materialized_at,
+          freshness_seconds, and servable_variables.
+        quote: '    """The shape a snapshot takes in the throttle cache."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6bb2aed854ece85e7a11546a4bb0df5a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6bb2aed854ece85e7a11546a4bb0df5a
+      - code: EP-API-F-000152
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialized_serving.py
+        symbol: MaterializedServingState
+        lines: 29-101
+        claim_type: default
+        claim: >-
+          MaterializedServingState.not_ready() returns a state with ready=False, materialized_at=None,
+          freshness_seconds=None, and an empty frozenset for servable_variables.
+        quote: '    def not_ready(cls) -> "MaterializedServingState":'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8d649898292ea433014ad27f9b481ed9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8d649898292ea433014ad27f9b481ed9
+      - code: EP-API-F-000153
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialized_serving.py
+        symbol: MaterializedServingState
+        lines: 29-101
+        claim_type: schema
+        claim: >-
+          MaterializedServingState stores ready, materialized_at, freshness_seconds, and servable_variables
+          (frozenset[str]) so request classification needs no database read.
+        quote: '    servable_variables: frozenset[str]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8d649898292ea433014ad27f9b481ed9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8d649898292ea433014ad27f9b481ed9
+      - code: EP-API-F-000156
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialized_serving.py
+        symbol: MaterializedServingState.to_cache
+        lines: 59-65
+        claim_type: storage
+        claim: >-
+          MaterializedServingState caches ready, ISO-formatted materialized_at, freshness_seconds, and sorted
+          servable_variables.
+        quote: '"servable_variables": sorted(self.servable_variables),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-503fd276c13a568314602a827d5d8508
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-503fd276c13a568314602a827d5d8508
+      - code: EP-API-F-000187
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: HogQLEndpointStrategy
+        lines: 468-626
+        claim_type: branch
+        claim: >-
+          HogQLEndpointStrategy.build_inline_plan returns an empty InlineExecutionPlan when data.variables is falsy, or
+          sets variables_override via _parse_variables.
+        quote: '        return InlineExecutionPlan(variables_override=self._parse_variables(query, data.variables))'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-08ccb89d6117926b8eaeba1f4ae8d08a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-08ccb89d6117926b8eaeba1f4ae8d08a
+      - code: EP-API-F-000189
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: HogQLEndpointStrategy
+        lines: 468-626
+        claim_type: fact
+        claim: HogQLEndpointStrategy enables supports_pagination = True and supports_ducklake = True.
+        quote: '    supports_pagination = True'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-08ccb89d6117926b8eaeba1f4ae8d08a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-08ccb89d6117926b8eaeba1f4ae8d08a
+      - code: EP-API-F-000190
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: HogQLEndpointStrategy
+        lines: 468-626
+        claim_type: fact
+        claim: >-
+          HogQLEndpointStrategy.clean_response_sentinels cleans breakdown sentinel literals while preserving plain empty
+          strings (clean_empty_string=False).
+        quote: '        clean_breakdown_sentinels(response_data, clean_empty_string=False)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-08ccb89d6117926b8eaeba1f4ae8d08a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-08ccb89d6117926b8eaeba1f4ae8d08a
+      - code: EP-API-F-000191
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: HogQLEndpointStrategy
+        lines: 468-626
+        claim_type: fact
+        claim: >-
+          HogQLEndpointStrategy.materialized_variable_names and required_materialized_variables return the set of
+          code_name values from self.materialized_variables.
+        quote: '    def materialized_variable_names(self) -> set[str]:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-08ccb89d6117926b8eaeba1f4ae8d08a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-08ccb89d6117926b8eaeba1f4ae8d08a
+      - code: EP-API-F-000193
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: HogQLEndpointStrategy._parse_original_query
+        lines: 499-524
+        claim_type: branch
+        claim: >-
+          Materialized HogQL endpoints only preserve a constant numeric LIMIT from the original SelectQuery;
+          non-constant limits or unparseable queries fall back to no limit.
+        quote: limit = parsed.limit.value if isinstance(parsed.limit, ast.Constant) else None
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-de12a61efa63ed98b7e8a98fc1f9018f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-de12a61efa63ed98b7e8a98fc1f9018f
+      - code: EP-API-F-000198
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: HogQLEndpointStrategy.materialized_variables
+        lines: 474-487
+        claim_type: fact
+        claim: >-
+          HogQL endpoint materialization analyzes `query["variables"]` with `version.bucket_overrides` and returns no
+          materializable variables if variables are absent or unanalyzable.
+        quote: can_materialize, _, variable_infos = analyze_variables_for_materialization(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-de289a986736b47245ffdab8a11fb46b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-de289a986736b47245ffdab8a11fb46b
+      - code: EP-API-F-000203
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: InsightEndpointStrategy._variables_to_filters
+        lines: 836-914
+        claim_type: error
+        claim: >-
+          Inline insight endpoints raise a `ValidationError` on `variables` if constructing a breakdown variable filter
+          fails, rather than returning unfiltered data.
+        quote: '{"variables": f"Could not apply filter for breakdown variable ''{prop_name}''"}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d6252ad05e2c93fbde604333c740908b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d6252ad05e2c93fbde604333c740908b
+      - code: EP-API-F-000216
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: strategy_for
+        lines: 917-921
+        claim_type: branch
+        claim: >-
+          Selects HogQLEndpointStrategy when the endpoint version's query kind is 'HogQLQuery', and
+          InsightEndpointStrategy for all other query kinds.
+        quote: '    if version.query.get("kind") == "HogQLQuery":'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-808b9aca20421e065926654fa77fe537
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-808b9aca20421e065926654fa77fe537
+      - code: EP-API-F-000219
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: sync_hogql_query_variables
+        lines: 138-195
+        claim_type: default
+        claim: Clears query.variables to None when the parsed HogQL query contains no {variables.X} placeholders.
+        quote: '        query.variables = None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f32d1a147d5020d9a49b7ee9c75e6807
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f32d1a147d5020d9a49b7ee9c75e6807
+      - code: EP-API-F-000224
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: validate_endpoint_request
+        lines: 290-314
+        claim_type: input
+        claim: >-
+          When strict=True, requires both query and name on EndpointRequest, raising ValidationError ('This field is
+          required.') if either is missing.
+        quote: '    if not query and strict:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-926c636e8b26dd8025c2820026544770
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-926c636e8b26dd8025c2820026544770
+      - code: EP-API-F-000226
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: validate_hogql_query
+        lines: 86-107
+        claim_type: error
+        claim: >-
+          Parses the HogQL query and validates variable placeholders and table/view access, raising ValidationError on
+          query for ExposedHogQLError, ResolutionError ('Invalid HogQL query: unable to resolve table or field
+          references.'), or unexpected parse errors ('Unknown error occurred parsing the query.').
+        quote: '        raise ValidationError({"query": f"Invalid HogQL query: {e}"}) from e'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4d6721cf548e6236a5c29bb612392da8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4d6721cf548e6236a5c29bb612392da8
+      - code: EP-API-F-000261
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: MaterializableVariable
+        lines: 143-160
+        claim_type: schema
+        claim: >-
+          MaterializableVariable describes a materializable variable with variable_id, code_name, column_chain,
+          column_expression, operator (default Eq), column_ast, value_wrapper_fns, cte_name, bucket_fn, and
+          downstream_plans.
+        quote: '    operator: ast.CompareOperationOp = ast.CompareOperationOp.Eq'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b04c77a27b17800fb58d058d206aadc5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b04c77a27b17800fb58d058d206aadc5
+      - code: EP-API-F-000263
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: MaterializationTransformer
+        lines: 1468-1700
+        claim_type: fact
+        claim: >-
+          MaterializationTransformer(variable_infos) removes variable WHERE clauses, adds code_name-aliased columns to
+          SELECT and deduplicated columns to GROUP BY, and passes CTE variable columns through to the top-level query.
+        quote: '    """AST transformer that removes variable WHERE clauses and adds columns to SELECT and GROUP BY.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dfd2b0262afd9e84990dd6b29d113330
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dfd2b0262afd9e84990dd6b29d113330
+      - code: EP-API-F-000264
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: MaterializationTransformer._add_cte_passthrough_columns
+        lines: 1623-1632
+        claim_type: branch
+        claim: >-
+          MaterializationTransformer._add_cte_passthrough_columns appends var.code_name fields to SELECT and adds them
+          to GROUP BY when node.group_by is not None or _select_has_aggregate(node).
+        quote: '        if node.group_by is not None or _select_has_aggregate(node):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b1ee483404c352348810370a59251f8f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b1ee483404c352348810370a59251f8f
+      - code: EP-API-F-000265
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: MaterializationTransformer._add_group_by
+        lines: 1638-1667
+        claim_type: fact
+        claim: >-
+          MaterializationTransformer._add_group_by deduplicates GROUP BY additions against existing ast.Field keys and
+          previously seen column_chain/column_expression (or code_name when use_field_ref=True).
+        quote: '            if dedup_key not in seen_keys and dedup_key not in existing_keys:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-64e2a7232f57e26fa71f1ab50ca37c11
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-64e2a7232f57e26fa71f1ab50ca37c11
+      - code: EP-API-F-000266
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: MaterializationTransformer._add_variable_columns
+        lines: 1600-1621
+        claim_type: error
+        claim: >-
+          If a materialized variable's code_name conflicts with an existing SELECT alias,
+          MaterializationNotSupportedError is raised and surfaced as an HTTP 400 error.
+        quote: '            raise MaterializationNotSupportedError(_alias_conflict_reason(conflict))'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2ad7a022502419c3c843703de07f1988
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2ad7a022502419c3c843703de07f1988
+      - code: EP-API-F-000268
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: MaterializationTransformer._apply_downstream_plan
+        lines: 1531-1589
+        claim_type: branch
+        claim: >-
+          For an ast.SelectQuery with propagating_sources, _apply_downstream_plan appends first_alias.code_name AS
+          code_name to SELECT, adds code_name to GROUP BY for AGGREGATION, and adds equality predicates in WHERE for
+          MULTI_JOIN with multiple sources.
+        quote: '        if plan.shape == DownstreamCTEShape.MULTI_JOIN and len(sources) > 1:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-30e4868e940cb685da8ff2434da35474
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-30e4868e940cb685da8ff2434da35474
+      - code: EP-API-F-000270
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: MaterializationTransformer._expr_contains_variable
+        lines: 1702-1707
+        claim_type: fact
+        claim: >-
+          MaterializationTransformer._expr_contains_variable returns True if node is an ast.Placeholder with chain[0] ==
+          "variables" or an ast.Call containing one in its arguments.
+        quote: '        if isinstance(node, ast.Placeholder) and node.chain and node.chain[0] == "variables":'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f65e27804385566eb3d8aace81e22ac6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f65e27804385566eb3d8aace81e22ac6
+  - key: sec-insight-breakdowns
+    title: Insight breakdown variables and optional filters
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-create-sql-insight
+    summary: >-
+      Expose TrendsQuery and RetentionQuery breakdowns as runtime variables, allow opting specific properties out of
+      being required via optional_breakdown_properties (with sensitive customer-facing warnings), enforce
+      ENDPOINT_BREAKDOWN_LIMIT with the Other bucket, and deprecate filters_override with X-PostHog-Warn.
+    procedures:
+      - code: EP-UI-PR-06
+        id: ui-configure-insight-breakdowns
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Configure breakdown variables and optional breakdown properties for a TrendsQuery or RetentionQuery insight
+          endpoint in the PostHog web app.
+        entry: EndpointSceneHeader and EndpointConfiguration (BreakdownRequirementContent)
+        steps:
+          - text: >-
+              Create or edit an insight endpoint using NodeKind.TrendsQuery or NodeKind.RetentionQuery (the only types
+              in BREAKDOWN_SUPPORTED_QUERY_TYPES); when extractBreakdownPropertyNames(query) returns exactly 1 name,
+              generateEndpointPayload initializes a single breakdown variable to ''.
+            facts:
+              - EP-UI-F-000118
+              - EP-UI-F-000137
+          - text: >-
+              Mark breakdown properties as optional in BreakdownRequirementContent; if any property matches
+              isSensitiveBreakdownName (checked case-insensitively), review the warning banner to verify the endpoint is
+              not customer-facing.
+            facts:
+              - EP-UI-F-000018
+              - EP-UI-F-000029
+          - text: >-
+              Ensure you are on the latest version before saving query changes ('Save changes' is disabled on
+              non-current versions with 'Query can only be changed when on the latest version'), noting that
+              optional_breakdown_properties is pruned to properties present in the saved query.
+            facts:
+              - EP-UI-F-000079
+        facts:
+          - EP-UI-F-000118
+          - EP-UI-F-000137
+          - EP-UI-F-000018
+          - EP-UI-F-000029
+          - EP-UI-F-000079
+      - code: EP-API-PR-07
+        id: api-configure-optional-breakdowns
+        surface: api
+        surface_code: API
+        goal: >-
+          Configure optional_breakdown_properties on a TrendsQuery or RetentionQuery insight endpoint so callers can
+          omit specific breakdown variables at runtime.
+        entry: EndpointRequestSerializer (optional_breakdown_properties)
+        steps:
+          - text: >-
+              Use a TrendsQuery or RetentionQuery insight query (BREAKDOWN_SUPPORTED_QUERY_TYPES), as
+              optional_breakdown_properties is rejected with a ValidationError for any other query kind.
+            facts:
+              - EP-API-F-000170
+              - EP-API-F-000229
+          - text: >-
+              Provide optional_breakdown_properties (nullable list of strings, defaulting to []) on create or update;
+              validate_optional_breakdown_properties checks that every entry matches a breakdown property in the query's
+              breakdownFilter and raises a ValidationError on unknown names.
+            facts:
+              - EP-API-F-000223
+              - EP-API-F-000228
+              - EP-API-F-000230
+              - EP-API-F-000323
+              - EP-API-F-000348
+          - text: >-
+              When updating optional_breakdown_properties on a targeted version, expect that version's materialization
+              cache to be invalidated on commit.
+            facts:
+              - EP-API-F-000052
+        facts:
+          - EP-API-F-000170
+          - EP-API-F-000229
+          - EP-API-F-000223
+          - EP-API-F-000228
+          - EP-API-F-000230
+          - EP-API-F-000323
+          - EP-API-F-000348
+          - EP-API-F-000052
+      - code: EP-API-PR-08
+        id: api-run-insight-breakdowns
+        surface: api
+        surface_code: API
+        goal: >-
+          Execute an insight endpoint on /run with breakdown variables while handling materialization requirements,
+          breakdown limits, and filters_override deprecation.
+        entry: /run (EndpointRunRequest via EndpointExecutionService.execute)
+        steps:
+          - text: >-
+              Pass values in variables for all breakdown properties from query['breakdownFilter'] when running a
+              materialized endpoint, omitting only properties listed in EndpointVersion.optional_breakdown_properties to
+              aggregate across all values.
+            facts:
+              - EP-API-F-000182
+              - EP-API-F-000202
+              - EP-API-F-000212
+              - EP-API-F-000323
+          - text: >-
+              Use variables instead of the deprecated filters_override parameter (which takes precedence over variables
+              and emits X-PostHog-Warn deprecation headers); on inline insight endpoints, '' maps to IS_NOT_SET (or
+              isNull(<expr>) for hogql breakdowns) and non-empty values map to EXACT.
+            facts:
+              - EP-API-F-000183
+              - EP-API-F-000204
+              - EP-API-F-000207
+              - EP-API-F-000208
+          - text: >-
+              To serve from a materialized table, ensure MaterializedServingState.serves is satisfied (ready, fresh
+              within freshness_seconds, refresh not EndpointRefreshMode.DIRECT, and no unsupported filters_override
+              fields); filters_override only satisfies required variables when the query has 1 breakdown property
+              overall.
+            facts:
+              - EP-API-F-000155
+              - EP-API-F-000172
+              - EP-API-F-000181
+              - EP-API-F-000211
+          - text: >-
+              Handle breakdown sentinels and '' rewritten to null in results, and note that ENDPOINT_BREAKDOWN_LIMIT
+              (10,000) with breakdown_hide_other_aggregation forced to False returns the 'Other' bucket and emits a
+              breakdown limit signal if exceeded.
+            facts:
+              - EP-API-F-000210
+              - EP-API-F-000256
+              - EP-API-F-000275
+        facts:
+          - EP-API-F-000182
+          - EP-API-F-000202
+          - EP-API-F-000212
+          - EP-API-F-000323
+          - EP-API-F-000183
+          - EP-API-F-000204
+          - EP-API-F-000207
+          - EP-API-F-000208
+          - EP-API-F-000155
+          - EP-API-F-000172
+          - EP-API-F-000181
+          - EP-API-F-000211
+          - EP-API-F-000210
+          - EP-API-F-000256
+          - EP-API-F-000275
+    unsupported_surfaces: []
+    refs:
+      - code: EP-API-F-000046
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/insight_transformers.py
+        symbol: <module>
+        lines: 1-27
+        claim_type: fact
+        claim: >-
+          When TrendsQuery, RetentionQuery, or LifecycleQuery insight endpoints are materialized to flat S3 HogQL rows,
+          read responses are transformed back into the insight-specific response shape matching non-materialized
+          execution.
+        quote: When insight queries (TrendsQuery, RetentionQuery, LifecycleQuery) are materialized,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fd823a01af5bc515d16c9c6d8fd16004
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fd823a01af5bc515d16c9c6d8fd16004
+      - code: EP-API-F-000155
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialized_serving.py
+        symbol: MaterializedServingState.serves
+        lines: 42-57
+        claim_type: guard
+        claim: >-
+          A materialized table can serve an EndpointRunRequest only when ready is true, materialized_at is fresh within
+          freshness_seconds, refresh is not EndpointRefreshMode.DIRECT, filters_override has no non-null fields other
+          than properties, and all requested variables are in servable_variables.
+        quote: 'if data.refresh == EndpointRefreshMode.DIRECT:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-85572b5b61920875ed2c14d04ac0aa1c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-85572b5b61920875ed2c14d04ac0aa1c
+      - code: EP-API-F-000167
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: <module>
+        lines: 1-56
+        claim_type: fact
+        claim: >-
+          Endpoints execute two query families: raw HogQL queries using {variables.x} placeholders, and insight queries
+          (such as Trends and Funnels) where breakdown properties act as variables.
+        quote: '- ``HogQLEndpointStrategy``: raw HogQL queries with ``{variables.x}`` placeholders.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4869bd35f7af7da60373ed05f6a9cb0b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4869bd35f7af7da60373ed05f6a9cb0b
+      - code: EP-API-F-000169
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: apply_where_filter
+        lines: 114-139
+        claim_type: fact
+        claim: >-
+          When filtering a materialized endpoint by a bucketed range variable, the filter value is converted with
+          toDateTime and wrapped in the bucket function to match the bucketed column.
+        quote: right_expr = ast.Call(name=bucket_fn, args=[ast.Call(name="toDateTime", args=[right_expr])])
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9accb570fb268e8d4a0c514514f89bee
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9accb570fb268e8d4a0c514514f89bee
+      - code: EP-API-F-000170
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: BREAKDOWN_SUPPORTED_QUERY_TYPES
+        lines: 61-61
+        claim_type: limit
+        claim: Breakdown-based endpoint variables are supported only for TrendsQuery and RetentionQuery insight types.
+        quote: 'BREAKDOWN_SUPPORTED_QUERY_TYPES: frozenset[str] = frozenset({"TrendsQuery", "RetentionQuery"})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-36ad4c27bd37beb5b3c1ab806d677976
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-36ad4c27bd37beb5b3c1ab806d677976
+      - code: EP-API-F-000171
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: breakdown_value_is_array
+        lines: 178-186
+        claim_type: schema
+        claim: >-
+          Materialized `breakdown_value` is stored as an Array for `RetentionQuery` and for `TrendsQuery` when using
+          `breakdowns`, whereas single `breakdown` on `TrendsQuery` stores a scalar.
+        quote: 'if query_kind == "RetentionQuery":'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-36f0f5ceb025f6e0d42c41bfd748b948
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-36f0f5ceb025f6e0d42c41bfd748b948
+      - code: EP-API-F-000172
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: build_breakdown_filter_condition
+        lines: 189-230
+        claim_type: guard
+        claim: >-
+          Breakdown filtering on materialized insight endpoints is only supported for query types in
+          `BREAKDOWN_SUPPORTED_QUERY_TYPES`; unsupported query types (such as `LifecycleQuery`) do not apply a breakdown
+          filter.
+        quote: 'if query_kind not in BREAKDOWN_SUPPORTED_QUERY_TYPES:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-887e3e02c588dfe9fe341c71f599ca0d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-887e3e02c588dfe9fe341c71f599ca0d
+      - code: EP-API-F-000182
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: EndpointQueryStrategy.required_materialized_variables
+        lines: 396-405
+        claim_type: guard
+        claim: >-
+          Materialized endpoints require all non-optional variables to be supplied when running against the materialized
+          table, while properties listed in `EndpointVersion.optional_breakdown_properties` may be omitted to aggregate
+          across all values.
+        quote: breakdown properties out via ``EndpointVersion.optional_breakdown_properties``;
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-202749274888131f9834de5643e2947f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-202749274888131f9834de5643e2947f
+      - code: EP-API-F-000183
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: FILTERS_OVERRIDE_DEPRECATION_HEADERS
+        lines: 353-360
+        claim_type: port
+        claim: >-
+          Deprecated `filters_override` requests receive the `X-PostHog-Warn` response header advising callers to use
+          `variables` or mark the breakdown property as optional on the endpoint.
+        quote: '"filters_override is deprecated. Use variables instead, "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c1df37581ab7b796627b70588910da30
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c1df37581ab7b796627b70588910da30
+      - code: EP-API-F-000184
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: get_breakdown_column_indices
+        lines: 161-170
+        claim_type: fact
+        claim: >-
+          Insight endpoint breakdown properties map to index 0 (whole breakdown_value array) for a single breakdown and
+          1-based indices for multiple breakdowns.
+        quote: 'Single breakdown: {"$browser": 0}  (0 means use the whole array, not an index)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1793e2ad0ee4647b3af5076b20ad3b2d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1793e2ad0ee4647b3af5076b20ad3b2d
+      - code: EP-API-F-000186
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: get_breakdown_properties
+        lines: 156-158
+        claim_type: fact
+        claim: >-
+          get_breakdown_properties(breakdown_filter) returns all breakdown property names from either legacy or new
+          breakdown filter formats.
+        quote: 'def get_breakdown_properties(breakdown_filter: dict) -> list[str]:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-04846090b374a6aab1db0d383916f66e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-04846090b374a6aab1db0d383916f66e
+      - code: EP-API-F-000202
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: InsightEndpointStrategy
+        lines: 677-820
+        claim_type: fact
+        claim: >-
+          InsightEndpointStrategy.materialized_variable_names returns breakdown property names from
+          query['breakdownFilter'], treating breakdown properties as variables (with filters_override deprecated).
+        quote: '    def materialized_variable_names(self) -> set[str]:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f744f7216310de8ab899e43779736f56
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f744f7216310de8ab899e43779736f56
+      - code: EP-API-F-000204
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: InsightEndpointStrategy._variables_to_filters
+        lines: 836-914
+        claim_type: input
+        claim: >-
+          Inline insight endpoints map `date_from`, `date_to`, and breakdown `variables` to a `DashboardFilter`,
+          treating `""` as `IS_NOT_SET` (or `isNull(<expr>)` for `hogql` breakdowns) and non-empty values as `EXACT` (or
+          `<expr> = <value>`).
+        quote: '"operator": PropertyOperator.IS_NOT_SET,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d6252ad05e2c93fbde604333c740908b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d6252ad05e2c93fbde604333c740908b
+      - code: EP-API-F-000207
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: InsightEndpointStrategy.apply_materialized_filters
+        lines: 756-787
+        claim_type: input
+        claim: >-
+          On materialized insight endpoints, `filters_override` takes precedence over `variables`, uses only the first
+          property in `filters_override.properties`, and emits `X-PostHog-Warn` deprecation headers.
+        quote: return FILTERS_OVERRIDE_DEPRECATION_HEADERS
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7051a2fd25e26221c692013c6d64748d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7051a2fd25e26221c692013c6d64748d
+      - code: EP-API-F-000208
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: InsightEndpointStrategy.build_inline_plan
+        lines: 822-834
+        claim_type: input
+        claim: >-
+          On inline insight endpoints, `filters_override` takes precedence over `variables` and attaches
+          `X-PostHog-Warn` deprecation headers, while `variables` are converted into a `DashboardFilter`.
+        quote: deprecation_headers=FILTERS_OVERRIDE_DEPRECATION_HEADERS,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d03400f4d34729e3b1ceba0fe381d358
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d03400f4d34729e3b1ceba0fe381d358
+      - code: EP-API-F-000210
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: InsightEndpointStrategy.clean_response_sentinels
+        lines: 806-817
+        claim_type: limit
+        claim: >-
+          Insight endpoints rewrite breakdown sentinels and `''` to `null` in results; if the `'Other'` bucket appears
+          because `ENDPOINT_BREAKDOWN_LIMIT` was exceeded, an exception is captured and a breakdown limit signal is
+          emitted.
+        quote: f"Endpoint breakdown limit ({ENDPOINT_BREAKDOWN_LIMIT}) exceeded — 'Other' bucket appeared in results"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4be31fcb096b0201bbeb82b1480f6007
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4be31fcb096b0201bbeb82b1480f6007
+      - code: EP-API-F-000212
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: InsightEndpointStrategy.required_materialized_variables
+        lines: 711-717
+        claim_type: guard
+        claim: >-
+          Materialized insight endpoints require all breakdown properties in the query except those listed in
+          `EndpointVersion.optional_breakdown_properties`.
+        quote: optional = set(self.version.optional_breakdown_properties or [])
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a9a1b939853fa7bf3a4039b49ff5f9be
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a9a1b939853fa7bf3a4039b49ff5f9be
+      - code: EP-API-F-000323
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: EndpointVersion
+        lines: 184-373
+        claim_type: default
+        claim: >-
+          EndpointVersion.optional_breakdown_properties defaults to [] and lists breakdown property names that may be
+          omitted on /run to aggregate across all values.
+        quote: '            "Breakdown property names that may be omitted on /run. "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-eaccf57a5f1e270d623ffa5a8fc35605
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-eaccf57a5f1e270d623ffa5a8fc35605
+      - code: EP-API-F-000348
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/serializers.py
+        symbol: EndpointRequestSerializer
+        lines: 14-85
+        claim_type: default
+        claim: >-
+          EndpointRequestSerializer accepts optional nullable 'optional_breakdown_properties' (list of strings, defaults
+          to []), where omitted breakdown properties on /run aggregate across all values.
+        quote: '            "across all values of that breakdown. Defaults to [] — every breakdown variable is required."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d6b2a6ceff3ccc22e578f51b55cf20c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d6b2a6ceff3ccc22e578f51b55cf20c
+      - code: EP-UI-F-000018
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointConfiguration.tsx
+        symbol: BreakdownRequirementContent
+        lines: 258-311
+        claim_type: guard
+        claim: >-
+          BreakdownRequirementContent displays a warning banner if any sensitive-looking breakdown property (matching
+          isSensitiveBreakdownName) is marked optional, advising the user to verify it is not customer-facing.
+        quote: '                    a tenant. Marking it optional lets callers execute this endpoint without that filter — double-check'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-88758841f9c91a2d109ffac8a597772f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-88758841f9c91a2d109ffac8a597772f
+      - code: EP-UI-F-000079
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointHeader.tsx
+        symbol: EndpointSceneHeader
+        lines: 22-214
+        claim_type: guard
+        claim: >-
+          Disables 'Save changes' with 'Query can only be changed when on the latest version' when editing the query on
+          a non-current version, and prunes optional_breakdown_properties to breakdown properties present in the saved
+          query.
+        quote: '? ''Query can only be changed when on the latest version'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-879cba62ee9103c1832141efeed4568e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-879cba62ee9103c1832141efeed4568e
+      - code: EP-API-F-000052
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService._apply_version_field_updates
+        lines: 351-387
+        claim_type: branch
+        claim: >-
+          When targeting a specific version, is_active updates that version's is_active state; updating
+          cache_ttl_seconds or optional_breakdown_properties invalidates that version's materialization cache on commit.
+        quote: '        if data.is_active is not None and version_targeted:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4268ead7539b101c5fe5acc540d706cf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4268ead7539b101c5fe5acc540d706cf
+      - code: EP-API-F-000099
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._request_shape
+        lines: 816-825
+        claim_type: schema
+        claim: >-
+          Records request shape for execution logs with refresh mode, access method (tag value or "session" for
+          interactive sessions), variable count, filters_override boolean, limit, and offset.
+        quote: access=str(access) if access else ("session" if self._is_interactive_session() else None),
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9493a55cdf29dbd4f97fc335f0bf9703
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9493a55cdf29dbd4f97fc335f0bf9703
+      - code: EP-API-F-000104
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService.execute
+        lines: 534-793
+        claim_type: port
+        claim: >-
+          Emits the "endpoint executed" analytics event with endpoint_id, endpoint_name, is_materialized,
+          has_filters_override, has_variables, has_limit, has_offset, refresh_mode, and auth_method
+          ("project_secret_api_key" or "user").
+        quote: '"endpoint executed",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1665d92b3215bf35fc5109012fc9244d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1665d92b3215bf35fc5109012fc9244d
+      - code: EP-API-F-000168
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: add_where_condition
+        lines: 69-74
+        claim_type: fact
+        claim: >-
+          add_where_condition(select_query, condition) combines an existing WHERE clause with AND or sets
+          select_query.where when none exists.
+        quote: 'def add_where_condition(select_query: ast.SelectQuery, condition: ast.Expr) -> None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-708d585fe22dd4eb8086e023cebd87f3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-708d585fe22dd4eb8086e023cebd87f3
+      - code: EP-API-F-000174
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: coerce_filter_value
+        lines: 77-111
+        claim_type: input
+        claim: >-
+          Materialized filter values unwrap Nullable(...) and LowCardinality(...) column types, coerce
+          String/FixedString(...) values to str, parse bounded (U)Int8..256 strings to int, and parse Float32/Float64
+          strings to finite floats when Decimal round-trips cleanly.
+        quote: 'if column_type == "String" or column_type.startswith("FixedString("):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-483f14c1765d2478490c2dd9e5bff2e8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-483f14c1765d2478490c2dd9e5bff2e8
+      - code: EP-API-F-000181
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: EndpointQueryStrategy.materialized_filters_override_satisfies_required
+        lines: 411-417
+        claim_type: guard
+        claim: >-
+          Only insight endpoints honor `filters_override` to satisfy required materialized variables; for all other
+          endpoint types, `filters_override` never satisfies required variables.
+        quote: Only the insight strategy honors filters_override; for any other strategy a
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-74b0e6ff82c173cac0965b5bf176dbcd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-74b0e6ff82c173cac0965b5bf176dbcd
+      - code: EP-API-F-000185
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: get_breakdown_infos
+        lines: 173-175
+        claim_type: fact
+        claim: >-
+          get_breakdown_infos(breakdown_filter) returns all (property_name, property_type) pairs from a breakdown
+          filter.
+        quote: 'def get_breakdown_infos(breakdown_filter: dict) -> list[tuple[str, str]]:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6ebb811a153b339e97ba1192f81de764
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6ebb811a153b339e97ba1192f81de764
+      - code: EP-API-F-000199
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: InlineExecutionPlan
+        lines: 363-369
+        claim_type: schema
+        claim: >-
+          InlineExecutionPlan holds optional overrides for inline execution: variables_override, filters_override, and
+          deprecation_headers (all defaulting to None).
+        quote: '    deprecation_headers: dict[str, str] | None = None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c805569c80f2d6c9be6d0eabcba4e8ad
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c805569c80f2d6c9be6d0eabcba4e8ad
+      - code: EP-API-F-000201
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: InsightEndpointStrategy
+        lines: 677-820
+        claim_type: fact
+        claim: >-
+          InsightEndpointStrategy.prepare_inline_query prepares the insight query for endpoint execution via
+          prepare_insight_query_for_endpoint.
+        quote: '        return prepare_insight_query_for_endpoint(query)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f744f7216310de8ab899e43779736f56
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f744f7216310de8ab899e43779736f56
+      - code: EP-API-F-000211
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: InsightEndpointStrategy.materialized_filters_override_satisfies_required
+        lines: 722-743
+        claim_type: guard
+        claim: >-
+          On materialized insight endpoints, `filters_override` satisfies required variables only when the query has
+          exactly 1 breakdown property overall and `filters_override.properties` provides a non-None value.
+        quote: 'if len(get_breakdown_properties(self._breakdown_filter)) != 1:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d0224588ee49511c3ee88d268d0986cd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d0224588ee49511c3ee88d268d0986cd
+      - code: EP-API-F-000214
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: PlaceholderPreservingPrinter
+        lines: 142-148
+        claim_type: error
+        claim: >-
+          PlaceholderPreservingPrinter.visit_placeholder raises QueryError('You can not use placeholders here') when
+          node.field is None.
+        quote: '            raise QueryError("You can not use placeholders here")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-70924a071965cf11d26f334b65533e8c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-70924a071965cf11d26f334b65533e8c
+      - code: EP-API-F-000215
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: PlaceholderPreservingPrinter
+        lines: 142-148
+        claim_type: fact
+        claim: >-
+          PlaceholderPreservingPrinter preserves '{field}' placeholder syntax in printed HogQL instead of raising on
+          unresolved placeholders.
+        quote: '        return f"{{{node.field}}}"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-70924a071965cf11d26f334b65533e8c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-70924a071965cf11d26f334b65533e8c
+      - code: EP-API-F-000223
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: validate_endpoint_request
+        lines: 290-314
+        claim_type: fact
+        claim: >-
+          On request validation, syncs and validates HogQL query variables, validates data_freshness_seconds, and
+          validates optional_breakdown_properties.
+        quote: '    validate_optional_breakdown_properties(data.optional_breakdown_properties, query)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-926c636e8b26dd8025c2820026544770
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-926c636e8b26dd8025c2820026544770
+      - code: EP-API-F-000228
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: validate_optional_breakdown_properties
+        lines: 250-287
+        claim_type: guard
+        claim: >-
+          Requires every entry in optional_breakdown_properties to match a breakdown property present in the query's
+          breakdownFilter, raising ValidationError on unknown property names.
+        quote: '    unknown = [p for p in optional_breakdown_properties if p not in known]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bc75a4ab58a5bbbad266e93d0127b6fb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bc75a4ab58a5bbbad266e93d0127b6fb
+      - code: EP-API-F-000229
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: validate_optional_breakdown_properties
+        lines: 250-287
+        claim_type: guard
+        claim: >-
+          Rejects optional_breakdown_properties when the query kind is not in BREAKDOWN_SUPPORTED_QUERY_TYPES, raising
+          ValidationError on optional_breakdown_properties.
+        quote: '    if query_kind not in BREAKDOWN_SUPPORTED_QUERY_TYPES:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bc75a4ab58a5bbbad266e93d0127b6fb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bc75a4ab58a5bbbad266e93d0127b6fb
+      - code: EP-API-F-000230
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: validate_update_request
+        lines: 317-360
+        claim_type: fact
+        claim: >-
+          Validates data_freshness_seconds (when changed from the current version), HogQL query/variables, and
+          optional_breakdown_properties against the supplied query or target version query.
+        quote: '                validate_optional_breakdown_properties(data.optional_breakdown_properties, target_query)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-12ae488d0037ab5546cb77b87509e6fa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-12ae488d0037ab5546cb77b87509e6fa
+      - code: EP-API-F-000238
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logs.py
+        symbol: RunRequestShape
+        lines: 19-28
+        claim_type: schema
+        claim: >-
+          RunRequestShape records run request metadata for logging: refresh, access, variables (count only, never
+          values), filters_override (bool), limit, and offset.
+        quote: '    """How the caller asked for a run. It holds the number of variables, never their values."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b19b1eba0e1a4af105576ce534b84037
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b19b1eba0e1a4af105576ce534b84037
+      - code: EP-API-F-000256
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: ENDPOINT_BREAKDOWN_LIMIT
+        lines: 27-27
+        claim_type: limit
+        claim: Sets ENDPOINT_BREAKDOWN_LIMIT to 10,000 for materialized endpoints.
+        quote: ENDPOINT_BREAKDOWN_LIMIT = 10_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5e844be7d34291565c745833fd7e5d02
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5e844be7d34291565c745833fd7e5d02
+      - code: EP-API-F-000275
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: prepare_insight_query_for_endpoint
+        lines: 1710-1724
+        claim_type: default
+        claim: >-
+          Insight queries with a breakdownFilter have breakdown_limit overridden to ENDPOINT_BREAKDOWN_LIMIT and
+          breakdown_hide_other_aggregation forced to False so the 'Other' bucket is returned if the limit is exceeded.
+        quote: '            "breakdown_hide_other_aggregation": False,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-47344c4d6a29ba1080e7c32bb19040c8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-47344c4d6a29ba1080e7c32bb19040c8
+      - code: EP-API-F-000337
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: iter_breakdowns
+        lines: 139-161
+        claim_type: input
+        claim: >-
+          Extracts breakdown `(property_name, property_type)` pairs from both legacy (`breakdown` string or list +
+          `breakdown_type`, defaulting to `"event"`) and new (`breakdowns` list of `{property, type}` dicts, defaulting
+          `type` to `"event"`) `breakdownFilter` formats.
+        quote: breakdown_type = breakdown_filter.get("breakdown_type") or "event"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-31f5e6f2659ada2a488fa6b3d061def6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-31f5e6f2659ada2a488fa6b3d061def6
+      - code: EP-UI-F-000029
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointConfiguration.tsx
+        symbol: isSensitiveBreakdownName
+        lines: 40-43
+        claim_type: fact
+        claim: Checks sensitive breakdown property name patterns case-insensitively.
+        quote: '    return SENSITIVE_BREAKDOWN_NAME_PATTERNS.some((p) => lower.includes(p))'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-260ed877ce2904ff69bd1c25bfa2c0fa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-260ed877ce2904ff69bd1c25bfa2c0fa
+      - code: EP-UI-F-000118
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointSceneLogic.tsx
+        symbol: BREAKDOWN_SUPPORTED_QUERY_TYPES
+        lines: 22-22
+        claim_type: limit
+        claim: >-
+          Only NodeKind.TrendsQuery and NodeKind.RetentionQuery are supported in BREAKDOWN_SUPPORTED_QUERY_TYPES for
+          endpoint breakdown variables.
+        quote: const BREAKDOWN_SUPPORTED_QUERY_TYPES = new Set([NodeKind.TrendsQuery, NodeKind.RetentionQuery])
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-67a7fc4848c91e61247d7dd397ef0c61
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-67a7fc4848c91e61247d7dd397ef0c61
+      - code: EP-UI-F-000137
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointSceneLogic.tsx
+        symbol: generateEndpointPayload
+        lines: 50-101
+        claim_type: guard
+        claim: >-
+          For insight queries, generateEndpointPayload includes a single breakdown variable initialized to '' only when
+          queryKind is in BREAKDOWN_SUPPORTED_QUERY_TYPES and extractBreakdownPropertyNames(query) returns exactly 1
+          name.
+        quote: if (breakdownNames.length === 1) {
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-278876959ac94913edec683170983854
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-278876959ac94913edec683170983854
+  - key: sec-pagination-response-shape
+    title: Pagination, column schemas, and response shaping
+    kind: api
+    status: stable
+    prereqs:
+      - sec-create-sql-insight
+    summary: >-
+      Apply limit and offset pagination on flat-row HogQL endpoints (rejecting offset without limit, non-HogQL offsets,
+      and UNION queries), lazily extract ClickHouse column schemas via DESCRIBE TABLE, normalize hasMore, strip
+      warehouse_suggestions, and reshape materialized insight tables into insight payloads.
+    procedures:
+      - code: EP-UI-PR-07
+        id: ui-detect-endpoints-setup
+        surface: ui
+        surface_code: UI
+        goal: Detect whether the current project has existing endpoints on the Endpoints setup screen.
+        entry: Endpoints page (endpointsSetupLogic)
+        steps:
+          - text: >-
+              On mount, the UI queries endpointsList for the current project with limit 1 and offset 0 to detect whether
+              any endpoints exist.
+            facts:
+              - EP-UI-F-000017
+          - text: >-
+              Inspect the resulting ProductKey.ENDPOINTS setup status: 'has-data' when endpointCount > 0, 'needs-setup'
+              when 0, or 'unknown' on error if currently 'loading'.
+            facts:
+              - EP-UI-F-000016
+        facts:
+          - EP-UI-F-000017
+          - EP-UI-F-000016
+      - code: EP-API-PR-09
+        id: api-paginate-and-shape-endpoint-response
+        surface: api
+        surface_code: API
+        goal: >-
+          Run an endpoint with limit and offset pagination, extract HogQL column schemas, and receive cleaned or
+          reshaped responses.
+        entry: EndpointViewSet.run
+        steps:
+          - text: >-
+              Pass version, limit (min_value=1), and offset (min_value=0) via request body or query params to
+              EndpointViewSet.run. Passing offset without limit returns HTTP 400, a missing version returns HTTP 404
+              with current_version, non-HogQL queries raise a ValidationError on limit/offset, and HogQL UNION queries
+              are rejected.
+            facts:
+              - EP-API-F-000414
+              - EP-API-F-000415
+              - EP-API-F-000176
+              - EP-API-F-000196
+          - text: >-
+              When limit is provided (defaulting offset to 0) on inline or flat-row materialized HogQL queries,
+              EndpointPagination queries effective_limit + 1 rows (capped by ceiling - offset) and returns results
+              trimmed to limit alongside hasMore, limit, and offset; unpaginated responses normalize hasMore to a
+              boolean and place results first.
+            facts:
+              - EP-API-F-000084
+              - EP-API-F-000087
+              - EP-API-F-000158
+              - EP-API-F-000159
+              - EP-API-F-000160
+              - EP-API-F-000091
+          - text: >-
+              For materialized endpoints, InsightEndpointStrategy selects '*' from the materialized table and reshapes
+              flat rows in-place for TrendsQuery, LifecycleQuery, and RetentionQuery (raising
+              MaterializedSeriesMismatchError on series drift and supporting count/sum/min/max re-aggregation), while
+              HogQLEndpointStrategy leaves flat rows unreshaped.
+            facts:
+              - EP-API-F-000048
+              - EP-API-F-000213
+              - EP-API-F-000188
+              - EP-API-F-000209
+              - EP-API-F-000278
+          - text: >-
+              Before returning, the API strips warehouse_suggestions, replaces breakdown sentinel strings in results
+              (and rewrites '' to null when clean_empty_string is true), and lazily extracts and caches HogQL column
+              schemas via ClickHouse DESCRIBE TABLE on EndpointVersion.get_columns.
+            facts:
+              - EP-API-F-000092
+              - EP-API-F-000173
+              - EP-API-F-000332
+              - EP-API-F-000334
+        facts:
+          - EP-API-F-000414
+          - EP-API-F-000415
+          - EP-API-F-000176
+          - EP-API-F-000196
+          - EP-API-F-000084
+          - EP-API-F-000087
+          - EP-API-F-000158
+          - EP-API-F-000159
+          - EP-API-F-000160
+          - EP-API-F-000091
+          - EP-API-F-000048
+          - EP-API-F-000213
+          - EP-API-F-000188
+          - EP-API-F-000209
+          - EP-API-F-000278
+          - EP-API-F-000092
+          - EP-API-F-000173
+          - EP-API-F-000332
+          - EP-API-F-000334
+    unsupported_surfaces: []
+    refs:
+      - code: EP-API-F-000048
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/insight_transformers.py
+        symbol: transform_materialized_insight_response
+        lines: 42-63
+        claim_type: branch
+        claim: >-
+          Materialized endpoint responses from flat HogQL S3 tables are transformed in-place into insight-specific
+          response shapes when `original_query["kind"]` is `TrendsQuery`, `LifecycleQuery`, or `RetentionQuery`.
+        quote: '    if query_kind == "TrendsQuery":'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2bd13238ed03e773244db4c34042f97e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2bd13238ed03e773244db4c34042f97e
+      - code: EP-API-F-000091
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._execute_query_and_respond
+        lines: 1125-1192
+        claim_type: schema
+        claim: >-
+          When `results` is present without explicit pagination, the response normalizes `hasMore` to a boolean and
+          places `results` first in the payload with HTTP 200.
+        quote: result["hasMore"] = bool(result.get("hasMore"))
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d6767a14728504d4a5d8ea3ec45d5d16
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d6767a14728504d4a5d8ea3ec45d5d16
+      - code: EP-API-F-000159
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/pagination.py
+        symbol: EndpointPagination.apply_to
+        lines: 12-22
+        claim_type: limit
+        claim: >-
+          Endpoint pagination queries effective_limit + 1 rows (capped by ceiling - offset when ceiling is set, or
+          limit=0 and offset=0 when offset >= ceiling) to determine whether more rows exist.
+        quote: select_query.limit = ast.Constant(value=effective_limit + 1)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7a538ea13501bb9c56dd591fde415239
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7a538ea13501bb9c56dd591fde415239
+      - code: EP-API-F-000160
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/pagination.py
+        symbol: EndpointPagination.process_results
+        lines: 24-34
+        claim_type: schema
+        claim: >-
+          Paginated endpoint responses trim results to limit and include hasMore, limit, and offset fields, forcing
+          hasMore to False when offset + len(results) >= ceiling.
+        quote: result["hasMore"] = has_more
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-505e874a1907b751352832f2034ed628
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-505e874a1907b751352832f2034ed628
+      - code: EP-API-F-000173
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: clean_breakdown_sentinels
+        lines: 273-317
+        claim_type: fact
+        claim: >-
+          Endpoint responses replace breakdown sentinel strings in `results` (both HogQL/materialized row lists and
+          inline insight row dicts), and rewrite empty strings `''` to `null` when `clean_empty_string` is true.
+        quote: 'def clean_breakdown_sentinels(result: dict, clean_empty_string: bool) -> bool:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d217a088e246530600c0fcd578fa6635
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d217a088e246530600c0fcd578fa6635
+      - code: EP-API-F-000196
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: HogQLEndpointStrategy.apply_pagination
+        lines: 653-674
+        claim_type: error
+        claim: >-
+          HogQL endpoint pagination applies `limit` and `offset` capped by any existing query `LIMIT` ceiling while
+          preserving `{variables.*}` placeholders, and rejects `UNION` queries with a `ValidationError`.
+        quote: >-
+          "Pagination is not supported for UNION queries. Wrap the UNION in a subquery: SELECT * FROM (... UNION ALL
+          ...) LIMIT n"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-75593c3f73de308671223b7d5c65368a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-75593c3f73de308671223b7d5c65368a
+      - code: EP-API-F-000213
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: InsightEndpointStrategy.transform_materialized_response
+        lines: 789-804
+        claim_type: fact
+        claim: >-
+          Materialized insight endpoints whose `query_kind` is in `INSIGHT_TRANSFORM_TYPES` reshape flat materialized
+          rows into the inline insight response format and raise `MaterializedSeriesMismatchError` on series drift.
+        quote: 'if self.query_kind not in self.INSIGHT_TRANSFORM_TYPES:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c4d39a584aa2416089b9e30e6ac656e9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c4d39a584aa2416089b9e30e6ac656e9
+      - code: EP-API-F-000278
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: REAGGREGATABLE_BASE_FUNCTIONS
+        lines: 202-207
+        claim_type: fact
+        claim: >-
+          Supports re-aggregating count (via sum), sum (via sum), min (via min), and max (via max) in materialized
+          variable queries.
+        quote: '    "count": AggregateReaggregation(reaggregate_fn="sum"),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ac6c4802a0ea2ab6e5885efa0b45f815
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ac6c4802a0ea2ab6e5885efa0b45f815
+      - code: EP-API-F-000414
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet.run
+        lines: 713-773
+        claim_type: error
+        claim: >-
+          Accepts version, limit (min_value=1), and offset (min_value=0) via request body or query params; rejects
+          offset without limit with HTTP 400 {"error": "offset requires limit to be set"}.
+        quote: '                {"error": "offset requires limit to be set"},'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bf03ea7067f9f325e0863823be48e44c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bf03ea7067f9f325e0863823be48e44c
+      - code: EP-API-F-000415
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet.run
+        lines: 713-773
+        claim_type: error
+        claim: >-
+          Returns HTTP 404 with error message and current_version when the requested version does not exist on the
+          endpoint.
+        quote: '                    status=status.HTTP_404_NOT_FOUND,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bf03ea7067f9f325e0863823be48e44c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bf03ea7067f9f325e0863823be48e44c
+      - code: EP-API-F-000073
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/ducklake_shadow.py
+        symbol: build_ducklake_hogql_query
+        lines: 29-51
+        claim_type: port
+        claim: >-
+          Constructs a HogQLQuery for DuckLake shadow execution using the inline strategy, applying limit/offset
+          pagination (default offset 0) and inline plan variable overrides.
+        quote: '    hogql_query = HogQLQuery(query=query["query"], variables=query.get("variables"))'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fb527f8082cf7a401bea959993e18be6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fb527f8082cf7a401bea959993e18be6
+      - code: EP-API-F-000084
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._execute_inline_endpoint
+        lines: 1028-1110
+        claim_type: branch
+        claim: Inline endpoint execution applies pagination when `limit` is provided, defaulting `offset` to `0`.
+        quote: query, pagination = strategy.apply_pagination(query, limit, offset or 0)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e5e4594673d5c24897f92a3909c9d258
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e5e4594673d5c24897f92a3909c9d258
+      - code: EP-API-F-000087
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._execute_materialized_endpoint
+        lines: 843-1008
+        claim_type: branch
+        claim: >-
+          Applies limit and offset (defaulting offset to 0) pagination on materialized queries only when limit is
+          provided and strategy.supports_pagination is true (flat-row HogQL results).
+        quote: 'if limit is not None and strategy.supports_pagination:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c6d5e31fc525da6698feeab9e929dbdd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c6d5e31fc525da6698feeab9e929dbdd
+      - code: EP-API-F-000092
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._execute_query_and_respond
+        lines: 1125-1192
+        claim_type: schema
+        claim: Endpoint execution responses always strip `warehouse_suggestions`.
+        quote: result.pop("warehouse_suggestions", None)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d6767a14728504d4a5d8ea3ec45d5d16
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d6767a14728504d4a5d8ea3ec45d5d16
+      - code: EP-API-F-000158
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/pagination.py
+        symbol: EndpointPagination
+        lines: 6-10
+        claim_type: schema
+        claim: EndpointPagination exposes limit (int), offset (int), and ceiling (int | None).
+        quote: 'class EndpointPagination:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-14f0fabaf2c716ffbf93359d7f8ac289
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-14f0fabaf2c716ffbf93359d7f8ac289
+      - code: EP-API-F-000176
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: EndpointQueryStrategy
+        lines: 372-465
+        claim_type: error
+        claim: >-
+          EndpointQueryStrategy.apply_pagination raises ValidationError({'limit': 'Limit/offset parameters are only
+          supported for HogQLQuery, not <query_kind>'}) for unsupported query kinds.
+        quote: '            {"limit": f"Limit/offset parameters are only supported for HogQLQuery, not {self.query_kind}"}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dc3619db583df3f6b6f24d0118b23232
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dc3619db583df3f6b6f24d0118b23232
+      - code: EP-API-F-000188
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: HogQLEndpointStrategy
+        lines: 468-626
+        claim_type: fact
+        claim: >-
+          HogQLEndpointStrategy.transform_materialized_response returns None without reshaping because HogQL
+          materialized rows are flat.
+        quote: '        """HogQL materialized rows are flat and returned as-is — no re-shaping needed."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-08ccb89d6117926b8eaeba1f4ae8d08a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-08ccb89d6117926b8eaeba1f4ae8d08a
+      - code: EP-API-F-000209
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: InsightEndpointStrategy.build_materialized_select
+        lines: 745-754
+        claim_type: fact
+        claim: >-
+          InsightEndpointStrategy.build_materialized_select(table_name, variable_infos=None) selects all columns ('*')
+          from table_name and returns (select_query, None).
+        quote: '        return select_query, None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-91efc4da3085a990d2a0d6449930ed2f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-91efc4da3085a990d2a0d6449930ed2f
+      - code: EP-API-F-000269
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: MaterializationTransformer._apply_downstream_plan
+        lines: 1531-1589
+        claim_type: branch
+        claim: >-
+          For DownstreamCTEShape.UNION_ALL on an ast.SelectSetQuery, _apply_downstream_plan recursively rewrites
+          initial_select_query and each leg in subsequent_select_queries using plan.leg_plans.
+        quote: '            if plan.shape != DownstreamCTEShape.UNION_ALL or not plan.leg_plans:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-30e4868e940cb685da8ff2434da35474
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-30e4868e940cb685da8ff2434da35474
+      - code: EP-API-F-000332
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: EndpointVersion.extract_columns
+        lines: 375-411
+        claim_type: port
+        claim: >-
+          For non-empty `HogQLQuery` definitions, runs `DESCRIBE TABLE (...)` against ClickHouse with `readonly=True`
+          and `bypass_warehouse_access_control=True` to return `name` and serialized `type` for each column; non-HogQL
+          queries return `[]`.
+        quote: f"DESCRIBE TABLE ({clickhouse_sql})",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c9df1a38e25e123f219cfd9a31e40fc7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c9df1a38e25e123f219cfd9a31e40fc7
+      - code: EP-API-F-000334
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: EndpointVersion.get_columns
+        lines: 274-290
+        claim_type: storage
+        claim: >-
+          Lazily extracts and caches `columns` on `EndpointVersion` from ClickHouse when `columns` is `None`, persisting
+          `[]` if extraction fails.
+        quote: columns = EndpointVersion.extract_columns(self.query, self.endpoint.team_id)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d77497b0b0ebf355ff3221b67d349def
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d77497b0b0ebf355ff3221b67d349def
+      - code: EP-UI-F-000016
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/emptyState/endpointsSetupLogic.ts
+        symbol: endpointsSetupLogic
+        lines: 50-88
+        claim_type: branch
+        claim: >-
+          Sets ProductKey.ENDPOINTS setup status to 'has-data' when endpointCount > 0, 'needs-setup' when 0, and fails
+          open to 'unknown' on error if currently 'loading'.
+        quote: '            actions.setDetectedStatus(endpointCount !== null && endpointCount > 0 ? ''has-data'' : ''needs-setup'')'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9e83445a523f2e1f25ba3d4099a143ab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9e83445a523f2e1f25ba3d4099a143ab
+      - code: EP-UI-F-000017
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/emptyState/endpointsSetupLogic.ts
+        symbol: endpointsSetupLogic
+        lines: 50-88
+        claim_type: wiring
+        claim: >-
+          On mount, queries endpointsList for the current project with limit 1 and offset 0 to detect whether endpoints
+          exist.
+        quote: '                    const response = await endpointsList(String(values.currentProjectId), { limit: 1, offset: 0 })'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9e83445a523f2e1f25ba3d4099a143ab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9e83445a523f2e1f25ba3d4099a143ab

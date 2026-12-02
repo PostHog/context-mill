@@ -1,0 +1,1549 @@
+key: queries-api-and-mcp-tools
+title: HogQL Queries, Custom Harnesses, REST API & PostHog MCP Tools
+status: stable
+prereqs:
+  - setup-and-instrumentation
+  - event-capture-and-wire-schema
+  - sessions-conversations-and-identity
+  - intent-clustering-and-privacy
+intro: >-
+  Query MCP Analytics programmatically using HogQL query runners and virtual fields, project-scoped REST API endpoints,
+  or PostHog's own MCP server tools.
+sections:
+  - key: hogql-queries-and-harness-resolution
+    title: HogQL Queries, Exec Resolution & Custom Harnesses
+    kind: behavior
+    status: stable
+    prereqs:
+      - onboarding-and-setup-wizard
+      - core-events-and-wire-schema
+      - client-harness-and-model-identity
+    summary: >-
+      The 19 MCP HogQL query runners, EFFECTIVE_TOOL_SQL and EFFECTIVE_DESCRIPTION_SQL resolution for exec-wrapped tool
+      calls, and the mcp_harness virtual field for custom HogQL queries and harness classification.
+    procedures:
+      - code: MCPA-API-PR-25
+        id: api-run-mcp-hogql-queries
+        surface: api
+        surface_code: API
+        goal: >-
+          Execute MCP Analytics dashboard, tool quality, and missing capability HogQL queries with exec-wrapped tool
+          resolution.
+        entry: MCPDashboardQueryRunner / MCPToolStatsQueryRunner / MCPMissingCapabilitiesQueryRunner
+        steps:
+          - text: >-
+              Ensure the caller passes `validate_mcp_analytics_access(self.team, user)`, then invoke
+              `MCPDashboardQueryRunner` with one or more `HOGQL_SECTIONS`; multi-section requests are deduplicated and
+              executed concurrently as independent one-section queries (calling `to_query` directly raises
+              `NotImplementedError`).
+            facts:
+              - MCPA-API-F-000161
+              - MCPA-API-F-000160
+              - MCPA-API-F-000159
+          - text: >-
+              Run in single-section mode to tag queries with `Product.MCP_ANALYTICS` and `Feature.QUERY` (using
+              `Database.create_for_posthog_tables` when the `mcp-analytics-dashboard-lean-database` flag is enabled) or
+              in batch mode using `ExecutionMode.RECENT_CACHE_CALCULATE_BLOCKING_IF_STALE` with
+              `cache_age_seconds=None`; sections with `spans_comparison_window` enabled expand `dateRange` to
+              `comparison.dateFrom`.
+            facts:
+              - MCPA-API-F-000163
+              - MCPA-API-F-000158
+              - MCPA-API-F-000164
+              - MCPA-API-F-000162
+              - MCPA-API-F-000166
+              - MCPA-API-F-000147
+          - text: >-
+              Query tool-level and capability metrics with `MCPToolStatsQueryRunner` (calls, errors, `p50_ms`, `p95_ms`,
+              users, conversations, `with_intent`), `MCPToolDescriptionsQueryRunner` (up to 5 distinct non-empty
+              descriptions ordered by `last_seen` descending), `MCPToolSampleIntentsQueryRunner` (up to 5 recent calls
+              with non-empty `$mcp_intent`), and `MCPMissingCapabilitiesQueryRunner`.
+            facts:
+              - MCPA-API-F-000340
+              - MCPA-API-F-000320
+              - MCPA-API-F-000336
+              - MCPA-API-F-000227
+          - text: >-
+              Use `EFFECTIVE_TOOL_SQL`, `effective_tool_expr`, and `EFFECTIVE_DESCRIPTION_SQL` in tool-scoped and Tool
+              quality queries to resolve exec-wrapped calls (`$mcp_exec_tool_call_name` then `$mcp_exec_target_tool`,
+              and `$mcp_exec_tool_call_description` before `$mcp_tool_description`), and handle `QueryError` if
+              `execute_hogql_query` returns an error.
+            facts:
+              - MCPA-API-F-000130
+              - MCPA-API-F-000128
+              - MCPA-API-F-000129
+              - MCPA-API-F-000261
+              - MCPA-API-F-000167
+        facts:
+          - MCPA-API-F-000161
+          - MCPA-API-F-000160
+          - MCPA-API-F-000159
+          - MCPA-API-F-000163
+          - MCPA-API-F-000158
+          - MCPA-API-F-000164
+          - MCPA-API-F-000162
+          - MCPA-API-F-000166
+          - MCPA-API-F-000147
+          - MCPA-API-F-000340
+          - MCPA-API-F-000320
+          - MCPA-API-F-000336
+          - MCPA-API-F-000227
+          - MCPA-API-F-000130
+          - MCPA-API-F-000128
+          - MCPA-API-F-000129
+          - MCPA-API-F-000261
+          - MCPA-API-F-000167
+      - code: MCPA-API-PR-26
+        id: api-configure-and-query-custom-harnesses
+        surface: api
+        surface_code: API
+        goal: >-
+          Define team custom harness rules and query canonical harness and AI lab classifications via
+          `$virt_mcp_harness`.
+        entry: CustomHarnessRule / $virt_mcp_harness virtual event property
+        steps:
+          - text: >-
+              Configure up to 20 custom harness rules per team (`MAX_CUSTOM_HARNESSES = 20`) using `CustomHarnessRule`
+              `(name, pattern)` `RulePairs`, where calls whose client token contains `pattern` are labelled `name`;
+              per-team rules are cached for 5 minutes (300 seconds).
+            facts:
+              - MCPA-API-F-000050
+              - MCPA-API-F-000062
+              - MCPA-API-F-000020
+              - MCPA-API-F-000017
+          - text: >-
+              Reference the `$virt_mcp_harness` virtual event property (computed only for `$mcp_` events, returning
+              `NULL` otherwise) or `HARNESS_LABEL_SQL`; team `custom_rules` are prepended ahead of built-in harness
+              rules, and vendor header resolution reads `$mcp_vendor_client` before legacy `mcp_vendor_client` in
+              lowercase.
+            facts:
+              - MCPA-API-F-000526
+              - MCPA-API-F-000045
+              - MCPA-API-F-000150
+              - MCPA-API-F-000525
+          - text: >-
+              Execute queries through `HarnessLabelQueryRunner` so `mcp_custom_harness_rules` (`[rule.name,
+              rule.pattern]`) are included in the query cache payload, and use `LAB_PATTERNS` loaded from
+              `shared/ai_labs.json` for AI lab regex classification.
+            facts:
+              - MCPA-API-F-000131
+              - MCPA-API-F-000132
+              - MCPA-API-F-000155
+        facts:
+          - MCPA-API-F-000050
+          - MCPA-API-F-000062
+          - MCPA-API-F-000020
+          - MCPA-API-F-000017
+          - MCPA-API-F-000526
+          - MCPA-API-F-000045
+          - MCPA-API-F-000150
+          - MCPA-API-F-000525
+          - MCPA-API-F-000131
+          - MCPA-API-F-000132
+          - MCPA-API-F-000155
+    unsupported_surfaces: []
+    refs:
+      - code: MCPA-API-F-000227
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/missing_capabilities.py
+        symbol: MCPMissingCapabilitiesQueryRunner
+        lines: 64-90
+        claim_type: port
+        claim: >-
+          MCPMissingCapabilitiesQueryRunner handles MCPMissingCapabilitiesQuery, backing the "Missing capabilities" UI
+          tab and the query-mcp-missing-capabilities MCP tool.
+        quote: '    Powers the "Missing capabilities" tab and the `query-mcp-missing-capabilities` MCP'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-39eab9a827282b96c059f3eb91d12633
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-39eab9a827282b96c059f3eb91d12633
+      - code: MCPA-API-F-000261
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/tool_quality_tables.py
+        symbol: <module>
+        lines: 1-63
+        claim_type: fact
+        claim: >-
+          The MCP analytics Tool quality tab per-tool table and activity series resolve the effective tool name so
+          exec-wrapped calls match per-tool detail runners, while category queries use the event-supplied category.
+        quote: The per-tool table and activity series resolve the effective tool name so exec-wrapped
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5659dcb0ef09a51a1249f4b081d69cdd
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5659dcb0ef09a51a1249f4b081d69cdd
+      - code: MCPA-API-F-000320
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/tool_tables.py
+        symbol: MCPToolDescriptionsQueryRunner.to_query
+        lines: 657-678
+        claim_type: limit
+        claim: >-
+          MCPToolDescriptionsQueryRunner returns up to 5 distinct non-empty tool descriptions ordered by last_seen
+          descending.
+        quote: ORDER BY last_seen DESC
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4a134bcf830648870be7967e1948f4e8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4a134bcf830648870be7967e1948f4e8
+      - code: MCPA-API-F-000336
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/tool_tables.py
+        symbol: MCPToolSampleIntentsQueryRunner.to_query
+        lines: 720-755
+        claim_type: limit
+        claim: >-
+          MCPToolSampleIntentsQueryRunner returns up to 5 recent tool calls where properties.$mcp_intent is non-empty
+          and not '{}', including properties.$mcp_intent_source and harness label.
+        quote: parse_expr("toString(properties.$mcp_intent) != '{}'"),
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5bc13226a045bf04355d37f5c3b42e90
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5bc13226a045bf04355d37f5c3b42e90
+      - code: MCPA-API-F-000340
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/tool_tables.py
+        symbol: MCPToolStatsQueryRunner.to_query
+        lines: 484-518
+        claim_type: schema
+        claim: >-
+          Computes tool-scoped calls, errors, p50_ms, p95_ms (from properties.$mcp_duration_ms), users, conversations,
+          and with_intent alongside overall total_calls and total_conversations across all tools in the window.
+        quote: '            SELECT calls, errors, latency[1] AS p50_ms, latency[2] AS p95_ms, users, conversations, with_intent,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fb3c583c05d145721fbc7084461ea484
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fb3c583c05d145721fbc7084461ea484
+      - code: MCPA-API-F-000525
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/mcp_harness.py
+        symbol: _VENDOR
+        lines: 56-59
+        claim_type: fact
+        claim: >-
+          Vendor header resolution reads properties.$mcp_vendor_client first, falling back to legacy
+          properties.mcp_vendor_client, and lowercases the value.
+        quote: '"lower(coalesce(nullIf(toString(properties.$mcp_vendor_client), ''''),"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cc0ead896dff0c4b0366f5040f2c67b3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cc0ead896dff0c4b0366f5040f2c67b3
+      - code: MCPA-API-F-000526
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/mcp_harness.py
+        symbol: <module>
+        lines: 1-41
+        claim_type: schema
+        claim: HogQL exposes canonical MCP harness classification as the virtual event property "$virt_mcp_harness".
+        quote: result as the `$virt_mcp_harness` event property, so SQL, docs and skills select that
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2dbf34583c1b9e831ca6faaa08fd7832
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2dbf34583c1b9e831ca6faaa08fd7832
+      - code: MCPA-API-F-000017
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/custom_harnesses.py
+        symbol: CUSTOM_HARNESS_RULES_CACHE_TTL_SECONDS
+        lines: 11-11
+        claim_type: limit
+        claim: Custom harness rules per team are cached for 5 minutes (300 seconds).
+        quote: CUSTOM_HARNESS_RULES_CACHE_TTL_SECONDS = 5 * 60
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5c14bcade2ee3d1304e91fb92ade6946
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5c14bcade2ee3d1304e91fb92ade6946
+      - code: MCPA-API-F-000020
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/custom_harnesses.py
+        symbol: RulePairs
+        lines: 13-13
+        claim_type: schema
+        claim: RulePairs type alias represents custom harness rules as a tuple of (name, pattern) string pairs.
+        quote: RulePairs = tuple[tuple[str, str], ...]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3db6f6c5acc505cf3ce0561ce68e7b49
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3db6f6c5acc505cf3ce0561ce68e7b49
+      - code: MCPA-API-F-000045
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: mcp_harness_virtual_field_expr
+        lines: 41-49
+        claim_type: schema
+        claim: >-
+          Computes the MCP harness virtual field only for events starting with `$mcp_` (returning `NULL` otherwise),
+          prepending team `custom_rules` ahead of built-in harness rules.
+        quote: 'def mcp_harness_virtual_field_expr(custom_rules: Sequence[contracts.CustomHarnessRule] = ()) -> ast.Expr:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2fb71fcd62e4a2664bf446949e5fc36a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2fb71fcd62e4a2664bf446949e5fc36a
+      - code: MCPA-API-F-000050
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/constants.py
+        symbol: MAX_CUSTOM_HARNESSES
+        lines: 4-4
+        claim_type: limit
+        claim: Teams are limited to a maximum of 20 custom harnesses (`MAX_CUSTOM_HARNESSES = 20`).
+        quote: MAX_CUSTOM_HARNESSES = 20
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-50cb1ede0b7797d80549a2714b3e5936
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-50cb1ede0b7797d80549a2714b3e5936
+      - code: MCPA-API-F-000062
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: CustomHarnessRule
+        lines: 20-25
+        claim_type: schema
+        claim: >-
+          CustomHarnessRule defines a team custom harness rule with string fields name and pattern (calls whose client
+          token contains pattern are labelled name).
+        quote: '    """A team''s own harness: calls whose client token contains `pattern` are labelled `name`."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b0523e8158eb093b885c6f41f0a2b955
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b0523e8158eb093b885c6f41f0a2b955
+      - code: MCPA-API-F-000127
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/base.py
+        symbol: display_person_properties
+        lines: 140-146
+        claim_type: schema
+        claim: >-
+          display_person_properties serializes only non-empty email and name fields as JSON, omitting blank values and
+          all other person.properties.
+        quote: 'return json.dumps({k: v for k, v in (("email", email), ("name", name)) if v})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f4bfd921471767e738564bd3131b5b02
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f4bfd921471767e738564bd3131b5b02
+      - code: MCPA-API-F-000128
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/base.py
+        symbol: EFFECTIVE_DESCRIPTION_SQL
+        lines: 46-50
+        claim_type: schema
+        claim: >-
+          EFFECTIVE_DESCRIPTION_SQL resolves tool descriptions from non-empty
+          properties.$mcp_exec_tool_call_description, falling back to properties.$mcp_tool_description only when the
+          effective tool name equals properties.$mcp_tool_name (otherwise NULL).
+        quote: '"coalesce(nullIf(toString(properties.$mcp_exec_tool_call_description), ''''), "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d65446b33484fc42fbcf7ab0d31543bd
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d65446b33484fc42fbcf7ab0d31543bd
+      - code: MCPA-API-F-000129
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/base.py
+        symbol: effective_tool_expr
+        lines: 86-95
+        claim_type: guard
+        claim: effective_tool_expr matches rows where EFFECTIVE_TOOL_SQL equals the bound tool constant.
+        quote: '"{EFFECTIVE_TOOL_SQL} = {tool}",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-39fde8b1312a84ebfd4e999e6324e2ed
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-39fde8b1312a84ebfd4e999e6324e2ed
+      - code: MCPA-API-F-000130
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/base.py
+        symbol: EFFECTIVE_TOOL_SQL
+        lines: 36-41
+        claim_type: schema
+        claim: >-
+          EFFECTIVE_TOOL_SQL resolves the effective tool name in order: non-empty properties.$mcp_exec_tool_call_name,
+          then properties.$mcp_exec_target_tool (excluding empty string and 'unrecognized') when
+          properties.$mcp_tool_name = 'exec' and properties.$mcp_exec_verb = 'call', else properties.$mcp_tool_name.
+        quote: if(properties.$mcp_tool_name = 'exec' AND properties.$mcp_exec_verb = 'call',
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-dd568dcce848feab6074a477762f54c4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-dd568dcce848feab6074a477762f54c4
+      - code: MCPA-API-F-000131
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/base.py
+        symbol: HarnessLabelQueryRunner
+        lines: 169-170
+        claim_type: wiring
+        claim: >-
+          HarnessLabelQueryRunner is the base AnalyticsQueryRunner for MCP Analytics queries whose results carry harness
+          labels derived from team custom harness rules.
+        quote: 'class HarnessLabelQueryRunner(AnalyticsQueryRunner[AR]):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a79b437c5e9e973e33bb570b794f8670
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a79b437c5e9e973e33bb570b794f8670
+      - code: MCPA-API-F-000132
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/base.py
+        symbol: HarnessLabelQueryRunner.get_cache_payload
+        lines: 172-177
+        claim_type: storage
+        claim: >-
+          Includes mcp_custom_harness_rules ([rule.name, rule.pattern]) in the query cache payload when custom harness
+          rules exist for the team.
+        quote: payload["mcp_custom_harness_rules"] = [[rule.name, rule.pattern] for rule in rules]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e483f96c83dc0b223f65fd4c4107d182
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e483f96c83dc0b223f65fd4c4107d182
+      - code: MCPA-API-F-000143
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/dashboard_query.py
+        symbol: ASYNC_EXECUTION_MODES
+        lines: 363-367
+        claim_type: fact
+        claim: >-
+          Dashboard queries treat RECENT_CACHE_CALCULATE_ASYNC_IF_STALE,
+          RECENT_CACHE_CALCULATE_ASYNC_IF_STALE_AND_BLOCKING_ON_MISS, and EXTENDED_CACHE_CALCULATE_ASYNC_IF_STALE as
+          async execution modes.
+        quote: '    ExecutionMode.RECENT_CACHE_CALCULATE_ASYNC_IF_STALE,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5dd49f3d5d6e9bcb85859a070a463efe
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5dd49f3d5d6e9bcb85859a070a463efe
+      - code: MCPA-API-F-000147
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/dashboard_query.py
+        symbol: COMPARISON_SECTIONS
+        lines: 359-359
+        claim_type: fact
+        claim: >-
+          Dashboard comparison sections are derived from HOGQL_SECTIONS entries that have spans_comparison_window
+          enabled.
+        quote: >-
+          COMPARISON_SECTIONS = frozenset(section for section, hogql in HOGQL_SECTIONS.items() if
+          hogql.spans_comparison_window)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8e0d513e3920da3223219ad74c9cd6bb
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8e0d513e3920da3223219ad74c9cd6bb
+      - code: MCPA-API-F-000150
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/dashboard_query.py
+        symbol: HARNESS_LABEL_SQL
+        lines: 269-269
+        claim_type: fact
+        claim: >-
+          HARNESS_LABEL_SQL resolves the harness label from properties.$virt_mcp_harness when a harness token is
+          present.
+        quote: HARNESS_LABEL_SQL = label_of(f"if({HARNESS_TOKEN_SQL} = '', '', toString(properties.$virt_mcp_harness))")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3eaa349b9d98d58fb6986f19c027eed7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3eaa349b9d98d58fb6986f19c027eed7
+      - code: MCPA-API-F-000155
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/dashboard_query.py
+        symbol: LAB_PATTERNS
+        lines: 73-76
+        claim_type: storage
+        claim: Loads AI lab classification regex patterns from shared/ai_labs.json as (lab, pattern) tuples.
+        quote: for entry in json.loads((Path(__file__).parents[2] / "shared" / "ai_labs.json").read_text())
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ff53ada6dd7c6d44a400e47eea6f018f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ff53ada6dd7c6d44a400e47eea6f018f
+      - code: MCPA-API-F-000158
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/dashboard_query.py
+        symbol: LEAN_DATABASE_FLAG
+        lines: 350-350
+        claim_type: control
+        claim: >-
+          Feature flag 'mcp-analytics-dashboard-lean-database' gates lean database construction for single-section MCP
+          dashboard queries.
+        quote: LEAN_DATABASE_FLAG = "mcp-analytics-dashboard-lean-database"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-aaf648aefce33ad73aa67a040ea3cd56
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-aaf648aefce33ad73aa67a040ea3cd56
+      - code: MCPA-API-F-000159
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/dashboard_query.py
+        symbol: MCPDashboardQueryRunner
+        lines: 388-680
+        claim_type: error
+        claim: >-
+          MCPDashboardQueryRunner.to_query raises NotImplementedError("The dashboard is many queries, not one.") because
+          each section executes as a separate query.
+        quote: '        raise NotImplementedError("The dashboard is many queries, not one.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-212a45f123b9bb63c52b5906d0c83445
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-212a45f123b9bb63c52b5906d0c83445
+      - code: MCPA-API-F-000160
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/dashboard_query.py
+        symbol: MCPDashboardQueryRunner
+        lines: 388-680
+        claim_type: fact
+        claim: >-
+          MCPDashboardQueryRunner deduplicates requested sections and runs multi-section requests concurrently as
+          independent one-section queries so one failing section does not fail the rest.
+        quote: '    single flight, failure breaker and concurrency slots, and a section that fails leaves the others intact.'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-212a45f123b9bb63c52b5906d0c83445
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-212a45f123b9bb63c52b5906d0c83445
+      - code: MCPA-API-F-000161
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/dashboard_query.py
+        symbol: MCPDashboardQueryRunner
+        lines: 388-680
+        claim_type: port
+        claim: MCPDashboardQueryRunner enforces access via validate_mcp_analytics_access(self.team, user).
+        quote: '        return validate_mcp_analytics_access(self.team, user)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-212a45f123b9bb63c52b5906d0c83445
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-212a45f123b9bb63c52b5906d0c83445
+      - code: MCPA-API-F-000162
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/dashboard_query.py
+        symbol: MCPDashboardQueryRunner._calculate
+        lines: 576-592
+        claim_type: branch
+        claim: >-
+          When running in batch mode (`_is_batch`), `MCPDashboardQueryRunner._calculate` executes all requested sections
+          with `ExecutionMode.RECENT_CACHE_CALCULATE_BLOCKING_IF_STALE` and `cache_age_seconds=None`, returning
+          `MCPDashboardQueryResponse` keyed by `section.value`.
+        quote: runs = self._run_sections(ExecutionMode.RECENT_CACHE_CALCULATE_BLOCKING_IF_STALE, cache_age_seconds=None)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f19a637e123290f62a312cf3ea5c2418
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f19a637e123290f62a312cf3ea5c2418
+      - code: MCPA-API-F-000163
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/dashboard_query.py
+        symbol: MCPDashboardQueryRunner._calculate
+        lines: 576-592
+        claim_type: port
+        claim: >-
+          In single-section mode, `MCPDashboardQueryRunner._calculate` tags the query with
+          `product=Product.MCP_ANALYTICS`, `feature=Feature.QUERY`, `team_id=self.team.id`, and
+          `name=f"mcp_dashboard_{section.value}"` and returns `MCPDashboardSectionResult(results=rows)`.
+        quote: name=f"mcp_dashboard_{section.value}",
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f19a637e123290f62a312cf3ea5c2418
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f19a637e123290f62a312cf3ea5c2418
+      - code: MCPA-API-F-000164
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/dashboard_query.py
+        symbol: MCPDashboardQueryRunner._create_database
+        lines: 430-439
+        claim_type: branch
+        claim: >-
+          When _lean_database is enabled, MCPDashboardQueryRunner builds the Database via
+          Database.create_for_posthog_tables with the team's group types and mcp_custom_harness_rules.
+        quote: '        return Database.create_for_posthog_tables('
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f041e4d47aadbeb2a58241b6d5be8255
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f041e4d47aadbeb2a58241b6d5be8255
+      - code: MCPA-API-F-000166
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/dashboard_query.py
+        symbol: MCPDashboardQueryRunner._hogql_rows
+        lines: 705-742
+        claim_type: branch
+        claim: >-
+          When `hogql.spans_comparison_window` is true, HogQL dashboard sections expand `dateRange` to start at
+          `self.query.comparison.dateFrom` through `self.query.dateRange.date_to`.
+        quote: DateRange(date_from=self.query.comparison.dateFrom, date_to=self.query.dateRange.date_to)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-839ca688a3fe48bdaef880177a389fe2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-839ca688a3fe48bdaef880177a389fe2
+      - code: MCPA-API-F-000167
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/dashboard_query.py
+        symbol: MCPDashboardQueryRunner._hogql_rows
+        lines: 705-742
+        claim_type: error
+        claim: HogQL dashboard sections raise `QueryError(response.error)` when `execute_hogql_query` returns an error.
+        quote: raise QueryError(response.error)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-839ca688a3fe48bdaef880177a389fe2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-839ca688a3fe48bdaef880177a389fe2
+  - key: rest-api-endpoints
+    title: REST API Endpoints & Filtering
+    kind: action
+    status: stable
+    prereqs:
+      - onboarding-and-setup-wizard
+      - server-sdk-instrumentation
+    summary: >-
+      Project-scoped MCP Analytics REST endpoints for sessions, activity, feedback, and missing-capability submissions,
+      including JSON property filters, filter_test_accounts, date_from fallback, and limit-offset pagination.
+    procedures:
+      - code: MCPA-API-PR-27
+        id: api-query-sessions-and-tool-calls
+        surface: api
+        surface_code: API
+        goal: List and filter MCP sessions and session tool calls via the project-scoped REST API.
+        entry: MCPSessionViewSet.list (operation_id="mcp_analytics_sessions_list") and GET sessions/{id}/tool_calls
+        steps:
+          - text: >-
+              Call the sessions list endpoint (`operation_id="mcp_analytics_sessions_list"`) with pagination and query
+              parameters `limit`, `offset`, `search` (default `""`), `order_by` (default `""`), `has_errors` (nullable
+              boolean filtering `$mcp_is_error`, default `None`), and `feedback_only` (default `False`).
+            facts:
+              - MCPA-API-F-000679
+              - MCPA-API-F-000041
+              - MCPA-API-F-000602
+              - MCPA-API-F-000506
+          - text: >-
+              Pass `date_from` and `date_to` as relative PostHog date strings (such as `"-7d"`) or ISO timestamps; if
+              `date_from` is omitted or unparseable, `LenientDateTimeField` returns `None` instead of HTTP 400 and falls
+              back to `-7d` (`DEFAULT_SESSIONS_DATE_FROM`).
+            facts:
+              - MCPA-API-F-000492
+              - MCPA-API-F-000505
+              - MCPA-API-F-000549
+          - text: >-
+              Filter events using `properties` (default `""`) and set `filter_test_accounts=True` (default `False`) to
+              append `team.test_account_filters` on top of the property filters.
+            facts:
+              - MCPA-API-F-000548
+              - MCPA-API-F-000139
+              - MCPA-API-F-000516
+          - text: >-
+              Fetch paginated tool calls for a specific session via `GET sessions/{id}/tool_calls` using `limit`,
+              `offset`, `date_from` (7-day lookback fallback), `date_to` (unbounded when omitted or unparseable),
+              `properties`, and `filter_test_accounts`.
+            facts:
+              - MCPA-API-F-000680
+              - MCPA-API-F-000043
+              - MCPA-API-F-000606
+              - MCPA-API-F-000510
+        facts:
+          - MCPA-API-F-000679
+          - MCPA-API-F-000041
+          - MCPA-API-F-000602
+          - MCPA-API-F-000506
+          - MCPA-API-F-000492
+          - MCPA-API-F-000505
+          - MCPA-API-F-000549
+          - MCPA-API-F-000548
+          - MCPA-API-F-000139
+          - MCPA-API-F-000516
+          - MCPA-API-F-000680
+          - MCPA-API-F-000043
+          - MCPA-API-F-000606
+          - MCPA-API-F-000510
+      - code: MCPA-API-PR-28
+        id: api-submit-missing-capabilities-and-intent
+        surface: api
+        surface_code: API
+        goal: >-
+          Submit missing-capability reports and generate or read restricted session intent and wrapped data via the REST
+          API.
+        entry: MCPMissingCapabilityViewSet (missing_capabilities route) and generate_session_intent
+        steps:
+          - text: >-
+              POST to the `missing_capabilities` route (`MCPMissingCapabilityViewSet`, basename
+              `mcp-analytics-missing-capability`) to emit a missing-capability event attributed to
+              `request.user.distinct_id` or fallback `mcp-missing-capability-<team.id>`, with report text extracted from
+              `properties['$mcp_intent']`.
+            facts:
+              - MCPA-API-F-000647
+              - MCPA-API-F-000665
+              - MCPA-API-F-000221
+          - text: >-
+              Use `generate_session_intent` (with an optional `date_from` bound) to generate or return a cached summary
+              persisted to `MCPSession.intent`, noting that `$mcp_intent` is access-controlled and
+              `get_fresh_wrapped(team, user)` returns `None` if any `WRAPPED_SOURCE_PROPERTIES` property is restricted.
+            facts:
+              - MCPA-API-F-000033
+              - MCPA-API-F-000504
+              - MCPA-API-F-000772
+              - MCPA-API-F-000774
+        facts:
+          - MCPA-API-F-000647
+          - MCPA-API-F-000665
+          - MCPA-API-F-000221
+          - MCPA-API-F-000033
+          - MCPA-API-F-000504
+          - MCPA-API-F-000772
+          - MCPA-API-F-000774
+      - code: MCPA-PY-PR-17
+        id: py-configure-options-and-feedback-sentiment
+        surface: sdk:python
+        surface_code: PY
+        goal: Configure Python SDK analytics defaults and validate feedback sentiment values before events reach the API.
+        entry: posthog.mcp.MCPAnalyticsOptions and FeedbackSentiment
+        steps:
+          - text: >-
+              Initialize `MCPAnalyticsOptions`, which enables intent capture, `capture_model`, `enable_conversation_id`,
+              MCP exception capture, and `$mcp_initialize` by default.
+            facts:
+              - MCPA-PY-F-000363
+          - text: >-
+              Restrict feedback `sentiment` values to `"positive"`, `"neutral"`, `"negative"`, or `"mixed"` as enforced
+              by `FeedbackSentiment` and `_SENTIMENTS`.
+            facts:
+              - MCPA-PY-F-000303
+              - MCPA-PY-F-000431
+        facts:
+          - MCPA-PY-F-000363
+          - MCPA-PY-F-000303
+          - MCPA-PY-F-000431
+      - code: MCPA-GO-PR-23
+        id: go-sanitize-json-and-structured-ids
+        surface: sdk:go
+        surface_code: GO
+        goal: Sanitize JSON string literals and structured IDs in the Go SDK before sending MCP analytics payloads.
+        entry: posthogmcp/sanitize.go (jsonStringValue and mayStartStructuredID)
+        steps:
+          - text: >-
+              Scan JSON-quoted string literals (including unclosed strings terminating at end-of-line) with
+              `jsonStringValue` and limit structured ID scanning to positions starting with a hex digit, `':'`, `'+'`,
+              or `'('` via `mayStartStructuredID`.
+            facts:
+              - MCPA-GO-F-000159
+              - MCPA-GO-F-000166
+        facts:
+          - MCPA-GO-F-000159
+          - MCPA-GO-F-000166
+    unsupported_surfaces: []
+    refs:
+      - code: MCPA-API-F-000033
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: generate_session_intent
+        lines: 187-195
+        claim_type: storage
+        claim: >-
+          generate_session_intent generates or returns a cached intent summary for an MCP session, persisting it to
+          MCPSession.intent with an optional date_from bound.
+        quote: Shared entry point for the UI's on-demand button and any future caller
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d00a4c0cf7feda6b9cc21e8c1000760c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d00a4c0cf7feda6b9cc21e8c1000760c
+      - code: MCPA-PY-F-000363
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/README.md
+        symbol: <release_manifest>
+        lines: 1-552
+        claim_type: default
+        claim: >-
+          MCPAnalyticsOptions enables intent capture, model capture (capture_model), conversation correlation
+          (enable_conversation_id), MCP exception capture, and $mcp_initialize by default, while missing-capability
+          reporting and feedback collection (collect_feedback) default to off.
+        quote: Intent, model capture, conversation correlation, MCP exception capture, and `$mcp_initialize`
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-a79efaf2f36030242e88e3dff11d4946
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-a79efaf2f36030242e88e3dff11d4946
+      - code: MCPA-API-F-000041
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: list_mcp_sessions
+        lines: 133-160
+        claim_type: default
+        claim: >-
+          list_mcp_sessions defaults search="", order_by="", date_from=None, date_to=None, has_errors=None,
+          feedback_only=False, properties=None, filter_test_accounts=False, and user=None.
+        quote: '    feedback_only: bool = False,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e30136a6b4ea62a0edcd07cbfde3076d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e30136a6b4ea62a0edcd07cbfde3076d
+      - code: MCPA-API-F-000043
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: list_mcp_tool_calls
+        lines: 163-184
+        claim_type: input
+        claim: >-
+          Lists paginated MCP tool calls for a `session_id` using `limit`, `offset`, optional `date_from`/`date_to`,
+          `properties`, `filter_test_accounts` (default `False`), and `user`.
+        quote: def list_mcp_tool_calls(
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9126484113bb30b63a48e204826670ae
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9126484113bb30b63a48e204826670ae
+      - code: MCPA-API-F-000139
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/base.py
+        symbol: shared_filter_exprs
+        lines: 106-127
+        claim_type: branch
+        claim: >-
+          When filter_test_accounts is truthy, shared_filter_exprs appends team.test_account_filters to the query
+          property filters.
+        quote: 'if filter_test_accounts:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4e53af9dde5a12fc68d8a1d7499a57f5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4e53af9dde5a12fc68d8a1d7499a57f5
+      - code: MCPA-API-F-000221
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/missing_capabilities.py
+        symbol: _REPORT_TEXT
+        lines: 52-52
+        claim_type: schema
+        claim: >-
+          Missing-capability report text is extracted from `properties['$mcp_intent']` using
+          `JSONExtractString(properties, '$mcp_intent')`.
+        quote: _REPORT_TEXT = "JSONExtractString(properties, '$mcp_intent')"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-642c47a2f0f04da82f37d70a80888602
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-642c47a2f0f04da82f37d70a80888602
+      - code: MCPA-API-F-000492
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/logic.py
+        symbol: DEFAULT_SESSIONS_DATE_FROM
+        lines: 130-130
+        claim_type: default
+        claim: Session queries default date_from to "-7d" when omitted.
+        quote: DEFAULT_SESSIONS_DATE_FROM = "-7d"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bc85b4e539a57592465edb09686295dd
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bc85b4e539a57592465edb09686295dd
+      - code: MCPA-API-F-000504
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/logic.py
+        symbol: INTENT_TEXT_PROPERTIES
+        lines: 1236-1236
+        claim_type: guard
+        claim: Property-level access control treats "$mcp_intent" as the restricted intent text property.
+        quote: INTENT_TEXT_PROPERTIES = frozenset({"$mcp_intent"})
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-516a47f02d70a53f687b297a23b357a8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-516a47f02d70a53f687b297a23b357a8
+      - code: MCPA-API-F-000505
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/logic.py
+        symbol: list_mcp_sessions
+        lines: 315-398
+        claim_type: default
+        claim: >-
+          list_mcp_sessions accepts PostHog date strings (relative like -7d or absolute ISO timestamps) for date_from
+          and date_to, defaulting date_from to DEFAULT_SESSIONS_DATE_FROM when omitted.
+        quote: '    effective_date_from = date_from or DEFAULT_SESSIONS_DATE_FROM'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c1484f3e44786267788c04ce248fc260
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c1484f3e44786267788c04ce248fc260
+      - code: MCPA-API-F-000506
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/logic.py
+        symbol: list_mcp_sessions
+        lines: 315-398
+        claim_type: fact
+        claim: >-
+          list_mcp_sessions aggregates $mcp_tool_call events per $session_id for a team into contracts.MCPSessionsPage,
+          accepting limit, offset, search="", order_by="", date_from=None, date_to=None, has_errors=None,
+          feedback_only=False, properties=None, filter_test_accounts=False, and user=None.
+        quote: def list_mcp_sessions(
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c1484f3e44786267788c04ce248fc260
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c1484f3e44786267788c04ce248fc260
+      - code: MCPA-API-F-000510
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/logic.py
+        symbol: list_mcp_tool_calls
+        lines: 1099-1178
+        claim_type: port
+        claim: >-
+          list_mcp_tool_calls executes a HogQL query tagged with product MCP_ANALYTICS, feature QUERY, and name
+          "mcp_analytics_sessions_tool_calls" for MCP_TOOL_CALL_EVENT filtered by session_id, date_from (defaulting to
+          SESSION_EVENTS_LOOKBACK), optional date_to, shared properties, and filter_test_accounts.
+        quote: >-
+          product=Product.MCP_ANALYTICS, feature=Feature.QUERY, team_id=team.id,
+          name="mcp_analytics_sessions_tool_calls"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c6d55682b38474564c55136809fa244c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c6d55682b38474564c55136809fa244c
+      - code: MCPA-API-F-000516
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/logic.py
+        symbol: shared_filters_expr
+        lines: 92-103
+        claim_type: default
+        claim: >-
+          Combines shared property filters and filter_test_accounts into a single HogQL And expression, defaulting to
+          Constant(value=True) when no filters are selected.
+        quote: '    return ast.And(exprs=exprs) if exprs else ast.Constant(value=True)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0f40b82f3421db9dab4e4bc97b83666b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0f40b82f3421db9dab4e4bc97b83666b
+      - code: MCPA-API-F-000548
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/serializers.py
+        symbol: FILTER_TEST_ACCOUNTS_HELP_TEXT
+        lines: 42-45
+        claim_type: input
+        claim: >-
+          The filter_test_accounts parameter applies the project's test_account_filters setting on top of the properties
+          filter.
+        quote: '"Whether to also apply the project''s internal and test user filters (its test_account_filters "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7bbf67763305dbd11c4ae397230741d5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7bbf67763305dbd11c4ae397230741d5
+      - code: MCPA-API-F-000549
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/serializers.py
+        symbol: LenientDateTimeField
+        lines: 332-344
+        claim_type: error
+        claim: >-
+          LenientDateTimeField catches serializers.ValidationError and returns None so an unparseable date_from falls
+          back to the default lookback instead of returning HTTP 400, while keeping the OpenAPI date-time type.
+        quote: '        except serializers.ValidationError:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-988c9c9afe6d55156350a0640ce921d5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-988c9c9afe6d55156350a0640ce921d5
+      - code: MCPA-API-F-000602
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/serializers.py
+        symbol: MCPSessionListQuerySerializer
+        lines: 256-329
+        claim_type: input
+        claim: >-
+          MCPSessionListQuerySerializer accepts has_errors (nullable boolean, default None, filtering on $mcp_is_error),
+          feedback_only (boolean, default False), properties (default ""), and filter_test_accounts (boolean, default
+          False).
+        quote: '            "Filter by session outcome. true keeps sessions with at least one errored tool call "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8ea5179ebe5a83de711abcb2d249602c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8ea5179ebe5a83de711abcb2d249602c
+      - code: MCPA-API-F-000606
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/serializers.py
+        symbol: MCPSessionToolCallsQuerySerializer
+        lines: 347-392
+        claim_type: input
+        claim: >-
+          MCPSessionToolCallsQuerySerializer accepts date_from (defaults to a 7-day lookback when omitted or
+          unparseable) and date_to (unbounded when omitted or unparseable), plus properties (default "") and
+          filter_test_accounts (default False).
+        quote: '            "older sessions resolve. Defaults to a 7-day lookback when omitted or unparseable."'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1187e6709aae17aab30694120e6d7344
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1187e6709aae17aab30694120e6d7344
+      - code: MCPA-API-F-000647
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/urls.py
+        symbol: <module>
+        lines: 1-20
+        claim_type: port
+        claim: >-
+          Registers `missing_capabilities` HTTP routes to `MCPMissingCapabilityViewSet` with basename
+          `mcp-analytics-missing-capability`.
+        quote: >-
+          router.register(r"missing_capabilities", MCPMissingCapabilityViewSet,
+          basename="mcp-analytics-missing-capability")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4651650f666c1095acdf6c127afecf87
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4651650f666c1095acdf6c127afecf87
+      - code: MCPA-API-F-000665
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/views.py
+        symbol: MCPMissingCapabilityViewSet
+        lines: 407-410
+        claim_type: port
+        claim: >-
+          On submission creation, emits a missing capability event via api.capture_missing_capability_event using
+          request.user.distinct_id or fallback mcp-missing-capability-<team.id>.
+        quote: distinct_id = str(getattr(request.user, "distinct_id", "") or f"mcp-missing-capability-{self.team.id}")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ce76892cd922be9c7c5ca7895d85d826
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ce76892cd922be9c7c5ca7895d85d826
+      - code: MCPA-API-F-000679
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/views.py
+        symbol: MCPSessionViewSet.list
+        lines: 204-231
+        claim_type: port
+        claim: >-
+          MCPSessionViewSet.list (`operation_id="mcp_analytics_sessions_list"`) accepts `limit`, `offset`, `search`,
+          `order_by`, `date_from`, `date_to`, `has_errors`, `feedback_only`, `properties`, and `filter_test_accounts`
+          query parameters and returns paginated `MCPSessionSerializer` items.
+        quote: '        operation_id="mcp_analytics_sessions_list",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e1ab778360045ab4b47e1eaa12ab8fbf
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e1ab778360045ab4b47e1eaa12ab8fbf
+      - code: MCPA-API-F-000680
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/views.py
+        symbol: MCPSessionViewSet.tool_calls
+        lines: 233-256
+        claim_type: input
+        claim: >-
+          GET sessions/{id}/tool_calls accepts limit, offset, date_from, date_to, properties, and filter_test_accounts
+          query parameters.
+        quote: '    def tool_calls(self, request: ValidatedRequest, pk: str | None = None, *args: Any, **kwargs: Any) -> Response:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c036bce04fa4b1020363602525780303
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c036bce04fa4b1020363602525780303
+      - code: MCPA-API-F-000772
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/wrapped/read.py
+        symbol: <module>
+        lines: 1-15
+        claim_type: wiring
+        claim: >-
+          MCP Wrapped snapshot reading uses WrappedSnapshot, MCPAnalyticsWrapped, SCHEMA_VERSION, and access-control
+          property restriction helpers.
+        quote: from products.mcp_analytics.backend.facade.contracts import WrappedSnapshot
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-28ed4d2296a68c88bceea2d7586d3025
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-28ed4d2296a68c88bceea2d7586d3025
+      - code: MCPA-API-F-000774
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/wrapped/read.py
+        symbol: get_fresh_wrapped
+        lines: 41-69
+        claim_type: guard
+        claim: >-
+          get_fresh_wrapped(team, user) checks event property restrictions for both team.pk and team.parent_team_id or
+          team.pk and returns None if any property in WRAPPED_SOURCE_PROPERTIES is restricted.
+        quote: '        if WRAPPED_SOURCE_PROPERTIES & restricted:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-943e1872f4e73c12db9f6591a2c8f950
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-943e1872f4e73c12db9f6591a2c8f950
+      - code: MCPA-GO-F-000159
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: jsonStringValue
+        lines: 22-22
+        claim_type: schema
+        claim: jsonStringValue matches JSON-quoted string literals, including unclosed strings terminating at end-of-line.
+        quote: "\tjsonStringValue = `\"(?:[^\"\\\\\\n]|\\\\.)*(?:\"|\\\\?(?m:$))`"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-7be419e2a44d1d318d7b4e70da3632ca
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-7be419e2a44d1d318d7b4e70da3632ca
+      - code: MCPA-GO-F-000166
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: mayStartStructuredID
+        lines: 336-338
+        claim_type: guard
+        claim: >-
+          mayStartStructuredID restricts structured ID scanning to positions starting with a hex digit, ':', '+', or
+          '('.
+        quote: "\treturn isHexDigit(c) || c == ':' || c == '+' || c == '('"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-a3a8f16b3395c515ec5b46e28431b4f6
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-a3a8f16b3395c515ec5b46e28431b4f6
+      - code: MCPA-PY-F-000303
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/feedback.py
+        symbol: _SENTIMENTS
+        lines: 25-25
+        claim_type: schema
+        claim: Restricts `sentiment` to `"positive"`, `"neutral"`, `"negative"`, or `"mixed"`.
+        quote: _SENTIMENTS = ("positive", "neutral", "negative", "mixed")
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-74cf86806df7b27817cc4a82d877d807
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-74cf86806df7b27817cc4a82d877d807
+      - code: MCPA-PY-F-000431
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/types.py
+        symbol: FeedbackSentiment
+        lines: 118-118
+        claim_type: schema
+        claim: >-
+          FeedbackSentiment restricts feedback sentiment values to `"positive"`, `"neutral"`, `"negative"`, or
+          `"mixed"`.
+        quote: FeedbackSentiment = Literal["positive", "neutral", "negative", "mixed"]
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-fcc53257832209e8efec63831cbfffea
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-fcc53257832209e8efec63831cbfffea
+  - key: posthog-mcp-analytics-tools
+    title: PostHog MCP Server Tools
+    kind: action
+    status: stable
+    prereqs:
+      - onboarding-and-setup-wizard
+      - intent-clustering-and-routing
+    summary: >-
+      Querying MCP Analytics and triggering asynchronous intent cluster recomputation through PostHog's own MCP server
+      tools, including required scopes, AI consent, feature flags, and status polling.
+    procedures:
+      - code: MCPA-UI-PR-17
+        id: ui-manage-intent-clustering
+        surface: ui
+        surface_code: UI
+        goal: View intent cluster snapshots and trigger cluster recomputation in the PostHog web app.
+        entry: Route /mcp-analytics/intent-clustering (MCPAnalytics scene mcpAnalyticsIntentClustering)
+        steps:
+          - text: Navigate to /mcp-analytics/intent-clustering to open the MCPAnalytics intent clustering scene.
+            facts:
+              - MCPA-UI-F-001806
+          - text: >-
+              Use the clustering view (backed by mcpClusteringLogic) to load the latest intent cluster snapshot and
+              trigger cluster recomputation.
+            facts:
+              - MCPA-UI-F-000085
+        facts:
+          - MCPA-UI-F-001806
+          - MCPA-UI-F-000085
+      - code: MCPA-API-PR-29
+        id: api-recompute-intent-clusters
+        surface: api
+        surface_code: API
+        goal: Trigger an asynchronous intent cluster snapshot recomputation via the REST API.
+        entry: 'POST intent_clusters/recompute (operation_id: mcp_analytics_intent_clusters_recompute)'
+        steps:
+          - text: >-
+              Ensure the MCP_ANALYTICS_INTENT_ROUTING_FEATURE_FLAG feature flag is enabled and authenticate with
+              mcp_analytics write scope, then send POST intent_clusters/recompute to trigger async recomputation and
+              receive HTTP 202 with the current snapshot.
+            facts:
+              - MCPA-API-F-000661
+              - MCPA-API-F-000664
+          - text: >-
+              The endpoint dispatches an ad-hoc Temporal workflow ({CHILD_WORKFLOW_ID_PREFIX}-{team.id}-adhoc) on
+              settings.MCPA_TASK_QUEUE with IntentClusteringWorkflowInputs(team_id, user_id) and sets
+              MCPIntentClusterSnapshot.status to COMPUTING (skipping duplicates if a fresh COMPUTING run is active, or
+              setting status to ERROR on dispatch failure).
+            facts:
+              - MCPA-API-F-000046
+              - MCPA-API-F-000047
+              - MCPA-API-F-000048
+          - text: >-
+              During recomputation, clustering defaults to a 7-day lookback window (DEFAULT_LOOKBACK_DAYS), top 5000
+              intents (DEFAULT_TOP_N_INTENTS), 0.4 distance threshold (DEFAULT_DISTANCE_THRESHOLD),
+              100,000,000-character corpus limit (MAX_CORPUS_TEXT_CHARS), and embedding concurrency of 20
+              (EMBED_CONCURRENCY) with the 'User intent: ' prefix.
+            facts:
+              - MCPA-API-F-000378
+              - MCPA-API-F-000379
+              - MCPA-API-F-000380
+              - MCPA-API-F-000382
+              - MCPA-API-F-000386
+              - MCPA-API-F-000406
+          - text: >-
+              Over-capped tools are deterministically down-sampled via even stride, failed embeddings are excluded and
+              logged under mcpa.intent_clustering.embedding_failures, and empty tool lists skip description queries.
+            facts:
+              - MCPA-API-F-000364
+              - MCPA-API-F-000383
+              - MCPA-API-F-000393
+        facts:
+          - MCPA-API-F-000661
+          - MCPA-API-F-000664
+          - MCPA-API-F-000046
+          - MCPA-API-F-000047
+          - MCPA-API-F-000048
+          - MCPA-API-F-000378
+          - MCPA-API-F-000379
+          - MCPA-API-F-000380
+          - MCPA-API-F-000382
+          - MCPA-API-F-000386
+          - MCPA-API-F-000406
+          - MCPA-API-F-000364
+          - MCPA-API-F-000383
+          - MCPA-API-F-000393
+      - code: MCPA-API-PR-30
+        id: api-retrieve-intent-clusters
+        surface: api
+        surface_code: API
+        goal: Poll intent cluster computation status and retrieve cluster snapshot results via the REST API.
+        entry: 'GET intent_clusters (operation_id: mcp_analytics_intent_clusters_retrieve)'
+        steps:
+          - text: >-
+              Ensure MCP_ANALYTICS_INTENT_ROUTING_FEATURE_FLAG is enabled and authenticate with mcp_analytics read
+              scope, then call GET intent_clusters to retrieve the latest IntentClusterSnapshot (or an empty IDLE
+              snapshot if no run has occurred).
+            facts:
+              - MCPA-API-F-000661
+              - MCPA-API-F-000663
+          - text: >-
+              Poll status, error_message, last_computed_at, last_computed_by_email, and computed_with on
+              IntentClusterSnapshot to track async completion and inspect CorpusStats coverage fields (total_calls,
+              attributed_calls, imputed_calls, kept_calls).
+            facts:
+              - MCPA-API-F-000068
+              - MCPA-API-F-000362
+              - MCPA-API-F-000377
+          - text: >-
+              Read cluster outputs from clusters (capped at MAX_SNAPSHOT_CLUSTERS = 100), tools (sorted by (-call_count,
+              tool) and capped at max_tools), tool_overlaps, long_tail, and recurring.
+            facts:
+              - MCPA-API-F-000002
+              - MCPA-API-F-000069
+              - MCPA-API-F-000374
+          - text: >-
+              Inspect each IntentCluster's journey (paths capped at MAX_JOURNEY_PATHS_PER_CLUSTER with leak set to the
+              highest-ranked non-"completed" path or None), switches, and self_retries, noting that pre-v2
+              IntentClusterSnapshotMeta coverage fields default to None.
+            facts:
+              - MCPA-API-F-000063
+              - MCPA-API-F-000066
+              - MCPA-API-F-000070
+              - MCPA-API-F-000368
+        facts:
+          - MCPA-API-F-000661
+          - MCPA-API-F-000663
+          - MCPA-API-F-000068
+          - MCPA-API-F-000362
+          - MCPA-API-F-000377
+          - MCPA-API-F-000002
+          - MCPA-API-F-000069
+          - MCPA-API-F-000374
+          - MCPA-API-F-000063
+          - MCPA-API-F-000066
+          - MCPA-API-F-000070
+          - MCPA-API-F-000368
+      - code: MCPA-MCP-PR-03
+        id: mcp-generate-session-intent
+        surface: mcp
+        surface_code: MCP
+        goal: Generate session intent using PostHog's MCP server tool.
+        entry: MCP tool mcp-analytics-sessions-generate-intent
+        steps:
+          - text: >-
+              Grant the mcp_analytics:write scope and AI consent (requires_ai_consent: true), then invoke the idempotent
+              mcp-analytics-sessions-generate-intent tool.
+            facts:
+              - MCPA-MCP-F-000001
+        facts:
+          - MCPA-MCP-F-000001
+    unsupported_surfaces: []
+    refs:
+      - code: MCPA-API-F-000661
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/views.py
+        symbol: MCPIntentClusterViewSet
+        lines: 346-359
+        claim_type: guard
+        claim: >-
+          MCPIntentClusterViewSet requires the MCP_ANALYTICS_INTENT_ROUTING_FEATURE_FLAG feature flag via
+          PostHogFeatureFlagPermission and enforces mcp_analytics read scope on list/retrieve and write scope on
+          recompute.
+        quote: posthog_feature_flag = contracts.MCP_ANALYTICS_INTENT_ROUTING_FEATURE_FLAG
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-30ce8bda5381d2012a0251d71440a82e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-30ce8bda5381d2012a0251d71440a82e
+      - code: MCPA-API-F-000663
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/views.py
+        symbol: MCPIntentClusterViewSet.list
+        lines: 361-388
+        claim_type: port
+        claim: >-
+          GET intent_clusters (operation_id mcp_analytics_intent_clusters_retrieve) returns the most recent intent
+          cluster snapshot for the current project, or an empty IDLE snapshot if no clustering run has occurred.
+        quote: '            "Return the most recent intent cluster snapshot for the current project. "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-801db0143443f0c85958d14dbaee61a2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-801db0143443f0c85958d14dbaee61a2
+      - code: MCPA-API-F-000664
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/views.py
+        symbol: MCPIntentClusterViewSet.recompute
+        lines: 390-404
+        claim_type: port
+        claim: >-
+          POST intent_clusters/recompute (operation_id mcp_analytics_intent_clusters_recompute) triggers an asynchronous
+          background recompute of the intent cluster snapshot and returns HTTP 202 with the current snapshot.
+        quote: '    @action(detail=False, methods=["post"], url_path="recompute")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ef76cf69bb44a83b70eab9c6dec213fa
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ef76cf69bb44a83b70eab9c6dec213fa
+      - code: MCPA-MCP-F-000001
+        surface: MCP
+        repo: posthog
+        path: products/mcp_analytics/mcp/tools.yaml
+        symbol: mcp-analytics-sessions-generate-intent
+        lines: 46-60
+        claim_type: port
+        claim: >-
+          MCP tool mcp-analytics-sessions-generate-intent is idempotent and requires scope mcp_analytics:write and AI
+          consent (requires_ai_consent: true).
+        quote: 'mcp-analytics-sessions-generate-intent:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-48e0bfc98603263af083f0e43d41ca92
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-48e0bfc98603263af083f0e43d41ca92
+      - code: MCPA-UI-F-000085
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/frontend/clustering/mcpClusteringLogic.ts
+        symbol: <module>
+        lines: 1-193
+        claim_type: port
+        claim: >-
+          The clustering UI logic retrieves intent cluster snapshots and triggers cluster recomputation via generated
+          API endpoints.
+        quote: import { mcpAnalyticsIntentClustersRecompute, mcpAnalyticsIntentClustersRetrieve } from '../generated/api'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-126b9d91b17aa89916daf7fab21e8bf1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-126b9d91b17aa89916daf7fab21e8bf1
+      - code: MCPA-UI-F-001806
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/manifest.tsx
+        symbol: manifest
+        lines: 15-111
+        claim_type: port
+        claim: UI route /mcp-analytics/intent-clustering renders the MCPAnalytics scene (mcpAnalyticsIntentClustering).
+        quote: '        ''/mcp-analytics/intent-clustering'': [''MCPAnalytics'', ''mcpAnalyticsIntentClustering''],'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-531037e745067295c34a4777bcec46ec
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-531037e745067295c34a4777bcec46ec
+      - code: MCPA-API-F-000002
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/constants.py
+        symbol: MAX_SNAPSHOT_CLUSTERS
+        lines: 15-15
+        claim_type: limit
+        claim: Intent cluster snapshots are capped at 100 clusters (MAX_SNAPSHOT_CLUSTERS = 100).
+        quote: MAX_SNAPSHOT_CLUSTERS = 100
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-72aaa8706acaf2c763d4e46d40bf13c0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-72aaa8706acaf2c763d4e46d40bf13c0
+      - code: MCPA-API-F-000046
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: trigger_intent_cluster_recompute
+        lines: 235-328
+        claim_type: control
+        claim: >-
+          Dispatches an ad-hoc Temporal intent clustering workflow (`{CHILD_WORKFLOW_ID_PREFIX}-{team.id}-adhoc`) and
+          sets `MCPIntentClusterSnapshot.status` to `COMPUTING`, skipping duplicate runs when a fresh `COMPUTING` run is
+          active or `WorkflowAlreadyStartedError` is raised.
+        quote: '    workflow_id = f"{CHILD_WORKFLOW_ID_PREFIX}-{team.id}-adhoc"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c91be951b3786247c3dffd01487db76b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c91be951b3786247c3dffd01487db76b
+      - code: MCPA-API-F-000047
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: trigger_intent_cluster_recompute
+        lines: 235-328
+        claim_type: error
+        claim: >-
+          When dispatching the intent clustering workflow fails, updates the team's `MCPIntentClusterSnapshot` status to
+          `ERROR` with message `"Failed to start the intent clustering workflow"` and re-raises.
+        quote: '            error_message="Failed to start the intent clustering workflow",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c91be951b3786247c3dffd01487db76b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c91be951b3786247c3dffd01487db76b
+      - code: MCPA-API-F-000048
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: trigger_intent_cluster_recompute._start
+        lines: 299-310
+        claim_type: port
+        claim: >-
+          Dispatches WORKFLOW_NAME on settings.MCPA_TASK_QUEUE with execution_timeout=WORKFLOW_EXECUTION_TIMEOUT and
+          IntentClusteringWorkflowInputs(team_id, user_id).
+        quote: task_queue=settings.MCPA_TASK_QUEUE,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fc54ab58ad1c21f7dbf883f7c43de65e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fc54ab58ad1c21f7dbf883f7c43de65e
+      - code: MCPA-API-F-000063
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: IntentCluster
+        lines: 159-173
+        claim_type: default
+        claim: IntentCluster.journey defaults to None, while switches and self_retries default to empty lists.
+        quote: 'journey: IntentClusterJourney | None = None'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0ad85f69cffec28e410d1ae3197162b0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0ad85f69cffec28e410d1ae3197162b0
+      - code: MCPA-API-F-000066
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: IntentClusterJourneyPath
+        lines: 132-136
+        claim_type: schema
+        claim: IntentClusterJourneyPath exposes ordered steps (allowing None entries), outcome, and count.
+        quote: 'steps: list[str | None]'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7512e7320071661547d0b5fdfe307285
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7512e7320071661547d0b5fdfe307285
+      - code: MCPA-API-F-000068
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: IntentClusterSnapshot
+        lines: 264-276
+        claim_type: schema
+        claim: >-
+          IntentClusterSnapshot tracks computation status via status, error_message, last_computed_at (datetime | None),
+          last_computed_by_email, computed_with (default None), and intent_text_redacted (default False).
+        quote: '    intent_text_redacted: bool = False'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2fdc72600066b0e26cbe005f7bd67728
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2fdc72600066b0e26cbe005f7bd67728
+      - code: MCPA-API-F-000069
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: IntentClusterSnapshot
+        lines: 264-276
+        claim_type: schema
+        claim: >-
+          IntentClusterSnapshot holds cluster results in clusters (list[IntentCluster]), tools (list[ToolPivot]),
+          tool_overlaps (list[ToolOverlap]), long_tail (IntentClusterLongTail | None), and recurring
+          (list[RecurringIntentEntry]).
+        quote: '    recurring: list[RecurringIntentEntry] = field(default_factory=list)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2fdc72600066b0e26cbe005f7bd67728
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2fdc72600066b0e26cbe005f7bd67728
+      - code: MCPA-API-F-000070
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: IntentClusterSnapshotMeta
+        lines: 242-261
+        claim_type: default
+        claim: >-
+          All v2 per-call corpus coverage fields on IntentClusterSnapshotMeta default to None for snapshots computed
+          before v2.
+        quote: 'corpus: str | None = None'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6499f9e06e6954e2d53490e9838c3d63
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6499f9e06e6954e2d53490e9838c3d63
+      - code: MCPA-API-F-000346
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: _INTENT_WHITESPACE
+        lines: 385-385
+        claim_type: fact
+        claim: >-
+          Trims space, tab, newline, carriage return, vertical tab, and form feed characters (" \t\n\r\x0b\x0c") when
+          normalizing intent strings.
+        quote: _INTENT_WHITESPACE = " \t\n\r\x0b\x0c"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-697fdc56fdd6324f904eed95fd468e43
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-697fdc56fdd6324f904eed95fd468e43
+      - code: MCPA-API-F-000359
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: build_snapshot
+        lines: 1584-1760
+        claim_type: branch
+        claim: Delegates to empty_snapshot when records is empty so coverage metadata is preserved.
+        quote: '    if len(records) == 0:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-28b1d9e5b9ec3ac3f14e0ecd781126a0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-28b1d9e5b9ec3ac3f14e0ecd781126a0
+      - code: MCPA-API-F-000362
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: build_snapshot
+        lines: 1584-1760
+        claim_type: schema
+        claim: >-
+          Returns snapshot JSONB with version, clusters, long_tail, recurring, tools, tool_overlaps, and computed_with
+          metadata including distance_threshold (default DEFAULT_DISTANCE_THRESHOLD), embedding_model, n_intents,
+          n_clusters, coverage percentages (null when inputs are absent), sampled: true, corpus_strategy:
+          "stratified_by_tool", and sampling_warning.
+        quote: '        "corpus_strategy": "stratified_by_tool",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-28b1d9e5b9ec3ac3f14e0ecd781126a0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-28b1d9e5b9ec3ac3f14e0ecd781126a0
+      - code: MCPA-API-F-000364
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: cap_per_tool_call_volume
+        lines: 942-972
+        claim_type: limit
+        claim: >-
+          Down-samples tools exceeding max_calls_per_tool via deterministic even stride (int(i * total /
+          max_calls_per_tool)) and records kept and dropped counts in per_tool_report only for over-capped tools.
+        quote: 'report[tool] = {"kept": len(kept), "dropped": total - len(kept)}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-078aa50898a76b14e9b9fac4d791118c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-078aa50898a76b14e9b9fac4d791118c
+      - code: MCPA-API-F-000368
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: compute_cluster_flows
+        lines: 1088-1164
+        claim_type: limit
+        claim: >-
+          compute_cluster_flows caps journey.paths at MAX_JOURNEY_PATHS_PER_CLUSTER and sets journey.leak to the
+          highest-ranked non-"completed" path or None.
+        quote: for (steps, outcome), count in ranked[:MAX_JOURNEY_PATHS_PER_CLUSTER]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7cdeaa8e13f869453b6809d2dce028d9
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7cdeaa8e13f869453b6809d2dce028d9
+      - code: MCPA-API-F-000374
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: compute_tool_pivot
+        lines: 1406-1520
+        claim_type: limit
+        claim: >-
+          compute_tool_pivot caps each tool's clusters list at max_clusters_per_tool (default MAX_CLUSTERS_PER_TOOL)
+          sorted by calls descending, sorts tools by (-call_count, tool), and caps tools at max_tools (default
+          MAX_TOOLS_IN_SNAPSHOT) returning (tools[:max_tools], dropped).
+        quote: 'tools.sort(key=lambda t: (-t["call_count"], t["tool"]))'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8c9ac8f3f77d2c618b45adb021da2e48
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8c9ac8f3f77d2c618b45adb021da2e48
+      - code: MCPA-API-F-000377
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: CorpusStats
+        lines: 163-171
+        claim_type: schema
+        claim: >-
+          Surfaces total_calls, attributed_calls, imputed_calls, and kept_calls in computed_with so the UI can report
+          corpus coverage.
+        quote: '"""Attribution accounting for the sampled corpus, surfaced in computed_with'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1b2b698e4ecc33217f61a4ffa16cb0a6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1b2b698e4ecc33217f61a4ffa16cb0a6
+      - code: MCPA-API-F-000378
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: DEFAULT_DISTANCE_THRESHOLD
+        lines: 76-76
+        claim_type: default
+        claim: Intent agglomerative clustering uses a default distance threshold of 0.4 (DEFAULT_DISTANCE_THRESHOLD).
+        quote: DEFAULT_DISTANCE_THRESHOLD = 0.4
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1f924f0f13368768f20f5b51e8e60738
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1f924f0f13368768f20f5b51e8e60738
+      - code: MCPA-API-F-000379
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: DEFAULT_LOOKBACK_DAYS
+        lines: 65-65
+        claim_type: default
+        claim: Default intent clustering lookback window is 7 days.
+        quote: DEFAULT_LOOKBACK_DAYS = 7
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5611c00a756b6d8f36c8fd9edc5dfe19
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5611c00a756b6d8f36c8fd9edc5dfe19
+      - code: MCPA-API-F-000380
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: DEFAULT_TOP_N_INTENTS
+        lines: 71-71
+        claim_type: default
+        claim: Intent clustering defaults to considering the top 5000 intents (DEFAULT_TOP_N_INTENTS).
+        quote: DEFAULT_TOP_N_INTENTS = 5000
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2940149156fe3c8aa0ebad73961c75f4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2940149156fe3c8aa0ebad73961c75f4
+      - code: MCPA-API-F-000382
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: EMBED_CONCURRENCY
+        lines: 132-132
+        claim_type: limit
+        claim: Embedding generation concurrency is capped at 20.
+        quote: EMBED_CONCURRENCY = 20
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f1259aa90a6be1c9b2387a159489b925
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f1259aa90a6be1c9b2387a159489b925
+      - code: MCPA-API-F-000383
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: embed_texts_async
+        lines: 1247-1302
+        claim_type: error
+        claim: >-
+          embed_texts_async excludes failed embeddings from the returned float32 matrix and valid_indices, logs
+          "mcpa.intent_clustering.embedding_failures" with team_id, failed, and total when any fail, and returns
+          (np.zeros((0, 0), dtype=np.float32), []) if texts is empty or all items fail.
+        quote: '"mcpa.intent_clustering.embedding_failures",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-69d59b4f64627bbdc655b1424b853bdb
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-69d59b4f64627bbdc655b1424b853bdb
+      - code: MCPA-API-F-000386
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: EMBEDDING_PREFIX
+        lines: 61-61
+        claim_type: default
+        claim: 'Prepends ''User intent: '' when embedding intent texts.'
+        quote: 'EMBEDDING_PREFIX = "User intent: "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-14a2a6bf35f0a49a1dcf0ed69b2b3850
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-14a2a6bf35f0a49a1dcf0ed69b2b3850
+      - code: MCPA-API-F-000393
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: fetch_tool_descriptions
+        lines: 975-1002
+        claim_type: guard
+        claim: Returns {} without querying when tools is empty.
+        quote: 'if not tools:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-213946a3229a5e9ee4fa145237dac83e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-213946a3229a5e9ee4fa145237dac83e
+      - code: MCPA-API-F-000406
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: MAX_CORPUS_TEXT_CHARS
+        lines: 245-245
+        claim_type: limit
+        claim: >-
+          The intent clustering corpus text size is capped at 100,000,000 characters (MAX_CORPUS_TEXT_CHARS =
+          100_000_000).
+        quote: MAX_CORPUS_TEXT_CHARS = 100_000_000
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b85cfefa9382028226d6dc2973a1ae27
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b85cfefa9382028226d6dc2973a1ae27

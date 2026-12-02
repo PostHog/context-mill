@@ -1,0 +1,1434 @@
+key: ch-surfaces-integration
+title: Integrate via Playground, OpenAPI, and MCP
+status: stable
+prereqs:
+  - ch-create-manage
+intro: >-
+  Test endpoints interactively with copyable code snippets, generate typed client SDKs from versioned OpenAPI specs, and
+  operate endpoints through MCP agent tools.
+sections:
+  - key: sec-playground-auth-snippets
+    title: Interactive playground, authentication, and code snippets
+    kind: integration
+    status: stable
+    prereqs:
+      - sec-create-sql-insight
+      - sec-catalog-lifecycle-access
+    prereq_codes:
+      - EP-UI-P-05
+      - EP-API-P-05
+      - EP-MCP-P-02
+    summary: >-
+      Run test payloads in EndpointPlayground with JSON validation, empty-result alerts, and staff debug mode; copy
+      terminal or Python snippets; and authenticate via Personal API keys, Project Secret API keys (bypassing
+      per-endpoint object ACLs on run), or SessionAuthentication.
+    procedures:
+      - code: EP-UI-PR-13
+        id: ui-test-endpoint-playground
+        surface: ui
+        surface_code: UI
+        goal: Run test payloads in EndpointPlayground, inspect debug info, and copy generated Python code snippets.
+        entry: EndpointPlayground tab in the PostHog endpoint view
+        steps:
+          - text: >-
+              Ensure the endpoint is active so the 'Execute endpoint' button is enabled (inactive endpoints show 'This
+              endpoint is inactive. Activate it in the actions panel on the top right to execute.'), and optionally
+              toggle the 'Debug info' switch (#endpoint-debug-info, visible to staff or during impersonation) or use
+              'Discard changes' in the header actions.
+            facts:
+              - EP-UI-F-000047
+              - EP-UI-F-000237
+              - EP-UI-F-000236
+          - text: >-
+              Enter a valid JSON object in the Request payload editor (empty input defaults to {}) and click 'Execute
+              endpoint' or press Cmd/Ctrl+Enter; invalid JSON shows 'Invalid JSON in request payload', and a valid JSON
+              response with an empty results array displays a 'No results' error below the editor.
+            facts:
+              - EP-UI-F-000045
+              - EP-UI-F-000046
+          - text: >-
+              When debug fields are displayed in the endpoint header, click any debug field button to copy its value and
+              label to the clipboard.
+            facts:
+              - EP-UI-F-000075
+          - text: >-
+              Copy the generated Python requests.post snippet, which constructs the full URL from
+              window.location.origin, formats empty or populated request variables, and reads
+              POSTHOG_PROJECT_SECRET_API_KEY from os.environ for Bearer auth (configured in the
+              'environment-secret-api-keys' settings section).
+            facts:
+              - EP-UI-F-000049
+              - EP-UI-F-000051
+              - EP-UI-F-000053
+              - EP-UI-F-000054
+        facts:
+          - EP-UI-F-000047
+          - EP-UI-F-000237
+          - EP-UI-F-000236
+          - EP-UI-F-000045
+          - EP-UI-F-000046
+          - EP-UI-F-000075
+          - EP-UI-F-000049
+          - EP-UI-F-000051
+          - EP-UI-F-000053
+          - EP-UI-F-000054
+      - code: EP-API-PR-20
+        id: api-authenticate-and-run-endpoint
+        surface: api
+        surface_code: API
+        goal: >-
+          Authenticate and execute an endpoint via the REST API while enforcing access controls and tracking execution
+          metadata.
+        entry: EndpointViewSet run action
+        steps:
+          - text: >-
+              Authenticate using a Project Secret API key (restricted exclusively to the run action via
+              psak_allowed_actions = ["run"], bypassing per-endpoint object-level access controls) or another credential
+              such as a personal API key, OAuth, or SessionAuthentication (the only method treated as an interactive
+              session).
+            facts:
+              - EP-API-F-000096
+              - EP-API-F-000375
+              - EP-API-F-000383
+          - text: >-
+              Ensure callers not using a Project Secret API key have at least "viewer" object-level access on the
+              endpoint, otherwise execution raises PermissionDenied ("You do not have access to this endpoint.").
+            facts:
+              - EP-API-F-000382
+          - text: >-
+              Rely on the drf-spectacular OpenAPI schema serializers for documented types and descriptions (also
+              consumed by MCP tools and generated TypeScript) while runtime validation runs via Pydantic; executing via
+              the run API updates Endpoint.last_executed_at with 30-minute granularity and prefetches the latest
+              ClickHouse DataModelingJob and latest COMPLETED saved_query job.
+            facts:
+              - EP-API-F-000343
+              - EP-API-F-000313
+              - EP-API-F-000397
+        facts:
+          - EP-API-F-000096
+          - EP-API-F-000375
+          - EP-API-F-000383
+          - EP-API-F-000382
+          - EP-API-F-000343
+          - EP-API-F-000313
+          - EP-API-F-000397
+      - code: EP-MCP-PR-05
+        id: mcp-get-endpoint-openapi-spec
+        surface: mcp
+        surface_code: MCP
+        goal: Retrieve the OpenAPI specification for an endpoint using the PostHog MCP tool.
+        entry: endpoint-openapi-spec
+        steps:
+          - text: >-
+              Invoke endpoint-openapi-spec with the endpoint's project_id and name (and an optional version query
+              parameter) to send GET /api/projects/{project_id}/endpoints/{name}/openapi.json/.
+            facts:
+              - EP-MCP-F-000044
+        facts:
+          - EP-MCP-F-000044
+    unsupported_surfaces: []
+    refs:
+      - code: EP-API-F-000096
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._is_interactive_session
+        lines: 1116-1123
+        claim_type: guard
+        claim: >-
+          Interactive endpoint sessions are identified solely by `SessionAuthentication`, excluding programmatic
+          credentials such as personal API keys, OAuth, and project secret API keys.
+        quote: return isinstance(getattr(self.request, "successful_authenticator", None), SessionAuthentication)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f98769a6ca07da13113aac2d4101ce57
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f98769a6ca07da13113aac2d4101ce57
+      - code: EP-API-F-000375
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet
+        lines: 172-924
+        claim_type: guard
+        claim: >-
+          EndpointViewSet uses ProjectSecretAPIKeyAuthentication and restricts Project Secret API Key access exclusively
+          to the run action (psak_allowed_actions = ["run"]).
+        quote: psak_allowed_actions = ["run"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+      - code: EP-API-F-000383
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet._enforce_object_level_access
+        lines: 260-271
+        claim_type: guard
+        claim: >-
+          Requests authenticated via a project secret API key bypass per-endpoint object-level access controls during
+          execution.
+        quote: '        if is_authenticated_via_project_secret_api_key(self.request):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-24be5455504b0b9af3813276b9f78d98
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-24be5455504b0b9af3813276b9f78d98
+      - code: EP-MCP-F-000044
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: endpointOpenapiSpec
+        lines: 165-179
+        claim_type: port
+        claim: >-
+          endpoint-openapi-spec sends GET /api/projects/{project_id}/endpoints/{name}/openapi.json/ with optional
+          version query param.
+        quote: '            path: `/api/projects/${encodeURIComponent(String(projectId))}/endpoints/${encodeURIComponent(String(params.name))}/openapi.json/`,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e572c5ed00d5b79d3785a6879867d339
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e572c5ed00d5b79d3785a6879867d339
+      - code: EP-UI-F-000045
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointPlayground.tsx
+        symbol: EndpointPlayground
+        lines: 186-409
+        claim_type: control
+        claim: >-
+          Executing via 'Execute endpoint' button or Cmd/Ctrl+Enter parses Request payload JSON (defaulting to {} if
+          empty, or showing 'Invalid JSON in request payload'), adds debug: true if Debug mode is on, and invokes
+          loadEndpointResult.
+        quote: '        loadEndpointResult({ name: endpoint.name, data })'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-560682b85b9b0f36cccd05e6a963645a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-560682b85b9b0f36cccd05e6a963645a
+      - code: EP-UI-F-000047
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointPlayground.tsx
+        symbol: EndpointPlayground
+        lines: 186-409
+        claim_type: guard
+        claim: >-
+          Disables 'Execute endpoint' when !endpoint?.is_active with message 'This endpoint is inactive. Activate it in
+          the actions panel on the top right to execute.', and only shows the Debug switch when superpowersEnabled is
+          true.
+        quote: '                                    ? ''This endpoint is inactive. Activate it in the actions panel on the top right to execute.'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-560682b85b9b0f36cccd05e6a963645a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-560682b85b9b0f36cccd05e6a963645a
+      - code: EP-UI-F-000049
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointPlayground.tsx
+        symbol: formatPayloadForCodeExample
+        lines: 20-55
+        claim_type: fact
+        claim: >-
+          Formats request payload JSON for code examples: empty objects render as '{}  // Add <key> here', empty
+          variables render with '// No variables defined', and populated variables are formatted as key-value pairs.
+        quote: '                return `    "${key}": {}${comma}  // Add ${key} here`'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7809fc1db262796779de45ae956bf1e9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7809fc1db262796779de45ae956bf1e9
+      - code: EP-UI-F-000053
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointPlayground.tsx
+        symbol: getEndpointUrl
+        lines: 57-59
+        claim_type: fact
+        claim: Constructs full endpoint URLs for code examples by prepending window.location.origin to endpointPath.
+        quote: '    return `${window.location.origin}${endpointPath}`'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e63f7e74e693b59c4c5d5fc92f6ccfa2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e63f7e74e693b59c4c5d5fc92f6ccfa2
+      - code: EP-UI-F-000054
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointPlayground.tsx
+        symbol: PROJECT_SECRET_API_KEY_SETTINGS_SECTION
+        lines: 61-61
+        claim_type: fact
+        claim: Defines the project secret API keys settings section identifier as 'environment-secret-api-keys'.
+        quote: export const PROJECT_SECRET_API_KEY_SETTINGS_SECTION = 'environment-secret-api-keys'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cf220940395caa936d249132ede69a46
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cf220940395caa936d249132ede69a46
+      - code: EP-API-F-000313
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: Endpoint
+        lines: 414-547
+        claim_type: fact
+        claim: Endpoint.last_executed_at is updated with 30-minute granularity when executed via the run API.
+        quote: '        help_text="When this endpoint was last executed via the run API. Updated with 30-minute granularity.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-62d4cc2780ac1b69b7dea91152ed0012
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-62d4cc2780ac1b69b7dea91152ed0012
+      - code: EP-API-F-000343
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/serializers.py
+        symbol: <module>
+        lines: 1-11
+        claim_type: fact
+        claim: >-
+          Endpoints OpenAPI schema serializers (`drf-spectacular`) define the types and descriptions exposed to the
+          OpenAPI spec, downstream MCP tools, and generated TypeScript, while runtime validation and serialization use
+          Pydantic and `_serialize()`.
+        quote: they exist so the OpenAPI spec (and downstream MCP tools / generated TypeScript) gets
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d9e7dbe725b40bd35db155a3fb9721d7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d9e7dbe725b40bd35db155a3fb9721d7
+      - code: EP-API-F-000382
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet._enforce_object_level_access
+        lines: 260-271
+        claim_type: error
+        claim: >-
+          Endpoint execution raises PermissionDenied ("You do not have access to this endpoint.") when a user has an
+          explicit object-level access level below "viewer".
+        quote: '            raise PermissionDenied("You do not have access to this endpoint.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-24be5455504b0b9af3813276b9f78d98
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-24be5455504b0b9af3813276b9f78d98
+      - code: EP-API-F-000397
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet._with_materialization_job_prefetches
+        lines: 342-354
+        claim_type: fact
+        claim: >-
+          _with_materialization_job_prefetches loads the latest ClickHouse DataModelingJob ordered by -last_run_at and
+          the latest COMPLETED job for saved_query.
+        quote: >-
+          latest_jobs =
+          DataModelingJob.objects.filter(engine=DataModelingJob.Engine.CLICKHOUSE).order_by("-last_run_at")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1e6a66a04d0f1da71be5364878421ed3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1e6a66a04d0f1da71be5364878421ed3
+      - code: EP-UI-F-000046
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointPlayground.tsx
+        symbol: EndpointPlayground
+        lines: 186-409
+        claim_type: error
+        claim: >-
+          Displays a 'No results' error below the payload editor when the API response is valid JSON with an empty
+          results array.
+        quote: '                                    return <LemonField.Pure error="No results" />'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-560682b85b9b0f36cccd05e6a963645a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-560682b85b9b0f36cccd05e6a963645a
+      - code: EP-UI-F-000051
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointPlayground.tsx
+        symbol: generatePythonExample
+        lines: 88-131
+        claim_type: fact
+        claim: >-
+          Generates a Python requests.post snippet reading POSTHOG_PROJECT_SECRET_API_KEY from os.environ for Bearer
+          auth, omitting Content-Type and payload when payload is empty and selectedVersion is null or current.
+        quote: '    ''Authorization'': f"Bearer {os.environ[''POSTHOG_PROJECT_SECRET_API_KEY'']}"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fbc714254c45810827188cc4e517b9fa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fbc714254c45810827188cc4e517b9fa
+      - code: EP-UI-F-000075
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointHeader.tsx
+        symbol: DebugField
+        lines: 244-258
+        claim_type: control
+        claim: Clicking a debug field button copies its value to the clipboard with its label.
+        quote: onClick={() => void copyToClipboard(value, label)}
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-78a66d5b4882fba6e9e2b4726c0a5b37
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-78a66d5b4882fba6e9e2b4726c0a5b37
+      - code: EP-UI-F-000236
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/QuillEndpointHeaderActions.tsx
+        symbol: QuillEndpointHeaderActions
+        lines: 21-85
+        claim_type: control
+        claim: >-
+          "Discard changes" button is visible when endpointLoaded is true and disabled with "No changes to discard" when
+          hasChanges is false.
+        quote: '                    disabledReason={!hasChanges ? ''No changes to discard'' : undefined}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e62c835de2837249330e87ba04282034
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e62c835de2837249330e87ba04282034
+      - code: EP-UI-F-000237
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/QuillEndpointHeaderActions.tsx
+        symbol: QuillEndpointHeaderActions
+        lines: 21-85
+        claim_type: guard
+        claim: >-
+          "Debug info" switch (#endpoint-debug-info) is shown only when showDebugToggle is true and displays tooltip
+          "Visible to staff (and during impersonation) only".
+        quote: '                    <TooltipContent>Visible to staff (and during impersonation) only</TooltipContent>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e62c835de2837249330e87ba04282034
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e62c835de2837249330e87ba04282034
+  - key: sec-openapi-sdk-generation
+    title: OpenAPI specification and typed SDK generation
+    kind: api
+    status: stable
+    prereqs:
+      - sec-create-sql-insight
+      - sec-playground-auth-snippets
+    summary: >-
+      Export version-aware OpenAPI 3.0.3 specs for POST /api/projects/{team_id}/endpoints/{name}/run with PersonalAPIKey
+      bearer auth, typed results/columns/hasMore schemas, and 400/401/404/503 responses to generate Python, TypeScript,
+      Node.js, and Go clients.
+    procedures:
+      - code: EP-UI-PR-14
+        id: ui-generate-client-snippets
+        surface: ui
+        surface_code: UI
+        goal: Generate Node.js and curl client request snippets for an endpoint in the Endpoint Playground.
+        entry: EndpointPlayground tab in the PostHog Endpoints UI
+        steps:
+          - text: >-
+              Select the Node.js snippet in EndpointPlayground to copy a node-fetch POST request that reads
+              process.env.POSTHOG_PROJECT_SECRET_API_KEY for Bearer auth and omits Content-Type and the request body
+              when the payload is empty and selectedVersion is null or current.
+            facts:
+              - EP-UI-F-000050
+          - text: >-
+              Switch to the terminal snippet to copy a curl -X POST command using Authorization: Bearer
+              $POSTHOG_PROJECT_SECRET_API_KEY, which also omits Content-Type and -d when the payload is empty and
+              selectedVersion is null or current.
+            facts:
+              - EP-UI-F-000052
+        facts:
+          - EP-UI-F-000050
+          - EP-UI-F-000052
+      - code: EP-API-PR-21
+        id: api-export-openapi-spec
+        surface: api
+        surface_code: API
+        goal: Export a version-aware OpenAPI 3.0.3 specification for an endpoint to generate typed client SDKs.
+        entry: GET /api/projects/{team_id}/endpoints/{name}/openapi.json
+        steps:
+          - text: >-
+              Send a GET request to endpoints/{name}/openapi.json (operation_id endpoints_openapi_spec_retrieve) with
+              endpoint access, optionally passing ?version=N to target a specific version (returns HTTP 404 {"error":
+              "Version {version_number} not found"} if N does not exist).
+            facts:
+              - EP-API-F-000411
+              - EP-API-F-000374
+              - EP-API-F-000410
+          - text: >-
+              Inspect the generated OpenAPI 3.0.3 spec for POST /api/projects/{team_id}/endpoints/{endpoint.name}/run
+              configured with PersonalAPIKey HTTP bearer authentication.
+            facts:
+              - EP-API-F-000339
+          - text: >-
+              Use the generated request schema for SDK generation: when any variable in Variables is required,
+              EndpointRunRequest.required includes variables and requestBody.required is True, with InsightVariableType
+              mapped to string, number, boolean, array of string, or string (format: "date").
+            facts:
+              - EP-API-F-000341
+              - EP-API-F-000342
+          - text: >-
+              Use the generated response schemas: 200 documents required results plus optional columns and hasMore
+              (aligned with EndpointRunResponseSerializer and EndpointColumnSerializer column types), alongside 400
+              error codes (query_timeout, query_memory_limit, query_too_large, query_estimated_too_slow), 401, and 404.
+            facts:
+              - EP-API-F-000340
+              - EP-API-F-000359
+              - EP-API-F-000344
+        facts:
+          - EP-API-F-000411
+          - EP-API-F-000374
+          - EP-API-F-000410
+          - EP-API-F-000339
+          - EP-API-F-000341
+          - EP-API-F-000342
+          - EP-API-F-000340
+          - EP-API-F-000359
+          - EP-API-F-000344
+      - code: EP-MCP-PR-06
+        id: mcp-get-openapi-spec
+        surface: mcp
+        surface_code: MCP
+        goal: Retrieve an endpoint's OpenAPI 3.0 JSON specification via the PostHog MCP tool.
+        entry: endpoint-openapi-spec
+        steps:
+          - text: >-
+              Invoke the read-only, idempotent endpoint-openapi-spec MCP tool (registered by endpointOpenapiSpec and
+              mapped to endpoints_openapi_spec_retrieve with scope endpoint:read).
+            facts:
+              - EP-MCP-F-000015
+              - EP-MCP-F-000045
+          - text: >-
+              Provide arguments matching EndpointOpenapiSpecSchema (EndpointsOpenapiSpecRetrieveParams omitting
+              project_id plus EndpointsOpenapiSpecRetrieveQueryParams, including optional ?version=N) to return the
+              OpenAPI 3.0 JSON specification.
+            facts:
+              - EP-MCP-F-000014
+              - EP-MCP-F-000046
+        facts:
+          - EP-MCP-F-000015
+          - EP-MCP-F-000045
+          - EP-MCP-F-000014
+          - EP-MCP-F-000046
+    unsupported_surfaces: []
+    refs:
+      - code: EP-API-F-000339
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/openapi.py
+        symbol: generate_openapi_spec
+        lines: 19-128
+        claim_type: port
+        claim: >-
+          Generates an OpenAPI 3.0.3 spec for `POST /api/projects/{team_id}/endpoints/{endpoint.name}/run` using
+          `PersonalAPIKey` HTTP bearer authentication.
+        quote: run_path = f"/api/projects/{team_id}/endpoints/{endpoint.name}/run"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5ab84d923669b7685bddef4bff929907
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5ab84d923669b7685bddef4bff929907
+      - code: EP-API-F-000340
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/openapi.py
+        symbol: generate_openapi_spec
+        lines: 19-128
+        claim_type: schema
+        claim: >-
+          Documents `200` responses with required `results` array plus optional `columns` and `hasMore`; `400` with
+          error codes `query_timeout`, `query_memory_limit`, `query_too_large`, and `query_estimated_too_slow`; `401`;
+          `404`; and `503` with `query_capacity`.
+        quote: '"`query_memory_limit`, `query_too_large`, or `query_estimated_too_slow` — "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5ab84d923669b7685bddef4bff929907
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5ab84d923669b7685bddef4bff929907
+      - code: EP-API-F-000341
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/openapi.py
+        symbol: generate_openapi_spec
+        lines: 19-128
+        claim_type: schema
+        claim: >-
+          When any variable in the `Variables` schema is required, `variables` is added to `EndpointRunRequest.required`
+          and `requestBody.required` is set to `True`.
+        quote: schemas["EndpointRunRequest"].setdefault("required", []).append("variables")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5ab84d923669b7685bddef4bff929907
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5ab84d923669b7685bddef4bff929907
+      - code: EP-API-F-000342
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/openapi.py
+        symbol: INSIGHT_VARIABLE_TYPE_TO_OPENAPI
+        lines: 10-16
+        claim_type: schema
+        claim: >-
+          Maps `InsightVariableType` to OpenAPI schemas: `STRING` -> `string`, `NUMBER` -> `number`, `BOOLEAN` ->
+          `boolean`, `LIST` -> `array` of `string`, and `DATE` -> `string` with `format: "date"`.
+        quote: 'InsightVariableType.DATE: {"type": "string", "format": "date"},'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2422b30751a17b6a7b75860bb0ecd239
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2422b30751a17b6a7b75860bb0ecd239
+      - code: EP-API-F-000359
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/serializers.py
+        symbol: EndpointRunResponseSerializer
+        lines: 248-272
+        claim_type: schema
+        claim: >-
+          EndpointRunResponseSerializer returns 'name' (required) and optional 'execution_id' (UUID for log lookup),
+          'results' (rows matching columns order), 'columns' (list of column names), 'hasMore' (bool), and
+          'endpoint_version' (int).
+        quote: '        help_text="Unique identifier for this execution. Use it to find the matching entry in the endpoint''s logs.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-141155375022c4d83d6bc802637cd7e6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-141155375022c4d83d6bc802637cd7e6
+      - code: EP-API-F-000374
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet
+        lines: 172-924
+        claim_type: guard
+        claim: >-
+          EndpointViewSet enforces access control under scope_object = "endpoint", treating retrieve, list, run,
+          versions, openapi_spec, materialization_preview, materialization_status, get_endpoints_last_execution_times,
+          and logs as read actions.
+        quote: scope_object = "endpoint"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+      - code: EP-API-F-000411
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet.openapi_spec
+        lines: 893-920
+        claim_type: port
+        claim: >-
+          Handles GET requests on endpoints/{name}/openapi.json (operation_id endpoints_openapi_spec_retrieve) with
+          optional ?version=N query parameter, returning an OpenAPI 3.0 JSON specification.
+        quote: '    @action(methods=["GET"], detail=True, url_path="openapi.json")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e66864124f210513269d556fbb858c0d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e66864124f210513269d556fbb858c0d
+      - code: EP-MCP-F-000014
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-openapi-spec
+        lines: 100-113
+        claim_type: fact
+        claim: endpoint-openapi-spec returns an OpenAPI 3.0 JSON specification for an endpoint and supports ?version=N.
+        quote: Get the OpenAPI 3.0 specification for an endpoint. Returns a JSON spec that can be used with SDK generators
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4c6ded0b6ac6598d097bae9745e4b2eb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4c6ded0b6ac6598d097bae9745e4b2eb
+      - code: EP-MCP-F-000015
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-openapi-spec
+        lines: 100-113
+        claim_type: port
+        claim: >-
+          MCP tool endpoint-openapi-spec maps to operation endpoints_openapi_spec_retrieve with scope endpoint:read
+          (readOnly: true, destructive: false, idempotent: true).
+        quote: 'operation: endpoints_openapi_spec_retrieve'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4c6ded0b6ac6598d097bae9745e4b2eb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4c6ded0b6ac6598d097bae9745e4b2eb
+      - code: EP-UI-F-000050
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointPlayground.tsx
+        symbol: generateNodeExample
+        lines: 133-184
+        claim_type: fact
+        claim: >-
+          Generates a Node.js node-fetch POST snippet reading process.env.POSTHOG_PROJECT_SECRET_API_KEY for Bearer
+          auth, omitting Content-Type and body when payload is empty and selectedVersion is null or current.
+        quote: '    ''Authorization'': ''Bearer '' + process.env.POSTHOG_PROJECT_SECRET_API_KEY'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-447fedd2939d1464dad7770ad326edf2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-447fedd2939d1464dad7770ad326edf2
+      - code: EP-UI-F-000052
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointPlayground.tsx
+        symbol: generateTerminalExample
+        lines: 63-86
+        claim_type: fact
+        claim: >-
+          Generates a curl -X POST snippet using 'Authorization: Bearer $POSTHOG_PROJECT_SECRET_API_KEY', omitting
+          Content-Type and -d when payload is empty and selectedVersion is null or current, and otherwise sending JSON
+          with optional 'version'.
+        quote: '  -H "Authorization: Bearer $POSTHOG_PROJECT_SECRET_API_KEY" \'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d3ef96366ad79383d2e1f7a0a46bf28c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d3ef96366ad79383d2e1f7a0a46bf28c
+      - code: EP-UI-F-000149
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointsUsage.tsx
+        symbol: EndpointsUsage
+        lines: 18-132
+        claim_type: fact
+        claim: >-
+          In the Endpoints breakdown table, active endpoints link to urls.endpoint(value) while deleted endpoints render
+          as '{value} (deleted)', and columns display Executions, Bytes read, CPU time, Avg query duration, and Error
+          rate (percentage with 2 decimal places).
+        quote: return <span className="text-muted">{value} (deleted)</span>
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7a1d24e2ed91a7ad587165956084f45b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7a1d24e2ed91a7ad587165956084f45b
+      - code: EP-API-F-000344
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/serializers.py
+        symbol: EndpointColumnSerializer
+        lines: 129-135
+        claim_type: schema
+        claim: >-
+          EndpointColumnSerializer returns 'name' (SELECT column name) and 'type' (one of integer, float, string,
+          datetime, date, boolean, array, json, or unknown).
+        quote: '        help_text="Serialized column type: integer, float, string, datetime, date, boolean, array, json, or unknown.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6ec6a58f38dac0b17be60ca47f636441
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6ec6a58f38dac0b17be60ca47f636441
+      - code: EP-API-F-000410
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet.openapi_spec
+        lines: 893-920
+        claim_type: error
+        claim: >-
+          Returns HTTP 404 {"error": "Version {version_number} not found"} when ?version=N refers to a non-existent
+          version.
+        quote: '                return Response({"error": f"Version {version_number} not found"}, status=status.HTTP_404_NOT_FOUND)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e66864124f210513269d556fbb858c0d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e66864124f210513269d556fbb858c0d
+      - code: EP-MCP-F-000045
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: endpointOpenapiSpec
+        lines: 165-179
+        claim_type: port
+        claim: endpointOpenapiSpec registers the endpoint-openapi-spec MCP tool.
+        quote: '    name: ''endpoint-openapi-spec'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e572c5ed00d5b79d3785a6879867d339
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e572c5ed00d5b79d3785a6879867d339
+      - code: EP-MCP-F-000046
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: EndpointOpenapiSpecSchema
+        lines: 157-163
+        claim_type: schema
+        claim: >-
+          EndpointOpenapiSpecSchema combines EndpointsOpenapiSpecRetrieveParams (omitting project_id) with
+          EndpointsOpenapiSpecRetrieveQueryParams.
+        quote: '    return EndpointsOpenapiSpecRetrieveParams.omit({ project_id: true }).extend('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fdafafd3fa29b8ae9c58f62f0c18f6fa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fdafafd3fa29b8ae9c58f62f0c18f6fa
+      - code: EP-UI-F-000231
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/queries.tsx
+        symbol: createLast20QueriesColumns
+        lines: 58-87
+        claim_type: schema
+        claim: >-
+          Last 20 queries table displays columns finished_at, query_duration_ms, query, and created_by, plus name when
+          requestNameBreakdownEnabled is true.
+        quote: '            column: ''finished_at'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2edd83dc11e8a834de5318521489c630
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2edd83dc11e8a834de5318521489c630
+  - key: sec-mcp-agent-tools
+    title: MCP tools for AI agent workflows
+    kind: integration
+    status: stable
+    prereqs:
+      - sec-create-sql-insight
+      - sec-playground-auth-snippets
+    summary: >-
+      Discover, preview materialization for, update, run, delete, and read execution logs of endpoints from AI agents
+      via MCP tools with endpoint:read and endpoint:write scopes.
+    procedures:
+      - code: EP-API-PR-22
+        id: api-endpoint-scopes-and-tracking
+        surface: api
+        surface_code: API
+        goal: >-
+          Enforce endpoint write scopes and track non-playground executions and Temporal materialization runs via the
+          Endpoints API backend.
+        entry: EndpointViewSet (scope_object = "endpoint")
+        steps:
+          - text: >-
+              Authenticate with a credential granted the endpoint write scope when calling create, update,
+              partial_update, or destroy actions on EndpointViewSet.
+            facts:
+              - EP-API-F-000373
+          - text: >-
+              Execute endpoints with a non-null access_method other than AccessMethod.SHARING_TOKEN so execution
+              timestamps are stamped for stale-materialization keep-alive tracking (playground session runs and sharing
+              tokens are excluded).
+            facts:
+              - EP-API-F-000081
+          - text: >-
+              Let Temporal data-modeling workflows invoke prepare_executable_query before each materialization run to
+              rebuild executable HogQL and update_materialization_ready_for_saved_query on completion or failure.
+            facts:
+              - EP-API-F-000044
+              - EP-API-F-000045
+        facts:
+          - EP-API-F-000373
+          - EP-API-F-000081
+          - EP-API-F-000044
+          - EP-API-F-000045
+      - code: EP-MCP-PR-07
+        id: mcp-manage-endpoints
+        surface: mcp
+        surface_code: MCP
+        goal: Discover, preview materialization for, create, update, and delete endpoints from an AI agent using MCP tools.
+        entry: MCP tools endpoints-get-all, endpoint-get, endpoint-create, endpoint-update, and endpoint-delete
+        steps:
+          - text: >-
+              List project endpoints with endpoints-get-all (endpoint:read scope, GET
+              /api/projects/{project_id}/endpoints/ with optional created_by, is_active, limit, and offset), inspect a
+              specific endpoint with endpoint-get (supporting ?version=N), or list versions with endpoint-versions.
+            facts:
+              - EP-MCP-F-000023
+              - EP-MCP-F-000024
+              - EP-MCP-F-000050
+              - EP-MCP-F-000007
+              - EP-MCP-F-000008
+              - EP-MCP-F-000022
+          - text: >-
+              Preview whether a query can be materialized by calling endpoints-materialization-preview (endpoint:read
+              scope, readOnly, non-destructive).
+            facts:
+              - EP-MCP-F-000028
+              - EP-MCP-F-000056
+              - EP-MCP-F-000058
+          - text: >-
+              Create an endpoint from a HogQL or insight query using endpoint-create (endpoint:write scope) with a
+              URL-safe name starting with a letter using letters, numbers, hyphens, and underscores (max 128
+              characters); creating a non-materializable materialized endpoint fails with the reason, and
+              materialization disables automatically after 30 days without calls.
+            facts:
+              - EP-MCP-F-000003
+              - EP-MCP-F-000002
+              - EP-MCP-F-000004
+              - EP-MCP-F-000030
+          - text: >-
+              Update an existing endpoint by name using endpoint-update (endpoint:write scope, idempotent) to change
+              query (which auto-creates a new version), description, is_active, is_materialized, data_freshness_seconds,
+              version, or tags.
+            facts:
+              - EP-MCP-F-000019
+              - EP-MCP-F-000020
+              - EP-MCP-F-000059
+          - text: >-
+              Soft-delete a named endpoint and clean up its materialized views using endpoint-delete (endpoint:write
+              scope, destructive, idempotent), which sends PATCH /api/projects/{project_id}/endpoints/{name}/ with {
+              deleted: true }.
+            facts:
+              - EP-MCP-F-000005
+              - EP-MCP-F-000006
+              - EP-MCP-F-000032
+              - EP-MCP-F-000033
+        facts:
+          - EP-MCP-F-000023
+          - EP-MCP-F-000024
+          - EP-MCP-F-000050
+          - EP-MCP-F-000007
+          - EP-MCP-F-000008
+          - EP-MCP-F-000022
+          - EP-MCP-F-000028
+          - EP-MCP-F-000056
+          - EP-MCP-F-000058
+          - EP-MCP-F-000003
+          - EP-MCP-F-000002
+          - EP-MCP-F-000004
+          - EP-MCP-F-000030
+          - EP-MCP-F-000019
+          - EP-MCP-F-000020
+          - EP-MCP-F-000059
+          - EP-MCP-F-000005
+          - EP-MCP-F-000006
+          - EP-MCP-F-000032
+          - EP-MCP-F-000033
+      - code: EP-MCP-PR-08
+        id: mcp-run-and-inspect-endpoints
+        surface: mcp
+        surface_code: MCP
+        goal: >-
+          Run endpoints, check materialization and execution status, and read execution logs from an AI agent via MCP
+          tools.
+        entry: MCP tools endpoint-run, endpoint-materialization-status, endpoints-last-execution-times, and endpoint-logs
+        steps:
+          - text: >-
+              Execute an endpoint using endpoint-run (endpoint:read scope, POST
+              /api/projects/{project_id}/endpoints/{name}/run/) with optional variables, limit, offset, and refresh
+              parameters to receive EndpointRunResponse with a PostHog URL to /endpoints/{result.name}.
+            facts:
+              - EP-MCP-F-000018
+              - EP-MCP-F-000047
+              - EP-MCP-F-000048
+          - text: >-
+              Inspect whether materialization is possible, its current status, last run time, and any errors by calling
+              endpoint-materialization-status (endpoint:read scope, supports ?version=N).
+            facts:
+              - EP-MCP-F-000012
+              - EP-MCP-F-000013
+              - EP-MCP-F-000042
+          - text: >-
+              Fetch recent execution timestamps across endpoints as QueryStatusResponse using
+              endpoints-last-execution-times (endpoint:read scope, readOnly).
+            facts:
+              - EP-MCP-F-000026
+              - EP-MCP-F-000054
+              - EP-MCP-F-000055
+          - text: >-
+              Query per-run execution logs with endpoint-logs (endpoint:read scope, GET
+              /api/projects/{project_id}/endpoints/{name}/logs/), filtering by level (INFO or ERROR), search,
+              after/before time range, instance_id, offset, and limit (max 500) to inspect
+              path=materialized|inline|ducklake, cache=hit|miss, duration_ms=, rows=, version=, error=, refresh=, and
+              access= tokens.
+            facts:
+              - EP-MCP-F-000009
+              - EP-MCP-F-000010
+              - EP-MCP-F-000011
+              - EP-MCP-F-000038
+              - EP-MCP-F-000039
+        facts:
+          - EP-MCP-F-000018
+          - EP-MCP-F-000047
+          - EP-MCP-F-000048
+          - EP-MCP-F-000012
+          - EP-MCP-F-000013
+          - EP-MCP-F-000042
+          - EP-MCP-F-000026
+          - EP-MCP-F-000054
+          - EP-MCP-F-000055
+          - EP-MCP-F-000009
+          - EP-MCP-F-000010
+          - EP-MCP-F-000011
+          - EP-MCP-F-000038
+          - EP-MCP-F-000039
+    unsupported_surfaces: []
+    refs:
+      - code: EP-MCP-F-000003
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-create
+        lines: 10-40
+        claim_type: port
+        claim: >-
+          MCP tool endpoint-create maps to operation endpoints_create with scope endpoint:write (readOnly: false,
+          destructive: false, idempotent: false) to create an endpoint from a HogQL or insight query.
+        quote: 'operation: endpoints_create'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8c2cc672eb02e46107b0355fd5e07133
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8c2cc672eb02e46107b0355fd5e07133
+      - code: EP-MCP-F-000004
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-create
+        lines: 10-40
+        claim_type: schedule
+        claim: >-
+          Materialization on an endpoint is automatically turned off if nobody calls it for 30 days, and creating a
+          materialized endpoint whose query cannot be materialized fails with the reason.
+        quote: calls for 30 days is turned off automatically. Leave it false only when the caller needs data fresher than
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8c2cc672eb02e46107b0355fd5e07133
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8c2cc672eb02e46107b0355fd5e07133
+      - code: EP-MCP-F-000005
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-delete
+        lines: 41-53
+        claim_type: port
+        claim: >-
+          MCP tool endpoint-delete maps to operation endpoints_destroy with scope endpoint:write (readOnly: false,
+          destructive: true, idempotent: true).
+        quote: 'operation: endpoints_destroy'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b8e22df37a50b9751359b8db2f44e098
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b8e22df37a50b9751359b8db2f44e098
+      - code: EP-MCP-F-000006
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-delete
+        lines: 41-53
+        claim_type: storage
+        claim: endpoint-delete soft-deletes the named endpoint and cleans up its materialized views.
+        quote: Delete an endpoint by name. The endpoint is soft-deleted and its materialized views are cleaned up.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b8e22df37a50b9751359b8db2f44e098
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b8e22df37a50b9751359b8db2f44e098
+      - code: EP-MCP-F-000008
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-get
+        lines: 54-67
+        claim_type: port
+        claim: >-
+          MCP tool endpoint-get maps to operation endpoints_retrieve with scope endpoint:read (readOnly: true,
+          destructive: false, idempotent: true).
+        quote: 'operation: endpoints_retrieve'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cee47f58cf8ea307268dca96e409391e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cee47f58cf8ea307268dca96e409391e
+      - code: EP-MCP-F-000009
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-logs
+        lines: 68-85
+        claim_type: limit
+        claim: >-
+          endpoint-logs supports filtering by level, text search, time range (after/before), instance_id, and limit up
+          to max 500.
+        quote: execution (instance_id), and limit (max 500). Use to debug why an endpoint failed, timed out, missed cache,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bc3d858e755b0eb1c678d53502f51241
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bc3d858e755b0eb1c678d53502f51241
+      - code: EP-MCP-F-000010
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-logs
+        lines: 68-85
+        claim_type: port
+        claim: >-
+          MCP tool endpoint-logs maps to operation endpoints_logs_retrieve with scope endpoint:read (readOnly: true,
+          destructive: false, idempotent: true, list: true).
+        quote: 'operation: endpoints_logs_retrieve'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bc3d858e755b0eb1c678d53502f51241
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bc3d858e755b0eb1c678d53502f51241
+      - code: EP-MCP-F-000011
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-logs
+        lines: 68-85
+        claim_type: schema
+        claim: >-
+          endpoint-logs emits one log entry per run with timestamp, level (INFO or ERROR), and key=value tokens
+          including path=materialized|inline|ducklake, cache=hit|miss, duration_ms=, rows=, version=, error=, refresh=,
+          access=, variables=, limit=, and offset=.
+        quote: ERROR), and a message whose extra data is in key=value tokens (path=materialized|inline|ducklake,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bc3d858e755b0eb1c678d53502f51241
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bc3d858e755b0eb1c678d53502f51241
+      - code: EP-MCP-F-000012
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-materialization-status
+        lines: 86-99
+        claim_type: fact
+        claim: >-
+          endpoint-materialization-status returns whether materialization is possible, current status, last run time,
+          and any errors, supporting ?version=N.
+        quote: materialization is possible, current status, last run time, and any errors. Supports ?version=N.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6fa0c486c0e650df6d20bc1025ea68c2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6fa0c486c0e650df6d20bc1025ea68c2
+      - code: EP-MCP-F-000013
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-materialization-status
+        lines: 86-99
+        claim_type: port
+        claim: >-
+          MCP tool endpoint-materialization-status maps to operation endpoints_materialization_status_retrieve with
+          scope endpoint:read (readOnly: true, destructive: false, idempotent: true).
+        quote: 'operation: endpoints_materialization_status_retrieve'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6fa0c486c0e650df6d20bc1025ea68c2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6fa0c486c0e650df6d20bc1025ea68c2
+      - code: EP-MCP-F-000017
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-run
+        lines: 114-141
+        claim_type: port
+        claim: >-
+          Outside MCP, endpoints are executed via POST /api/environments/{project_id}/endpoints/{name}/run with the same
+          variables body, using materialized results when available or running inline otherwise.
+        quote: /api/environments/{project_id}/endpoints/{name}/run with the same variables body. HogQL endpoints page with
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ec663d7062d64b10e7a46c174a0bb4bf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ec663d7062d64b10e7a46c174a0bb4bf
+      - code: EP-MCP-F-000018
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-run
+        lines: 114-141
+        claim_type: port
+        claim: >-
+          MCP tool endpoint-run maps to operation endpoints_run_create with scope endpoint:read (readOnly: true,
+          destructive: false, idempotent: true) and accepts variables, limit, offset, and refresh.
+        quote: 'operation: endpoints_run_create'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ec663d7062d64b10e7a46c174a0bb4bf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ec663d7062d64b10e7a46c174a0bb4bf
+      - code: EP-MCP-F-000019
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-update
+        lines: 142-164
+        claim_type: input
+        claim: >-
+          endpoint-update updates an existing endpoint by name (auto-creating a new version when query is updated) and
+          accepts query, description, is_active, is_materialized, data_freshness_seconds, version, and tags, using
+          version in the body to target a specific version for non-query updates.
+        quote: '            Update an existing endpoint by name. Can update the query (auto-creates a new version), description, data'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cb4aacc2cdd7257e4adbfab12ccd3102
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cb4aacc2cdd7257e4adbfab12ccd3102
+      - code: EP-MCP-F-000020
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-update
+        lines: 142-164
+        claim_type: port
+        claim: >-
+          MCP tool endpoint-update (operation endpoints_partial_update, title 'Update endpoint') is enabled, requires
+          endpoint:write scope, and is annotated as non-readOnly, non-destructive, and idempotent.
+        quote: '    endpoint-update:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cb4aacc2cdd7257e4adbfab12ccd3102
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cb4aacc2cdd7257e4adbfab12ccd3102
+      - code: EP-MCP-F-000022
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-versions
+        lines: 165-180
+        claim_type: port
+        claim: >-
+          MCP tool endpoint-versions (operation endpoints_versions_list, title 'Get endpoint versions') is enabled,
+          requires endpoint:read scope, and is annotated as readOnly, non-destructive, and idempotent.
+        quote: '    endpoint-versions:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1e920e5421d24865358d092f8daab3c9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1e920e5421d24865358d092f8daab3c9
+      - code: EP-MCP-F-000023
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoints-get-all
+        lines: 181-196
+        claim_type: fact
+        claim: >-
+          endpoints-get-all returns all API endpoints in the current project (saved HogQL or insight queries exposed as
+          callable API routes) including name, description, query, active status, current version, and materialization
+          info.
+        quote: '            Get all API endpoints in the current project. Endpoints expose saved HogQL or insight queries as callable'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-29edc3a529e2f5e1e5ba290f37336321
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-29edc3a529e2f5e1e5ba290f37336321
+      - code: EP-MCP-F-000024
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoints-get-all
+        lines: 181-196
+        claim_type: port
+        claim: >-
+          MCP tool endpoints-get-all (operation endpoints_list, title 'Get all endpoints') is enabled, requires
+          endpoint:read scope, and is annotated as readOnly, non-destructive, and idempotent.
+        quote: '    endpoints-get-all:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-29edc3a529e2f5e1e5ba290f37336321
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-29edc3a529e2f5e1e5ba290f37336321
+      - code: EP-MCP-F-000028
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoints-materialization-preview
+        lines: 214-232
+        claim_type: port
+        claim: >-
+          MCP tool endpoints-materialization-preview (operation endpoints_materialization_preview_create, title 'Preview
+          endpoint materialization') is enabled, requires endpoint:read scope, and is annotated as readOnly,
+          non-destructive, and idempotent.
+        quote: '    endpoints-materialization-preview:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ccc38e8d18655791b805f1258dff7eb8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ccc38e8d18655791b805f1258dff7eb8
+      - code: EP-MCP-F-000038
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: endpointLogs
+        lines: 107-127
+        claim_type: port
+        claim: >-
+          endpoint-logs sends GET /api/projects/{project_id}/endpoints/{name}/logs/ with query params after, before,
+          instance_id, level, limit, offset, and search, and attaches a PostHog URL to /endpoints.
+        quote: '            path: `/api/projects/${encodeURIComponent(String(projectId))}/endpoints/${encodeURIComponent(String(params.name))}/logs/`,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1b78f7e86f7b7ec0a4dcc67cbee3af73
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1b78f7e86f7b7ec0a4dcc67cbee3af73
+      - code: EP-MCP-F-000047
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: endpointRun
+        lines: 196-224
+        claim_type: port
+        claim: endpointRun registers the endpoint-run MCP tool returning WithPostHogUrl<Schemas.EndpointRunResponse>.
+        quote: '    name: ''endpoint-run'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d3666c8fc933390c3d056cb1345c28b8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d3666c8fc933390c3d056cb1345c28b8
+      - code: EP-MCP-F-000048
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: endpointRun
+        lines: 196-224
+        claim_type: port
+        claim: >-
+          endpoint-run sends POST /api/projects/{project_id}/endpoints/{name}/run/ with optional limit, offset, refresh,
+          and variables body params and attaches a PostHog URL to /endpoints/{result.name}.
+        quote: '            path: `/api/projects/${encodeURIComponent(String(projectId))}/endpoints/${encodeURIComponent(String(params.name))}/run/`,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d3666c8fc933390c3d056cb1345c28b8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d3666c8fc933390c3d056cb1345c28b8
+      - code: EP-API-F-000044
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/facade/temporal.py
+        symbol: __all__
+        lines: 16-16
+        claim_type: wiring
+        claim: >-
+          facade.temporal exports prepare_executable_query and update_materialization_ready_for_saved_query for Temporal
+          data-modeling workflow hooks.
+        quote: __all__ = ["prepare_executable_query", "update_materialization_ready_for_saved_query"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6d261c2850d9a5c73ee9119f66c17302
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6d261c2850d9a5c73ee9119f66c17302
+      - code: EP-API-F-000045
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/facade/temporal.py
+        symbol: <module>
+        lines: 1-14
+        claim_type: wiring
+        claim: >-
+          Data-modeling Temporal workflows invoke `prepare_executable_query` before each materialization run to rebuild
+          executable HogQL and `update_materialization_ready_for_saved_query` on completion or failure.
+        quote: from products.endpoints.backend.logic.materialization import prepare_executable_query
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ce026325e31c2a102b186d3c0bfbf6da
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ce026325e31c2a102b186d3c0bfbf6da
+      - code: EP-API-F-000081
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: access_method_stamps_execution
+        lines: 116-124
+        claim_type: guard
+        claim: >-
+          Stamps endpoint execution timestamps only when access_method is non-null and not AccessMethod.SHARING_TOKEN,
+          excluding playground session runs and sharing tokens from stale-materialization keep-alive tracking.
+        quote: return access_method is not None and access_method != AccessMethod.SHARING_TOKEN
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2bb811387814c8c1d4d941e5ee1b9391
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2bb811387814c8c1d4d941e5ee1b9391
+      - code: EP-API-F-000373
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet
+        lines: 172-924
+        claim_type: guard
+        claim: >-
+          EndpointViewSet treats create, destroy, update, and partial_update as write actions under scope_object =
+          "endpoint".
+        quote: 'scope_object_write_actions: list[str] = ['
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+      - code: EP-MCP-F-000002
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-create
+        lines: 10-40
+        claim_type: limit
+        claim: >-
+          Endpoint name in endpoint-create must be URL-safe using letters, numbers, hyphens, and underscores, starting
+          with a letter, with a maximum length of 128 characters.
+        quote: (letters, numbers, hyphens, underscores, starts with a letter, max 128 chars).
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8c2cc672eb02e46107b0355fd5e07133
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8c2cc672eb02e46107b0355fd5e07133
+      - code: EP-MCP-F-000007
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-get
+        lines: 54-67
+        claim_type: fact
+        claim: >-
+          endpoint-get retrieves an endpoint by name, returning query definition, version info, materialization status,
+          and column types, and supports ?version=N.
+        quote: info, materialization status, and column types. Supports ?version=N to retrieve a specific version.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cee47f58cf8ea307268dca96e409391e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cee47f58cf8ea307268dca96e409391e
+      - code: EP-MCP-F-000026
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoints-last-execution-times
+        lines: 197-213
+        claim_type: port
+        claim: >-
+          MCP tool endpoints-last-execution-times (operation endpoints_last_execution_times_create, title 'Get endpoints
+          last execution times') is enabled, requires endpoint:read scope, and is annotated as readOnly,
+          non-destructive, and idempotent.
+        quote: '    endpoints-last-execution-times:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-26b1181799c5a689139f0d28d5270a83
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-26b1181799c5a689139f0d28d5270a83
+      - code: EP-MCP-F-000030
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: endpointCreate
+        lines: 21-55
+        claim_type: port
+        claim: endpointCreate registers the endpoint-create MCP tool returning WithPostHogUrl<Schemas.EndpointResponse>.
+        quote: '    name: ''endpoint-create'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1236778a0864aad386efbd7c12175b15
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1236778a0864aad386efbd7c12175b15
+      - code: EP-MCP-F-000032
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: endpointDelete
+        lines: 62-74
+        claim_type: port
+        claim: >-
+          endpoint-delete soft-deletes an endpoint by sending PATCH /api/projects/{project_id}/endpoints/{name}/ with {
+          deleted: true }.
+        quote: '            path: `/api/projects/${encodeURIComponent(String(projectId))}/endpoints/${encodeURIComponent(String(params.name))}/`,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a8ef65091f9bf6b23971b675b69937f0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a8ef65091f9bf6b23971b675b69937f0
+      - code: EP-MCP-F-000033
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: endpointDelete
+        lines: 62-74
+        claim_type: port
+        claim: endpointDelete registers the endpoint-delete MCP tool returning Schemas.EndpointResponse.
+        quote: '    name: ''endpoint-delete'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a8ef65091f9bf6b23971b675b69937f0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a8ef65091f9bf6b23971b675b69937f0
+      - code: EP-MCP-F-000034
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: EndpointDeleteSchema
+        lines: 57-60
+        claim_type: schema
+        claim: EndpointDeleteSchema derives from EndpointsDestroyParams with project_id omitted.
+        quote: '    return EndpointsDestroyParams.omit({ project_id: true })'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-62e068851638b0aee4db013fafc1ec7d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-62e068851638b0aee4db013fafc1ec7d
+      - code: EP-MCP-F-000037
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: EndpointGetSchema
+        lines: 76-80
+        claim_type: schema
+        claim: EndpointGetSchema combines EndpointsRetrieveParams (omitting project_id) with EndpointsRetrieveQueryParams.
+        quote: '    return EndpointsRetrieveParams.omit({ project_id: true }).extend(EndpointsRetrieveQueryParams.shape)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-692379c57ac99c07948eada62ccf36a6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-692379c57ac99c07948eada62ccf36a6
+      - code: EP-MCP-F-000039
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: endpointLogs
+        lines: 107-127
+        claim_type: port
+        claim: endpointLogs registers the endpoint-logs MCP tool.
+        quote: '    name: ''endpoint-logs'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1b78f7e86f7b7ec0a4dcc67cbee3af73
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1b78f7e86f7b7ec0a4dcc67cbee3af73
+      - code: EP-MCP-F-000040
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: EndpointLogsSchema
+        lines: 101-105
+        claim_type: schema
+        claim: >-
+          EndpointLogsSchema combines EndpointsLogsRetrieveParams (omitting project_id) with
+          EndpointsLogsRetrieveQueryParams.
+        quote: '    return EndpointsLogsRetrieveParams.omit({ project_id: true }).extend(EndpointsLogsRetrieveQueryParams.shape)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a974a180c496c4ac5c9867cef66b13b8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a974a180c496c4ac5c9867cef66b13b8
+      - code: EP-MCP-F-000042
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: endpointMaterializationStatus
+        lines: 138-155
+        claim_type: port
+        claim: >-
+          endpointMaterializationStatus registers the endpoint-materialization-status MCP tool returning
+          WithPostHogUrl<Schemas.EndpointMaterialization>.
+        quote: '    name: ''endpoint-materialization-status'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4f01b40491ef4191996532a5857a77bd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4f01b40491ef4191996532a5857a77bd
+      - code: EP-MCP-F-000043
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: EndpointMaterializationStatusSchema
+        lines: 129-136
+        claim_type: schema
+        claim: >-
+          EndpointMaterializationStatusSchema combines EndpointsMaterializationStatusRetrieveParams (omitting
+          project_id) with EndpointsMaterializationStatusRetrieveQueryParams.
+        quote: '    return EndpointsMaterializationStatusRetrieveParams.omit({ project_id: true }).extend('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dbcbe305f4108b3c54a2f28c9de8b338
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dbcbe305f4108b3c54a2f28c9de8b338
+      - code: EP-MCP-F-000050
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: endpointsGetAll
+        lines: 321-350
+        claim_type: port
+        claim: >-
+          endpoints-get-all sends GET /api/projects/{project_id}/endpoints/ with query params created_by, is_active,
+          limit, and offset, and attaches PostHog URLs to /endpoints/{item.name} and /endpoints.
+        quote: '            path: `/api/projects/${encodeURIComponent(String(projectId))}/endpoints/`,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-de5131352faf3767910d01c952c137df
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-de5131352faf3767910d01c952c137df
+      - code: EP-MCP-F-000051
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: endpointsGetAll
+        lines: 321-350
+        claim_type: port
+        claim: >-
+          endpointsGetAll registers the endpoints-get-all MCP tool returning
+          WithPostHogUrl<Schemas.PaginatedEndpointResponseList>.
+        quote: '    name: ''endpoints-get-all'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-de5131352faf3767910d01c952c137df
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-de5131352faf3767910d01c952c137df
+      - code: EP-MCP-F-000052
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: EndpointsGetAllSchema
+        lines: 316-319
+        claim_type: schema
+        claim: EndpointsGetAllSchema uses EndpointsListQueryParams.
+        quote: '    const EndpointsListQueryParams = orvalSchemas.EndpointsListQueryParams()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-70cadcf90a0a55322d54787225c4ab16
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-70cadcf90a0a55322d54787225c4ab16
+      - code: EP-MCP-F-000054
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: endpointsLastExecutionTimes
+        lines: 357-376
+        claim_type: port
+        claim: >-
+          endpointsLastExecutionTimes registers the endpoints-last-execution-times MCP tool returning
+          Schemas.QueryStatusResponse.
+        quote: '    name: ''endpoints-last-execution-times'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-072b39091c6eda1c7a2c680e0971d1e4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-072b39091c6eda1c7a2c680e0971d1e4
+      - code: EP-MCP-F-000055
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: EndpointsLastExecutionTimesSchema
+        lines: 352-355
+        claim_type: schema
+        claim: EndpointsLastExecutionTimesSchema uses EndpointsLastExecutionTimesCreateBody.
+        quote: '    const EndpointsLastExecutionTimesCreateBody = orvalSchemas.EndpointsLastExecutionTimesCreateBody()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e19a9fe6943a9019d72ab2233f1dde66
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e19a9fe6943a9019d72ab2233f1dde66
+      - code: EP-MCP-F-000056
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: endpointsMaterializationPreview
+        lines: 386-408
+        claim_type: port
+        claim: >-
+          endpointsMaterializationPreview registers the endpoints-materialization-preview MCP tool returning
+          WithPostHogUrl<Schemas.MaterializationPreviewResponse>.
+        quote: '    name: ''endpoints-materialization-preview'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-74b4389813268efb73ecf9f01adef543
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-74b4389813268efb73ecf9f01adef543
+      - code: EP-MCP-F-000058
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: EndpointsMaterializationPreviewSchema
+        lines: 378-384
+        claim_type: schema
+        claim: >-
+          EndpointsMaterializationPreviewSchema combines EndpointsMaterializationPreviewCreateParams (omitting
+          project_id) with EndpointsMaterializationPreviewCreateBody.
+        quote: '    return EndpointsMaterializationPreviewCreateParams.omit({ project_id: true }).extend('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-872d6d0161f6f187c4e575aa5bf31351
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-872d6d0161f6f187c4e575aa5bf31351
+      - code: EP-MCP-F-000059
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: endpointUpdate
+        lines: 240-277
+        claim_type: port
+        claim: endpointUpdate registers the endpoint-update MCP tool returning WithPostHogUrl<Schemas.EndpointResponse>.
+        quote: '    name: ''endpoint-update'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3d468f7eec29573adf5f784b8b3d4d5e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3d468f7eec29573adf5f784b8b3d4d5e

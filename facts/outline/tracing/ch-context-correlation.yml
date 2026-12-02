@@ -1,0 +1,1520 @@
+key: ch-context-correlation
+title: Context Propagation & Cross-Product Correlation
+status: stable
+prereqs: []
+intro: >-
+  Propagate trace and PostHog identity context across browser and server boundaries and correlate spans with users,
+  sessions, errors, logs, and AI observability events.
+sections:
+  - key: sec-distributed-context-headers
+    title: Trace Context & Header Propagation
+    kind: integration
+    status: stable
+    prereqs: []
+    summary: >-
+      Injects and parses W3C traceparent/tracestate and PostHog session and distinct ID headers across browser fetch
+      calls, cookie fallbacks, Node/Next.js middleware, and OpenTelemetry span processors.
+    refs:
+      - code: TR-API-F-000125
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/has_spans_query_runner.py
+        symbol: otel_trace_id
+        lines: undefined-undefined
+        claim_type: input
+        claim: >-
+          `otel_trace_id` parses 32-character hex or hyphenated UUID trace IDs into lowercase 32-character hex,
+          returning `None` for invalid UUIDs or the all-zeros OpenTelemetry no-ID value.
+        quote: '    return value.hex if value.int else None'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-0f5a54f28baf29c91064d274493ce010
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-0f5a54f28baf29c91064d274493ce010
+      - code: TR-PY-F-000002
+        surface: PY
+        repo: posthog-python
+        path: posthog/integrations/otel.py
+        symbol: __all__
+        lines: undefined-undefined
+        claim_type: fact
+        claim: The posthog.integrations.otel module publicly exports PostHogContextSpanProcessor and enrich_current_span.
+        quote: __all__ = ["PostHogContextSpanProcessor", "enrich_current_span"]
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-320f0c4a9fabc8fe20a57c89de8e305c
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-320f0c4a9fabc8fe20a57c89de8e305c
+      - code: TR-PY-F-000004
+        surface: PY
+        repo: posthog-python
+        path: posthog/integrations/otel.py
+        symbol: enrich_current_span
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          enrich_current_span() adds request IDs from the active request context to an existing recording OpenTelemetry
+          span, with explicit span attributes taking precedence.
+        quote: '    """Add request IDs to an existing recording span after request context is set.'
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-ef55b86d9d85a03601122b9fbbef1658
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-ef55b86d9d85a03601122b9fbbef1658
+      - code: TR-PY-F-000132
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_traceparent.py
+        symbol: _TRACEPARENT_RE
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          W3C traceparent headers must match 2-hex version, 32-hex trace_id, 16-hex span_id, and 2-hex flags separated
+          by hyphens with an optional trailing suffix.
+        quote: '    r"^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-.*)?$"'
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-15f3d555883445c5d6378c47ba3442a6
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-15f3d555883445c5d6378c47ba3442a6
+      - code: TR-TS-F-000030
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces._autoContextAttributes
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          Spans automatically attach available PostHog context attributes: posthogDistinctId, sessionId, url.full,
+          screen.name, and app.state.
+        quote: '      attributes.posthogDistinctId = context.distinctId'
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-5de209077626d1227b097881a3ad3d84
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-5de209077626d1227b097881a3ad3d84
+      - code: TR-TS-F-000153
+        surface: TS
+        repo: posthog-js
+        path: packages/node/src/entrypoints/otel.ts
+        symbol: PostHogContextSpanProcessor.constructor
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: >-
+          PostHogContextSpanProcessor subscribes to PostHog context updates to enrich the active span and, on
+          requestEntry, the nearest recording SpanKind.SERVER ancestor span.
+        quote: if (requestEntry) this.enrichNearestServerSpan(span)
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-f504e2e3904e4eaa64cf12f26d68725a
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-f504e2e3904e4eaa64cf12f26d68725a
+      - code: TR-TS-F-000155
+        surface: TS
+        repo: posthog-js
+        path: packages/node/src/entrypoints/otel.ts
+        symbol: PostHogContextSpanProcessor.enrich
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Span enrichment is skipped when the processor is shut down, posthog.isDisabled or posthog.optedOut is true,
+          the span is not recording or has no readable attributes, or the span was already snapshotted (unless
+          requestEntry is true).
+        quote: if (this.posthog.isDisabled || this.posthog.optedOut) return
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-277a0648b46ad619481d4ab270a5920d
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-277a0648b46ad619481d4ab270a5920d
+      - code: TR-TS-F-000157
+        surface: TS
+        repo: posthog-js
+        path: packages/node/src/entrypoints/otel.ts
+        symbol: PostHogContextSpanProcessor.onStart
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: >-
+          PostHogContextSpanProcessor.onStart records the parent span reference for each started span and enriches the
+          span if active.
+        quote: if (parent && parent !== span) this.parents.set(span, new WeakRef(parent))
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-7b7d181b07267c5ada271e340da9b06d
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-7b7d181b07267c5ada271e340da9b06d
+      - code: TR-TS-F-000170
+        surface: TS
+        repo: posthog-js
+        path: packages/node/src/extensions/express.ts
+        symbol: setupExpressRequestContext
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: setupExpressRequestContext registers PostHog request context middleware on an Express app via app.use.
+        quote: app.use(posthogRequestContext(_posthog))
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-427d0ca67ce59169eac5bf920db7e8a0
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-427d0ca67ce59169eac5bf920db7e8a0
+      - code: TR-WEB-F-000003
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/entrypoints/tracing-headers.ts
+        symbol: addTracingHeaders
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          When `tracing_headers` is configured as an array of hostnames, `X-POSTHOG-*` headers are only added to
+          requests whose URL hostname is in that array.
+        quote: if (isArray(hostnames) && !hostnames.includes(reqHostname)) {
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-2c960da06884b5d5fb4e399a66353380
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-2c960da06884b5d5fb4e399a66353380
+      - code: TR-API-F-000403
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/fan_out.rs
+        symbol: tests.test_spans_of_one_trace_share_a_distinct_id_across_requests
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          When no explicit user or session ID is provided, spans sharing the same OTel trace ID resolve to the same
+          derived distinct_id across separate export requests instead of using the per-request fallback ID.
+        quote: assert_eq!(first[0].distinct_id, second[0].distinct_id);
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6bb162401da1610c5293358e7f1b2f82
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6bb162401da1610c5293358e7f1b2f82
+      - code: TR-PY-F-000001
+        surface: PY
+        repo: posthog-python
+        path: posthog/integrations/_tracing_headers.py
+        symbol: _MAX_HEADER_LENGTH
+        lines: undefined-undefined
+        claim_type: limit
+        claim: >-
+          Tracing header values in framework integrations are capped at a maximum length of 1000 characters
+          (_MAX_HEADER_LENGTH).
+        quote: _MAX_HEADER_LENGTH = 1000
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-23fb11263b549480945286731ff1bc4c
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-23fb11263b549480945286731ff1bc4c
+      - code: TR-PY-F-000003
+        surface: PY
+        repo: posthog-python
+        path: posthog/integrations/otel.py
+        symbol: enrich_current_span
+        lines: undefined-undefined
+        claim_type: error
+        claim: >-
+          enrich_current_span() suppresses missing OpenTelemetry support and context lookup failures so request handling
+          is not interrupted.
+        quote: '    context lookup failures do not interrupt request handling.'
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-ef55b86d9d85a03601122b9fbbef1658
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-ef55b86d9d85a03601122b9fbbef1658
+      - code: TR-PY-F-000057
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_ids.py
+        symbol: INVALID_SPAN_ID
+        lines: undefined-undefined
+        claim_type: default
+        claim: The invalid span ID sentinel is 16 zero characters.
+        quote: INVALID_SPAN_ID = "0" * SPAN_ID_HEX
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-ebb6fae3e19100afb93f33f82d840b14
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-ebb6fae3e19100afb93f33f82d840b14
+      - code: TR-PY-F-000058
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_ids.py
+        symbol: INVALID_TRACE_ID
+        lines: undefined-undefined
+        claim_type: default
+        claim: The invalid trace ID sentinel is 32 zero characters.
+        quote: INVALID_TRACE_ID = "0" * TRACE_ID_HEX
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-0aefb475a8c3c1ad8b6af98ec814cb2f
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-0aefb475a8c3c1ad8b6af98ec814cb2f
+      - code: TR-PY-F-000059
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_ids.py
+        symbol: SPAN_ID_BYTES
+        lines: undefined-undefined
+        claim_type: limit
+        claim: W3C Trace Context span IDs are 8 bytes (16 lowercase hex characters).
+        quote: SPAN_ID_BYTES = 8
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-fdd7e20d9f1db8511e5efad1d9adddf6
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-fdd7e20d9f1db8511e5efad1d9adddf6
+      - code: TR-PY-F-000060
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_ids.py
+        symbol: TRACE_ID_BYTES
+        lines: undefined-undefined
+        claim_type: limit
+        claim: W3C Trace Context trace IDs are 16 bytes (32 lowercase hex characters).
+        quote: TRACE_ID_BYTES = 16
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-6200ee213f1824a40af83d5fd5512a78
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-6200ee213f1824a40af83d5fd5512a78
+      - code: TR-PY-F-000095
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_pipeline.py
+        symbol: PostHogTraces._resolve_parent
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          Parent resolution uses an explicit `parent` (`traceparent` string with optional `tracestate`, or a
+          `RecordingSpan` whose own `tracestate` wins), then the active `ContextVar` span (`RecordingSpan` or
+          `PassThroughSpan`), or starts a fresh root trace.
+        quote: '        """An explicit parent, else the active span, else a fresh root."""'
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-6a2123b310e2c18afc8bd548618b163b
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-6a2123b310e2c18afc8bd548618b163b
+      - code: TR-PY-F-000120
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_span.py
+        symbol: inert_span
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          When a span cannot be recorded, inert_span returns a PassThroughSpan if a valid W3C traceparent (from parent
+          or the active span) is available, or NOOP_SPAN otherwise.
+        quote: '        return PassThroughSpan(traceparent, sanitize_tracestate(tracestate), active_var)'
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-0a02ac79cbf7893ae1c44bd313064fc3
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-0a02ac79cbf7893ae1c44bd313064fc3
+      - code: TR-PY-F-000131
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_traceparent.py
+        symbol: _TRACEPARENT_MAX_LENGTH
+        lines: undefined-undefined
+        claim_type: limit
+        claim: Inbound traceparent headers are limited to 512 characters.
+        quote: _TRACEPARENT_MAX_LENGTH = 512
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-c35f5c742dbca6de691ceb819f0317fe
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-c35f5c742dbca6de691ceb819f0317fe
+      - code: TR-PY-F-000133
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_traceparent.py
+        symbol: _TRACESTATE_LARGE_MEMBER_LENGTH
+        lines: undefined-undefined
+        claim_type: limit
+        claim: Large tracestate member threshold is 128 characters.
+        quote: _TRACESTATE_LARGE_MEMBER_LENGTH = 128
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-33e67785f83ec27a35a9f8a0dd358bdd
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-33e67785f83ec27a35a9f8a0dd358bdd
+      - code: TR-PY-F-000134
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_traceparent.py
+        symbol: _TRACESTATE_MAX_LENGTH
+        lines: undefined-undefined
+        claim_type: limit
+        claim: Inbound tracestate headers are limited to 512 characters before member-boundary trimming.
+        quote: _TRACESTATE_MAX_LENGTH = 512
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-5984d93d8de281a6efbe48351357e26f
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-5984d93d8de281a6efbe48351357e26f
+      - code: TR-PY-F-000135
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_traceparent.py
+        symbol: _TRACESTATE_MAX_MEMBERS
+        lines: undefined-undefined
+        claim_type: limit
+        claim: Inbound tracestate headers are limited to at most 32 comma-separated members.
+        quote: _TRACESTATE_MAX_MEMBERS = 32
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-ff903ea808c6d6aafb3c0961c53abf32
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-ff903ea808c6d6aafb3c0961c53abf32
+      - code: TR-PY-F-000136
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_traceparent.py
+        symbol: format_traceparent
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          format_traceparent formats W3C traceparent strings as 00-{trace_id}-{span_id}-{flags} with flags defaulting to
+          "01" (TRACE_FLAGS_SAMPLED).
+        quote: '    return f"00-{trace_id}-{span_id}-{flags}"'
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-2d1ada5f1bf61b3cdc9c4b8c9a4ea4d0
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-2d1ada5f1bf61b3cdc9c4b8c9a4ea4d0
+      - code: TR-PY-F-000137
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_traceparent.py
+        symbol: normalize_traceparent
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          normalize_traceparent echoes valid inbound traceparent strings whole (preserving higher-version fields) and
+          returns None when malformed.
+        quote: '    if text is None or _match_traceparent(text) is None:'
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-66acdddfd080b54ae5dbe1194b1f8441
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-66acdddfd080b54ae5dbe1194b1f8441
+      - code: TR-PY-F-000138
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_traceparent.py
+        symbol: parse_traceparent
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          parse_traceparent continues unsampled ("00") inbound traces, preserving the sampled bit (0x01) and zeroing
+          undefined version 00 flag bits.
+        quote: '        TRACE_FLAGS_SAMPLED if int(fields.flags, 16) & 0x01 else TRACE_FLAGS_UNSAMPLED'
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-857c3e94a936cc73199be57f5232a23f
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-857c3e94a936cc73199be57f5232a23f
+      - code: TR-PY-F-000139
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_traceparent.py
+        symbol: sanitize_tracestate
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          sanitize_tracestate discards tracestate values containing non-printable ASCII, more than 32 members, or
+          members without "=" without invalidating traceparent, and trims values over 512 characters by whole members.
+        quote: '    if any(member.strip() and "=" not in member for member in members):'
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-a73889b67b20838ea64525562eec3118
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-a73889b67b20838ea64525562eec3118
+      - code: TR-PY-F-000140
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_traceparent.py
+        symbol: TRACE_FLAGS_SAMPLED
+        lines: undefined-undefined
+        claim_type: default
+        claim: TRACE_FLAGS_SAMPLED is "01".
+        quote: TRACE_FLAGS_SAMPLED = "01"
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-8a6c756421055d6958f3fb09452c1af1
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-8a6c756421055d6958f3fb09452c1af1
+      - code: TR-PY-F-000141
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_traceparent.py
+        symbol: TRACE_FLAGS_UNSAMPLED
+        lines: undefined-undefined
+        claim_type: default
+        claim: TRACE_FLAGS_UNSAMPLED is "00".
+        quote: TRACE_FLAGS_UNSAMPLED = "00"
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-e528f07bb9a95baf0bd6ef17f19b82a4
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-e528f07bb9a95baf0bd6ef17f19b82a4
+      - code: TR-PY-F-000142
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_traceparent.py
+        symbol: traceparent_header
+        lines: undefined-undefined
+        claim_type: input
+        claim: >-
+          traceparent_header unwraps single-element list/tuple headers and decodes ASCII bytes headers (such as from
+          ASGI scopes), leaving multi-value lists or non-ASCII values to be rejected.
+        quote: '    if isinstance(value, (list, tuple)) and len(value) == 1:'
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-33b062b8d04ec62f6c75ca8c9d9b0661
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-33b062b8d04ec62f6c75ca8c9d9b0661
+      - code: TR-TS-F-000051
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/index.ts
+        symbol: PostHogTraces._resolveParent
+        lines: undefined-undefined
+        claim_type: input
+        claim: >-
+          Passing a traceparent string as parent parses it with options.tracestate; malformed traceparent strings are
+          ignored with a debug log and start a new trace.
+        quote: '    if (typeof explicit === ''string'') {'
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-b006af0b9ff3f460373b1ca8841cda80
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-b006af0b9ff3f460373b1ca8841cda80
+      - code: TR-TS-F-000097
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/span.ts
+        symbol: inertSpan
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          inertSpan(options?, active?) returns NOOP_SPAN if no valid traceparent can be extracted from options.parent or
+          active, and otherwise returns a PassThroughSpan carrying the normalized traceparent and sanitized tracestate.
+        quote: return new PassThroughSpan(traceparent, sanitizeTracestate(tracestate))
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-40d4f7db472fb926d4b0f7b5f2e87d83
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-40d4f7db472fb926d4b0f7b5f2e87d83
+      - code: TR-TS-F-000121
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/traceparent.ts
+        symbol: definedFlags
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          definedFlags normalizes parsed traceparent flags to TRACE_FLAGS_SAMPLED when bit 0x01 is set and
+          TRACE_FLAGS_UNSAMPLED otherwise.
+        quote: 'return parseInt(flags, 16) & 0x01 ? TRACE_FLAGS_SAMPLED : TRACE_FLAGS_UNSAMPLED'
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-dd4aa123fe51c6afc18873bf3aff245e
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-dd4aa123fe51c6afc18873bf3aff245e
+      - code: TR-TS-F-000122
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/traceparent.ts
+        symbol: formatTraceparent
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          formatTraceparent formats a version 00 W3C traceparent header as 00-${traceId}-${spanId}-${flags}, defaulting
+          flags to TRACE_FLAGS_SAMPLED ('01').
+        quote: >-
+          export function formatTraceparent(traceId: string, spanId: string, flags: string = TRACE_FLAGS_SAMPLED):
+          string {
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-708a84a96e2334ce3b06d118c03d5638
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-708a84a96e2334ce3b06d118c03d5638
+  - key: sec-identity-impact
+    title: User & Session Attribution & Impact
+    kind: behavior
+    status: stable
+    prereqs: []
+    summary: >-
+      Resolves distinct ID and session ID attributes from spans or resource fallbacks using configurable key lists and
+      calculates affected user and session counts and coverage for filtered trace sets.
+    refs:
+      - code: TR-API-F-000208
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: SESSION_ID_ATTRIBUTE_KEY_CONVENTIONS
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          Built-in session ID attribute key conventions recognized by tracing are session.id, session_id, sessionId,
+          sessionID, $session_id, posthogSessionId, posthogSessionID, posthog_session_id, posthog.session.id, and
+          posthog.session_id.
+        quote: SESSION_ID_ATTRIBUTE_KEY_CONVENTIONS = [
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-23d41e8f9c686b8e2b420c2dd644b0c4
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-23d41e8f9c686b8e2b420c2dd644b0c4
+      - code: TR-PY-F-000025
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_context.py
+        symbol: _IDENTITY_ATTRIBUTES
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          Span distinct ID attribution checks attributes in order: posthogDistinctId, posthog.distinct_id, user.id, and
+          enduser.id.
+        quote: '    "posthogDistinctId",'
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-41ee8535047688f98b831ec437f4bd9b
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-41ee8535047688f98b831ec437f4bd9b
+      - code: TR-API-F-000011
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansAggregationQueryRunner._build_query
+        lines: undefined-undefined
+        claim_type: error
+        claim: >-
+          Setting includeImpact=true on TraceSpansAggregationQuery requires identity_keys (raising ValueError otherwise)
+          and adds unique sessions, unique users, spans_with_session_id, and spans_with_distinct_id columns.
+        quote: raise ValueError("includeImpact requires identity_keys")
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-0191b89132d7d08ce3df57a8f508abd2
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-0191b89132d7d08ce3df57a8f508abd2
+      - code: TR-API-F-000016
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansAggregationQueryRunner._row_from_clickhouse
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          AggregatedSpanRow returns sessions, users, spans_with_session_id, and spans_with_distinct_id as None unless
+          includeImpact is enabled.
+        quote: sessions=row[8] if with_impact else None,
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-f06bc1b38f9bb8d57e6e24117f775ba4
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-f06bc1b38f9bb8d57e6e24117f775ba4
+      - code: TR-API-F-000094
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/data_freshness.py
+        symbol: DATA_SOURCES
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: Registers ProductKey.TRACING data freshness source with app_metrics_source='traces'.
+        quote: DATA_SOURCES = [DataSourceSpec(product=ProductKey.TRACING, app_metrics_source="traces")]
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-e963132fe7c3365755a00563a7a8fe16
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-e963132fe7c3365755a00563a7a8fe16
+      - code: TR-API-F-000201
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: DEFAULT_TRACES_RETENTION_DAYS
+        lines: undefined-undefined
+        claim_type: default
+        claim: Default trace retention period is 14 days.
+        quote: DEFAULT_TRACES_RETENTION_DAYS = 14
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-98c16e5867b04ba93774a2cbcdacf404
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-98c16e5867b04ba93774a2cbcdacf404
+      - code: TR-API-F-000202
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: default_tracing_distinct_id_attribute_keys
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          Team tracing configuration defaults distinct ID attribute lookup keys to
+          `DEFAULT_TRACING_DISTINCT_ID_ATTRIBUTE_KEYS`.
+        quote: '    return list(DEFAULT_TRACING_DISTINCT_ID_ATTRIBUTE_KEYS)'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-2a2231d32e9322f28f188c55861b9cde
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-2a2231d32e9322f28f188c55861b9cde
+      - code: TR-API-F-000203
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: DEFAULT_TRACING_DISTINCT_ID_ATTRIBUTE_KEYS
+        lines: undefined-undefined
+        claim_type: default
+        claim: Default tracing distinct ID attribute key list is ['posthogDistinctId'].
+        quote: DEFAULT_TRACING_DISTINCT_ID_ATTRIBUTE_KEYS = ["posthogDistinctId"]
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6ec9907b1420f3fd4e6ed7c9c38c2b04
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6ec9907b1420f3fd4e6ed7c9c38c2b04
+      - code: TR-API-F-000204
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: DEFAULT_TRACING_SESSION_ID_ATTRIBUTE_KEYS
+        lines: undefined-undefined
+        claim_type: default
+        claim: Default tracing session ID attribute key list is ['sessionId'].
+        quote: DEFAULT_TRACING_SESSION_ID_ATTRIBUTE_KEYS = ["sessionId"]
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-634a9c90d17b85c8500f09c3703a6c86
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-634a9c90d17b85c8500f09c3703a6c86
+      - code: TR-API-F-000205
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: default_tracing_session_id_attribute_keys
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          Team tracing configuration defaults session ID attribute lookup keys to
+          `DEFAULT_TRACING_SESSION_ID_ATTRIBUTE_KEYS`.
+        quote: '    return list(DEFAULT_TRACING_SESSION_ID_ATTRIBUTE_KEYS)'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-c500157ab8789f48c392602d6856d7cd
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-c500157ab8789f48c392602d6856d7cd
+      - code: TR-API-F-000206
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: DISTINCT_ID_ATTRIBUTE_KEY_CONVENTIONS
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          Built-in distinct ID attribute key conventions recognized by tracing are distinct.id, distinct_id, distinctId,
+          distinctID, posthogDistinctId, posthogDistinctID, posthog_distinct_id, posthog.distinct.id, and
+          posthog.distinct_id.
+        quote: DISTINCT_ID_ATTRIBUTE_KEY_CONVENTIONS = [
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-cb2613f280a9634e6538cd7311cc634e
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-cb2613f280a9634e6538cd7311cc634e
+      - code: TR-API-F-000207
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: resolved_tracing_identity_attribute_keys
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          Team tracing identity keys place TeamTracingConfig configured keys (or defaults) first, followed by
+          deduplicated built-in session and distinct ID attribute conventions.
+        quote: '    config = TeamTracingConfig.objects.filter(team=team).first()'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-ba579214238a520b6beec14355fdd0b2
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-ba579214238a520b6beec14355fdd0b2
+      - code: TR-API-F-000412
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/identity.rs
+        symbol: SESSION_ID_KEYS
+        lines: undefined-undefined
+        claim_type: input
+        claim: >-
+          Session-based fallback distinct_id derivation checks attributes in order: $ai_session_id,
+          ai.telemetry.metadata.$ai_session_id, ai.settings.context.$ai_session_id, eve.session.id,
+          anthropic.session.id, then gen_ai.conversation.id.
+        quote: '"$ai_session_id",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-059f7bb85e91757ce95a7fa1eec06a1d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-059f7bb85e91757ce95a7fa1eec06a1d
+      - code: TR-PY-F-000026
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_drops.py
+        symbol: DropLog.reinit_after_fork
+        lines: undefined-undefined
+        claim_type: control
+        claim: DropLog resets its lock, drop count, recorded reasons, and warning timestamps after a process fork.
+        quote: '    def reinit_after_fork(self) -> None:'
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-3ab80878028196f5d45bfc046ee14b24
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-3ab80878028196f5d45bfc046ee14b24
+      - code: TR-UI-F-000099
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/FacetRail/facetPresenceLogic.ts
+        symbol: facetPresenceLogic
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          Resolves curated FACETS against presentResourceKeys and appends user customFacetEntries afterward without a
+          resource-key presence gate.
+        quote: '                ...resolvedFacets,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-3bd0605f33694bfa106244259fd1f215
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-3bd0605f33694bfa106244259fd1f215
+      - code: TR-UI-F-000301
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingImpactCounts.tsx
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          Each tracing impact count displays the estimated count alongside the span coverage it was computed over and a
+          popover listing the underlying values.
+        quote: /** One count, with the coverage it was estimated over and a popover of the values behind it. */
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-a9ecc6f9527a3f220140e55f418b64a7
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-a9ecc6f9527a3f220140e55f418b64a7
+      - code: TR-UI-F-000302
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingImpactCounts.tsx
+        symbol: ImpactCount
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          ImpactCount renders a button and dropdown showing the estimated count, coverage percentage caption, and top
+          values with their span counts.
+        quote: <LemonButton size="xsmall" data-attr={dataAttr} tooltip={fullCaption}>
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-48be4f17ea4f78d5e2134ebc676e7737
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-48be4f17ea4f78d5e2134ebc676e7737
+      - code: TR-UI-F-000303
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingImpactCounts.tsx
+        symbol: ImpactCount
+        lines: undefined-undefined
+        claim_type: guard
+        claim: ImpactCount renders nothing when coveredSpans is 0.
+        quote: if (coveredSpans === 0) {
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-48be4f17ea4f78d5e2134ebc676e7737
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-48be4f17ea4f78d5e2134ebc676e7737
+      - code: TR-UI-F-000305
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingImpactCounts.tsx
+        symbol: TracingImpactCounts
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          TracingImpactCounts displays estimated unique 'sessions' (data-attr='tracing-impact-sessions') with modal
+          recording links (checkRecordingExists) and 'users' (data-attr='tracing-impact-users') with PersonDisplay links
+          by distinct_id.
+        quote: dataAttr="tracing-impact-sessions"
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-2203337c0ba1f22c29af4ec57db6beba
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-2203337c0ba1f22c29af4ec57db6beba
+      - code: TR-UI-F-000306
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingImpactCounts.tsx
+        symbol: TracingImpactCounts
+        lines: undefined-undefined
+        claim_type: guard
+        claim: TracingImpactCounts renders nothing when impact.total is 0.
+        quote: if (impact.total === 0) {
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-2203337c0ba1f22c29af4ec57db6beba
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-2203337c0ba1f22c29af4ec57db6beba
+      - code: TR-UI-F-000307
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingImpactStrip.tsx
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: guard
+        claim: TracingImpactStrip runs the impact query on mount, so callers gate rendering it on the feature flag.
+        quote: /** Mounting this mounts the logic and runs the query, so the caller gates it on the flag. */
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-33a5d7f0917e61bc0e273c6e2ff3496d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-33a5d7f0917e61bc0e273c6e2ff3496d
+      - code: TR-UI-F-000308
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingImpactStrip.tsx
+        symbol: TracingImpactStrip
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          TracingImpactStrip renders TracingImpactCounts from tracingImpactLogic and returns null when impact is not
+          loaded.
+        quote: return <TracingImpactCounts impact={impact} />
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-dade943a75bb45c1db00758f78eb7e02
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-dade943a75bb45c1db00758f78eb7e02
+      - code: TR-UI-F-000337
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/VirtualizedSpanList/SpanAttributes.tsx
+        symbol: SpanAttributes
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          When `propertyType` is set, attribute keys matching `configuredDistinctIdKeys` link to `PersonDisplay` and
+          keys matching `configuredSessionIdKeys` open `ViewRecordingButton` in a modal (`checkRecordingExists`); `'Span
+          details'` tables omit correlation links.
+        quote: const showCorrelationLinks = propertyType !== undefined
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-a48a84e400a7af4d07de1825a3ab808e
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-a48a84e400a7af4d07de1825a3ab808e
+      - code: TR-UI-F-000444
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/identityCoverage.ts
+        symbol: formatIdentityCoverage
+        lines: undefined-undefined
+        claim_type: branch
+        claim: formatIdentityCoverage returns '0%' when covered is falsy/undefined or total is zero.
+        quote: '    if (!covered || !total) {'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-3fad097d0fc6465a2eadfbd491c2c16d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-3fad097d0fc6465a2eadfbd491c2c16d
+      - code: TR-UI-F-000445
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/identityCoverage.ts
+        symbol: formatIdentityCoverage
+        lines: undefined-undefined
+        claim_type: limit
+        claim: formatIdentityCoverage returns '>99%' when covered / total is at least 0.995 and less than 1.
+        quote: '    if (fraction >= 0.995 && fraction < 1) {'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-3fad097d0fc6465a2eadfbd491c2c16d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-3fad097d0fc6465a2eadfbd491c2c16d
+      - code: TR-UI-F-000446
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/identityCoverage.ts
+        symbol: formatIdentityCoverage
+        lines: undefined-undefined
+        claim_type: limit
+        claim: formatIdentityCoverage returns '<1%' when covered / total is strictly less than 0.005 (0.5%).
+        quote: '    if (fraction < 0.005) {'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-3fad097d0fc6465a2eadfbd491c2c16d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-3fad097d0fc6465a2eadfbd491c2c16d
+  - key: sec-errors-logs-correlation
+    title: Error Tracking & Logs Correlation
+    kind: integration
+    status: stable
+    prereqs: []
+    summary: >-
+      Links spans, traces, and sessions to Error Tracking issues via exception event counts and connects spans to Logs
+      with scoped deep links and log-to-trace entry markers.
+    refs:
+      - code: TR-UI-F-000221
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDrawer/SpanLogsTab.tsx
+        symbol: SpanLogsTab
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          SpanLogsTab defaults the logs scope segmented control (data-attr='tracing-logs-scope') to 'Whole trace'
+          ('trace'), with an option for 'This span' ('span').
+        quote: '    const [scope, setScope] = useState<TraceLogScope>(''trace'')'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-c90c7d9790115edd0652e825ddc32669
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-c90c7d9790115edd0652e825ddc32669
+      - code: TR-API-F-000100
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/error_counts.py
+        symbol: count_session_exceptions
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Reads $exception events with non-null properties.$exception_issue_id matching properties.$session_id within
+          [date_from, date_to], omitting sessions with zero exceptions and returning {} when session_ids is empty.
+        quote: '        WHERE event = ''$exception'''
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-8e3552c9f98cb4eed3d17f189618addb
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-8e3552c9f98cb4eed3d17f189618addb
+      - code: TR-API-F-000101
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/error_counts.py
+        symbol: count_span_exceptions
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Reads $exception events with non-null properties.$exception_issue_id matching lowercased properties.$trace_id
+          and properties.$span_id within [date_from, date_to], returning {} when span_ids or trace_ids is empty.
+        quote: '        WHERE event = ''$exception'''
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-62bb983d2a07fa99dbbd8382e4eac147
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-62bb983d2a07fa99dbbd8382e4eac147
+      - code: TR-API-F-000103
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/error_counts.py
+        symbol: MAX_IDS_PER_LOOKUP
+        lines: undefined-undefined
+        claim_type: limit
+        claim: Caps error count lookups at MAX_IDS_PER_LOOKUP = 200 IDs per query.
+        quote: MAX_IDS_PER_LOOKUP = 200
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-666a99e875c49ac2fe6525476f80f877
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-666a99e875c49ac2fe6525476f80f877
+      - code: TR-API-F-000105
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: count_session_exceptions
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          `count_session_exceptions` returns counts of Error Tracking issue-linked exceptions per session within
+          `[date_from, date_to]`, omitting sessions that have zero such exceptions.
+        quote: '    A session with no such exceptions is absent from the result rather than present with a zero.'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-754c8598d989207e7f4c0cf8a5ccd7d4
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-754c8598d989207e7f4c0cf8a5ccd7d4
+      - code: TR-API-F-000106
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: count_span_exceptions
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          `count_span_exceptions` returns counts of Error Tracking issue-linked exceptions per span within `[date_from,
+          date_to]` bounded by both `span_ids` and `trace_ids`, with lowercased span ID keys.
+        quote: '    as well. Keys come back lowercased.'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-fb04bd6ddcd782e06196b8c38dd16773
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-fb04bd6ddcd782e06196b8c38dd16773
+      - code: TR-API-F-000107
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: count_trace_exceptions
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          `count_trace_exceptions` returns counts of Error Tracking issue-linked exceptions per trace within
+          `[date_from, date_to]` with lowercased trace ID keys, omitting traces that have zero such exceptions.
+        quote: '    Keys come back lowercased. A trace with no such exceptions is absent from the result rather'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-abe91f4102281afa99d0baaa5bd0eec7
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-abe91f4102281afa99d0baaa5bd0eec7
+      - code: TR-API-F-000119
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/team_extension.py
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: >-
+          Team tracing configuration (`TeamTracingConfig`) is registered and read by `posthog/api/team.py` as a team
+          extension via `get_or_create_team_extension`.
+        quote: Core's ``posthog/api/team.py`` registers/reads this extension by class identity
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-7f6594133e414be91254c41767c4d53f
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-7f6594133e414be91254c41767c4d53f
+      - code: TR-API-F-000194
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: TraceSpansScalarQueryRunnerMixin.execute
+        lines: undefined-undefined
+        claim_type: port
+        claim: Executes scalar tracing queries via execute_hogql_query with query_type='TraceSpansQuery' on Workload.LOGS.
+        quote: query_type="TraceSpansQuery",
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-d9f6efaf111a2ab405aad9d1932e7123
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-d9f6efaf111a2ab405aad9d1932e7123
+      - code: TR-API-F-000212
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/date_window.py
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: error
+        claim: >-
+          Invalid tracing date-window inputs raise a `ValidationError` (HTTP 400) rather than falling back to the
+          current time.
+        quote: '``ValidationError`` (HTTP 400) instead of silently falling back to "now" — which'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-aea3a616e4728188884c9df0fd23fef8
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-aea3a616e4728188884c9df0fd23fef8
+      - code: TR-API-F-000217
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/date_window.py
+        symbol: normalize_tracing_window
+        lines: undefined-undefined
+        claim_type: limit
+        claim: >-
+          ISO 8601 timestamps in tracing date ranges must have a year between 1970 and 9998 inclusive; out-of-range
+          years raise ValidationError.
+        quote: '        if not 1970 <= parsed.year <= 9998:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-c4a470404352d39d0badd69ba13484b8
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-c4a470404352d39d0badd69ba13484b8
+      - code: TR-API-F-000248
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.error_counts
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          If the user lacks `viewer` access level for `error_tracking`, `POST error-counts` fails with HTTP 403 (`'You
+          do not have access to error tracking.'`).
+        quote: '            raise PermissionDenied("You do not have access to error tracking.")'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-a02ddf73192692744aa4ecfaa51f404d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-a02ddf73192692744aa4ecfaa51f404d
+      - code: TR-TS-F-000166
+        surface: TS
+        repo: posthog-js
+        path: packages/node/src/extensions/express.ts
+        symbol: posthogErrorHandler
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          posthogErrorHandler awaits the final response status code (allowing downstream handlers to set it
+          asynchronously) and attaches $response_status_code before capturing the prepared event.
+        quote: 'msg.properties = { ...msg.properties, $response_status_code: statusCode }'
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-00d11ba73d398f1c71cc90c18e29bbdc
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-00d11ba73d398f1c71cc90c18e29bbdc
+      - code: TR-TS-F-000167
+        surface: TS
+        repo: posthog-js
+        path: packages/node/src/extensions/express.ts
+        symbol: posthogErrorHandler
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          posthogErrorHandler skips capturing errors that were already captured (isPreviouslyCapturedError) and forwards
+          them directly to next(error).
+        quote: if (ErrorTracking.isPreviouslyCapturedError(error)) {
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-00d11ba73d398f1c71cc90c18e29bbdc
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-00d11ba73d398f1c71cc90c18e29bbdc
+      - code: TR-UI-F-000043
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/alerting/tracesAlertEventHistoryLogic.ts
+        symbol: tracesAlertEventHistoryLogic
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          On mount, tracesAlertEventHistoryLogic loads up to 100 alert events via platformAlertsEventsList for
+          currentTeamId and alertId, tracking load failures separately in eventsLoadFailed.
+        quote: '                    await platformAlertsEventsList(String(values.currentTeamId), props.alertId, {'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-ddbc4a8f800f229b8c9cea2c76763e75
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-ddbc4a8f800f229b8c9cea2c76763e75
+      - code: TR-UI-F-000195
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDialog/TraceDialogSpanRow.tsx
+        symbol: TraceDialogSpanRow
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          When `openedAtPct != null && openedFrom`, renders a 'Your log' tag (`data-attr="trace-dialog-your-log-chip"`)
+          and a timeline marker (`data-attr="trace-dialog-opened-at-marker"`) with a tooltip showing log timing,
+          severity, and masked log body.
+        quote: '                        data-attr="trace-dialog-your-log-chip"'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-5c8b9d776b4e641c07ccc52b96350a45
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-5c8b9d776b4e641c07ccc52b96350a45
+      - code: TR-UI-F-000215
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDrawer/ErrorIssuesList.tsx
+        symbol: ErrorIssuesList
+        lines: undefined-undefined
+        claim_type: branch
+        claim: ErrorIssuesList renders 3 LemonSkeleton placeholders while loading is true.
+        quote: '                <LemonSkeleton className="h-16 w-full" repeat={3} />'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-d87bf1076865aaadf9556c793a6c749b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-d87bf1076865aaadf9556c793a6c749b
+      - code: TR-UI-F-000216
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDrawer/ErrorIssuesList.tsx
+        symbol: ErrorIssuesList
+        lines: undefined-undefined
+        claim_type: branch
+        claim: When issues is empty, ErrorIssuesList renders an EmptyMessage with emptyTitle and emptyDescription.
+        quote: '                <EmptyMessage title={emptyTitle} description={emptyDescription} size="small" />'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-d87bf1076865aaadf9556c793a6c749b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-d87bf1076865aaadf9556c793a6c749b
+      - code: TR-UI-F-000217
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDrawer/ErrorIssuesList.tsx
+        symbol: ErrorIssuesList
+        lines: undefined-undefined
+        claim_type: error
+        claim: >-
+          When failed is true, ErrorIssuesList renders an error LemonBanner showing failedMessage with a Retry action
+          button bound to onRetry.
+        quote: '            <LemonBanner type="error" action={{ children: ''Retry'', onClick: onRetry }}>'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-d87bf1076865aaadf9556c793a6c749b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-d87bf1076865aaadf9556c793a6c749b
+      - code: TR-UI-F-000218
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDrawer/ErrorIssuesList.tsx
+        symbol: ErrorIssuesList
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          When issues is non-empty, ErrorIssuesList displays a summary of total issues and total occurrences followed by
+          an ErrorTrackingIssueCard per issue with showUserCount={false}.
+        quote: '                <ErrorTrackingIssueCard key={issue.id} issue={issue} showUserCount={false} />'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-d87bf1076865aaadf9556c793a6c749b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-d87bf1076865aaadf9556c793a6c749b
+      - code: TR-UI-F-000220
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDrawer/SpanLogsTab.tsx
+        symbol: SpanLogsTab
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          SpanLogsTab initializes LogsViewer with traceLookupDateRange(span.timestamp) (falling back to { date_from:
+          '-24h' } for invalid timestamps), showSavedViewsButton={false}, defaultFacetRailCollapsed, and
+          autoFocusSearch={false}.
+        quote: '        const dateRange = dayjs(span.timestamp).isValid() ? traceLookupDateRange(span.timestamp) : { date_from: ''-24h'' }'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-c90c7d9790115edd0652e825ddc32669
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-c90c7d9790115edd0652e825ddc32669
+      - code: TR-UI-F-000223
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDrawer/SpanLogsTab.tsx
+        symbol: SpanLogsTab
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          SpanLogsTab renders an 'Open in Logs' button (data-attr='tracing-logs-open-in-logs') navigating to
+          logsDeepLinkUrl(effectiveScope, ids, dateRange).
+        quote: 'deepLink: logsDeepLinkUrl(effectiveScope, ids, dateRange),'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-c90c7d9790115edd0652e825ddc32669
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-c90c7d9790115edd0652e825ddc32669
+      - code: TR-UI-F-000239
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDrawer/traceErrorsLogic.ts
+        symbol: MAX_ISSUES
+        lines: undefined-undefined
+        claim_type: limit
+        claim: Error tracking queries for a trace, span, or session are capped at MAX_ISSUES = 100.
+        quote: const MAX_ISSUES = 100
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6b9ba45d990f60751714c13eb7e4ba79
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6b9ba45d990f60751714c13eb7e4ba79
+      - code: TR-UI-F-000240
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDrawer/traceErrorsLogic.ts
+        symbol: traceErrorsLogic
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          availableScopes orders scopes as ['span', 'trace', 'session'] based on usable traceId, spanId, and sessionId;
+          effectiveScope resolves to selectedScope, then initialScope, then availableScopes[0].
+        quote: '                [selectedScope, initialScope].find((scope) => scope && availableScopes.includes(scope)) ??'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-42acd1987bdeed475d4b71efac84f05c
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-42acd1987bdeed475d4b71efac84f05c
+      - code: TR-UI-F-000241
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDrawer/traceErrorsLogic.ts
+        symbol: traceErrorsLogic
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          traceErrorsLogic selects sessionErrorsWindow([props.timestamp]) for 'session' scope and
+          traceErrorsWindow([props.timestamp]) for 'trace' and 'span' scopes.
+        quote: '                    scope === ''session'' ? sessionErrorsWindow([props.timestamp]) : traceErrorsWindow([props.timestamp])'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-42acd1987bdeed475d4b71efac84f05c
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-42acd1987bdeed475d4b71efac84f05c
+  - key: sec-ai-observability-linking
+    title: AI Observability & LLM Span Fan-Out
+    kind: integration
+    status: stable
+    prereqs: []
+    summary: >-
+      Classifies OTLP spans from supported AI frameworks into PostHog AI events, fans out event attributes while
+      dropping noisy host fields, and overlays synthetic AI event spans inside trace views.
+    refs:
+      - code: TR-API-F-000023
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/ai_events.py
+        symbol: fetch_trace_ai_events
+        lines: undefined-undefined
+        claim_type: limit
+        claim: >-
+          fetch_trace_ai_events matches both 32-hex and hyphenated UUID trace_id forms ordered by started_at ASC,
+          capping results at 500 events and setting has_more=True if more exist.
+        quote: has_more=len(rows) > MAX_AI_EVENTS_PER_TRACE,
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-896d6c90410470ce6c93b34b43b9048b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-896d6c90410470ce6c93b34b43b9048b
+      - code: TR-API-F-000024
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/ai_events.py
+        symbol: fetch_trace_ai_events
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          fetch_trace_ai_events runs TracingTraceAiEventsQuery against posthog.ai_events (without a time window or
+          fallback to the events table) with user context so restricted AI columns are masked per property access rules.
+        quote: response = execute_hogql_query(query=query, team=team, user=user, query_type="TracingTraceAiEventsQuery")
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-896d6c90410470ce6c93b34b43b9048b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-896d6c90410470ce6c93b34b43b9048b
+      - code: TR-API-F-000108
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: fetch_trace_ai_events
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          `fetch_trace_ai_events` lists LLM analytics events whose `$ai_trace_id` matches `trace_id` (as lowercase hex
+          or hyphenated UUID), ordered earliest start first and capped with `has_more` set past the cap.
+        quote: '    the hyphenated UUID the LLM gateway writes, earliest start first, capped with `has_more` set'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-bc5052c6da07fcf8c0fd3e75abb2ec75
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-bc5052c6da07fcf8c0fd3e75abb2ec75
+      - code: TR-API-F-000270
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.trace_ai_events
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Exposes GET `trace/<trace_id>/ai_events` endpoint requiring both `tracing:read` and `llm_analytics:read`
+          scopes and returning HTTP 400 if `trace_id` is not valid hex.
+        quote: '        url_path="trace/(?P<trace_id>[a-zA-Z0-9]+)/ai_events",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-ae60eadc0bd891133cf46dbe3f03d9d6
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-ae60eadc0bd891133cf46dbe3f03d9d6
+      - code: TR-API-F-000386
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/fan_out.rs
+        symbol: expand_into_events
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          Expanded OTel span events always include hex-encoded $ai_trace_id and $ai_span_id, $ai_ingestion_source set to
+          "otel", and stringified $otel_start_time_unix_nano and $otel_end_time_unix_nano.
+        quote: '"$ai_ingestion_source".to_string(),'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-04843c6c258e44fba70ca44b8d3971c8
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-04843c6c258e44fba70ca44b8d3971c8
+      - code: TR-API-F-000392
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/fan_out.rs
+        symbol: tests.test_expand_single_span
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          A span with gen_ai.operation.name set to "chat" is emitted as an $ai_generation event with $ai_trace_id,
+          $ai_span_id, $ai_ingestion_source="otel", service.name, $otel_span_name, and nanosecond start/end timestamps.
+        quote: assert_eq!(event.event_name, "$ai_generation");
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-e56ad40d626745b9ad66740c4c1df6ce
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-e56ad40d626745b9ad66740c4c1df6ce
+      - code: TR-PY-F-000092
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_pipeline.py
+        symbol: PostHogTraces._build_span
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          New recording spans inherit `trace_id`, `parent_span_id`, `trace_state`, and `trace_flags` from their parent
+          (defaulting to a new trace with `trace_flags="01"`), and enforce `max_attributes_per_span`,
+          `max_events_per_span`, and `max_attribute_value_length`.
+        quote: '            trace_flags=parent_context.trace_flags if parent_context else "01",'
+        pin: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-25a17752685b7719b0242873c99192ef
+        affirmed: 82c9004c0f64dc0d437dbcc6a59ae73a63699c8b-25a17752685b7719b0242873c99192ef
+      - code: TR-TS-F-000119
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/span.ts
+        symbol: runWithActiveSpan
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          runWithActiveSpan invokes fn(span) directly without entering a context when span is NOOP_SPAN, and otherwise
+          runs it inside contextManager.with(span, ...).
+        quote: 'return span === NOOP_SPAN ? fn(span) : contextManager.with(span, () => fn(span))'
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-3d59aa981371e0edd0940e27d93c909b
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-3d59aa981371e0edd0940e27d93c909b
+      - code: TR-UI-F-000231
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDrawer/TraceAiEventsCapNotice.tsx
+        symbol: TraceAiEventsCapNotice
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          When a trace exceeds the AI events limit, TraceAiEventsCapNotice shows an info banner stating only the first
+          {limit} AI events are shown and provides a 'View all in AI observability' action
+          (data-attr='tracing-ai-events-view-all') opening urls.aiObservabilityTrace in a new tab.
+        quote: '                to: urls.aiObservabilityTrace(aiEvents[0].ai_trace_id),'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-1fa14acd7bd4c10a61da6fcaf20238fa
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-1fa14acd7bd4c10a61da6fcaf20238fa
+      - code: TR-API-F-000013
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansAggregationQueryRunner._calculate
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          TraceSpansAggregationQuery returns TraceSpansAggregationQueryResponse with results and compare, omitting
+          compare when includeHealth was requested without compareFilter.compare.
+        quote: return TraceSpansAggregationQueryResponse(results=current_rows, compare=previous_rows)
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-f40e4ea2be4a9fefbe3f2e41e7e63f8c
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-f40e4ea2be4a9fefbe3f2e41e7e63f8c
+      - code: TR-API-F-000021
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/ai_events.py
+        symbol: AI_EVENT_KINDS
+        lines: undefined-undefined
+        claim_type: input
+        claim: Trace AI event lookups only include $ai_generation, $ai_span, and $ai_embedding events.
+        quote: AI_EVENT_KINDS = ["$ai_generation", "$ai_span", "$ai_embedding"]
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-748f05f849017dd16eaab1b533ce9b3e
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-748f05f849017dd16eaab1b533ce9b3e
+      - code: TR-API-F-000022
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/ai_events.py
+        symbol: fetch_trace_ai_events
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Non-finite, negative, or >7-day $ai_latency values are returned as NULL latency_seconds, and started_at falls
+          back to timestamp instead of subtracting latency when $ai_ingestion_source is 'otel' or latency is invalid.
+        quote: any(if(isFinite(latency) AND latency >= 0 AND latency <= {max_latency}, latency, NULL)) AS latency_seconds,
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-896d6c90410470ce6c93b34b43b9048b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-896d6c90410470ce6c93b34b43b9048b
+      - code: TR-API-F-000025
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/ai_events.py
+        symbol: MAX_AI_EVENTS_PER_TRACE
+        lines: undefined-undefined
+        claim_type: limit
+        claim: At most 500 AI events (MAX_AI_EVENTS_PER_TRACE) are returned for a single trace.
+        quote: MAX_AI_EVENTS_PER_TRACE = 500
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-3b7d3878b5d747fccb7cc72af6ec6a3f
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-3b7d3878b5d747fccb7cc72af6ec6a3f
+      - code: TR-API-F-000026
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/ai_events.py
+        symbol: MAX_LATENCY_SECONDS
+        lines: undefined-undefined
+        claim_type: limit
+        claim: AI event latencies above 604800 seconds (7 days) or below 0 are treated as invalid.
+        quote: MAX_LATENCY_SECONDS = 7 * 24 * 60 * 60
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-645553d2db0893230f3440f16801af1a
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-645553d2db0893230f3440f16801af1a
+      - code: TR-API-F-000027
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/ai_events.py
+        symbol: OTEL_INGESTION_SOURCE
+        lines: undefined-undefined
+        claim_type: fact
+        claim: AI events ingested via OpenTelemetry are identified by properties.$ai_ingestion_source = 'otel'.
+        quote: OTEL_INGESTION_SOURCE = "otel"
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-9959439d67e51b5acee68983979eb116
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-9959439d67e51b5acee68983979eb116
+      - code: TR-API-F-000109
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: fetch_trace_ai_events
+        lines: undefined-undefined
+        claim_type: guard
+        claim: '`fetch_trace_ai_events` applies the given `user`''s property access rules to the returned event columns.'
+        quote: '    trace-to-AI-events join, which the caller finishes. The user''s property access rules apply to'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-bc5052c6da07fcf8c0fd3e75abb2ec75
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-bc5052c6da07fcf8c0fd3e75abb2ec75
+      - code: TR-API-F-000177
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: TraceSpansQueryRunner._parse_after_cursor
+        lines: undefined-undefined
+        claim_type: error
+        claim: >-
+          Malformed base64, invalid JSON, missing cursor fields, or invalid timestamp/hex values in `after` raise
+          `ValueError("Invalid cursor format: ...")`.
+        quote: 'raise ValueError(f"Invalid cursor format: {e}")'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-bd145c8edca58aa5f3689fa5d2a7516f
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-bd145c8edca58aa5f3689fa5d2a7516f
+      - code: TR-API-F-000181
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: TraceSpansQueryRunner._recent_traces_enough
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          Uses the recent-spans fast path without fallback when at least `query.limit` traces are selected or fewer than
+          `_recent_spans_limit` spans matched.
+        quote: '"tupleElement(({selected}), 2) >= {limit} OR tupleElement(({spans}), 5) < {spans_limit}",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-09a0f7c298a88710181b8d6f07d37fb5
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-09a0f7c298a88710181b8d6f07d37fb5
+      - code: TR-API-F-000220
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/urls.py
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: port
+        claim: Tracing API registers SpansViewSet under the 'spans' HTTP router prefix (basename='tracing-spans').
+        quote: router.register(r"spans", SpansViewSet, basename="tracing-spans")
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-a9221a065b5f95bd13ec58b585e1b013
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-a9221a065b5f95bd13ec58b585e1b013
+      - code: TR-API-F-000234
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet._query_body
+        lines: undefined-undefined
+        claim_type: error
+        claim: >-
+          Span query endpoints reject non-object request bodies with a 400 ParseError (`'Request body must be an
+          object.'`) and reject non-object `query` fields with `'query must be an object.'` (defaulting omitted or falsy
+          `query` to `{}`).
+        quote: '            raise ParseError("Request body must be an object.")'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-a1b0830753c1eb0fa19720a98e6f8647
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-a1b0830753c1eb0fa19720a98e6f8647
+      - code: TR-API-F-000246
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.duration_histogram
+        lines: undefined-undefined
+        claim_type: port
+        claim: '`POST duration-histogram` emits the `tracing duration histogram queried` user action event.'
+        quote: '            "tracing duration histogram queried",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-1d2c4f98bcaaca2ec7059f6f4a5db336
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-1d2c4f98bcaaca2ec7059f6f4a5db336
+      - code: TR-API-F-000250
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.has_spans
+        lines: undefined-undefined
+        claim_type: port
+        claim: '`GET has_spans` emits the `tracing has_spans checked` user action event with `{has_spans}`.'
+        quote: '            "tracing has_spans checked",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-49365781701e5648a3835be61d4d7c4e
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-49365781701e5648a3835be61d4d7c4e
+      - code: TR-API-F-000260
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.service_health
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Emits the `tracing service health queried` usage event with `compare`, `span_scope`, `has_environment`,
+          `service_names_count`, `services_count`, and `truncated`.
+        quote: '            "tracing service health queried",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-fa3b9d83bda49126803d39999907da55
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-fa3b9d83bda49126803d39999907da55
+      - code: TR-API-F-000268
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.trace_ai_events
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Gated by feature flag `TRACING_AI_EVENTS_FEATURE_FLAG` and `llm_analytics` `viewer` resource access control,
+          raising `PermissionDenied` if either check fails.
+        quote: '        if not self.user_access_control.check_access_level_for_resource("llm_analytics", "viewer"):'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-ae60eadc0bd891133cf46dbe3f03d9d6
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-ae60eadc0bd891133cf46dbe3f03d9d6
+      - code: TR-API-F-000269
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.trace_ai_events
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Returns `results`, `has_more`, and `limit` (`MAX_AI_EVENTS_PER_TRACE`) and emits `tracing trace ai events
+          fetched` with `ai_events_count` and `ai_events_has_more`.
+        quote: '            "tracing trace ai events fetched",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-ae60eadc0bd891133cf46dbe3f03d9d6
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-ae60eadc0bd891133cf46dbe3f03d9d6
+      - code: TR-API-F-000273
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.trace
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Emits the `tracing trace fetched` usage event with `spans_count`, `has_more`, `is_paginated`,
+          `has_filter_group`, and `summary`.
+        quote: '            "tracing trace fetched",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6a8a16fec89c39d063937102e8af80df
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6a8a16fec89c39d063937102e8af80df
+      - code: TR-API-F-000274
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.trace
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Exposes POST `trace/<trace_id>` endpoint requiring the `tracing:read` scope; returns HTTP 400 if `trace_id` is
+          not valid hex.
+        quote: '        detail=False, methods=["POST"], url_path="trace/(?P<trace_id>[a-zA-Z0-9]+)", required_scopes=["tracing:read"]'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6a8a16fec89c39d063937102e8af80df
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6a8a16fec89c39d063937102e8af80df
+      - code: TR-API-F-000281
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/routes.py
+        symbol: register_routes
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Registers project-scoped API routes for `tracing/spans` (`SpansViewSet`), `tracing/views`
+          (`TracingViewViewSet`), and `tracing/retention_rules` (`TracingRetentionRuleViewSet`).
+        quote: '        r"tracing/spans",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-cb07a306471ad7695f2a4fefd0ead53a
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-cb07a306471ad7695f2a4fefd0ead53a
+      - code: TR-API-F-000383
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/fan_out.rs
+        symbol: expand_into_events
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          Hex-encoded $ai_parent_id is added to the event properties only when span.parent_span_id is non-empty, and
+          $otel_span_name is added only when span.name is non-empty.
+        quote: if !span.parent_span_id.is_empty() {
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-04843c6c258e44fba70ca44b8d3971c8
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-04843c6c258e44fba70ca44b8d3971c8
+      - code: TR-API-F-000384
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/fan_out.rs
+        symbol: expand_into_events
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          OTel trace expansion skips any span that does not match a recognized AI provider via
+          providers::get_provider_raw.
+        quote: let Some(provider) = providers::get_provider_raw(&span.attributes) else {
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-04843c6c258e44fba70ca44b8d3971c8
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-04843c6c258e44fba70ca44b8d3971c8
+      - code: TR-API-F-000385
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/fan_out.rs
+        symbol: expand_into_events
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Each recognized OTel span is converted into a SpanEvent whose event_name is determined by the matched
+          provider's classify function and whose timestamp comes from span.start_time_unix_nano.
+        quote: let event_name = (provider.classify)(&span_attrs);
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-04843c6c258e44fba70ca44b8d3971c8
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-04843c6c258e44fba70ca44b8d3971c8
+      - code: TR-API-F-000437
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/providers.rs
+        symbol: classify_gen_ai_operation
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          Standard GenAI operations map "chat" to "$ai_generation", "embeddings" to "$ai_embedding", and all other
+          operation names to "$ai_span".
+        quote: '"chat" => "$ai_generation",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-19329e0af0e363e9c167ddd5b962f662
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-19329e0af0e363e9c167ddd5b962f662
+      - code: TR-API-F-000439
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/providers.rs
+        symbol: get_provider_raw
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          `get_provider_raw` selects the first provider in `SUPPORTED_PROVIDERS` whose attribute key prefix matches any
+          span attribute key, returning `None` if no prefix matches.
+        quote: '            .any(|kv| p.prefixes.iter().any(|prefix| kv.key.starts_with(prefix)))'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-f32b112954810077e72c03f0e4cf7f9a
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-f32b112954810077e72c03f0e4cf7f9a

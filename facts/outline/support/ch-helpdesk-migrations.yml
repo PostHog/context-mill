@@ -1,0 +1,2534 @@
+key: ch-helpdesk-migrations
+title: Helpdesk Imports & Historical Migrations
+status: stable
+prereqs:
+  - ch-widget-and-sdk
+  - ch-external-channels
+intro: >-
+  Migrate historical tickets, comments, priorities, and attachments from Zendesk, Intercom, and Pylon into PostHog
+  Support via resumable Temporal import workflows.
+sections:
+  - key: sec-import-pipeline-and-persistence
+    title: Shared import pipeline, numbering & attachment downloads
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-email-channel
+    prereq_codes:
+      - SUP-UI-P-08
+      - SUP-API-P-09
+    summary: >-
+      Allocate sequential ticket numbers safely under per-team transaction locks, download remote attachments with
+      identity encoding, bind unmatched tickets to a default email channel, and render syncing status badges.
+    procedures:
+      - code: SUP-UI-PR-21
+        id: ui-configure-import-default-channel
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Configure a default email channel for helpdesk imports and review import completion counts in Support
+          settings.
+        entry: Support settings -> Imports
+        steps:
+          - text: >-
+              Review the Email channel subsection in Support settings to inspect each emailConfigs entry, its
+              from_email, and its Primary (is_default) and Verified or Unverified badges.
+            facts:
+              - SUP-UI-F-000288
+          - text: >-
+              Open the Imports section in Support settings, which defaults to the 'zendesk' tab alongside 'Intercom'
+              (Beta) and 'Pylon' (Beta, shown when the PRODUCT_SUPPORT_PYLON_IMPORT feature flag is enabled).
+            facts:
+              - SUP-UI-F-000667
+              - SUP-UI-F-000668
+          - text: >-
+              Select a default_email_channel_id (Default inbox) before starting the import—if left null, unmatched
+              tickets are imported without an email channel and have email replies and the reply box disabled—and check
+              imported_tickets, skipped_tickets, and failed_tickets once importJob.status reaches 'completed'.
+            facts:
+              - SUP-UI-F-000388
+              - SUP-UI-F-000672
+              - SUP-UI-F-000832
+        facts:
+          - SUP-UI-F-000288
+          - SUP-UI-F-000667
+          - SUP-UI-F-000668
+          - SUP-UI-F-000388
+          - SUP-UI-F-000672
+          - SUP-UI-F-000832
+      - code: SUP-API-PR-44
+        id: api-start-import-with-default-channel
+        surface: api
+        surface_code: API
+        goal: Start a helpdesk import with an optional default support email channel and validate team channel ownership.
+        entry: ZendeskImportViewSet.create / IntercomImportViewSet.create / PylonImportViewSet.create
+        steps:
+          - text: >-
+              Include an optional nullable UUID default_email_channel_id in the import start payload
+              (ZendeskImportStartSerializer, IntercomImportStartSerializer, or PylonImportStartSerializer) along with
+              the provider credentials.
+            facts:
+              - SUP-API-F-000257
+              - SUP-API-F-000290
+              - SUP-API-F-000732
+          - text: >-
+              Ensure conversations_enabled is true, no PENDING or RUNNING import job already exists, and
+              default_email_channel_id belongs to the team with kind SUPPORT; otherwise the endpoint rejects the request
+              with HTTP 400.
+            facts:
+              - SUP-API-F-000264
+              - SUP-API-F-000297
+              - SUP-API-F-000735
+          - text: >-
+              On success, the endpoint records the 'support import started' event (with source, import_job_id, and
+              has_default_email_channel), returns HTTP 201, and forwards default_email_channel_id to the Temporal batch
+              workflow inputs.
+            facts:
+              - SUP-API-F-000265
+              - SUP-API-F-000300
+              - SUP-API-F-000739
+              - SUP-API-F-001942
+              - SUP-API-F-002002
+              - SUP-API-F-002056
+        facts:
+          - SUP-API-F-000257
+          - SUP-API-F-000290
+          - SUP-API-F-000732
+          - SUP-API-F-000264
+          - SUP-API-F-000297
+          - SUP-API-F-000735
+          - SUP-API-F-000265
+          - SUP-API-F-000300
+          - SUP-API-F-000739
+          - SUP-API-F-001942
+          - SUP-API-F-002002
+          - SUP-API-F-002056
+      - code: SUP-API-PR-45
+        id: api-persist-imported-tickets-and-attachments
+        surface: api
+        surface_code: API
+        goal: >-
+          Allocate sequential ticket numbers under per-team transaction locks, download remote attachments safely, and
+          bulk-persist imported tickets without triggering side effects.
+        entry: persist_ticket_batch & download_attachment (Temporal ticket_import pipeline)
+        steps:
+          - text: >-
+              Allocate sequential ticket numbers inside an open database transaction using
+              TicketManager.lock_ticket_number_allocation (which acquires a per-team PostgreSQL advisory lock) and
+              highest_used_ticket_number (which accounts for soft-deleted tickets and retired_ticket_number).
+            facts:
+              - SUP-API-F-001039
+              - SUP-API-F-001040
+          - text: >-
+              Download remote attachments through download_attachment (or IntercomImportClient.download_attachment /
+              PylonImportClient.download_attachment) without sending Authorization or API tokens, routing every hop and
+              redirect through pinned_session to block private/internal SSRF targets and enforcing max_bytes.
+            facts:
+              - SUP-API-F-002140
+              - SUP-API-F-001963
+              - SUP-API-F-002081
+          - text: >-
+              Retry import operations only on retryable errors such as provider rate-limit errors, ConnectionError,
+              Timeout, ChunkedEncodingError, ContentDecodingError, HTTP 5xx, or retryable AttachmentDownloadError.
+            facts:
+              - SUP-API-F-001972
+              - SUP-API-F-002071
+          - text: >-
+              Construct BuiltTicket records (with Zendesk default_channel_source set to Channel.EMAIL) and persist them
+              via persist_ticket_batch using bulk_create/bulk_update to bypass post_save/pre_save signals, suppressing
+              $conversation_* events, hogflow triggers, and outbound notifications.
+            facts:
+              - SUP-API-F-002146
+              - SUP-API-F-002148
+              - SUP-API-F-002202
+        facts:
+          - SUP-API-F-001039
+          - SUP-API-F-001040
+          - SUP-API-F-002140
+          - SUP-API-F-001963
+          - SUP-API-F-002081
+          - SUP-API-F-001972
+          - SUP-API-F-002071
+          - SUP-API-F-002146
+          - SUP-API-F-002148
+          - SUP-API-F-002202
+    unsupported_surfaces: []
+    refs:
+      - code: SUP-API-F-000257
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: IntercomImportStartSerializer
+        lines: 56-74
+        claim_type: input
+        claim: >-
+          IntercomImportStartSerializer accepts an optional nullable UUID default_email_channel_id to attach imported
+          tickets to a support email channel.
+        quote: '    default_email_channel_id = serializers.UUIDField('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6fd0284014f1f41c145ef42cadfb5ba4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6fd0284014f1f41c145ef42cadfb5ba4
+      - code: SUP-API-F-000560
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: ComposeTicketSerializer
+        lines: 346-388
+        claim_type: default
+        claim: >-
+          ComposeTicketSerializer accepts optional email_subject (max 500 chars) and optional nullable email_config_id
+          (UUID); omitting email_config_id sends from the team's default support email channel.
+        quote: '        help_text="ID of the support email channel to send from. Omit it to send from the team''s default support channel.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2fd4aa2866371ab1a566b18273ad4490
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2fd4aa2866371ab1a566b18273ad4490
+      - code: SUP-API-F-000656
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketViewSet.compose
+        lines: 2269-2429
+        claim_type: guard
+        claim: >-
+          POST compose requires a domain_verified=True SUPPORT EmailChannel (matching email_config_id if provided, or
+          is_default=True otherwise) and rejects recipient_distinct_id email mismatches against the person's email
+          property with HTTP 400.
+        quote: '        email_configs = EmailChannel.objects.filter(team=team, kind=EmailChannelKind.SUPPORT, domain_verified=True)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3ce932a6efdac1373a3649e2bac43122
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3ce932a6efdac1373a3649e2bac43122
+      - code: SUP-API-F-000732
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/zendesk_import.py
+        symbol: ZendeskImportStartSerializer
+        lines: 40-59
+        claim_type: input
+        claim: >-
+          Zendesk import start requests accept subdomain (max_length=255), email_address (EmailField), write-only
+          api_token (max_length=500), and optional nullable default_email_channel_id (UUIDField).
+        quote: default_email_channel_id = serializers.UUIDField(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-864bf27ba6d11aba1043c2db34a27b98
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-864bf27ba6d11aba1043c2db34a27b98
+      - code: SUP-API-F-001015
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/team_conversations_teams_channel_sync.py
+        symbol: TeamConversationsTeamsChannelSync
+        lines: 7-44
+        claim_type: guard
+        claim: >-
+          TeamConversationsTeamsChannelSync's initial priming pass (before `primed=True`) creates no tickets so
+          historical messages are not dumped into Support.
+        quote: '    # messages. The priming pass itself creates no tickets (no history dump).'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ed49489d2813e4f378d9740695cf2e39
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ed49489d2813e4f378d9740695cf2e39
+      - code: SUP-API-F-002140
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ticket_import/attachment_download.py
+        symbol: download_attachment
+        lines: 110-145
+        claim_type: guard
+        claim: >-
+          `download_attachment` omits any `Authorization` header and routes every hop including redirects through
+          `pinned_session` to block private and internal SSRF targets.
+        quote: '    No Authorization header is sent, so a provider''s API token never leaves its API host. Each'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d3e2748813dfd6dd333ab2a9dcac81cd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d3e2748813dfd6dd333ab2a9dcac81cd
+      - code: SUP-API-F-002146
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ticket_import/persistence.py
+        symbol: BuiltTicket
+        lines: 51-65
+        claim_type: schema
+        claim: >-
+          BuiltTicket is a frozen dataclass (eq=False) with ticket (Ticket), comments (list[Comment]), tag_names
+          (list[str]), customer_message_count (int), agent_reply_count (int), created_at (datetime | None), and
+          updated_at (datetime | None).
+        quote: 'class BuiltTicket:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-06ed2197f3a8492cfa1e2d01953d251d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-06ed2197f3a8492cfa1e2d01953d251d
+      - code: SUP-API-F-002148
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/ticket_import/persistence.py
+        symbol: persist_ticket_batch
+        lines: 159-183
+        claim_type: guard
+        claim: >-
+          `persist_ticket_batch` writes tickets and comments using `bulk_create`/`bulk_update` to bypass
+          `post_save`/`pre_save` signals, suppressing `$conversation_*` analytics events, hogflow triggers, and outbound
+          Slack/email/Teams/GitHub replies.
+        quote: '        Ticket.objects.bulk_create(tickets_to_create)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8483df615db7a763ebc5411b55c0a54d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8483df615db7a763ebc5411b55c0a54d
+      - code: SUP-API-F-002202
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/zendesk_import/mappers.py
+        symbol: default_channel_source
+        lines: 56-57
+        claim_type: default
+        claim: The default channel source for Zendesk imported tickets is Channel.EMAIL.
+        quote: return Channel.EMAIL
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bf25e27f41cc0f3be14c66ecd67f038b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bf25e27f41cc0f3be14c66ecd67f038b
+      - code: SUP-MCP-F-000006
+        surface: MCP
+        repo: posthog
+        path: products/conversations/mcp/tools.yaml
+        symbol: conversations-tickets-compose-create
+        lines: 70-86
+        claim_type: default
+        claim: >-
+          Creates a new outbound email ticket and emails its first message from a verified support email channel;
+          omitting email_config_id sends from the team's default support channel.
+        quote: '            the team''s default support channel. Use it to reach a customer who has no ticket, or who cannot read replies'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c976acc3fec0431491248ad691b0f2d1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c976acc3fec0431491248ad691b0f2d1
+      - code: SUP-UI-F-000288
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/QuillEmailSection/QuillEmailSection.tsx
+        symbol: QuillEmailSection
+        lines: 8-43
+        claim_type: fact
+        claim: >-
+          Renders an 'Email channel' subsection listing each emailConfigs entry in a collapsible item showing
+          from_email, optional (from_name), a 'Primary' badge when is_default is true, and a 'Verified' or 'Unverified'
+          badge based on domain_verified.
+        quote: '                            {config.is_default && <Badge>Primary</Badge>}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c8a15e76f08f85902e2bdcb1627a22e7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c8a15e76f08f85902e2bdcb1627a22e7
+      - code: SUP-UI-F-000388
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/QuillZendeskImportForm/QuillZendeskImportForm.tsx
+        symbol: QuillZendeskImportForm
+        lines: 12-119
+        claim_type: fact
+        claim: >-
+          When Default inbox is null and no import is running, a warning explains that unmatched Zendesk recipient
+          addresses are imported without an email channel, disabling email replies and the reply box on those tickets;
+          matching addresses are always assigned to their matching channel regardless of Default inbox.
+        quote: '                    ? "Without a default inbox, tickets whose Zendesk address doesn''t match one of your connected support addresses are imported without an email channel. Agents won''t be able to reply to those customers by email, and the reply box on those tickets will be disabled."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d930f7e5eb4b09f51872661523745164
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d930f7e5eb4b09f51872661523745164
+      - code: SUP-UI-F-000667
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/ImportsSection.tsx
+        symbol: DEFAULT_IMPORT_TAB
+        lines: 17-17
+        claim_type: default
+        claim: The default import tab in Support settings is `'zendesk'`.
+        quote: 'const DEFAULT_IMPORT_TAB: ImportTabKey = ''zendesk'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e37370810b96bcce4ce3d03e49db1ed3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e37370810b96bcce4ce3d03e49db1ed3
+      - code: SUP-UI-F-000668
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/ImportsSection.tsx
+        symbol: ImportsSection
+        lines: 19-91
+        claim_type: branch
+        claim: >-
+          Support Imports shows 'Zendesk' and 'Intercom' (badged 'Beta') tabs, and conditionally shows a 'Pylon' (badged
+          'Beta') tab only when the `PRODUCT_SUPPORT_PYLON_IMPORT` feature flag is enabled.
+        quote: const pylonEnabled = !!featureFlags[FEATURE_FLAGS.PRODUCT_SUPPORT_PYLON_IMPORT]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-abd858689b58e3337997a8a82a6abba9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-abd858689b58e3337997a8a82a6abba9
+      - code: SUP-UI-F-000672
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/intercomImportLogic.ts
+        symbol: intercomImportLogic
+        lines: 103-207
+        claim_type: port
+        claim: >-
+          submitImport starts an Intercom import via conversationsIntercomImportsCreate with region, access_token, and
+          default_email_channel_id.
+        quote: return await conversationsIntercomImportsCreate(String(getCurrentTeamId()), {
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5ffe952b3998fd5ad43b2d8557ab573e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5ffe952b3998fd5ad43b2d8557ab573e
+      - code: SUP-UI-F-000832
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/ZendeskImportSection.tsx
+        symbol: ZendeskImportForm
+        lines: 35-152
+        claim_type: control
+        claim: >-
+          When importJob.status is 'completed', ZendeskImportForm displays imported_tickets, skipped_tickets, and
+          failed_tickets counts; when defaultEmailChannelId is null and no import is running, it warns that unmatched
+          tickets will have no email channel and their reply box will be disabled.
+        quote: Imported {importJob.imported_tickets.toLocaleString()} tickets (
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e9614e4ba5ef7a1351eb34b2fbb17a87
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e9614e4ba5ef7a1351eb34b2fbb17a87
+      - code: SUP-API-F-000264
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: IntercomImportViewSet.create
+        lines: 195-299
+        claim_type: guard
+        claim: >-
+          Starting an Intercom import fails with HTTP 400 if conversations_enabled is false, if a PENDING or RUNNING job
+          already exists, if default_email_channel_id is not a SUPPORT EmailChannel on the team, or if Intercom rejects
+          the region/access_token.
+        quote: 'return Response({"detail": "Support is not enabled for this team"}, status=drf_status.HTTP_400_BAD_REQUEST)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-02d502f134e593fa37959ea184a28af1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-02d502f134e593fa37959ea184a28af1
+      - code: SUP-API-F-000265
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: IntercomImportViewSet.create
+        lines: 195-299
+        claim_type: port
+        claim: >-
+          On successfully starting the Intercom import workflow, records "support import started" with
+          source="intercom", import_job_id, region, and has_default_email_channel, and returns HTTP 201 with
+          IntercomImportJobSerializer data.
+        quote: '"support import started",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-02d502f134e593fa37959ea184a28af1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-02d502f134e593fa37959ea184a28af1
+      - code: SUP-API-F-000290
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: PylonImportStartSerializer
+        lines: 54-70
+        claim_type: input
+        claim: >-
+          PylonImportStartSerializer accepts an optional nullable UUID default_email_channel_id to attach imported
+          tickets to a support email channel.
+        quote: '    default_email_channel_id = serializers.UUIDField('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5fa1be2bd7ddbe7f1470a5c745c296d5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5fa1be2bd7ddbe7f1470a5c745c296d5
+      - code: SUP-API-F-000297
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: PylonImportViewSet.create
+        lines: 211-317
+        claim_type: error
+        claim: >-
+          PylonImportViewSet.create returns 400 Bad Request if a pending/running Pylon import already exists, if
+          default_email_channel_id is not a SUPPORT EmailChannel belonging to the team, or if resolve_pylon_credentials
+          rejects api_token.
+        quote: '                {"detail": "The selected email channel does not belong to this team"},'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cfaccdbf0ea5ce039ccfa4950572c0ef
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cfaccdbf0ea5ce039ccfa4950572c0ef
+      - code: SUP-API-F-000300
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: PylonImportViewSet.create
+        lines: 211-317
+        claim_type: port
+        claim: >-
+          PylonImportViewSet.create emits the "support import started" user action event with properties source="pylon",
+          import_job_id, region, and has_default_email_channel.
+        quote: '                "support import started",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cfaccdbf0ea5ce039ccfa4950572c0ef
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cfaccdbf0ea5ce039ccfa4950572c0ef
+      - code: SUP-API-F-000575
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketAttachmentSerializer
+        lines: 304-310
+        claim_type: schema
+        claim: >-
+          TicketAttachmentSerializer returns id (UUID), url (public download URL), name (sanitized file name), and
+          content_type (decoded image type for inline-safe images).
+        quote: '        help_text="Stored content type. Inline-safe images come back as their decoded image type."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-303c6742b5433acf16a8a3590624718a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-303c6742b5433acf16a8a3590624718a
+      - code: SUP-API-F-000616
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketViewSet._attach_persons_to_tickets
+        lines: 1089-1130
+        claim_type: branch
+        claim: >-
+          For email-channel tickets (channel_source == Channel.EMAIL) with an email_from value that have no person
+          matched by distinct_id, person lookup falls back to matching by lowercased email_from, except for tickets with
+          an unverified relayed identity which never receive an email-based person match.
+        quote: and not has_unverified_relayed_identity(t)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b3639fedb364dd5572421596f6553457
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b3639fedb364dd5572421596f6553457
+      - code: SUP-API-F-000646
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketViewSet.attachments
+        lines: 1911-1979
+        claim_type: error
+        claim: >-
+          POST tickets/{id}/attachments rejects widget tickets (channel_source == Channel.WIDGET) with HTTP 400 code
+          "channel_not_supported".
+        quote: raise ValidationError(code="channel_not_supported", detail="Widget tickets do not accept file attachments.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bbdfd7eefc3a21aa1a5db8eccc2f4786
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bbdfd7eefc3a21aa1a5db8eccc2f4786
+      - code: SUP-API-F-000648
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/tickets.py
+        symbol: TicketViewSet.attachments
+        lines: 1911-1979
+        claim_type: port
+        claim: >-
+          POST tickets/{id}/attachments accepts multipart/form-data with required file under 20 MiB and returns HTTP 201
+          with id, url, name, and content_type.
+        quote: '"description": "File to attach. Must be under 20 MiB.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bbdfd7eefc3a21aa1a5db8eccc2f4786
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bbdfd7eefc3a21aa1a5db8eccc2f4786
+      - code: SUP-API-F-000735
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/zendesk_import.py
+        symbol: ZendeskImportViewSet.create
+        lines: 134-232
+        claim_type: guard
+        claim: >-
+          Validates that an optional default_email_channel_id belongs to the team with kind SUPPORT, returning HTTP 400
+          'The selected default email channel does not belong to this team' otherwise.
+        quote: '{"detail": "The selected default email channel does not belong to this team"},'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f6c8d5defd0b9ab9fada1fb88229a449
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f6c8d5defd0b9ab9fada1fb88229a449
+      - code: SUP-API-F-000739
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/zendesk_import.py
+        symbol: ZendeskImportViewSet.create
+        lines: 134-232
+        claim_type: port
+        claim: >-
+          Emits the 'support import started' user action event with source='zendesk', import_job_id, and
+          has_default_email_channel after starting the Zendesk import workflow, returning HTTP 201.
+        quote: '"support import started",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f6c8d5defd0b9ab9fada1fb88229a449
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f6c8d5defd0b9ab9fada1fb88229a449
+      - code: SUP-API-F-001039
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/ticket.py
+        symbol: TicketManager.highest_used_ticket_number
+        lines: 48-63
+        claim_type: fact
+        claim: >-
+          Ticket number allocation accounts for both soft-deleted tickets and
+          TeamConversationsTicketConfig.retired_ticket_number so purged ticket numbers are never reused.
+        quote: .values_list("retired_ticket_number", flat=True)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-517eadaf4c190af6afc656453197241b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-517eadaf4c190af6afc656453197241b
+      - code: SUP-API-F-001040
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/ticket.py
+        symbol: TicketManager.lock_ticket_number_allocation
+        lines: 32-46
+        claim_type: guard
+        claim: >-
+          Allocating ticket numbers requires an open database transaction (raises RuntimeError otherwise) and serializes
+          per team using a PostgreSQL advisory lock.
+        quote: raise RuntimeError("lock_ticket_number_allocation requires an open transaction")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f6cd16018b2d153c65a233c8649aa311
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f6cd16018b2d153c65a233c8649aa311
+      - code: SUP-API-F-001357
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/services/region_routing.py
+        symbol: request_secondary_region_status
+        lines: 51-84
+        claim_type: default
+        claim: >-
+          Secondary-region webhook proxying uses a default timeout of 3 seconds and strips the Host header before
+          forwarding method, query parameters, and body.
+        quote: 'def request_secondary_region_status(request: HttpRequest, *, log_prefix: str, timeout: int = 3) -> int | None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a219248b23d740a8affebf15737f4d1a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a219248b23d740a8affebf15737f4d1a
+      - code: SUP-API-F-001686
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/teams_attachments.py
+        symbol: extract_teams_bot_attachments
+        lines: 118-158
+        claim_type: guard
+        claim: >-
+          Only downloads Teams bot attachments when contentUrl passes is_trusted_teams_service_url so the bot token is
+          not sent to untrusted hosts.
+        quote: '        if not is_trusted_teams_service_url(content_url):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8378334beb49f3fa4200d9fc04eab609
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8378334beb49f3fa4200d9fc04eab609
+      - code: SUP-API-F-001942
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/activities.py
+        symbol: ImportBatchInput
+        lines: 92-97
+        claim_type: input
+        claim: >-
+          ImportBatchInput accepts job_id (str), team_id (int), conversation_ids (list[str]), and optional
+          default_email_channel_id (str | None) defaulting to None.
+        quote: 'default_email_channel_id: str | None = None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c8cd3a6b409a355095544cfc4f2f0de2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c8cd3a6b409a355095544cfc4f2f0de2
+      - code: SUP-API-F-001963
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/client.py
+        symbol: IntercomImportClient.download_attachment
+        lines: 237-243
+        claim_type: port
+        claim: >-
+          Downloads signed Intercom CDN attachments without the bearer token, enforcing a caller-specified `max_bytes`
+          limit.
+        quote: return download_attachment(url, max_bytes=max_bytes).content
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-df388dca9c6839773e8f5e84966ad613
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-df388dca9c6839773e8f5e84966ad613
+      - code: SUP-API-F-001972
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/client.py
+        symbol: is_retryable_error
+        lines: 66-83
+        claim_type: branch
+        claim: >-
+          Treats `IntercomRateLimitError`, `requests.ConnectionError`, `requests.Timeout`, `ChunkedEncodingError`,
+          `ContentDecodingError`, HTTP 5xx `HTTPError`, and retryable `AttachmentDownloadError` instances as retryable.
+        quote: 'if isinstance(exc, requests.HTTPError) and exc.response is not None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9e355d75e58d7175bc906359de6b38ba
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9e355d75e58d7175bc906359de6b38ba
+      - code: SUP-API-F-002002
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/workflows.py
+        symbol: IntercomImportBatchWorkflowInput
+        lines: 66-71
+        claim_type: input
+        claim: >-
+          IntercomImportBatchWorkflowInput accepts job_id (str), team_id (int), conversation_ids (list[str]), and
+          optional default_email_channel_id (str | None) defaulting to None.
+        quote: 'class IntercomImportBatchWorkflowInput:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d1beb0683e3ff12e43f7e05e90a49161
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d1beb0683e3ff12e43f7e05e90a49161
+      - code: SUP-API-F-002003
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/workflows.py
+        symbol: IntercomImportCoordinatorInput
+        lines: 39-56
+        claim_type: input
+        claim: >-
+          IntercomImportCoordinatorInput accepts job_id (str), team_id (int), optional cursor (str | None = None),
+          pages_processed (0), pages_offset (0), default_email_channel_id (str | None = None), task_queue (''), and
+          cumulative offsets imported_offset, skipped_offset, failed_offset, total_offset, processed_offset (all 0).
+        quote: 'default_email_channel_id: str | None = None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a021087531bc8a9a2554e2a96af6d49f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a021087531bc8a9a2554e2a96af6d49f
+      - code: SUP-API-F-002056
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/activities.py
+        symbol: ImportBatchInput
+        lines: 87-92
+        claim_type: schema
+        claim: >-
+          ImportBatchInput is a frozen dataclass with fields job_id: str, team_id: int, issue_ids: list[str], and
+          default_email_channel_id: str | None = None.
+        quote: 'class ImportBatchInput:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-49d86314876bf36dbf39f3c330177ff3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-49d86314876bf36dbf39f3c330177ff3
+      - code: SUP-API-F-002071
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/client.py
+        symbol: is_retryable_error
+        lines: 76-93
+        claim_type: error
+        claim: >-
+          Pylon import considers errors retryable only for retryable AttachmentDownloadError, PylonRateLimitError,
+          ConnectionError, Timeout, ChunkedEncodingError, ContentDecodingError, or HTTP status >= 500.
+        quote: return exc.response.status_code >= 500
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1e58e3b3bc908d07bcfbf2c318f6490c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1e58e3b3bc908d07bcfbf2c318f6490c
+      - code: SUP-API-F-002081
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/client.py
+        symbol: PylonImportClient
+        lines: 151-258
+        claim_type: fact
+        claim: >-
+          PylonImportClient.download_attachment(url, *, max_bytes) downloads a signed Pylon message file URL without
+          sending the API token, enforcing max_bytes.
+        quote: return download_attachment(url, max_bytes=max_bytes)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b0fe983e8e6e15c3d522d13129199871
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b0fe983e8e6e15c3d522d13129199871
+      - code: SUP-API-F-002116
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/workflows.py
+        symbol: PylonImportBatchWorkflowInput
+        lines: 66-71
+        claim_type: input
+        claim: >-
+          PylonImportBatchWorkflowInput accepts job_id (str), team_id (int), issue_ids (list[str]), and optional
+          default_email_channel_id (str | None, default None).
+        quote: '    default_email_channel_id: str | None = None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-30fe2b2b5d54dc769cc64962806567e1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-30fe2b2b5d54dc769cc64962806567e1
+  - key: sec-zendesk-import
+    title: Zendesk historical ticket import
+    kind: integration
+    status: stable
+    prereqs:
+      - sec-widget-configuration
+      - sec-import-pipeline-and-persistence
+    summary: >-
+      Connect a validated Zendesk subdomain, paginate ticket comments, map Zendesk statuses, and run resumable Temporal
+      batch workflows reporting imported, skipped, and failed counts.
+    procedures:
+      - code: SUP-UI-PR-22
+        id: ui-start-zendesk-import
+        surface: ui
+        surface_code: UI
+        goal: Start a historical Zendesk ticket import and monitor its status in PostHog Support settings.
+        entry: Support settings — Zendesk import
+        steps:
+          - text: >-
+              Open the Zendesk import settings and submit your Zendesk credentials, which calls the
+              conversationsZendeskImportsCreate endpoint to start the import.
+            facts:
+              - SUP-UI-F-000823
+          - text: >-
+              Verify that the 'Zendesk import started' toast appears (which clears apiToken to '' and begins polling
+              conversationsZendeskImportsStatusRetrieve), or review the displayed error ('Failed to start Zendesk
+              import') if starting fails.
+            facts:
+              - SUP-UI-F-000827
+              - SUP-UI-F-000823
+        facts:
+          - SUP-UI-F-000823
+          - SUP-UI-F-000827
+      - code: SUP-API-PR-46
+        id: api-start-zendesk-import
+        surface: api
+        surface_code: API
+        goal: Validate Zendesk credentials and start a historical ticket import job via the REST API.
+        entry: POST conversations/zendesk_imports
+        steps:
+          - text: >-
+              Authenticate as a team member with IsConversationsAdmin and TeamMemberAccessPermission
+              (session-authenticated internal endpoint) on a team where team.conversations_enabled is true (otherwise
+              HTTP 400 'Support is not enabled for this team' is returned).
+            facts:
+              - SUP-API-F-000733
+              - SUP-API-F-000737
+              - SUP-API-F-001112
+          - text: >-
+              Ensure no existing ZendeskImportJob for the team has status PENDING or RUNNING, as concurrent runs are
+              rejected with HTTP 400 'A Zendesk import is already running for this team'.
+            facts:
+              - SUP-API-F-000736
+              - SUP-API-F-000963
+              - SUP-API-F-001041
+          - text: >-
+              Provide a single-DNS-label Zendesk subdomain, email_address, and api_token; the API validates them with
+              Basic auth (<email_address>/token:<api_token>) against GET
+              https://{subdomain}.zendesk.com/api/v2/tickets/count (10s timeout, HTTP 200 required) and returns HTTP 400
+              'Zendesk rejected the credentials' if validation fails.
+            facts:
+              - SUP-API-F-002179
+              - SUP-API-F-002180
+              - SUP-API-F-002183
+              - SUP-API-F-000738
+          - text: >-
+              Handle workflow startup and mapping behavior: if starting the Temporal workflow raises an exception, the
+              job is marked FAILED and HTTP 500 is returned with a detail error message; during import, Zendesk
+              priorities map as low->LOW, normal->MEDIUM, high/urgent->HIGH (others to None) and oversized attachments
+              raise ZendeskAttachmentTooLargeError to be skipped.
+            facts:
+              - SUP-API-F-000734
+              - SUP-API-F-000728
+              - SUP-API-F-000729
+              - SUP-API-F-002206
+              - SUP-API-F-002204
+              - SUP-API-F-002181
+        facts:
+          - SUP-API-F-000733
+          - SUP-API-F-000737
+          - SUP-API-F-001112
+          - SUP-API-F-000736
+          - SUP-API-F-000963
+          - SUP-API-F-001041
+          - SUP-API-F-002179
+          - SUP-API-F-002180
+          - SUP-API-F-002183
+          - SUP-API-F-000738
+          - SUP-API-F-000734
+          - SUP-API-F-000728
+          - SUP-API-F-000729
+          - SUP-API-F-002206
+          - SUP-API-F-002204
+          - SUP-API-F-002181
+      - code: SUP-API-PR-47
+        id: api-inspect-zendesk-import
+        surface: api
+        surface_code: API
+        goal: Inspect Zendesk import job status, ticket counters, and lifecycle metadata via the REST API.
+        entry: GET conversations/zendesk_imports/status
+        steps:
+          - text: >-
+              Send a GET request to the status action on conversations/zendesk_imports (or list jobs ordered by
+              -created_at) to retrieve the latest ZendeskImportJob, or receive HTTP 404 'No Zendesk import job found' if
+              none exists.
+            facts:
+              - SUP-API-F-000740
+              - SUP-API-F-000733
+              - SUP-API-F-001112
+          - text: >-
+              Read the job status (pending, running, completed, or failed), subdomain, boolean has_credentials flag
+              (stored email and API token are never returned), ticket counters (total_tickets, processed_tickets,
+              imported_tickets, skipped_tickets, failed_tickets), and lifecycle fields (export_cursor, started_at,
+              finished_at, workflow_id, workflow_run_id, latest_error).
+            facts:
+              - SUP-API-F-000731
+              - SUP-API-F-000730
+              - SUP-API-F-000962
+              - SUP-API-F-000963
+              - SUP-API-F-001041
+        facts:
+          - SUP-API-F-000740
+          - SUP-API-F-000733
+          - SUP-API-F-001112
+          - SUP-API-F-000731
+          - SUP-API-F-000730
+          - SUP-API-F-000962
+          - SUP-API-F-000963
+          - SUP-API-F-001041
+    unsupported_surfaces: []
+    refs:
+      - code: SUP-API-F-000730
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/zendesk_import.py
+        symbol: ZendeskImportJobSerializer
+        lines: 66-114
+        claim_type: guard
+        claim: >-
+          ZendeskImportJobSerializer never returns the stored agent email or API token; it exposes only subdomain and a
+          boolean has_credentials flag.
+        quote: help_text="Whether stored Zendesk credentials exist for this job (the token/email are never returned)."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2cbd9e77bde3a5ab8df5a04a38ad4f07
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2cbd9e77bde3a5ab8df5a04a38ad4f07
+      - code: SUP-API-F-000737
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/zendesk_import.py
+        symbol: ZendeskImportViewSet.create
+        lines: 134-232
+        claim_type: guard
+        claim: >-
+          Rejects Zendesk import creation with HTTP 400 'Support is not enabled for this team' when
+          team.conversations_enabled is false.
+        quote: 'if not self.team.conversations_enabled:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f6c8d5defd0b9ab9fada1fb88229a449
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f6c8d5defd0b9ab9fada1fb88229a449
+      - code: SUP-API-F-000982
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/intercom_import_job.py
+        symbol: IntercomImportJob
+        lines: 10-45
+        claim_type: storage
+        claim: >-
+          IntercomImportJob stores Intercom import jobs in posthog_conversations_intercom_import_job with status
+          (default pending), total_conversations, processed_conversations, imported_conversations,
+          skipped_conversations, failed_conversations (all default 0), and encrypted job_inputs (region, access_token).
+        quote: '    job_inputs = EncryptedJSONField(null=True, blank=True)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a3fbb8988832a2f50cbdb044760b785a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a3fbb8988832a2f50cbdb044760b785a
+      - code: SUP-API-F-001948
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/activities.py
+        symbol: MAX_ATTACHMENT_BYTES_PER_CONVERSATION
+        lines: 73-73
+        claim_type: limit
+        claim: >-
+          Intercom historical conversation import caps total attachment bytes at MAX_ATTACHMENT_BYTES_PER_CONVERSATION =
+          200 * 1024 * 1024 (200 MiB) per conversation.
+        quote: MAX_ATTACHMENT_BYTES_PER_CONVERSATION = 200 * 1024 * 1024
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-65fed7d2d65fad74b864a126cfef87eb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-65fed7d2d65fad74b864a126cfef87eb
+      - code: SUP-API-F-001987
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/mappers.py
+        symbol: INTERCOM_STATE_MAP
+        lines: 7-11
+        claim_type: schema
+        claim: >-
+          Maps Intercom conversation states to Support statuses: `open` -> `Status.OPEN`, `snoozed` -> `Status.ON_HOLD`,
+          `closed` -> `Status.RESOLVED`.
+        quote: '"snoozed": Status.ON_HOLD,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9ef9462f955e457d3df7abbea814504e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9ef9462f955e457d3df7abbea814504e
+      - code: SUP-API-F-002179
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/zendesk_import/client.py
+        symbol: validate_zendesk_credentials
+        lines: 250-282
+        claim_type: guard
+        claim: >-
+          Zendesk credential validation restricts subdomain to a single DNS label (_SUBDOMAIN_LABEL_RE) and disables
+          HTTP telemetry capture while redacting credentials.
+        quote: 'if not _SUBDOMAIN_LABEL_RE.match(subdomain):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bae64116cb926c249d0349570077ec73
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bae64116cb926c249d0349570077ec73
+      - code: SUP-API-F-002180
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/zendesk_import/client.py
+        symbol: validate_zendesk_credentials
+        lines: 250-282
+        claim_type: port
+        claim: >-
+          Validates Zendesk credentials via GET https://{subdomain}.zendesk.com/api/v2/tickets/count with Basic auth and
+          a 10s timeout, returning True only on HTTP 200.
+        quote: f"https://{subdomain}.zendesk.com/api/v2/tickets/count",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bae64116cb926c249d0349570077ec73
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bae64116cb926c249d0349570077ec73
+      - code: SUP-API-F-002181
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/zendesk_import/client.py
+        symbol: ZendeskAttachmentTooLargeError
+        lines: 68-73
+        claim_type: error
+        claim: >-
+          ZendeskAttachmentTooLargeError is raised when an attachment exceeds the caller's byte cap so the caller can
+          skip it as oversized rather than treating it as a retryable download error.
+        quote: 'class ZendeskAttachmentTooLargeError(Exception):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ce69d1fd6ec55b1d928507dcb6624b51
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ce69d1fd6ec55b1d928507dcb6624b51
+      - code: SUP-API-F-002183
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/zendesk_import/client.py
+        symbol: ZendeskImportClient.__init__
+        lines: 84-104
+        claim_type: fact
+        claim: >-
+          `ZendeskImportClient` authenticates with Basic auth (`<email_address>/token:<api_token>`) and disables request
+          sample capture while redacting the token, API token, and email address.
+        quote: '        self._headers = {"Authorization": f"Basic {token}"}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-20b9d342af229993faefe20e1c0d7949
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-20b9d342af229993faefe20e1c0d7949
+      - code: SUP-API-F-002204
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/zendesk_import/mappers.py
+        symbol: map_zendesk_priority
+        lines: 30-33
+        claim_type: default
+        claim: Empty, missing, or unrecognized Zendesk ticket priorities map to None.
+        quote: return ZENDESK_PRIORITY_MAP.get(priority.lower())
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e10dbbef65b13f2fe1e090e70652369a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e10dbbef65b13f2fe1e090e70652369a
+      - code: SUP-API-F-002206
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/zendesk_import/mappers.py
+        symbol: ZENDESK_PRIORITY_MAP
+        lines: 16-21
+        claim_type: fact
+        claim: 'Zendesk ticket priorities map to Support priorities: low->LOW, normal->MEDIUM, and high/urgent->HIGH.'
+        quote: '"urgent": Priority.HIGH,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d41e1e7f8f2fa4c5ac6279a8e03e0ace
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d41e1e7f8f2fa4c5ac6279a8e03e0ace
+      - code: SUP-UI-F-000314
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/QuillIntercomImportForm/QuillIntercomImportForm.tsx
+        symbol: QuillIntercomImportForm
+        lines: 23-121
+        claim_type: fact
+        claim: >-
+          QuillIntercomImportForm renders the "Intercom import" section with Workspace region, Access token, and Reply
+          inbox fields, skipping previously imported conversations on re-run and showing imported, skipped, and failed
+          conversation counts on completion.
+        quote: title="Intercom import"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e5774bd6fccdc5d981f9f245cb0a7282
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e5774bd6fccdc5d981f9f245cb0a7282
+      - code: SUP-UI-F-000326
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/QuillPylonImportForm/QuillPylonImportForm.tsx
+        symbol: QuillPylonImportForm
+        lines: 12-87
+        claim_type: fact
+        claim: >-
+          QuillPylonImportForm renders the "Pylon import" section with API token and Reply inbox fields, skipping
+          previously imported issues on re-run and showing imported, skipped, and failed issue counts on completion.
+        quote: title="Pylon import"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-209d4ae17bffd544a14c4607982535ef
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-209d4ae17bffd544a14c4607982535ef
+      - code: SUP-UI-F-000678
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/IntercomImportSection.tsx
+        symbol: IntercomImportForm
+        lines: 48-147
+        claim_type: fact
+        claim: >-
+          When an Intercom import job completes, the UI displays imported, skipped, and failed conversation counts;
+          while running, Workspace region, Access token, and Reply inbox inputs are disabled.
+        quote: Imported {importJob.imported_conversations.toLocaleString()} conversations (
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-da58af8d462bc9edf65ac1df8e3620e2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-da58af8d462bc9edf65ac1df8e3620e2
+      - code: SUP-UI-F-000680
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/IntercomImportSection.tsx
+        symbol: IntercomImportSection
+        lines: 29-46
+        claim_type: fact
+        claim: >-
+          Intercom import brings historical Intercom conversations and their message threads into Support as tickets,
+          skipping conversations that were already imported on subsequent runs.
+        quote: >-
+          description="Import historical Intercom conversations and their message threads into Support as tickets.
+          Conversations you already imported are skipped when you run it again."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-34b09c8f6e329e4ec69581973a32a211
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-34b09c8f6e329e4ec69581973a32a211
+      - code: SUP-UI-F-000706
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/PylonImportSection.tsx
+        symbol: PylonImportForm
+        lines: 42-130
+        claim_type: guard
+        claim: >-
+          Starting a Pylon import requires Organization Admin permissions (OrganizationMembershipLevel.Admin in
+          RestrictionScope.Organization); otherwise the Start import button is disabled.
+        quote: 'minimumAccessLevel: OrganizationMembershipLevel.Admin,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1c5a2ccde13b38d10d6ecc19fd9d4ced
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1c5a2ccde13b38d10d6ecc19fd9d4ced
+      - code: SUP-UI-F-000709
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/PylonImportSection.tsx
+        symbol: PylonImportSection
+        lines: 23-40
+        claim_type: fact
+        claim: >-
+          Pylon import imports historical Pylon issues and message threads into Support as tickets, skips previously
+          imported issues on re-run, and notes that large workspaces can take several hours due to Pylon rate limits.
+        quote: >-
+          description="Import historical Pylon issues and their message threads into Support as tickets. Issues you
+          already imported are skipped when you run it again. Pylon limits how fast issues can be read, so a large
+          workspace can take several hours."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-31d39abb91d21171ddffb2c58701cbdc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-31d39abb91d21171ddffb2c58701cbdc
+      - code: SUP-UI-F-000823
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/zendeskImportLogic.ts
+        symbol: <module>
+        lines: 1-21
+        claim_type: port
+        claim: >-
+          Zendesk import settings call the conversationsZendeskImportsCreate and
+          conversationsZendeskImportsStatusRetrieve API endpoints.
+        quote: >-
+          import { conversationsZendeskImportsCreate, conversationsZendeskImportsStatusRetrieve } from
+          '../../generated/api'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5783e74f98a0296db350e9d424c04615
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5783e74f98a0296db350e9d424c04615
+      - code: SUP-UI-F-000827
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/zendeskImportLogic.ts
+        symbol: zendeskImportLogic
+        lines: 117-239
+        claim_type: fact
+        claim: >-
+          On submitImportSuccess, displays toast 'Zendesk import started', clears apiToken to '', and starts polling; on
+          submitImportFailure, displays error or 'Failed to start Zendesk import'.
+        quote: '            lemonToast.success(''Zendesk import started'')'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-08f95b6c4ef204f99831b80907ca297d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-08f95b6c4ef204f99831b80907ca297d
+      - code: SUP-API-F-000038
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/ai/rerun.py
+        symbol: start_manual_rerun
+        lines: 92-144
+        claim_type: fact
+        claim: >-
+          start_manual_rerun keys the Temporal workflow ID on the latest non-deleted public Comment.created_at
+          (excluding AI and private comments) or ticket.created_at if none exist.
+        quote: '        .exclude(item_context__author_type="AI")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-07618e73a9ab004330fbe8b9cd6365f5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-07618e73a9ab004330fbe8b9cd6365f5
+      - code: SUP-API-F-000254
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: IntercomImportJobSerializer
+        lines: 81-130
+        claim_type: schema
+        claim: >-
+          IntercomImportJobSerializer exposes read-only fields: id, status (pending, running, completed, or failed),
+          region, has_credentials, total_conversations, processed_conversations, imported_conversations,
+          skipped_conversations, failed_conversations, started_at, finished_at, latest_error, created_at, and
+          updated_at.
+        quote: '        read_only_fields = fields'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1ce9966f6a6d9101bc4ae1380d36c64d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1ce9966f6a6d9101bc4ae1380d36c64d
+      - code: SUP-API-F-000288
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: PylonImportJobSerializer
+        lines: 77-124
+        claim_type: schema
+        claim: >-
+          PylonImportJobSerializer exposes read-only fields: id, status (pending, running, completed, or failed), region
+          (us or eu), has_credentials, total_issues, processed_issues, imported_issues, skipped_issues, failed_issues,
+          started_at, finished_at, latest_error, created_at, and updated_at.
+        quote: '        read_only_fields = fields'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-47f7d0142a76c60a934d2b60e341c348
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-47f7d0142a76c60a934d2b60e341c348
+      - code: SUP-API-F-000728
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/zendesk_import.py
+        symbol: WORKFLOW_START_FAILED_MESSAGE
+        lines: 37-37
+        claim_type: error
+        claim: >-
+          Zendesk import API defines the user-facing error message 'Failed to start the import. Please try again or
+          contact support if it persists.' when starting the import workflow fails.
+        quote: >-
+          WORKFLOW_START_FAILED_MESSAGE = "Failed to start the import. Please try again or contact support if it
+          persists."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5ca1cb2fae6d4c0f47ae1713d2e0e569
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5ca1cb2fae6d4c0f47ae1713d2e0e569
+      - code: SUP-API-F-000729
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/zendesk_import.py
+        symbol: ZendeskImportErrorSerializer
+        lines: 62-63
+        claim_type: schema
+        claim: Zendesk import error responses return a detail string field.
+        quote: detail = serializers.CharField(help_text="Human-readable error message.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8ced6b8e50710edafbb337dc365d53a1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8ced6b8e50710edafbb337dc365d53a1
+      - code: SUP-API-F-000731
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/zendesk_import.py
+        symbol: ZendeskImportJobSerializer
+        lines: 66-114
+        claim_type: schema
+        claim: >-
+          ZendeskImportJobSerializer returns read-only fields id, status (pending, running, completed, or failed),
+          subdomain, has_credentials, total_tickets, processed_tickets, imported_tickets, skipped_tickets,
+          failed_tickets, started_at, finished_at, latest_error, created_at, and updated_at.
+        quote: '"status": {"help_text": "Current job state: pending, running, completed, or failed."},'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2cbd9e77bde3a5ab8df5a04a38ad4f07
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2cbd9e77bde3a5ab8df5a04a38ad4f07
+      - code: SUP-API-F-000733
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/zendesk_import.py
+        symbol: ZendeskImportViewSet
+        lines: 117-132
+        claim_type: guard
+        claim: >-
+          ZendeskImportViewSet is an internal, session-authenticated endpoint (scope_object = "INTERNAL") gated by
+          IsConversationsAdmin and TeamMemberAccessPermission, listing jobs ordered by -created_at.
+        quote: permission_classes = [IsConversationsAdmin]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8ca189596aeee5a03f32b006862ae6c6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8ca189596aeee5a03f32b006862ae6c6
+      - code: SUP-API-F-000734
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/zendesk_import.py
+        symbol: ZendeskImportViewSet.create
+        lines: 134-232
+        claim_type: error
+        claim: >-
+          Marks the ZendeskImportJob as FAILED and returns HTTP 500 if starting the Temporal Zendesk import workflow
+          raises an exception.
+        quote: 'return Response({"detail": WORKFLOW_START_FAILED_MESSAGE}, status=drf_status.HTTP_500_INTERNAL_SERVER_ERROR)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f6c8d5defd0b9ab9fada1fb88229a449
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f6c8d5defd0b9ab9fada1fb88229a449
+      - code: SUP-API-F-000736
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/zendesk_import.py
+        symbol: ZendeskImportViewSet.create
+        lines: 134-232
+        claim_type: guard
+        claim: >-
+          Rejects Zendesk import creation with HTTP 400 'A Zendesk import is already running for this team' if a
+          ZendeskImportJob with status PENDING or RUNNING exists.
+        quote: '{"detail": "A Zendesk import is already running for this team"},'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f6c8d5defd0b9ab9fada1fb88229a449
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f6c8d5defd0b9ab9fada1fb88229a449
+      - code: SUP-API-F-000738
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/zendesk_import.py
+        symbol: ZendeskImportViewSet.create
+        lines: 134-232
+        claim_type: guard
+        claim: >-
+          Validates Zendesk subdomain, email_address, and api_token before creating a job, returning HTTP 400 'Zendesk
+          rejected the credentials' on failure.
+        quote: 'return Response({"detail": "Zendesk rejected the credentials"}, status=drf_status.HTTP_400_BAD_REQUEST)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f6c8d5defd0b9ab9fada1fb88229a449
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f6c8d5defd0b9ab9fada1fb88229a449
+      - code: SUP-API-F-000740
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/zendesk_import.py
+        symbol: ZendeskImportViewSet.status
+        lines: 234-246
+        claim_type: port
+        claim: >-
+          GET status action returns the latest ZendeskImportJob via ZendeskImportJobSerializer or HTTP 404 'No Zendesk
+          import job found' if none exists.
+        quote: 'return Response({"detail": "No Zendesk import job found"}, status=drf_status.HTTP_404_NOT_FOUND)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b311156095238a4002458b0c3fbcd64d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b311156095238a4002458b0c3fbcd64d
+      - code: SUP-API-F-000962
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/import_job_base.py
+        symbol: ImportJobLifecycleFields
+        lines: 11-27
+        claim_type: schema
+        claim: >-
+          ImportJobLifecycleFields provides shared import job fields: export_cursor, started_at, finished_at,
+          workflow_id (max 400 chars), workflow_run_id (max 400 chars), latest_error, created_at, and updated_at.
+        quote: '    workflow_id = models.CharField(max_length=400, null=True, blank=True)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a791eed19c6be2e5021015ec241064ad
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a791eed19c6be2e5021015ec241064ad
+      - code: SUP-API-F-000963
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/import_job_base.py
+        symbol: ImportJobStatus
+        lines: 4-8
+        claim_type: schema
+        claim: >-
+          ImportJobStatus defines four import job statuses: pending ("Pending"), running ("Running"), completed
+          ("Completed"), and failed ("Failed").
+        quote: '    PENDING = "pending", "Pending"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2033d15b62da6834ecafa7f1c0435872
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2033d15b62da6834ecafa7f1c0435872
+      - code: SUP-API-F-001041
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/zendesk_import_job.py
+        symbol: ZendeskImportJob
+        lines: 10-33
+        claim_type: schema
+        claim: >-
+          ZendeskImportJob tracks Zendesk imports in `posthog_conversations_zendesk_import_job` with `status` (default
+          `ImportJobStatus.PENDING`), counters (`total_tickets`, `processed_tickets`, `imported_tickets`,
+          `skipped_tickets`, `failed_tickets`, all defaulting to `0`), and encrypted `job_inputs` (`subdomain`,
+          `email_address`, `api_token`).
+        quote: '    status = models.CharField(max_length=32, choices=Status, default=Status.PENDING)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e85c75237a2e041ad4c6f0f5f29ad3d4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e85c75237a2e041ad4c6f0f5f29ad3d4
+      - code: SUP-API-F-001112
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/routes.py
+        symbol: register_routes
+        lines: 16-71
+        claim_type: port
+        claim: >-
+          Registers the project-scoped HTTP route `conversations/zendesk_imports`
+          (`project_conversations_zendesk_imports`) handled by `ZendeskImportViewSet`.
+        quote: '        r"conversations/zendesk_imports",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-66b9c20db80320e687c6249f586c502b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-66b9c20db80320e687c6249f586c502b
+      - code: SUP-API-F-001940
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/activities.py
+        symbol: EnumerateConversationsInput
+        lines: 80-83
+        claim_type: schema
+        claim: EnumerateConversationsInput is a frozen dataclass with job_id (str) and cursor (str | None, default None).
+        quote: '    cursor: str | None = None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bf0bf12f959292fd49cf958fc036c402
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bf0bf12f959292fd49cf958fc036c402
+      - code: SUP-API-F-001941
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/activities.py
+        symbol: EnumerateConversationsOutput
+        lines: 86-89
+        claim_type: schema
+        claim: EnumerateConversationsOutput returns conversation_ids (list[str]) and next_cursor (str | None).
+        quote: 'conversation_ids: list[str]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0542577644d32e5e7575ed12510df6bd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0542577644d32e5e7575ed12510df6bd
+      - code: SUP-API-F-001943
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/activities.py
+        symbol: ImportBatchOutput
+        lines: 100-104
+        claim_type: schema
+        claim: ImportBatchOutput returns integer counts for imported, skipped, and failed.
+        quote: 'class ImportBatchOutput:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9df3b21fe82099e5ae8b1b24a6da88cb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9df3b21fe82099e5ae8b1b24a6da88cb
+      - code: SUP-API-F-001944
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/activities.py
+        symbol: intercom_import_batch_activity
+        lines: 666-669
+        claim_type: port
+        claim: >-
+          Defines the Temporal activity `intercom_import_batch_activity` that imports a batch of Intercom conversations
+          asynchronously with heartbeating.
+        quote: 'async def intercom_import_batch_activity(input: ImportBatchInput) -> ImportBatchOutput:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9cca0a8e34914a90d3b3da2fcaa44e36
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9cca0a8e34914a90d3b3da2fcaa44e36
+      - code: SUP-API-F-001945
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/activities.py
+        symbol: intercom_import_enumerate_conversations_activity
+        lines: 658-663
+        claim_type: port
+        claim: >-
+          Defines Temporal activity intercom_import_enumerate_conversations_activity to enumerate Intercom conversations
+          for historical import.
+        quote: async def intercom_import_enumerate_conversations_activity(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f7c5a744ba187dc8ea0b46d91b018fd9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f7c5a744ba187dc8ea0b46d91b018fd9
+      - code: SUP-API-F-001946
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/activities.py
+        symbol: intercom_import_update_job_progress_activity
+        lines: 678-681
+        claim_type: port
+        claim: >-
+          Defines the Temporal activity `intercom_import_update_job_progress_activity` to update an Intercom import
+          job's progress with heartbeating.
+        quote: 'async def intercom_import_update_job_progress_activity(input: UpdateJobProgressInput) -> None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f242e9038f1f355428b067f9128a9837
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f242e9038f1f355428b067f9128a9837
+      - code: SUP-API-F-001947
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/activities.py
+        symbol: intercom_import_update_job_status_activity
+        lines: 672-675
+        claim_type: port
+        claim: >-
+          Defines the Temporal activity `intercom_import_update_job_status_activity` to update an Intercom import job's
+          status with heartbeating.
+        quote: 'async def intercom_import_update_job_status_activity(input: UpdateJobStatusInput) -> None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7c35800a294b315956a81c5395aaf86b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7c35800a294b315956a81c5395aaf86b
+      - code: SUP-API-F-001949
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/activities.py
+        symbol: MAX_CONTACTS_PER_CONVERSATION
+        lines: 77-77
+        claim_type: limit
+        claim: MAX_CONTACTS_PER_CONVERSATION limits contacts per Intercom conversation to 10.
+        quote: MAX_CONTACTS_PER_CONVERSATION = 10
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-11733496a60c3a287bb546c750d8d565
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-11733496a60c3a287bb546c750d8d565
+      - code: SUP-API-F-001950
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/activities.py
+        symbol: UpdateJobProgressInput
+        lines: 114-124
+        claim_type: input
+        claim: >-
+          UpdateJobProgressInput accepts job_id (str), absolute cumulative integer counts (total, processed, imported,
+          skipped, failed), and optional export_cursor (str | None) defaulting to None for idempotent retry updates.
+        quote: 'export_cursor: str | None = None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-35296538045684033cdf8db872092ea4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-35296538045684033cdf8db872092ea4
+  - key: sec-intercom-import
+    title: Intercom conversation import
+    kind: integration
+    status: stable
+    prereqs: []
+    summary: >-
+      Import Intercom conversations across US, EU, and AU API regions using paginated continue-as-new coordinator
+      workflows, 3-second UI status polling, and automatic stalled-job detection.
+    procedures:
+      - code: SUP-UI-PR-23
+        id: ui-start-intercom-import
+        surface: ui
+        surface_code: UI
+        goal: Configure your Intercom access token and start a historical conversation import from PostHog Support settings.
+        entry: Support settings -> Intercom import section (IntercomImportForm)
+        steps:
+          - text: >-
+              Sign in as an Organization Admin (OrganizationMembershipLevel.Admin); otherwise the Start import button
+              remains disabled.
+            facts:
+              - SUP-UI-F-000679
+          - text: >-
+              Enter your token in the Intercom Access token password input (which shows 'Configured. Enter it again to
+              start a new import.' if credentials were previously saved, or 'Intercom access token' otherwise), ensure
+              no import is already running, and click Start import.
+            facts:
+              - SUP-UI-F-000316
+              - SUP-UI-F-000682
+        facts:
+          - SUP-UI-F-000679
+          - SUP-UI-F-000316
+          - SUP-UI-F-000682
+      - code: SUP-API-PR-48
+        id: api-start-intercom-import
+        surface: api
+        surface_code: API
+        goal: Start a regional Intercom historical conversation import workflow via the Conversations REST API.
+        entry: POST /api/projects/{project_id}/conversations/intercom_imports
+        steps:
+          - text: >-
+              Authenticate as a Conversations Admin with project membership (IsConversationsAdmin, scope_object
+              "INTERNAL") and target the project-scoped conversations/intercom_imports endpoint.
+            facts:
+              - SUP-API-F-000250
+              - SUP-API-F-000259
+              - SUP-API-F-001114
+          - text: >-
+              Send a write-only access_token (max 500 characters) and an optional region from us, eu, or au (defaults to
+              us; invalid regions raise an unknown region error).
+            facts:
+              - SUP-API-F-000255
+              - SUP-API-F-000256
+              - SUP-API-F-001953
+          - text: >-
+              Handle start conflicts and Temporal launch errors: concurrent runs are rejected with "An Intercom import
+              is already running for this team", while workflow start exceptions return HTTP 500 if unconfirmed or mark
+              the job failed.
+            facts:
+              - SUP-API-F-000251
+              - SUP-API-F-000263
+              - SUP-API-F-000269
+              - SUP-API-F-000270
+          - text: >-
+              Allow the Temporal workflow to paginate Intercom conversations (150 per page, Intercom-Version "2.18",
+              10-second default rate-limit sleep), fetch unescaped contacts and oldest-first conversation_parts, and
+              fail incomplete conversations rather than marking partial imports done.
+            facts:
+              - SUP-API-F-001954
+              - SUP-API-F-001955
+              - SUP-API-F-001956
+              - SUP-API-F-001965
+              - SUP-API-F-001967
+              - SUP-API-F-001969
+        facts:
+          - SUP-API-F-000250
+          - SUP-API-F-000259
+          - SUP-API-F-001114
+          - SUP-API-F-000255
+          - SUP-API-F-000256
+          - SUP-API-F-001953
+          - SUP-API-F-000251
+          - SUP-API-F-000263
+          - SUP-API-F-000269
+          - SUP-API-F-000270
+          - SUP-API-F-001954
+          - SUP-API-F-001955
+          - SUP-API-F-001956
+          - SUP-API-F-001965
+          - SUP-API-F-001967
+          - SUP-API-F-001969
+      - code: SUP-API-PR-49
+        id: api-check-intercom-import-status
+        surface: api
+        surface_code: API
+        goal: Poll the latest Intercom import job status and automatically reconcile orphaned or stalled workflows.
+        entry: GET /api/projects/{project_id}/conversations/intercom_imports/status
+        steps:
+          - text: >-
+              Query the status endpoint on conversations/intercom_imports as a Conversations Admin; jobs are ordered by
+              -created_at and return HTTP 404 "No Intercom import job found" if none exist.
+            facts:
+              - SUP-API-F-000258
+              - SUP-API-F-000259
+              - SUP-API-F-000266
+              - SUP-API-F-001114
+          - text: >-
+              Inspect the returned IntercomImportJobSerializer payload for region and the boolean has_credentials flag
+              (access_token is never serialized), or read detail on error responses.
+            facts:
+              - SUP-API-F-000252
+              - SUP-API-F-000253
+              - SUP-API-F-000266
+          - text: >-
+              Rely on automatic liveness reconciliation during status checks: PENDING jobs without a workflow_id older
+              than 10 minutes and RUNNING jobs idle for 30 minutes with no active Temporal workflow are marked FAILED
+              with actionable retry messages.
+            facts:
+              - SUP-API-F-000260
+              - SUP-API-F-000261
+              - SUP-API-F-000262
+              - SUP-API-F-000267
+              - SUP-API-F-000268
+              - SUP-API-F-000271
+        facts:
+          - SUP-API-F-000258
+          - SUP-API-F-000259
+          - SUP-API-F-000266
+          - SUP-API-F-001114
+          - SUP-API-F-000252
+          - SUP-API-F-000253
+          - SUP-API-F-000260
+          - SUP-API-F-000261
+          - SUP-API-F-000262
+          - SUP-API-F-000267
+          - SUP-API-F-000268
+          - SUP-API-F-000271
+    unsupported_surfaces: []
+    refs:
+      - code: SUP-API-F-000250
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: <module>
+        lines: 1-36
+        claim_type: guard
+        claim: >-
+          Intercom historical import API endpoints require `IsConversationsAdmin`, validate Intercom credentials, manage
+          `IntercomImportJob` records, and start Temporal import workflows via `start_intercom_import_workflow`.
+        quote: '"""Intercom historical import API for Conversations settings."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7ddd6cdc1f36587913061bd1740bd3f9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7ddd6cdc1f36587913061bd1740bd3f9
+      - code: SUP-API-F-000251
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: ALREADY_RUNNING_MESSAGE
+        lines: 47-47
+        claim_type: error
+        claim: >-
+          When an Intercom import is already running for the team, the API rejects concurrent starts with: `"An Intercom
+          import is already running for this team"`.
+        quote: ALREADY_RUNNING_MESSAGE = "An Intercom import is already running for this team"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-69fe94a469e6e0c4fd7a445fc4d8a638
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-69fe94a469e6e0c4fd7a445fc4d8a638
+      - code: SUP-API-F-000253
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: IntercomImportJobSerializer
+        lines: 81-130
+        claim_type: guard
+        claim: >-
+          IntercomImportJobSerializer never serializes the Intercom access_token; it only surfaces region and a boolean
+          has_credentials flag.
+        quote: '    # The access token lives in the encrypted job_inputs blob and is NEVER serialized; only the'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1ce9966f6a6d9101bc4ae1380d36c64d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1ce9966f6a6d9101bc4ae1380d36c64d
+      - code: SUP-API-F-001965
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/client.py
+        symbol: IntercomImportClient.fetch_contact
+        lines: 218-235
+        claim_type: port
+        claim: >-
+          Fetches an Intercom contact via `GET /contacts/{contact_id}` with `escape_identity=false` for unescaped name
+          and email.
+        quote: response = self._send("GET", f"/contacts/{contact_id}", params=params)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fdfc79c7726c4760ca23632a25bacbb3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fdfc79c7726c4760ca23632a25bacbb3
+      - code: SUP-API-F-001967
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/client.py
+        symbol: IntercomImportClient.fetch_conversation
+        lines: 190-212
+        claim_type: port
+        claim: >-
+          Fetches an Intercom conversation and paginates all `conversation_parts` oldest-first via `GET
+          /conversations/{conversation_id}`.
+        quote: conversation = self._request("GET", path, params=self._parts_page_params(1))
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2a2080201d52cf5e2dcbdea40d5399cb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2a2080201d52cf5e2dcbdea40d5399cb
+      - code: SUP-API-F-001969
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/client.py
+        symbol: IntercomIncompleteConversationError
+        lines: 58-63
+        claim_type: error
+        claim: >-
+          IntercomIncompleteConversationError is raised when a conversation has more parts than the import pages
+          through, failing the conversation instead of marking a partial import done.
+        quote: 'class IntercomIncompleteConversationError(Exception):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e1e7f2e06f4db1fe3808078007dd4917
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e1e7f2e06f4db1fe3808078007dd4917
+      - code: SUP-UI-F-000316
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/components/QuillIntercomImportForm/QuillIntercomImportForm.tsx
+        symbol: QuillIntercomImportForm
+        lines: 23-121
+        claim_type: input
+        claim: >-
+          The Intercom Access token password input displays placeholder 'Configured. Enter it again to start a new
+          import.' when importJob?.has_credentials is true, otherwise 'Intercom access token'; Reply inbox defaults to
+          'No inbox'.
+        quote: '? ''Configured. Enter it again to start a new import.'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e5774bd6fccdc5d981f9f245cb0a7282
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e5774bd6fccdc5d981f9f245cb0a7282
+      - code: SUP-UI-F-000679
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/IntercomImportSection.tsx
+        symbol: IntercomImportForm
+        lines: 48-147
+        claim_type: guard
+        claim: >-
+          Starting an Intercom import requires Organization Admin access (OrganizationMembershipLevel.Admin); otherwise
+          the Start import button is disabled.
+        quote: 'minimumAccessLevel: OrganizationMembershipLevel.Admin,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-da58af8d462bc9edf65ac1df8e3620e2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-da58af8d462bc9edf65ac1df8e3620e2
+      - code: SUP-UI-F-000682
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/IntercomImportSection.tsx
+        symbol: startDisabledReason
+        lines: 22-27
+        claim_type: guard
+        claim: >-
+          Starting an Intercom import is disabled with `'Import already running'` while an import is running, or `'Enter
+          an access token'` when the trimmed access token is empty.
+        quote: 'return accessToken.trim() ? undefined : ''Enter an access token'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7211bf6b76669f068fb3e787be72434b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7211bf6b76669f068fb3e787be72434b
+      - code: SUP-UI-F-000700
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/pylonImportLogic.ts
+        symbol: pylonImportLogic
+        lines: 98-195
+        claim_type: fact
+        claim: >-
+          On submitImportSuccess, shows toast 'Pylon import started', clears apiToken, and starts polling; on
+          submitImportFailure, shows error toast (defaulting to 'Failed to start Pylon import') and reloads import job
+          status.
+        quote: lemonToast.success('Pylon import started')
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-827764eed47f3f155d54963eeaf31364
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-827764eed47f3f155d54963eeaf31364
+      - code: SUP-API-F-000252
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: IntercomImportErrorSerializer
+        lines: 77-78
+        claim_type: schema
+        claim: IntercomImportErrorSerializer exposes a detail string field for human-readable error messages.
+        quote: '    detail = serializers.CharField(help_text="Human-readable error message.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-882c0c4d3f180c4c634ac3d384c1b163
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-882c0c4d3f180c4c634ac3d384c1b163
+      - code: SUP-API-F-000255
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: IntercomImportStartSerializer
+        lines: 56-74
+        claim_type: default
+        claim: >-
+          IntercomImportStartSerializer accepts region from IntercomImportJob.Region.choices (us, eu, or au) with
+          default us.
+        quote: '        default=IntercomImportJob.Region.US,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6fd0284014f1f41c145ef42cadfb5ba4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6fd0284014f1f41c145ef42cadfb5ba4
+      - code: SUP-API-F-000256
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: IntercomImportStartSerializer
+        lines: 56-74
+        claim_type: input
+        claim: IntercomImportStartSerializer requires a write-only access_token string with max_length 500.
+        quote: '        max_length=500,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6fd0284014f1f41c145ef42cadfb5ba4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6fd0284014f1f41c145ef42cadfb5ba4
+      - code: SUP-API-F-000258
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: IntercomImportViewSet
+        lines: 133-185
+        claim_type: fact
+        claim: IntercomImportViewSet orders IntercomImportJob records by -created_at.
+        quote: '        return IntercomImportJob.objects.all().order_by("-created_at")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a9dfb1f3e6403c1a9add4cc532a6a83c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a9dfb1f3e6403c1a9add4cc532a6a83c
+      - code: SUP-API-F-000259
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: IntercomImportViewSet
+        lines: 133-185
+        claim_type: guard
+        claim: >-
+          IntercomImportViewSet requires IsConversationsAdmin (and routed project membership via TeamAndOrgViewSetMixin)
+          with scope_object "INTERNAL".
+        quote: '    permission_classes = [IsConversationsAdmin]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a9dfb1f3e6403c1a9add4cc532a6a83c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a9dfb1f3e6403c1a9add4cc532a6a83c
+      - code: SUP-API-F-000260
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: IntercomImportViewSet._fail_running_jobs_without_a_workflow
+        lines: 165-181
+        claim_type: schedule
+        claim: >-
+          RUNNING Intercom import jobs not updated for 30 minutes (QUIET_RUNNING_AFTER) are marked FAILED with
+          WORKFLOW_STOPPED_MESSAGE unless their Temporal workflow is still running.
+        quote: updated_at__lt=now - QUIET_RUNNING_AFTER,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-140d8f0e3301f42ccf361995a8b2fe2a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-140d8f0e3301f42ccf361995a8b2fe2a
+      - code: SUP-API-F-000261
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: IntercomImportViewSet._mark_failed_if_pending
+        lines: 187-193
+        claim_type: storage
+        claim: >-
+          If an `IntercomImportJob` is still in `PENDING` status when marked failed, its `status` is updated to `FAILED`
+          with `latest_error` set to `WORKFLOW_START_FAILED_MESSAGE` and `finished_at`/`updated_at` set to the current
+          time.
+        quote: IntercomImportJob.objects.filter(id=job.id, status=IntercomImportJob.Status.PENDING).update(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-151ee796ad73d1ea7c3afe293157b282
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-151ee796ad73d1ea7c3afe293157b282
+      - code: SUP-API-F-000262
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: IntercomImportViewSet._release_orphaned_reservations
+        lines: 146-163
+        claim_type: schedule
+        claim: >-
+          PENDING Intercom import jobs without a workflow_id older than 10 minutes (ORPHANED_PENDING_AFTER) are marked
+          FAILED with WORKFLOW_START_FAILED_MESSAGE unless a Temporal workflow exists for them.
+        quote: created_at__lt=now - ORPHANED_PENDING_AFTER,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-70d4ddecdeb2ffbee20ad0c7971c1b9f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-70d4ddecdeb2ffbee20ad0c7971c1b9f
+      - code: SUP-API-F-000263
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: IntercomImportViewSet.create
+        lines: 195-299
+        claim_type: error
+        claim: >-
+          If starting the Temporal Intercom import workflow raises an exception, returns HTTP 500 with
+          WORKFLOW_START_UNCONFIRMED_MESSAGE when the workflow exists in Temporal, or marks the PENDING job FAILED and
+          returns WORKFLOW_START_FAILED_MESSAGE otherwise.
+        quote: '{"detail": WORKFLOW_START_UNCONFIRMED_MESSAGE}, status=drf_status.HTTP_500_INTERNAL_SERVER_ERROR'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-02d502f134e593fa37959ea184a28af1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-02d502f134e593fa37959ea184a28af1
+      - code: SUP-API-F-000266
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: IntercomImportViewSet.status
+        lines: 301-316
+        claim_type: port
+        claim: >-
+          GET status reconciles stuck Intercom import jobs with Temporal and returns the latest IntercomImportJob, or
+          HTTP 404 "No Intercom import job found" if none exists.
+        quote: 'return Response({"detail": "No Intercom import job found"}, status=drf_status.HTTP_404_NOT_FOUND)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0daf66aa4d979fa71113442ab7dc0a9b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0daf66aa4d979fa71113442ab7dc0a9b
+      - code: SUP-API-F-000267
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: ORPHANED_PENDING_AFTER
+        lines: 50-50
+        claim_type: limit
+        claim: >-
+          Pending Intercom import jobs are considered orphaned after 10 minutes (`ORPHANED_PENDING_AFTER =
+          timedelta(minutes=10)`).
+        quote: ORPHANED_PENDING_AFTER = timedelta(minutes=10)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b9934d2b49f918fe3cb835aedcb0750d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b9934d2b49f918fe3cb835aedcb0750d
+      - code: SUP-API-F-000268
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: QUIET_RUNNING_AFTER
+        lines: 53-53
+        claim_type: limit
+        claim: >-
+          Running Intercom import jobs are considered quiet/stale after 30 minutes (`QUIET_RUNNING_AFTER =
+          timedelta(minutes=30)`).
+        quote: QUIET_RUNNING_AFTER = timedelta(minutes=30)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fc09f44acd3c6faf35659246621d2d79
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fc09f44acd3c6faf35659246621d2d79
+      - code: SUP-API-F-000269
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: WORKFLOW_START_FAILED_MESSAGE
+        lines: 40-40
+        claim_type: error
+        claim: >-
+          When starting an Intercom import workflow fails, the API reports: `"Failed to start the import. Please try
+          again or contact support if it persists."`.
+        quote: >-
+          WORKFLOW_START_FAILED_MESSAGE = "Failed to start the import. Please try again or contact support if it
+          persists."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5ca1cb2fae6d4c0f47ae1713d2e0e569
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5ca1cb2fae6d4c0f47ae1713d2e0e569
+      - code: SUP-API-F-000270
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: WORKFLOW_START_UNCONFIRMED_MESSAGE
+        lines: 41-43
+        claim_type: error
+        claim: >-
+          When starting an Intercom import workflow is unconfirmed, the API reports: `"The import may have started.
+          Check its status here in a few minutes before you try again."`.
+        quote: '"The import may have started. Check its status here in a few minutes before you try again."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3f64d21fb297486d7548efc46beb0546
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3f64d21fb297486d7548efc46beb0546
+      - code: SUP-API-F-000271
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/intercom_import.py
+        symbol: WORKFLOW_STOPPED_MESSAGE
+        lines: 44-46
+        claim_type: error
+        claim: >-
+          When an Intercom import workflow stops before finishing, the API reports: `"The import stopped before it
+          finished. Start it again to import the remaining conversations."`.
+        quote: '"The import stopped before it finished. Start it again to import the remaining conversations."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-326e35829154408dd05e5a8dcc49996c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-326e35829154408dd05e5a8dcc49996c
+      - code: SUP-API-F-000293
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: PylonImportViewSet._fail_running_jobs_without_a_workflow
+        lines: 181-197
+        claim_type: branch
+        claim: >-
+          Running Pylon import jobs not updated for 30 minutes are marked FAILED with WORKFLOW_STOPPED_MESSAGE if
+          Temporal reports the workflow is not running, or have updated_at refreshed if still running.
+        quote: '            if asyncio.run(pylon_import_workflow_is_running(team_id=job.team_id, job_id=str(job.id))):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bac7c6c84445f39580b461d0c1242961
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bac7c6c84445f39580b461d0c1242961
+      - code: SUP-API-F-000302
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: QUIET_RUNNING_AFTER
+        lines: 51-51
+        claim_type: limit
+        claim: Running Pylon import jobs with no updates for 30 minutes are checked against Temporal for liveness.
+        quote: QUIET_RUNNING_AFTER = timedelta(minutes=30)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fc09f44acd3c6faf35659246621d2d79
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fc09f44acd3c6faf35659246621d2d79
+      - code: SUP-API-F-000305
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: WORKFLOW_STOPPED_MESSAGE
+        lines: 43-43
+        claim_type: error
+        claim: >-
+          Sets latest_error to "The import stopped before it finished. Start it again to import the remaining issues."
+          when a running Pylon import job has no active Temporal workflow.
+        quote: >-
+          WORKFLOW_STOPPED_MESSAGE = "The import stopped before it finished. Start it again to import the remaining
+          issues."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-738a1f22cac23f37ed562147330c4d92
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-738a1f22cac23f37ed562147330c4d92
+      - code: SUP-API-F-001114
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/routes.py
+        symbol: register_routes
+        lines: 16-71
+        claim_type: port
+        claim: >-
+          Registers the project-scoped HTTP route `conversations/intercom_imports`
+          (`project_conversations_intercom_imports`) handled by `IntercomImportViewSet`.
+        quote: '        r"conversations/intercom_imports",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-66b9c20db80320e687c6249f586c502b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-66b9c20db80320e687c6249f586c502b
+      - code: SUP-API-F-001952
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/client.py
+        symbol: _ID_RE
+        lines: 43-43
+        claim_type: guard
+        claim: Intercom import IDs are matched against the alphanumeric pattern ^[A-Za-z0-9]+$.
+        quote: _ID_RE = re.compile(r"^[A-Za-z0-9]+$")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e82d42e0ecf587af3ecc1d6e85fa8dd7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e82d42e0ecf587af3ecc1d6e85fa8dd7
+      - code: SUP-API-F-001953
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/client.py
+        symbol: api_host_for_region
+        lines: 92-96
+        claim_type: error
+        claim: >-
+          Raises `ValueError` (`"Unknown Intercom region: ..."`) when `region` is not in `REGION_HOSTS` (`us`, `eu`,
+          `au`).
+        quote: 'raise ValueError(f"Unknown Intercom region: {region!r}")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-762c0e565a433003b0ef9f2988599aab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-762c0e565a433003b0ef9f2988599aab
+      - code: SUP-API-F-001954
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/client.py
+        symbol: CONVERSATIONS_PER_PAGE
+        lines: 27-27
+        claim_type: limit
+        claim: Intercom conversation list pagination requests 150 conversations per page (`CONVERSATIONS_PER_PAGE = 150`).
+        quote: CONVERSATIONS_PER_PAGE = 150
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6f2aae4ecfdee6cd61b21c93baa38883
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6f2aae4ecfdee6cd61b21c93baa38883
+      - code: SUP-API-F-001955
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/client.py
+        symbol: DEFAULT_RATE_LIMIT_SLEEP_SECONDS
+        lines: 41-41
+        claim_type: default
+        claim: Defaults Intercom rate-limit sleep duration to 10 seconds (`DEFAULT_RATE_LIMIT_SLEEP_SECONDS = 10`).
+        quote: DEFAULT_RATE_LIMIT_SLEEP_SECONDS = 10
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7f8cfff162f07b266c24ec80c6d4fd9d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7f8cfff162f07b266c24ec80c6d4fd9d
+      - code: SUP-API-F-001956
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/client.py
+        symbol: INTERCOM_API_VERSION
+        lines: 26-26
+        claim_type: default
+        claim: 'Intercom REST API requests send `Intercom-Version: "2.18"`.'
+        quote: INTERCOM_API_VERSION = "2.18"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c4fa5bc3e20f6caf8df37bebb2cfb898
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c4fa5bc3e20f6caf8df37bebb2cfb898
+  - key: sec-pylon-import
+    title: Pylon issue import
+    kind: integration
+    status: stable
+    prereqs: []
+    summary: >-
+      Import Pylon issues and messages across US and EU API tokens with rate-limit pacing, priority mapping,
+      duplicate-job protection, cancellation messages, and live progress counts.
+    procedures:
+      - code: SUP-UI-PR-24
+        id: ui-configure-pylon-import
+        surface: ui
+        surface_code: UI
+        goal: Prepare and enable starting a Pylon import in the Support settings UI.
+        entry: Support settings (PylonImportSection)
+        steps:
+          - text: >-
+              Enter a non-empty Pylon API token in the Pylon import settings section when no import is active; starting
+              is disabled with 'Enter an API token' if the trimmed token is empty or 'Import already running' while an
+              import is active.
+            facts:
+              - SUP-UI-F-000710
+        facts:
+          - SUP-UI-F-000710
+      - code: SUP-API-PR-50
+        id: api-start-pylon-import
+        surface: api
+        surface_code: API
+        goal: Start a historical Pylon issue import for a project using a US or EU Pylon API token.
+        entry: POST /api/projects/{project_id}/conversations/pylon_imports/
+        steps:
+          - text: >-
+              Ensure the "product-support-pylon-import" feature flag is enabled for the user, organization, and project,
+              team.conversations_enabled is true, and the caller has IsConversationsAdmin permissions with scope_object
+              "INTERNAL" (otherwise the endpoint returns 403 Forbidden or 400 Bad Request).
+            facts:
+              - SUP-API-F-000285
+              - SUP-API-F-000292
+              - SUP-API-F-000294
+              - SUP-API-F-000298
+          - text: >-
+              Send a POST request to the project-scoped conversations/pylon_imports route with a write-only api_token
+              string (max_length 500); tokens prefixed with 'pylon_api_eu_' target the EU region while other tokens
+              target US.
+            facts:
+              - SUP-API-F-001110
+              - SUP-API-F-000289
+              - SUP-API-F-002070
+          - text: >-
+              Confirm no other Pylon import job is pending or running for the team (which otherwise returns "A Pylon
+              import is already running for this team"); pending jobs without a workflow_id are treated as orphaned and
+              marked FAILED after 10 minutes unless Temporal confirms the workflow exists.
+            facts:
+              - SUP-API-F-000283
+              - SUP-API-F-000284
+              - SUP-API-F-000296
+          - text: >-
+              Handle 201 Created returning the PylonImportJobSerializer payload (which omits api_token and surfaces
+              region and has_credentials), or 500 Internal Server Error with WORKFLOW_START_UNCONFIRMED_MESSAGE or
+              WORKFLOW_START_FAILED_MESSAGE if starting the Temporal workflow fails.
+            facts:
+              - SUP-API-F-000287
+              - SUP-API-F-000299
+              - SUP-API-F-000303
+              - SUP-API-F-000304
+        facts:
+          - SUP-API-F-000285
+          - SUP-API-F-000292
+          - SUP-API-F-000294
+          - SUP-API-F-000298
+          - SUP-API-F-001110
+          - SUP-API-F-000289
+          - SUP-API-F-002070
+          - SUP-API-F-000283
+          - SUP-API-F-000284
+          - SUP-API-F-000296
+          - SUP-API-F-000287
+          - SUP-API-F-000299
+          - SUP-API-F-000303
+          - SUP-API-F-000304
+      - code: SUP-API-PR-51
+        id: api-check-pylon-import-status
+        surface: api
+        surface_code: API
+        goal: Inspect the latest Pylon import job status, progress counters, and execution limits.
+        entry: GET /api/projects/{project_id}/conversations/pylon_imports/status/
+        steps:
+          - text: >-
+              Send a GET request to PylonImportViewSet.status (ordered by -created_at), which reconciles stuck jobs with
+              Temporal and returns 200 OK with the latest job, 403 Forbidden if the feature flag is disabled, or 404 Not
+              Found ("No Pylon import job found"), with errors formatted via PylonImportErrorSerializer.
+            facts:
+              - SUP-API-F-000301
+              - SUP-API-F-000291
+              - SUP-API-F-000286
+          - text: >-
+              Track progress on the PylonImportJob record via status (default pending), total_issues, processed_issues,
+              imported_issues, skipped_issues, and failed_issues (all default 0), updated by
+              pylon_import_update_job_progress_activity and pylon_import_update_job_status_activity.
+            facts:
+              - SUP-API-F-000989
+              - SUP-API-F-002061
+              - SUP-API-F-002062
+              - SUP-API-F-002064
+          - text: >-
+              Account for import limits during execution: all-issues queries filter created_at after
+              '1970-01-01T00:00:00Z', requests pace based on X-Rate-Limit-Remaining, message pagination is capped at 50
+              pages per issue (raising PylonIncompleteIssueError if exceeded), and attachment bytes are limited to 200
+              MiB per issue.
+            facts:
+              - SUP-API-F-002065
+              - SUP-API-F-002083
+              - SUP-API-F-002073
+              - SUP-API-F-002087
+              - SUP-API-F-002058
+        facts:
+          - SUP-API-F-000301
+          - SUP-API-F-000291
+          - SUP-API-F-000286
+          - SUP-API-F-000989
+          - SUP-API-F-002061
+          - SUP-API-F-002062
+          - SUP-API-F-002064
+          - SUP-API-F-002065
+          - SUP-API-F-002083
+          - SUP-API-F-002073
+          - SUP-API-F-002087
+          - SUP-API-F-002058
+    unsupported_surfaces: []
+    refs:
+      - code: SUP-API-F-000285
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: PYLON_IMPORT_FLAG
+        lines: 45-45
+        claim_type: guard
+        claim: The Pylon historical import API is gated behind the "product-support-pylon-import" feature flag.
+        quote: PYLON_IMPORT_FLAG = "product-support-pylon-import"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c623661268823970bfb25b13d2cb1b3a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c623661268823970bfb25b13d2cb1b3a
+      - code: SUP-API-F-000287
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: PylonImportJobSerializer
+        lines: 77-124
+        claim_type: guard
+        claim: >-
+          PylonImportJobSerializer never serializes the Pylon api_token; it only surfaces region and a boolean
+          has_credentials flag.
+        quote: '    # The API token lives in the encrypted job_inputs blob and is NEVER serialized; only the'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-47f7d0142a76c60a934d2b60e341c348
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-47f7d0142a76c60a934d2b60e341c348
+      - code: SUP-API-F-000289
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: PylonImportStartSerializer
+        lines: 54-70
+        claim_type: input
+        claim: >-
+          PylonImportStartSerializer requires a write-only api_token string with max_length 500; the Pylon region (us or
+          eu) is detected from the token.
+        quote: '        max_length=500,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5fa1be2bd7ddbe7f1470a5c745c296d5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5fa1be2bd7ddbe7f1470a5c745c296d5
+      - code: SUP-API-F-000298
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: PylonImportViewSet.create
+        lines: 211-317
+        claim_type: guard
+        claim: >-
+          PylonImportViewSet.create returns 403 Forbidden ("Pylon import is not available") when the feature flag is
+          disabled, and 400 Bad Request ("Support is not enabled for this team") when team.conversations_enabled is
+          false.
+        quote: '            return Response({"detail": "Pylon import is not available"}, status=drf_status.HTTP_403_FORBIDDEN)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cfaccdbf0ea5ce039ccfa4950572c0ef
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cfaccdbf0ea5ce039ccfa4950572c0ef
+      - code: SUP-API-F-000301
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: PylonImportViewSet.status
+        lines: 319-336
+        claim_type: port
+        claim: >-
+          PylonImportViewSet.status handles GET requests: returns 403 Forbidden if the feature flag is disabled,
+          reconciles stuck jobs with Temporal, and returns 404 Not Found ("No Pylon import job found") or 200 OK with
+          the latest PylonImportJobSerializer.
+        quote: '    def status(self, request: Request, *args, **kwargs) -> Response:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-762f55b9a82ab0db5b74c0b23cb228f5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-762f55b9a82ab0db5b74c0b23cb228f5
+      - code: SUP-API-F-002058
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/activities.py
+        symbol: MAX_ATTACHMENT_BYTES_PER_ISSUE
+        lines: 70-70
+        claim_type: limit
+        claim: Pylon historical issue import limits total attachment bytes per issue to 200 * 1024 * 1024 (200 MiB).
+        quote: MAX_ATTACHMENT_BYTES_PER_ISSUE = 200 * 1024 * 1024
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-17b75ef43df27c1822a5c0a62e46d368
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-17b75ef43df27c1822a5c0a62e46d368
+      - code: SUP-API-F-002070
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/client.py
+        symbol: EU_TOKEN_PREFIX
+        lines: 31-31
+        claim_type: fact
+        claim: Pylon API tokens prefixed with 'pylon_api_eu_' correspond to the EU region.
+        quote: EU_TOKEN_PREFIX = "pylon_api_eu_"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-601fb718df3b017dd5b42d0368c5f767
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-601fb718df3b017dd5b42d0368c5f767
+      - code: SUP-API-F-002073
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/client.py
+        symbol: MAX_MESSAGE_PAGES
+        lines: 35-35
+        claim_type: limit
+        claim: Pylon message pagination is capped at 50 pages per issue.
+        quote: MAX_MESSAGE_PAGES = 50
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3407da1258592cd49a8a335866104ad8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3407da1258592cd49a8a335866104ad8
+      - code: SUP-API-F-002083
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/client.py
+        symbol: PylonImportClient._pace
+        lines: 168-175
+        claim_type: limit
+        claim: >-
+          Paces Pylon API requests by sleeping up to MAX_PACE_SLEEP_SECONDS when X-Rate-Limit-Remaining is at or below
+          PACE_BELOW_REMAINING and X-Rate-Limit-Limit is positive.
+        quote: '        if remaining is None or not limit or limit <= 0 or remaining > PACE_BELOW_REMAINING:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-50f6a576b1c5d8aa06085a2b0ae5182d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-50f6a576b1c5d8aa06085a2b0ae5182d
+      - code: SUP-API-F-002087
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/client.py
+        symbol: PylonImportClient.fetch_messages
+        lines: 220-235
+        claim_type: error
+        claim: Raises PylonIncompleteIssueError if a Pylon issue exceeds MAX_MESSAGE_PAGES pages of messages.
+        quote: '        raise PylonIncompleteIssueError(f"Pylon issue {issue_id} has more than {MAX_MESSAGE_PAGES} pages of messages")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-98a73f5ab041e794e47275e24a09659c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-98a73f5ab041e794e47275e24a09659c
+      - code: SUP-API-F-002088
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/client.py
+        symbol: PylonImportClient.fetch_messages
+        lines: 220-235
+        claim_type: port
+        claim: >-
+          Fetches all replies and internal notes for a Pylon issue via paginated GET /issues/{issue_id}/messages
+          requests with limit=MESSAGES_PER_PAGE.
+        quote: '            data = self._request("GET", path, params=params)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-98a73f5ab041e794e47275e24a09659c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-98a73f5ab041e794e47275e24a09659c
+      - code: SUP-API-F-002091
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/client.py
+        symbol: PylonIncompleteIssueError
+        lines: 68-73
+        claim_type: error
+        claim: >-
+          PylonIncompleteIssueError is raised when an issue has more messages than the import will page through, failing
+          the issue rather than importing a partial prefix.
+        quote: 'class PylonIncompleteIssueError(Exception):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-47fe7cbe3f769ff7558accb0bc50250e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-47fe7cbe3f769ff7558accb0bc50250e
+      - code: SUP-UI-F-000710
+        surface: UI
+        repo: posthog
+        path: products/conversations/frontend/scenes/settings/PylonImportSection.tsx
+        symbol: startDisabledReason
+        lines: 16-21
+        claim_type: guard
+        claim: >-
+          Starting a Pylon import is disabled with 'Import already running' while an import is active, or 'Enter an API
+          token' when the trimmed API token is empty.
+        quote: 'return apiToken.trim() ? undefined : ''Enter an API token'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7b64993cef26fad23deed0fbff8c63cf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7b64993cef26fad23deed0fbff8c63cf
+      - code: SUP-API-F-000283
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: ALREADY_RUNNING_MESSAGE
+        lines: 44-44
+        claim_type: error
+        claim: >-
+          Returns "A Pylon import is already running for this team" when attempting to start a Pylon import while
+          another job is pending or running for the team.
+        quote: ALREADY_RUNNING_MESSAGE = "A Pylon import is already running for this team"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ebe28d2f7cabd27d553e3b5d134a58eb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ebe28d2f7cabd27d553e3b5d134a58eb
+      - code: SUP-API-F-000284
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: ORPHANED_PENDING_AFTER
+        lines: 48-48
+        claim_type: limit
+        claim: Pending Pylon import jobs without a workflow_id are treated as orphaned after 10 minutes.
+        quote: ORPHANED_PENDING_AFTER = timedelta(minutes=10)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b9934d2b49f918fe3cb835aedcb0750d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b9934d2b49f918fe3cb835aedcb0750d
+      - code: SUP-API-F-000286
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: PylonImportErrorSerializer
+        lines: 73-74
+        claim_type: schema
+        claim: PylonImportErrorSerializer exposes a detail string field for human-readable error messages.
+        quote: '    detail = serializers.CharField(help_text="Human-readable error message.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1764e856de627f073587fa6c3bfb28d8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1764e856de627f073587fa6c3bfb28d8
+      - code: SUP-API-F-000291
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: PylonImportViewSet
+        lines: 127-201
+        claim_type: fact
+        claim: PylonImportViewSet orders PylonImportJob records by -created_at.
+        quote: '        return PylonImportJob.objects.all().order_by("-created_at")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-66fef0172b6fa878266ccc1a2f7911c1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-66fef0172b6fa878266ccc1a2f7911c1
+      - code: SUP-API-F-000292
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: PylonImportViewSet
+        lines: 127-201
+        claim_type: guard
+        claim: >-
+          PylonImportViewSet requires IsConversationsAdmin (and routed project membership via TeamAndOrgViewSetMixin)
+          with scope_object "INTERNAL".
+        quote: '    permission_classes = [IsConversationsAdmin]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-66fef0172b6fa878266ccc1a2f7911c1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-66fef0172b6fa878266ccc1a2f7911c1
+      - code: SUP-API-F-000294
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: PylonImportViewSet._flag_enabled
+        lines: 140-160
+        claim_type: guard
+        claim: >-
+          Evaluates the "product-support-pylon-import" feature flag per User with organization and project groups
+          (only_evaluate_locally=False, send_feature_flag_events=False), returning False for non-User requests or
+          flag-service errors.
+        quote: '                    send_feature_flag_events=False,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e93f388728bb9b21ce86424698aa622c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e93f388728bb9b21ce86424698aa622c
+      - code: SUP-API-F-000295
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: PylonImportViewSet._mark_failed_if_pending
+        lines: 203-209
+        claim_type: error
+        claim: >-
+          If starting a Pylon import workflow fails while a PylonImportJob is PENDING, the job status is updated to
+          FAILED with latest_error set to WORKFLOW_START_FAILED_MESSAGE and finished_at populated.
+        quote: '            status=PylonImportJob.Status.FAILED,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ee6215421847ee995c340d50779edf10
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ee6215421847ee995c340d50779edf10
+      - code: SUP-API-F-000296
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: PylonImportViewSet._release_orphaned_reservations
+        lines: 162-179
+        claim_type: branch
+        claim: >-
+          Pending Pylon import jobs with workflow_id__isnull=True older than 10 minutes are marked FAILED with
+          WORKFLOW_START_FAILED_MESSAGE unless Temporal confirms the workflow exists.
+        quote: '            if asyncio.run(pylon_import_workflow_exists(team_id=job.team_id, job_id=str(job.id))):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c0f81499502573407a74f7141dee5336
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c0f81499502573407a74f7141dee5336
+      - code: SUP-API-F-000299
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: PylonImportViewSet.create
+        lines: 211-317
+        claim_type: port
+        claim: >-
+          PylonImportViewSet.create starts the Temporal Pylon import workflow and returns 201 Created with
+          PylonImportJobSerializer, or 500 Internal Server Error with WORKFLOW_START_UNCONFIRMED_MESSAGE or
+          WORKFLOW_START_FAILED_MESSAGE if starting fails.
+        quote: '        return Response(PylonImportJobSerializer(job).data, status=drf_status.HTTP_201_CREATED)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cfaccdbf0ea5ce039ccfa4950572c0ef
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cfaccdbf0ea5ce039ccfa4950572c0ef
+      - code: SUP-API-F-000303
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: WORKFLOW_START_FAILED_MESSAGE
+        lines: 39-39
+        claim_type: error
+        claim: >-
+          Returns the error message "Failed to start the import. Please try again or contact support if it persists."
+          when starting a Pylon import workflow fails.
+        quote: >-
+          WORKFLOW_START_FAILED_MESSAGE = "Failed to start the import. Please try again or contact support if it
+          persists."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5ca1cb2fae6d4c0f47ae1713d2e0e569
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5ca1cb2fae6d4c0f47ae1713d2e0e569
+      - code: SUP-API-F-000304
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/api/pylon_import.py
+        symbol: WORKFLOW_START_UNCONFIRMED_MESSAGE
+        lines: 40-42
+        claim_type: error
+        claim: >-
+          Returns the message "The import may have started. Check its status here in a few minutes before you try
+          again." when workflow start throws an error but the Temporal workflow already exists.
+        quote: '    "The import may have started. Check its status here in a few minutes before you try again."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3f64d21fb297486d7548efc46beb0546
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3f64d21fb297486d7548efc46beb0546
+      - code: SUP-API-F-000989
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/models/pylon_import_job.py
+        symbol: PylonImportJob
+        lines: 10-44
+        claim_type: storage
+        claim: >-
+          PylonImportJob stores Pylon import jobs in posthog_conversations_pylon_import_job with status (default
+          pending), total_issues, processed_issues, imported_issues, skipped_issues, failed_issues (all default 0), and
+          encrypted job_inputs (region, api_token).
+        quote: '    job_inputs = EncryptedJSONField(null=True, blank=True)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-88f01f36b7171407d379f62897ad7a81
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-88f01f36b7171407d379f62897ad7a81
+      - code: SUP-API-F-001110
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/routes.py
+        symbol: register_routes
+        lines: 16-71
+        claim_type: port
+        claim: >-
+          Registers the project-scoped HTTP route `conversations/pylon_imports` (`project_conversations_pylon_imports`)
+          handled by `PylonImportViewSet`.
+        quote: '        r"conversations/pylon_imports",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-66b9c20db80320e687c6249f586c502b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-66b9c20db80320e687c6249f586c502b
+      - code: SUP-API-F-001998
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/workflows.py
+        symbol: IMPORT_CANCELLED_MESSAGE
+        lines: 36-36
+        claim_type: error
+        claim: Cancelled Intercom import jobs record the error message "The import was cancelled.".
+        quote: IMPORT_CANCELLED_MESSAGE = "The import was cancelled."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7aed1096e301f388577ead17f87ed855
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7aed1096e301f388577ead17f87ed855
+      - code: SUP-API-F-002010
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/intercom_import/workflows.py
+        symbol: IntercomImportCoordinatorWorkflow.run
+        lines: 111-260
+        claim_type: error
+        claim: >-
+          Marks the job IntercomImportJob.Status.COMPLETED when cursor is None, or IntercomImportJob.Status.FAILED with
+          latest_error set to IMPORT_CANCELLED_MESSAGE on cancellation or IMPORT_FAILED_MESSAGE on unhandled exceptions.
+        quote: latest_error=IMPORT_CANCELLED_MESSAGE,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ac4a32bc8ac86bb6b7cd4400fc02900e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ac4a32bc8ac86bb6b7cd4400fc02900e
+      - code: SUP-API-F-002053
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/activities.py
+        symbol: _GENERIC_CONTENT_TYPES
+        lines: 72-72
+        claim_type: fact
+        claim: >-
+          Pylon attachment import treats empty string, 'application/octet-stream', and 'binary/octet-stream' as generic
+          content types.
+        quote: _GENERIC_CONTENT_TYPES = frozenset({"", "application/octet-stream", "binary/octet-stream"})
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0d90953ab77cb12bd2b58782bfac4a04
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0d90953ab77cb12bd2b58782bfac4a04
+      - code: SUP-API-F-002054
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/activities.py
+        symbol: EnumerateIssuesInput
+        lines: 75-78
+        claim_type: schema
+        claim: 'EnumerateIssuesInput is a frozen dataclass with fields job_id: str and cursor: str | None = None.'
+        quote: 'class EnumerateIssuesInput:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9ae8109447bd5b25f5fea4328de5d76c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9ae8109447bd5b25f5fea4328de5d76c
+      - code: SUP-API-F-002055
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/activities.py
+        symbol: EnumerateIssuesOutput
+        lines: 81-84
+        claim_type: schema
+        claim: 'EnumerateIssuesOutput is a frozen dataclass with fields issue_ids: list[str] and next_cursor: str | None.'
+        quote: 'class EnumerateIssuesOutput:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-066a12539d3d7647a9925e000b81684f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-066a12539d3d7647a9925e000b81684f
+      - code: SUP-API-F-002059
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/activities.py
+        symbol: pylon_import_batch_activity
+        lines: 627-630
+        claim_type: port
+        claim: Temporal activity pylon_import_batch_activity imports a batch of Pylon issues under a Heartbeater.
+        quote: 'async def pylon_import_batch_activity(input: ImportBatchInput) -> ImportBatchOutput:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7aec7afd1cd1af4cd1d7b7829bc7809c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7aec7afd1cd1af4cd1d7b7829bc7809c
+      - code: SUP-API-F-002060
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/activities.py
+        symbol: pylon_import_enumerate_issues_activity
+        lines: 621-624
+        claim_type: port
+        claim: Temporal activity pylon_import_enumerate_issues_activity enumerates Pylon issues under a Heartbeater.
+        quote: 'async def pylon_import_enumerate_issues_activity(input: EnumerateIssuesInput) -> EnumerateIssuesOutput:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4099a0d7de333613789620408cbef6bf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4099a0d7de333613789620408cbef6bf
+      - code: SUP-API-F-002061
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/activities.py
+        symbol: pylon_import_update_job_progress_activity
+        lines: 639-642
+        claim_type: port
+        claim: Temporal activity pylon_import_update_job_progress_activity updates Pylon import job progress.
+        quote: 'async def pylon_import_update_job_progress_activity(input: UpdateJobProgressInput) -> None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-edd1db5f771389f911c4c74be21eecd1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-edd1db5f771389f911c4c74be21eecd1
+      - code: SUP-API-F-002062
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/activities.py
+        symbol: pylon_import_update_job_status_activity
+        lines: 633-636
+        claim_type: port
+        claim: Temporal activity pylon_import_update_job_status_activity updates Pylon import job status.
+        quote: 'async def pylon_import_update_job_status_activity(input: UpdateJobStatusInput) -> None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f91c07b38e6d0d640a7244f639a4efc4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f91c07b38e6d0d640a7244f639a4efc4
+      - code: SUP-API-F-002064
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/activities.py
+        symbol: UpdateJobStatusInput
+        lines: 102-106
+        claim_type: schema
+        claim: >-
+          UpdateJobStatusInput is a frozen dataclass with fields job_id: str, status: str, and latest_error: str | None
+          = None.
+        quote: 'class UpdateJobStatusInput:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fb4dce9dfaf97d1b50c1b823c49d8519
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fb4dce9dfaf97d1b50c1b823c49d8519
+      - code: SUP-API-F-002065
+        surface: API
+        repo: posthog
+        path: products/conversations/backend/temporal/pylon_import/client.py
+        symbol: _ALL_ISSUES_FILTER
+        lines: 42-42
+        claim_type: default
+        claim: Pylon all-issues query filters for created_at time_is_after '1970-01-01T00:00:00Z'.
+        quote: '_ALL_ISSUES_FILTER = {"field": "created_at", "operator": "time_is_after", "value": "1970-01-01T00:00:00Z"}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-957acbe4797952b185ff088b73428575
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-957acbe4797952b185ff088b73428575

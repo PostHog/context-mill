@@ -1,0 +1,1074 @@
+key: ch-observability-ops
+title: Monitor usage, logs, and operations
+status: stable
+prereqs:
+  - ch-create-manage
+  - ch-execution-performance
+intro: >-
+  Measure endpoint volume, latency, bytes read, and error rates in Usage Analytics, inspect execution logs and activity
+  history, and operate shadow testing and Django Admin tooling.
+sections:
+  - key: sec-usage-analytics
+    title: Usage analytics dashboard, trends, and cost metrics
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-create-sql-insight
+    summary: >-
+      Track total, materialized, and inline requests, bytes read, CPU time, avg/p95 query duration, and error rate with
+      period-over-period comparisons, time-series charts, per-endpoint tables (retaining deleted endpoints), and
+      breakdown/date/interval filters.
+    procedures:
+      - code: EP-UI-PR-15
+        id: ui-inspect-usage-dashboard
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Inspect endpoint execution counts, performance metrics, per-endpoint breakdowns, and refresh usage data on the
+          Endpoints Usage tab.
+        entry: Endpoints scene -> Usage tab (urls.endpointsUsage(), ?tab=usage)
+        steps:
+          - text: >-
+              Open the Endpoints scene and switch to the Usage tab (urls.endpointsUsage(), ?tab=usage); when feature
+              flag TODAY_RAIL_NAV is enabled, EndpointsUsage delegates rendering to QuillEndpointsUsage with Quill tabs.
+            facts:
+              - EP-UI-F-000145
+              - EP-UI-F-000166
+              - EP-UI-F-000144
+              - EP-UI-F-000148
+          - text: >-
+              Review the overview metrics and time-series charts emitted via EndpointsUsageOverviewQuery (with
+              compareFilter: { compare: true }) across Executions (total_requests, materialized_requests,
+              inline_requests) and Performance (error_rate, avg_query_duration_ms, p95_query_duration_ms).
+            facts:
+              - EP-UI-F-000263
+              - EP-UI-F-000167
+              - EP-UI-F-000173
+          - text: >-
+              Inspect the 'Endpoints breakdown' table (EndpointsUsageTableQuery ordered by ['requests', 'DESC'] with
+              limit 100), sorting descending-first by Executions (requests), Bytes read (bytes_read), CPU time
+              (cpu_seconds), Avg query duration (avg_query_duration_ms), or Error rate.
+            facts:
+              - EP-UI-F-000280
+              - EP-UI-F-000285
+              - EP-UI-F-000168
+              - EP-UI-F-000172
+          - text: >-
+              Click the RefreshButton ('Refresh usage data') to reload usage data, noting the 15-minute cooldown (15 *
+              60 * 1000 ms) that disables refresh until clearCooldown re-enables it.
+            facts:
+              - EP-UI-F-000275
+              - EP-UI-F-000162
+              - EP-UI-F-000165
+        facts:
+          - EP-UI-F-000145
+          - EP-UI-F-000166
+          - EP-UI-F-000144
+          - EP-UI-F-000148
+          - EP-UI-F-000263
+          - EP-UI-F-000167
+          - EP-UI-F-000173
+          - EP-UI-F-000280
+          - EP-UI-F-000285
+          - EP-UI-F-000168
+          - EP-UI-F-000172
+          - EP-UI-F-000275
+          - EP-UI-F-000162
+          - EP-UI-F-000165
+      - code: EP-UI-PR-16
+        id: ui-filter-usage-analytics
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Filter endpoint usage charts and tables by date range, aggregation interval, endpoint name, execution type,
+          and breakdown dimension.
+        entry: Endpoints Usage tab -> EndpointsUsageFilters / QuillEndpointsUsageFilters
+        steps:
+          - text: >-
+              Select a date range in DateFilter (forced to 'day' granularity) using presets from
+              ENDPOINTS_USAGE_DATE_RANGES (-24h, -48h, -7d, -14d, -30d, -90d) or the default INITIAL_DATE_FROM of '-7d'
+              (7 days ago as YYYY-MM-DD with date_to: null).
+            facts:
+              - EP-UI-F-000159
+              - EP-UI-F-000151
+              - EP-UI-F-000152
+              - EP-UI-F-000163
+              - EP-UI-F-000174
+          - text: >-
+              Choose an aggregation interval in IntervalFilter ('hour', 'day', 'week', or 'month'), respecting
+              intervalForDateRange guards: 'hour' is forced for ranges <= 2 days and capped at MAX_HOURLY_DAYS (14
+              days), 'week' requires MIN_WEEKLY_DAYS (14 days), and 'month' requires MIN_MONTHLY_DAYS (60 days).
+            facts:
+              - EP-UI-F-000160
+              - EP-UI-F-000153
+              - EP-UI-F-000154
+              - EP-UI-F-000155
+              - EP-UI-F-000156
+          - text: >-
+              Filter by endpoints with EndpointNameFilter (multi-select with 'All endpoints' placeholder and
+              'select-and-clear-all' bulk actions) and by execution type with MaterializationTypeFilter (null for 'All
+              execution types', 'materialized', or 'inline').
+            facts:
+              - EP-UI-F-000158
+              - EP-UI-F-000161
+              - EP-UI-F-000164
+              - EP-UI-F-000273
+          - text: >-
+              Select a grouping in BreakdownFilter (null 'No breakdown', Endpoint 'By endpoint', MaterializationType 'By
+              execution type', ApiKey 'By personal API key', or Status 'By status'), syncing dateFrom, dateTo,
+              endpointFilter, materializationType, interval, and breakdownBy with URL search parameters.
+            facts:
+              - EP-UI-F-000157
+              - EP-UI-F-000271
+              - EP-UI-F-000166
+              - EP-UI-F-000170
+        facts:
+          - EP-UI-F-000159
+          - EP-UI-F-000151
+          - EP-UI-F-000152
+          - EP-UI-F-000163
+          - EP-UI-F-000174
+          - EP-UI-F-000160
+          - EP-UI-F-000153
+          - EP-UI-F-000154
+          - EP-UI-F-000155
+          - EP-UI-F-000156
+          - EP-UI-F-000158
+          - EP-UI-F-000161
+          - EP-UI-F-000164
+          - EP-UI-F-000273
+          - EP-UI-F-000157
+          - EP-UI-F-000271
+          - EP-UI-F-000166
+          - EP-UI-F-000170
+      - code: EP-API-PR-23
+        id: api-monitor-rate-limit-telemetry
+        surface: api
+        surface_code: API
+        goal: >-
+          Monitor HTTP 429 endpoint rate-limit refusals via Prometheus counter metrics and deduplicated analytics
+          events.
+        entry: >-
+          record_endpoint_rate_limited on HTTP 429 endpoint run refusal (posthog_endpoint_rate_limited_total / 'endpoint
+          rate limited')
+        steps:
+          - text: >-
+              Scrape the posthog_endpoint_rate_limited_total Prometheus counter (ENDPOINT_RATE_LIMITED_TOTAL), which
+              increments on HTTP 429 endpoint run refusals with scope and reason labels ('materialized_rate',
+              'inline_rate', 'concurrency', or 'read_budget' from EndpointRateLimitReason).
+            facts:
+              - EP-API-F-000163
+              - EP-API-F-000303
+              - EP-API-F-000162
+          - text: >-
+              Query the 'endpoint rate limited' analytics event (RATE_LIMITED_EVENT) captured by
+              record_endpoint_rate_limited with distinct_id='team_<team_id>', deduplicated once per 60s per (team_id,
+              endpoint_name, reason) via cache key 'endpoint_rate_limited_event:{team_id}:{endpoint_name}:{reason}'.
+            facts:
+              - EP-API-F-000161
+              - EP-API-F-000165
+              - EP-API-F-000166
+        facts:
+          - EP-API-F-000163
+          - EP-API-F-000303
+          - EP-API-F-000162
+          - EP-API-F-000161
+          - EP-API-F-000165
+          - EP-API-F-000166
+    unsupported_surfaces: []
+    refs:
+      - code: EP-API-F-000163
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/rate_limit_signal.py
+        symbol: EndpointRateLimitReason
+        lines: 25-29
+        claim_type: schema
+        claim: >-
+          EndpointRateLimitReason defines rate limit reason values: 'materialized_rate', 'inline_rate', 'concurrency',
+          and 'read_budget'.
+        quote: 'class EndpointRateLimitReason(StrEnum):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f734f870c4899214dae842fe273b2695
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f734f870c4899214dae842fe273b2695
+      - code: EP-API-F-000303
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/metrics.py
+        symbol: ENDPOINT_RATE_LIMITED_TOTAL
+        lines: 33-40
+        claim_type: limit
+        claim: >-
+          Endpoint run requests rejected with HTTP 429 increment Prometheus counter posthog_endpoint_rate_limited_total
+          with labels scope and reason (materialized_rate, inline_rate, concurrency, or read_budget).
+        quote: '    "Endpoint run requests refused with a 429. "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e3ca1d201bb48eb1b8c7acc37e34ea92
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e3ca1d201bb48eb1b8c7acc37e34ea92
+      - code: EP-UI-F-000145
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointsScene.tsx
+        symbol: EndpointsScene
+        lines: 38-137
+        claim_type: port
+        claim: >-
+          EndpointsScene renders two tabs: 'Endpoints' (linking to urls.endpoints()) and 'Usage' (linking to
+          urls.endpointsUsage()).
+        quote: 'label: ''Endpoints'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-384cdb37d8c6dedc6e3b690c91a3918d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-384cdb37d8c6dedc6e3b690c91a3918d
+      - code: EP-UI-F-000157
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointsUsageFilters.tsx
+        symbol: BreakdownFilter
+        lines: 88-108
+        claim_type: input
+        claim: >-
+          BreakdownFilter provides breakdown options: null ('No breakdown'), Endpoint ('By endpoint'),
+          MaterializationType ('By execution type'), ApiKey ('By personal API key'), and Status ('By status').
+        quote: '{ value: EndpointsUsageBreakdown.ApiKey, label: ''By personal API key'' },'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b8647b7ee7f1bfe9b911c545c6db17d8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b8647b7ee7f1bfe9b911c545c6db17d8
+      - code: EP-UI-F-000161
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointsUsageFilters.tsx
+        symbol: MaterializationTypeFilter
+        lines: 47-65
+        claim_type: input
+        claim: >-
+          MaterializationTypeFilter provides execution type options: null ('All execution types'), 'materialized'
+          ('Materialized executions'), and 'inline' ('Direct executions').
+        quote: '{ value: ''materialized'', label: ''Materialized executions'' },'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-44432b672c313bdddd59a611f711fca5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-44432b672c313bdddd59a611f711fca5
+      - code: EP-UI-F-000166
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageLogic.tsx
+        symbol: endpointsUsageLogic
+        lines: 172-526
+        claim_type: port
+        claim: >-
+          On the endpoints route with ?tab=usage, endpointsUsageLogic syncs dateFrom, dateTo, comma-separated
+          endpointFilter, materializationType, interval, and breakdownBy with URL search parameters.
+        quote: if (searchParams.tab !== 'usage') {
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e965cd9609a8b2243fe204a6be1680ed
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e965cd9609a8b2243fe204a6be1680ed
+      - code: EP-UI-F-000170
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageLogic.tsx
+        symbol: endpointsUsageLogicMeta.__keaTypeGenInternalSelectorTypes
+        lines: 87-162
+        claim_type: input
+        claim: >-
+          Endpoints usage queries accept `dateRange` (`date_from`, `date_to`), `endpointFilter` (`string[]`), and
+          `materializationType` (`'inline' | 'materialized' | null`), with trends queries also accepting `interval` and
+          `breakdownBy`.
+        quote: '            materializationType: ''inline'' | ''materialized'' | null'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-82326bb4b2edeef414d7c496abc9cc95
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-82326bb4b2edeef414d7c496abc9cc95
+      - code: EP-UI-F-000263
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/QuillEndpointsUsageContent.tsx
+        symbol: QuillEndpointsUsageContent
+        lines: 29-165
+        claim_type: fact
+        claim: >-
+          Renders three usage sections—Executions (total_requests, materialized_requests, inline_requests + "Executions
+          over time"), Performance (error_rate, avg_query_duration_ms, p95_query_duration_ms + "Error rate over time",
+          "Average duration over time"), and Cost (total_bytes_read, total_cpu_seconds + "Bytes read over time", "CPU
+          time over time")—followed by QuillEndpointsUsageTable.
+        quote: tiles={tiles(['total_requests', 'materialized_requests', 'inline_requests'])}
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-220dbc5f18ea10d12138fb808e45acf6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-220dbc5f18ea10d12138fb808e45acf6
+      - code: EP-UI-F-000271
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/QuillEndpointsUsageFilters.tsx
+        symbol: BREAKDOWN_OPTIONS
+        lines: 41-47
+        claim_type: input
+        claim: >-
+          Breakdown filter supports 'No breakdown', 'By endpoint', 'By execution type', 'By personal API key', and 'By
+          status'.
+        quote: '{ value: EndpointsUsageBreakdown.ApiKey, label: ''By personal API key'' },'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b4d6fb6a59bf457628f3d017d1b9391e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b4d6fb6a59bf457628f3d017d1b9391e
+      - code: EP-UI-F-000273
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/QuillEndpointsUsageFilters.tsx
+        symbol: EXECUTION_TYPE_OPTIONS
+        lines: 35-39
+        claim_type: input
+        claim: >-
+          Execution type filter supports 'All execution types' (none), 'Materialized executions' (materialized), and
+          'Direct executions' (inline).
+        quote: '{ value: ''materialized'', label: ''Materialized executions'' },'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-545ba4743542c69349bdf77afe3a7486
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-545ba4743542c69349bdf77afe3a7486
+      - code: EP-UI-F-000275
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/QuillEndpointsUsageFilters.tsx
+        symbol: QuillEndpointsUsageFilters
+        lines: 163-174
+        claim_type: fact
+        claim: >-
+          Endpoints usage filter bar renders date range, endpoint name, and usage filter controls alongside a refresh
+          button.
+        quote: '            <QuillEndpointsUsageDateFilter />'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7e891593de25b8631b1efbe7c966abe8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7e891593de25b8631b1efbe7c966abe8
+      - code: EP-UI-F-000280
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/QuillEndpointsUsageTable.tsx
+        symbol: columns
+        lines: 60-123
+        claim_type: fact
+        claim: >-
+          Usage table displays descending-first sortable columns for Executions (requests), Bytes read (bytes_read), CPU
+          time (cpu_seconds), Avg query duration (avg_query_duration_ms converted to seconds), and Error rate
+          (error_rate formatted as a 2-decimal percentage).
+        quote: 'cell: ({ getValue }) => `${(getValue<number>() * 100).toFixed(2)}%`,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ff0463a1b4f1ea4b2da4ff6f493087e1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ff0463a1b4f1ea4b2da4ff6f493087e1
+      - code: EP-UI-F-000285
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/QuillEndpointsUsageTable.tsx
+        symbol: QuillEndpointsUsageTable
+        lines: 128-192
+        claim_type: fact
+        claim: >-
+          Displays the 'Endpoints breakdown' card ordered with the most executed endpoints first, and shows a skeleton
+          with screen-reader text 'Loading usage per endpoint' while loading.
+        quote: '                <CardDescription>Usage per endpoint in this period, with the most executed first.</CardDescription>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8e6bd9bb424c52f3e9b869b56b154a1a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8e6bd9bb424c52f3e9b869b56b154a1a
+      - code: EP-API-F-000161
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/rate_limit_signal.py
+        symbol: _DEDUP_CACHE_KEY
+        lines: 22-22
+        claim_type: storage
+        claim: >-
+          Rate-limit event deduplication uses the cache key format
+          'endpoint_rate_limited_event:{team_id}:{endpoint_name}:{reason}'.
+        quote: _DEDUP_CACHE_KEY = "endpoint_rate_limited_event:{team_id}:{endpoint_name}:{reason}"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2c7b6b4570992698a086e855af330bf5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2c7b6b4570992698a086e855af330bf5
+      - code: EP-API-F-000162
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/rate_limit_signal.py
+        symbol: <module>
+        lines: 1-16
+        claim_type: port
+        claim: >-
+          Endpoint run requests refused with HTTP 429 increment the posthog_endpoint_rate_limited_total metric and emit
+          an 'endpoint rate limited' analytics event deduplicated per (team, endpoint, reason) per window.
+        quote: A ``endpoint rate limited`` analytics event carries the team, so refusals can be grouped
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fc222f9fda891c1f84a890482c04c271
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fc222f9fda891c1f84a890482c04c271
+      - code: EP-API-F-000165
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/rate_limit_signal.py
+        symbol: RATE_LIMITED_EVENT
+        lines: 20-20
+        claim_type: port
+        claim: Endpoint 429 rate-limit refusals emit the analytics event named 'endpoint rate limited'.
+        quote: RATE_LIMITED_EVENT = "endpoint rate limited"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-83b2af97f1f0d3ea9d2d5b202f9b88a6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-83b2af97f1f0d3ea9d2d5b202f9b88a6
+      - code: EP-API-F-000166
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/rate_limit_signal.py
+        symbol: record_endpoint_rate_limited
+        lines: 32-67
+        claim_type: port
+        claim: >-
+          On 429 refusal, record_endpoint_rate_limited increments ENDPOINT_RATE_LIMITED_TOTAL(scope, reason) and
+          captures 'endpoint rate limited' once per 60s per (team_id, endpoint_name, reason) with
+          distinct_id='team_<team_id>', team_id, endpoint_name, endpoint_version, reason, scope, and
+          $process_person_profile=False.
+        quote: event=RATE_LIMITED_EVENT,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e746e7aa10691f358f53f5eea0de3d17
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e746e7aa10691f358f53f5eea0de3d17
+      - code: EP-UI-F-000144
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointsScene.tsx
+        symbol: EndpointsScene
+        lines: 38-137
+        claim_type: branch
+        claim: >-
+          When feature flag 'TODAY_RAIL_NAV' is enabled, EndpointsScene renders QuillEndpointsSceneActions and Quill
+          Tabs instead of the default LemonTabs and 'New' button/shortcut.
+        quote: const todayRailNav = useFeatureFlag('TODAY_RAIL_NAV')
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-384cdb37d8c6dedc6e3b690c91a3918d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-384cdb37d8c6dedc6e3b690c91a3918d
+      - code: EP-UI-F-000148
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointsUsage.tsx
+        symbol: EndpointsUsage
+        lines: 18-132
+        claim_type: branch
+        claim: When feature flag 'TODAY_RAIL_NAV' is enabled, EndpointsUsage delegates rendering to QuillEndpointsUsage.
+        quote: const todayRailNav = useFeatureFlag('TODAY_RAIL_NAV')
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7a1d24e2ed91a7ad587165956084f45b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7a1d24e2ed91a7ad587165956084f45b
+      - code: EP-UI-F-000151
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageDateRanges.ts
+        symbol: ENDPOINTS_USAGE_DATE_RANGES
+        lines: 15-23
+        claim_type: fact
+        claim: >-
+          ENDPOINTS_USAGE_DATE_RANGES defines 7 preset ranges: -24h ('Last 24 hours', hour), -48h ('Last 48 hours',
+          hour), -7d ('Last 7 days', day), -14d ('Last 14 days', day), -30d ('Last 30 days', day), -90d ('Last 90 days',
+          day), and yStart ('This year', day).
+        quote: '    { key: ''-24h'', label: ''Last 24 hours'', start: (now) => now.subtract(24, ''hour''), defaultInterval: ''hour'' },'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-eb2f31c07af1df1c597ac9dd020ca7be
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-eb2f31c07af1df1c597ac9dd020ca7be
+      - code: EP-UI-F-000152
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageDateRanges.ts
+        symbol: endpointsUsageDateMapping
+        lines: 25-30
+        claim_type: fact
+        claim: >-
+          endpointsUsageDateMapping maps each preset range to a DateMappingOption formatted from range.start(date)
+          through date.endOf('d').
+        quote: '    getFormattedDate: (date: dayjs.Dayjs): string => formatDateRange(range.start(date), date.endOf(''d'')),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9880cc4c75e2c5324fe04816d79c58d1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9880cc4c75e2c5324fe04816d79c58d1
+      - code: EP-UI-F-000153
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageDateRanges.ts
+        symbol: intervalForDateRange
+        lines: 41-64
+        claim_type: guard
+        claim: >-
+          intervalForDateRange forces 'hour' for date ranges <= 2 days and falls back to 'day' for 'hour' over 14 days,
+          'week' under 14 days, or 'month' under 60 days.
+        quote: '    if (interval === ''hour'' && days > MAX_HOURLY_DAYS) {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-07a2f20532f55a9006b5f07c51fd3ba4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-07a2f20532f55a9006b5f07c51fd3ba4
+      - code: EP-UI-F-000154
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageDateRanges.ts
+        symbol: MAX_HOURLY_DAYS
+        lines: 32-32
+        claim_type: limit
+        claim: MAX_HOURLY_DAYS limits hourly usage aggregation to ranges of at most 14 days.
+        quote: const MAX_HOURLY_DAYS = 14
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c6c8bee7ccae8d57aaee966505f35f65
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c6c8bee7ccae8d57aaee966505f35f65
+      - code: EP-UI-F-000155
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageDateRanges.ts
+        symbol: MIN_MONTHLY_DAYS
+        lines: 34-34
+        claim_type: limit
+        claim: MIN_MONTHLY_DAYS requires at least 60 days for monthly usage aggregation.
+        quote: const MIN_MONTHLY_DAYS = 60
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-caf9ecba8de0bd45bd178f4524a0f08b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-caf9ecba8de0bd45bd178f4524a0f08b
+      - code: EP-UI-F-000156
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageDateRanges.ts
+        symbol: MIN_WEEKLY_DAYS
+        lines: 33-33
+        claim_type: limit
+        claim: MIN_WEEKLY_DAYS requires at least 14 days for weekly usage aggregation.
+        quote: const MIN_WEEKLY_DAYS = 14
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1b643f9d716c88a6fb224eab4d9da167
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1b643f9d716c88a6fb224eab4d9da167
+      - code: EP-UI-F-000158
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointsUsageFilters.tsx
+        symbol: EndpointNameFilter
+        lines: 15-45
+        claim_type: control
+        claim: >-
+          EndpointNameFilter provides a multi-select endpoint filter (placeholder 'All endpoints', bulkActions
+          'select-and-clear-all', displayMode 'count') updating endpointFilter in endpointsUsageLogic.
+        quote: data-attr="endpoint-names-filter"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0b24a9336b7a5970d57513a2c708160f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0b24a9336b7a5970d57513a2c708160f
+      - code: EP-UI-F-000159
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointsUsageFilters.tsx
+        symbol: EndpointsUsageFilters
+        lines: 133-162
+        claim_type: control
+        claim: >-
+          EndpointsUsageFilters provides a DateFilter forced to "day" granularity, EndpointNameFilter, RefreshButton,
+          MaterializationTypeFilter, IntervalFilter, and BreakdownFilter.
+        quote: '                        forceGranularity="day"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d79216518775cd567937f2801f574798
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d79216518775cd567937f2801f574798
+      - code: EP-UI-F-000160
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointsUsageFilters.tsx
+        symbol: IntervalFilter
+        lines: 67-86
+        claim_type: input
+        claim: >-
+          IntervalFilter provides interval options: 'hour' ('Hourly'), 'day' ('Daily'), 'week' ('Weekly'), and 'month'
+          ('Monthly').
+        quote: '{ value: ''hour'' as IntervalType, label: ''Hourly'' },'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b143ef4ac6e5330d52a910dae391e814
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b143ef4ac6e5330d52a910dae391e814
+      - code: EP-UI-F-000162
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointsUsageFilters.tsx
+        symbol: RefreshButton
+        lines: 110-131
+        claim_type: limit
+        claim: >-
+          Usage data Refresh button (tooltip "Refresh usage data.", aria-label "Refresh usage data") is rate-limited to
+          once every 15 minutes and disables with "You can refresh once every 15 minutes. Note that it is not realtime,
+          and may be delayed a few minutes." when unavailable.
+        quote: '                    ? ''You can refresh once every 15 minutes. Note that it is not realtime, and may be delayed a few minutes.'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3f94fcdef41ac32a1021efc293c5120f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3f94fcdef41ac32a1021efc293c5120f
+      - code: EP-UI-F-000163
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageLogic.tsx
+        symbol: endpointsUsageLogic
+        lines: 172-526
+        claim_type: default
+        claim: >-
+          endpointsUsageLogic dateRange defaults date_from to 7 days ago formatted as YYYY-MM-DD when
+          dateFilter.dateFrom is unset or invalid, and defaults date_to to null.
+        quote: 'date_from: dateFromDayjs?.format(''YYYY-MM-DD'') ?? dayjs().subtract(7, ''day'').format(''YYYY-MM-DD''),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e965cd9609a8b2243fe204a6be1680ed
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e965cd9609a8b2243fe204a6be1680ed
+      - code: EP-UI-F-000164
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageLogic.tsx
+        symbol: endpointsUsageLogic
+        lines: 172-526
+        claim_type: input
+        claim: >-
+          endpointsUsageLogic accepts materializationType filter values 'materialized', 'inline', or null (default
+          null).
+        quote: 'setMaterializationType: (materializationType: ''materialized'' | ''inline'' | null) => ({ materializationType }),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e965cd9609a8b2243fe204a6be1680ed
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e965cd9609a8b2243fe204a6be1680ed
+      - code: EP-UI-F-000165
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageLogic.tsx
+        symbol: endpointsUsageLogic
+        lines: 172-526
+        claim_type: limit
+        claim: >-
+          Triggering refresh in endpointsUsageLogic sets cooldownActive to true (canRefresh to false) for 15 minutes (15
+          * 60 * 1000 ms) before clearCooldown re-enables refresh.
+        quote: 15 * 60 * 1000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e965cd9609a8b2243fe204a6be1680ed
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e965cd9609a8b2243fe204a6be1680ed
+      - code: EP-UI-F-000167
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageLogic.tsx
+        symbol: endpointsUsageLogic
+        lines: 172-526
+        claim_type: port
+        claim: >-
+          endpointsUsageLogic emits an EndpointsUsageOverviewQuery with dateRange, optional endpointNames,
+          materializationType, and compareFilter: { compare: true }.
+        quote: 'kind: NodeKind.EndpointsUsageOverviewQuery,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e965cd9609a8b2243fe204a6be1680ed
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e965cd9609a8b2243fe204a6be1680ed
+      - code: EP-UI-F-000168
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageLogic.tsx
+        symbol: endpointsUsageLogic
+        lines: 172-526
+        claim_type: port
+        claim: >-
+          endpointsUsageLogic emits an EndpointsUsageTableQuery broken down by Endpoint, ordered by ['requests',
+          'DESC'], with limit 100.
+        quote: 'kind: NodeKind.EndpointsUsageTableQuery,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e965cd9609a8b2243fe204a6be1680ed
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e965cd9609a8b2243fe204a6be1680ed
+      - code: EP-UI-F-000172
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageLogic.tsx
+        symbol: endpointsUsageLogicMeta.__keaTypeGenInternalSelectorTypes
+        lines: 87-162
+        claim_type: port
+        claim: Endpoints usage logic constructs an `EndpointsUsageTableQuery` for the per-endpoint usage table.
+        quote: '        ) => EndpointsUsageTableQuery'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-82326bb4b2edeef414d7c496abc9cc95
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-82326bb4b2edeef414d7c496abc9cc95
+      - code: EP-UI-F-000173
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageLogic.tsx
+        symbol: endpointsUsageLogicMeta.__keaTypeGenInternalSelectorTypes
+        lines: 87-162
+        claim_type: port
+        claim: Endpoints usage logic constructs an `EndpointsUsageOverviewQuery` for the overview metrics.
+        quote: '        ) => EndpointsUsageOverviewQuery'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-82326bb4b2edeef414d7c496abc9cc95
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-82326bb4b2edeef414d7c496abc9cc95
+      - code: EP-UI-F-000174
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageLogic.tsx
+        symbol: INITIAL_DATE_FROM
+        lines: 21-21
+        claim_type: default
+        claim: INITIAL_DATE_FROM defaults the Endpoints usage date range start to '-7d'.
+        quote: export const INITIAL_DATE_FROM = '-7d'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ecd40704450b0cc5e24e1d05400a1bcc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ecd40704450b0cc5e24e1d05400a1bcc
+  - key: sec-execution-logs-audit
+    title: Execution logs, activity audit, and query diagnostics
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-create-sql-insight
+    summary: >-
+      Stream per-run execution logs (path, cache, duration_ms, rows, version, error) to KAFKA_LOG_ENTRIES under
+      log_source endpoints, audit endpoint/version/materialization mutations, inspect expensive and failed ClickHouse
+      queries, and emit Prometheus execution counters.
+    procedures:
+      - code: EP-UI-PR-17
+        id: ui-inspect-activity-and-failed-queries
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Inspect endpoint usage trends, materialization activity history, and failed ClickHouse queries in the PostHog
+          web app.
+        entry: Endpoints usage and activity views in the PostHog web app (endpointsUsageLogic)
+        steps:
+          - text: >-
+              Query endpoint usage trends via EndpointsUsageTrendsQuery across metrics 'requests', 'bytes_read',
+              'cpu_seconds', 'query_duration', and 'error_rate', filtering by dateRange, endpointNames,
+              materializationType, and interval.
+            facts:
+              - EP-UI-F-000169
+          - text: >-
+              Review the endpoint activity log to inspect 'materialization_enabled' and 'materialization_disabled'
+              entries showing when materialization was turned on or off for a specific endpoint version.
+            facts:
+              - EP-UI-F-000001
+          - text: >-
+              Inspect failed personal API key queries from query_log (exception_code != 0) within [dateFrom, dateTo],
+              returning up to 25 rows ordered by read_tb desc and event_time desc.
+            facts:
+              - EP-UI-F-000230
+        facts:
+          - EP-UI-F-000169
+          - EP-UI-F-000001
+          - EP-UI-F-000230
+      - code: EP-API-PR-24
+        id: api-inspect-execution-logs-audit-and-metrics
+        surface: api
+        surface_code: API
+        goal: >-
+          Read per-run endpoint execution logs, track deletion and materialization audit events, and monitor Prometheus
+          execution counters.
+        entry: EndpointViewSet and backend endpoint execution/lifecycle services (/api/projects/{project_id}/endpoints/)
+        steps:
+          - text: >-
+              Fetch execution logs through EndpointViewSet from the log_entries table (KAFKA_LOG_ENTRIES) filtered by
+              log_source="endpoints" (ENDPOINTS_LOG_SOURCE) and log_source_id=str(endpoint_id), with timestamps
+              formatted as '%Y-%m-%d %H:%M:%S.%f'.
+            facts:
+              - EP-API-F-000025
+              - EP-API-F-000235
+              - EP-API-F-000237
+              - EP-API-F-000379
+          - text: >-
+              Parse the log message ('Endpoint executed' or 'Endpoint execution failed') using its searchable key=value
+              tokens including path, cache, duration_ms, rows, version, error, refresh, access, and variables.
+            facts:
+              - EP-API-F-000236
+          - text: >-
+              Track endpoint lifecycle mutations via 'deleted' activity entries logged under scope='Endpoint' when
+              EndpointCrudService.destroy soft-deletes an endpoint and clears its materialization cache and DAG queries.
+            facts:
+              - EP-API-F-000069
+          - text: >-
+              Monitor Prometheus counters posthog_endpoint_execution_total (labels: execution_type, query_kind, status)
+              for executions and posthog_endpoint_materialization_event_total (labels: action, status) for enable,
+              disable, and deactivate_stale events.
+            facts:
+              - EP-API-F-000299
+              - EP-API-F-000301
+        facts:
+          - EP-API-F-000025
+          - EP-API-F-000235
+          - EP-API-F-000237
+          - EP-API-F-000379
+          - EP-API-F-000236
+          - EP-API-F-000069
+          - EP-API-F-000299
+          - EP-API-F-000301
+    unsupported_surfaces: []
+    refs:
+      - code: EP-API-F-000069
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService.destroy
+        lines: 563-603
+        claim_type: storage
+        claim: >-
+          Soft-deletes the endpoint, removes materialized saved queries from the DAG, clears the materialization cache
+          for all versions, and logs a 'deleted' activity under scope='Endpoint'.
+        quote: '            endpoint.soft_delete()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-45bd9b74278b2ef164bbbe8ede9cb74e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-45bd9b74278b2ef164bbbe8ede9cb74e
+      - code: EP-API-F-000236
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logs.py
+        symbol: build_execution_message
+        lines: 31-68
+        claim_type: fact
+        claim: >-
+          Formats endpoint execution log messages as 'Endpoint executed' or 'Endpoint execution failed' with searchable
+          key=value tokens (path, cache, duration_ms, rows, version, error, refresh, access, variables,
+          filters_override, limit, offset), excluding variable values to avoid logging PII.
+        quote: '    prefix = "Endpoint executed" if succeeded else "Endpoint execution failed"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-81acacbe0e8e61a289b91d212684d277
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-81acacbe0e8e61a289b91d212684d277
+      - code: EP-API-F-000237
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logs.py
+        symbol: log_endpoint_execution
+        lines: 71-99
+        claim_type: wiring
+        claim: >-
+          Emits user-facing endpoint execution log entries to KAFKA_LOG_ENTRIES (log_entries table) with
+          log_source=ENDPOINTS_LOG_SOURCE, log_source_id=str(endpoint_id), instance_id, level, and message, swallowing
+          produce failures so execution is unaffected.
+        quote: '        producer.produce('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3b3bfc57fc219120022c39de30a70611
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3b3bfc57fc219120022c39de30a70611
+      - code: EP-API-F-000025
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/constants.py
+        symbol: ENDPOINTS_LOG_SOURCE
+        lines: 29-29
+        claim_type: fact
+        claim: Endpoints emit logs under log source `"endpoints"`.
+        quote: ENDPOINTS_LOG_SOURCE = "endpoints"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c44e4a9749243d0507a6005a37c04c33
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c44e4a9749243d0507a6005a37c04c33
+      - code: EP-API-F-000235
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logs.py
+        symbol: _TIMESTAMP_FORMAT
+        lines: 16-16
+        claim_type: fact
+        claim: Endpoint logs format timestamps using '%Y-%m-%d %H:%M:%S.%f'.
+        quote: _TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S.%f"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f22499e163daef4eda2b35d60ec9d04b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f22499e163daef4eda2b35d60ec9d04b
+      - code: EP-API-F-000299
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/metrics.py
+        symbol: ENDPOINT_EXECUTION_TOTAL
+        lines: 10-18
+        claim_type: fact
+        claim: >-
+          Endpoint executions reaching query execution increment Prometheus counter posthog_endpoint_execution_total
+          with labels execution_type, query_kind, and status (success, user_error for 4xx, query_performance for 400
+          guardrail hits, capacity for 503, or error).
+        quote: '    "posthog_endpoint_execution_total",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bf7a734b2ae3471f6e21f927a205dc50
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bf7a734b2ae3471f6e21f927a205dc50
+      - code: EP-API-F-000301
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/metrics.py
+        symbol: ENDPOINT_MATERIALIZATION_EVENT_TOTAL
+        lines: 27-31
+        claim_type: fact
+        claim: >-
+          Materialization lifecycle actions (enable, disable, deactivate_stale) increment Prometheus counter
+          posthog_endpoint_materialization_event_total with labels action and status.
+        quote: '    "posthog_endpoint_materialization_event_total",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b61cba8c9150d87f84638132b0cf8908
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b61cba8c9150d87f84638132b0cf8908
+      - code: EP-API-F-000379
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet
+        lines: 172-924
+        claim_type: storage
+        claim: >-
+          EndpointViewSet reads endpoint execution logs from the log_entries table keyed by log_source =
+          ENDPOINTS_LOG_SOURCE.
+        quote: log_source = ENDPOINTS_LOG_SOURCE
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+      - code: EP-UI-F-000001
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/activityDescriber.tsx
+        symbol: endpointActivityDescriber
+        lines: 27-140
+        claim_type: fact
+        claim: >-
+          Describes 'materialization_enabled' and 'materialization_disabled' activities as turning materialization on or
+          off for the specified endpoint version.
+        quote: '        (logItem.activity === ''materialization_enabled'' || logItem.activity === ''materialization_disabled'') &&'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5d774bae556edd404db9e6a3fee7dafb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5d774bae556edd404db9e6a3fee7dafb
+      - code: EP-UI-F-000169
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageLogic.tsx
+        symbol: endpointsUsageLogic
+        lines: 172-526
+        claim_type: port
+        claim: >-
+          endpointsUsageLogic emits EndpointsUsageTrendsQuery queries for metrics 'requests', 'bytes_read',
+          'cpu_seconds', 'query_duration', and 'error_rate' with dateRange, endpointNames, materializationType,
+          interval, and breakdownBy.
+        quote: 'kind: NodeKind.EndpointsUsageTrendsQuery,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e965cd9609a8b2243fe204a6be1680ed
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e965cd9609a8b2243fe204a6be1680ed
+      - code: EP-UI-F-000230
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/queries.tsx
+        symbol: createFailedQueriesQuery
+        lines: 263-285
+        claim_type: limit
+        claim: >-
+          Queries query_log for is_personal_api_key_request with exception_code != 0 within [dateFrom, dateTo],
+          returning up to 25 rows ordered by read_tb desc, event_time desc.
+        quote: '        is_personal_api_key_request'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8d5934a6b786e74005fa39446661b2a8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8d5934a6b786e74005fa39446661b2a8
+  - key: sec-shadow-execution-admin
+    title: DuckLake shadow comparison and internal admin operations
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-create-sql-insight
+      - sec-execution-routing
+    summary: >-
+      Run asynchronous Celery shadow comparisons of HogQL endpoints against DuckLake behind the
+      endpoints-ducklake-shadow-execution flag with SHADOW_EVENT telemetry, and inspect endpoints, versions, and
+      warehouse table links in Django Admin.
+    procedures:
+      - code: EP-API-PR-25
+        id: api-run-ducklake-shadow-and-inspect-admin
+        surface: api
+        surface_code: API
+        goal: Run asynchronous DuckLake shadow comparisons for HogQL endpoints and inspect endpoint records in Django Admin.
+        entry: EndpointExecutionService._maybe_shadow_ducklake / Django Admin EndpointAdmin
+        steps:
+          - text: >-
+              Enable the "endpoints-ducklake-shadow-execution" feature flag locally for the organization or project
+              group (or run in local dev mode outside tests) with a provisioned warehouse for the endpoint's
+              organization so HogQLQuery endpoint versions qualify for shadow comparison.
+            facts:
+              - EP-API-F-000100
+              - EP-API-F-000077
+          - text: >-
+              Run a non-cached inline endpoint execution so EndpointExecutionService._maybe_shadow_ducklake
+              asynchronously dispatches shadow_compare_ducklake_execution.delay on CeleryQueue.LONG_RUNNING without
+              affecting the endpoint response.
+            facts:
+              - EP-API-F-000097
+              - EP-API-F-000448
+          - text: >-
+              Inspect the emitted ducklake_endpoint_exec_shadow (SHADOW_EVENT) comparison event containing timing, row
+              count, row_count_match, error, and variable presence properties; run_ducklake_shadow_comparison executes
+              off-request with bypass_warehouse_access_control=True and skips if the team, endpoint, version, or
+              DuckLake server is missing.
+            facts:
+              - EP-API-F-000074
+              - EP-API-F-000075
+              - EP-API-F-000076
+          - text: >-
+              Open EndpointAdmin in Django Admin (read-only detail view including endpoint_path_display, with adding and
+              deleting disabled), filter by is_active and deleted or search by id, name, team__name, and
+              team__organization__name, and follow team_link to admin:posthog_team_change.
+            facts:
+              - EP-API-F-000002
+              - EP-API-F-000003
+              - EP-API-F-000006
+        facts:
+          - EP-API-F-000100
+          - EP-API-F-000077
+          - EP-API-F-000097
+          - EP-API-F-000448
+          - EP-API-F-000074
+          - EP-API-F-000075
+          - EP-API-F-000076
+          - EP-API-F-000002
+          - EP-API-F-000003
+          - EP-API-F-000006
+    unsupported_surfaces: []
+    refs:
+      - code: EP-API-F-000002
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/admin.py
+        symbol: EndpointAdmin
+        lines: 71-149
+        claim_type: control
+        claim: >-
+          EndpointAdmin supports filtering by is_active and deleted, and searching by id, name, team__name, and
+          team__organization__name.
+        quote: '    search_fields = ("id", "name", "team__name", "team__organization__name")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-003f3f26dd951928741fd6904b66af01
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-003f3f26dd951928741fd6904b66af01
+      - code: EP-API-F-000003
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/admin.py
+        symbol: EndpointAdmin
+        lines: 71-149
+        claim_type: guard
+        claim: >-
+          EndpointAdmin disables adding and deleting Endpoint records in Django admin and marks all displayed detail
+          fields (including endpoint_path_display) as read-only.
+        quote: '    def has_delete_permission(self, request, obj=None):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-003f3f26dd951928741fd6904b66af01
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-003f3f26dd951928741fd6904b66af01
+      - code: EP-API-F-000006
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/admin.py
+        symbol: EndpointAdmin.team_link
+        lines: 135-141
+        claim_type: wiring
+        claim: >-
+          Django Admin for `Endpoint` renders `team_link` as a hyperlink to `admin:posthog_team_change` for
+          `obj.team_id`.
+        quote: '            reverse("admin:posthog_team_change", args=[obj.team_id]),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ce8367261d0bffdc9ca2a257e48c1ebc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ce8367261d0bffdc9ca2a257e48c1ebc
+      - code: EP-API-F-000074
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/ducklake_shadow.py
+        symbol: run_ducklake_shadow_comparison
+        lines: 54-144
+        claim_type: guard
+        claim: >-
+          Bypasses warehouse access control (bypass_warehouse_access_control=True) when executing DuckLake shadow
+          comparisons off-request and skips execution if the team, endpoint, version, or DuckLake server is missing.
+        quote: bypass_warehouse_access_control=True,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9af7a8cd033d4da0725c7dad5e2dde1d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9af7a8cd033d4da0725c7dad5e2dde1d
+      - code: EP-API-F-000075
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/ducklake_shadow.py
+        symbol: run_ducklake_shadow_comparison
+        lines: 54-144
+        claim_type: port
+        claim: >-
+          Re-runs a HogQL endpoint query against DuckLake in a Celery worker off the request path and emits the
+          SHADOW_EVENT comparison event with timing, row count, row_count_match, error, and variable presence
+          properties.
+        quote: event=SHADOW_EVENT,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9af7a8cd033d4da0725c7dad5e2dde1d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9af7a8cd033d4da0725c7dad5e2dde1d
+      - code: EP-API-F-000076
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/ducklake_shadow.py
+        symbol: SHADOW_EVENT
+        lines: 19-19
+        claim_type: port
+        claim: Defines the DuckLake shadow execution event name 'ducklake_endpoint_exec_shadow'.
+        quote: SHADOW_EVENT = "ducklake_endpoint_exec_shadow"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-36b3f2522254ea44d6851cb90d62d18c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-36b3f2522254ea44d6851cb90d62d18c
+      - code: EP-API-F-000077
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/ducklake_shadow.py
+        symbol: shadow_target_exists
+        lines: 22-26
+        claim_type: branch
+        claim: >-
+          DuckLake shadow execution is enabled unconditionally in local dev mode and otherwise requires a provisioned
+          warehouse for the endpoint's organization.
+        quote: '    return has_provisioned_warehouse(str(team.organization_id))'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bcb953215958a656c09e53b37a543e65
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bcb953215958a656c09e53b37a543e65
+      - code: EP-API-F-000097
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._maybe_shadow_ducklake
+        lines: 494-528
+        claim_type: port
+        claim: >-
+          Asynchronously dispatches shadow_compare_ducklake_execution.delay only for non-cached inline executions
+          without affecting the endpoint response.
+        quote: shadow_compare_ducklake_execution.delay(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-06555736d73b4f4c3f71cbe3caedf47b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-06555736d73b4f4c3f71cbe3caedf47b
+      - code: EP-API-F-000100
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._should_shadow_ducklake
+        lines: 467-492
+        claim_type: guard
+        claim: >-
+          Enables DuckLake shadow execution only for HogQLQuery endpoint versions when in dev mode (outside tests) or
+          when the "endpoints-ducklake-shadow-execution" feature flag is locally enabled for the organization/project
+          groups without emitting flag events.
+        quote: '"endpoints-ducklake-shadow-execution",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d7ddae7efef842c0d13eec70cdae2d4f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d7ddae7efef842c0d13eec70cdae2d4f
+      - code: EP-API-F-000448
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/tasks/tasks.py
+        symbol: shadow_compare_ducklake_execution
+        lines: 25-54
+        claim_type: port
+        claim: >-
+          Celery task products.endpoints.backend.tasks.shadow_compare_ducklake_execution runs on
+          CeleryQueue.LONG_RUNNING to shadow-compare DuckLake execution against ClickHouse.
+        quote: '    name="products.endpoints.backend.tasks.shadow_compare_ducklake_execution",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-86630ca1df8de4fbaa07dda7329796ea
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-86630ca1df8de4fbaa07dda7329796ea

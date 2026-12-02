@@ -1,0 +1,2191 @@
+key: ch-search-and-exploration
+title: Searching & Exploring Spans
+status: stable
+prereqs:
+  - ch-instrumentation-and-ingestion
+intro: >-
+  Query recent traces or flat span lists, slice data with curated and dynamic facets, quantify user impact across
+  attribute breakdowns, and save or write custom SQL queries.
+sections:
+  - key: sec-span-search-and-lists
+    title: Span Search, Root vs. Flat Modes & Virtualized Lists
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-otlp-setup-and-ingestion
+      - sec-sdk-span-lifecycle-and-export
+    prereq_codes:
+      - TR-UI-P-03
+      - TR-API-P-04
+    summary: >-
+      Query spans in whole-trace, root-span, or flat-span modes with counts, customizable and resizable table columns,
+      and MCP span list retrieval via query-apm-spans.
+    procedures:
+      - code: TR-UI-PR-03
+        id: ui-inspect-virtualized-span-list
+        surface: ui
+        surface_code: UI
+        goal: Inspect spans, orphan indicators, and span details in the virtualized span list and open the trace waterfall.
+        entry: VirtualizedSpanList
+        steps:
+          - text: >-
+              Scan the 'name' cell in VirtualizedSpanList for span.name, an optional "trace" tag (when showRootTag &&
+              span.is_root_span is true), and an "orphan" tag with tooltip "Parent span not found" (when
+              span.root_missing is true).
+            facts:
+              - TR-UI-F-000363
+          - text: >-
+              Expand a span row to view ExpandedSpanContent, which renders 'Span details' by default (when showDetails
+              is true) without filter actions, displaying span.id, parent.span.id, trace.id, service.name, span.kind,
+              status.code, duration, and start.time (ISO).
+            facts:
+              - TR-UI-F-000321
+          - text: >-
+              Collapse or expand trace tree nodes that have one or more child spans; orphan spans whose parent_span_id
+              is missing from the trace are grouped under a synthetic missing-parent root node timestamped to its
+              earliest child.
+            facts:
+              - TR-UI-F-000489
+              - TR-UI-F-000492
+          - text: >-
+              Click the "View trace" button (data-attr="tracing-view-trace", tooltip "View trace waterfall") in
+              SpanRowActions to open the trace waterfall without propagating the click, and check lemonToast.error
+              notifications if non-user-initiated loaders fail.
+            facts:
+              - TR-UI-F-000355
+              - TR-UI-F-000694
+        facts:
+          - TR-UI-F-000363
+          - TR-UI-F-000321
+          - TR-UI-F-000489
+          - TR-UI-F-000492
+          - TR-UI-F-000355
+          - TR-UI-F-000694
+      - code: TR-API-PR-07
+        id: api-query-span-lists-and-counts
+        surface: api
+        surface_code: API
+        goal: >-
+          Query filtered span lists, trace counts, and stored trace IDs using TraceSpansQueryRunner and
+          TraceSpansCountQueryRunner.
+        entry: TraceSpansQuery / TraceSpansQueryRunner
+        steps:
+          - text: >-
+              Set rootSpans=True on TraceSpansQuery to restrict selection to traces whose root span (is_root_span = 1)
+              matches the filters while prefetching up to MAX_PREFETCH_SPANS (100) spans for the waterfall; span list
+              queries use DEFAULT_SPAN_LIST_LIMIT (100), allow up to MAX_SPAN_LIST_LIMIT (1000), and enforce _ROW_LIMIT
+              (5000).
+            facts:
+              - TR-API-F-000244
+              - TR-API-F-000191
+              - TR-API-F-000197
+              - TR-API-F-000199
+              - TR-API-F-000200
+          - text: >-
+              Query a specific trace by passing query.traceId in hex or base64 format (with query.dateRange=None for
+              unbounded lookups), or call find_stored_trace_id to normalize trace_id via otel_trace_id on Workload.LOGS
+              without a date bound.
+            facts:
+              - TR-API-F-000246
+              - TR-API-F-000163
+          - text: >-
+              Filter spans using existence operators (IS_SET, IS_NOT_SET), numeric operators (GT, GTE, LT, LTE, BETWEEN,
+              NOT_BETWEEN), span kind integers (Unspecified=0, Internal=1, Server=2, Client=3, Producer=4, Consumer=5),
+              and status_code mappings (OK -> [0, 1], Error -> [2]).
+            facts:
+              - TR-API-F-000189
+              - TR-API-F-000190
+              - TR-API-F-000192
+              - TR-API-F-000193
+          - text: >-
+              Execute run_count_query (TraceSpansCountQueryRunner in ExecutionMode.CALCULATE_BLOCKING_ALWAYS) to return
+              {"count": count, "traceCount": trace_count} defaulting to 0 when empty, bounded by
+              fail_fast_scalar_settings (max_execution_time=30s, max_bytes_to_read=10,000,000,000 bytes,
+              read_overflow_mode='throw').
+            facts:
+              - TR-API-F-000109
+              - TR-API-F-000110
+              - TR-API-F-000111
+              - TR-API-F-000198
+        facts:
+          - TR-API-F-000244
+          - TR-API-F-000191
+          - TR-API-F-000197
+          - TR-API-F-000199
+          - TR-API-F-000200
+          - TR-API-F-000246
+          - TR-API-F-000163
+          - TR-API-F-000189
+          - TR-API-F-000190
+          - TR-API-F-000192
+          - TR-API-F-000193
+          - TR-API-F-000109
+          - TR-API-F-000110
+          - TR-API-F-000111
+          - TR-API-F-000198
+      - code: TR-API-PR-08
+        id: api-aggregate-span-latency-and-breakdowns
+        surface: api
+        surface_code: API
+        goal: >-
+          Compute root-scoped or all-span duration histograms, latency heatmaps, attribute breakdowns, and
+          service/operation comparisons.
+        entry: TraceSpansDurationHistogramQueryRunner / run_latency_heatmap_query / TraceSpansAggregationQueryRunner
+        steps:
+          - text: >-
+              Execute run_duration_histogram_query (TraceSpansDurationHistogramQueryRunner in
+              ExecutionMode.CALCULATE_BLOCKING_ALWAYS) to bucket duration_nano onto a 1-2-5 logarithmic series (clamping
+              zero-duration spans to 1ns), scoped to root spans (is_root_span = 1) by default unless query.rootSpans is
+              explicitly False.
+            facts:
+              - TR-API-F-000114
+              - TR-API-F-000115
+              - TR-API-F-000116
+              - TR-API-F-000117
+          - text: >-
+              Call run_latency_heatmap_query (TraceSpansLatencyHeatmapQueryRunner in
+              ExecutionMode.CALCULATE_BLOCKING_ALWAYS) to compute counts per (time bucket, 1-2-5 duration bucket),
+              bucketing only root spans by default or all matching spans when root_spans=False.
+            facts:
+              - TR-API-F-000139
+              - TR-API-F-000175
+              - TR-API-F-000176
+          - text: >-
+              Run TraceSpansAggregationQueryRunner to GROUP BY (service_name, name) over a date window for the
+              delta-table view, and pass compareFilter to TraceSpansAggregationQueryRunner or TraceSpansTreeQueryRunner
+              to execute both comparison windows in parallel.
+            facts:
+              - TR-API-F-000010
+              - TR-API-F-000012
+          - text: >-
+              Use TraceSpansAttributeBreakdownQueryRunner to cast top-level SPAN breakdown columns with toString(...) so
+              numeric columns like status_code (0/1/2) return as strings, noting that alerts classify entry spans with
+              (is_root_span = 1 OR kind IN (2, 5)).
+            facts:
+              - TR-API-F-000106
+              - TR-API-F-000029
+        facts:
+          - TR-API-F-000114
+          - TR-API-F-000115
+          - TR-API-F-000116
+          - TR-API-F-000117
+          - TR-API-F-000139
+          - TR-API-F-000175
+          - TR-API-F-000176
+          - TR-API-F-000010
+          - TR-API-F-000012
+          - TR-API-F-000106
+          - TR-API-F-000029
+    unsupported_surfaces: []
+    refs:
+      - code: TR-API-F-000244
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: TraceSpansQueryRunner.to_query
+        lines: 735-953
+        claim_type: branch
+        claim: >-
+          Setting `rootSpans=True` restricts trace selection to traces whose root span (`is_root_span = 1`) matches the
+          filters while still prefetching all spans of those traces for the waterfall.
+        quote: root_only = self.query.rootSpans is True
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3e8252522080e646e366e9adc51bf5f4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3e8252522080e646e366e9adc51bf5f4
+      - code: TR-API-F-000246
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: TraceSpansQueryRunnerMixin
+        lines: 402-428
+        claim_type: input
+        claim: >-
+          TraceSpansQueryRunnerMixin accepts query.traceId in either hex or base64 format and supports unbounded lookups
+          when query.dateRange is None.
+        quote: '        """The trace id in the table''s base64 storage form. Callers pass it as hex or as base64."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6c4e9c31bcb99e039bb7dd4788a34c22
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6c4e9c31bcb99e039bb7dd4788a34c22
+      - code: TR-UI-F-000321
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/VirtualizedSpanList/ExpandedSpanContent.tsx
+        symbol: ExpandedSpanContent
+        lines: 21-72
+        claim_type: fact
+        claim: >-
+          When `showDetails` is true (default), `'Span details'` renders without filter actions displaying `span.id`,
+          `parent.span.id`, `trace.id`, `service.name`, `span.kind`, `status.code`, `duration`, `start.time` (ISO), and
+          `end.time` (ISO).
+        quote: '{showDetails && <SpanAttributes title="Span details" attributes={details} showFilterActions={false} />}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-23e8c078f4cf2187367fe037eda3997f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-23e8c078f4cf2187367fe037eda3997f
+      - code: TR-UI-F-000355
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/VirtualizedSpanList/SpanRowActions.tsx
+        symbol: SpanRowActions
+        lines: 17-58
+        claim_type: control
+        claim: >-
+          SpanRowActions provides a "View trace" button (data-attr="tracing-view-trace", tooltip "View trace waterfall")
+          that triggers onViewTrace without propagating the click.
+        quote: tooltip="View trace waterfall"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-42fe6de260d2c42eadefd3d6891843d0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-42fe6de260d2c42eadefd3d6891843d0
+      - code: TR-UI-F-000363
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/VirtualizedSpanList/VirtualizedSpanList.tsx
+        symbol: spanCellContent
+        lines: 169-231
+        claim_type: fact
+        claim: >-
+          The 'name' cell renders span.name, an optional "trace" tag when showRootTag && span.is_root_span, and an
+          "orphan" tag with tooltip "Parent span not found" when span.root_missing is true.
+        quote: <Tooltip title="Parent span not found">
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a8ab5ce18822eb8535502a18c99be46a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a8ab5ce18822eb8535502a18c99be46a
+      - code: TR-UI-F-000489
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/spanTree.ts
+        symbol: buildSpanTree
+        lines: 76-128
+        claim_type: branch
+        claim: >-
+          Orphan spans whose parent_span_id is missing from the trace are grouped under a synthetic missing-parent root
+          node whose timestamp is set to its earliest child's timestamp.
+        quote: '            if (parseTimestampUs(node.span.timestamp) < parseTimestampUs(placeholder.span.timestamp)) {'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b46dcf7fc7e3abb79761f99af4367d96
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b46dcf7fc7e3abb79761f99af4367d96
+      - code: TR-UI-F-000492
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/spanTree.ts
+        symbol: collectCollapsibleSpanIds
+        lines: 218-231
+        claim_type: guard
+        claim: Only trace tree nodes with one or more child spans are collapsible.
+        quote: if (node.children.length > 0) {
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ac852ef4e574da8d2b70edb6b3ae9717
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ac852ef4e574da8d2b70edb6b3ae9717
+      - code: TR-UI-F-000694
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/tracingOperationSceneLogic.ts
+        symbol: tracingOperationSceneLogic
+        lines: 254-621
+        claim_type: error
+        claim: >-
+          Non-user-initiated loader failures display `lemonToast.error` notifications: `'Failed to load latency
+          distribution: <error>'`, `'Failed to load sample traces: <error>'`, `'Failed to load operation stats:
+          <error>'`, and `'Failed to load trace: <error>'`.
+        quote: 'lemonToast.error(`Failed to load latency distribution: ${error}`)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-08ecfc4137321f262711b16493b2704b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-08ecfc4137321f262711b16493b2704b
+      - code: TR-API-F-000010
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: <module>
+        lines: 1-72
+        claim_type: fact
+        claim: >-
+          TraceSpansAggregationQueryRunner performs a single-table GROUP BY (service_name, name) over a date window,
+          returning one row per (service, name) for the delta-table view.
+        quote: '- ``TraceSpansAggregationQueryRunner`` (flat): single-table ``GROUP BY (service_name,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-df5c9ba53c5cf1393b9b3f2847e08078
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-df5c9ba53c5cf1393b9b3f2847e08078
+      - code: TR-API-F-000012
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: <module>
+        lines: 1-72
+        claim_type: input
+        claim: >-
+          Both TraceSpansAggregationQueryRunner and TraceSpansTreeQueryRunner accept an optional comparison window via
+          compareFilter and run both windows in parallel when set.
+        quote: Both support an optional comparison window via ``compareFilter`` and run the two
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-df5c9ba53c5cf1393b9b3f2847e08078
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-df5c9ba53c5cf1393b9b3f2847e08078
+      - code: TR-API-F-000029
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/check_query.py
+        symbol: _ENTRY_SPAN
+        lines: 33-33
+        claim_type: fact
+        claim: Traces alerts classify entry spans using (is_root_span = 1 OR kind IN (2, 5)).
+        quote: '_ENTRY_SPAN: Final = "(is_root_span = 1 OR kind IN (2, 5))"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8c9f710ad6b97eb4c833b06ebb32f6ee
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8c9f710ad6b97eb4c833b06ebb32f6ee
+      - code: TR-API-F-000106
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/attribute_breakdown_query_runner.py
+        symbol: TraceSpansAttributeBreakdownQueryRunner._build_query
+        lines: 96-157
+        claim_type: schema
+        claim: >-
+          Casts top-level SPAN breakdown columns with toString(...) so numeric columns like status_code (0/1/2) are
+          returned as string values.
+        quote: '            breakdown_field = ast.Call(name="toString", args=[ast.Field(chain=[self.query.breakdownKey])])'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a17f70a112f44344ff10d53d594db896
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a17f70a112f44344ff10d53d594db896
+      - code: TR-API-F-000109
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/count_query_runner.py
+        symbol: run_count_query
+        lines: 56-74
+        claim_type: port
+        claim: Handles TraceSpansQuery via TraceSpansCountQueryRunner in ExecutionMode.CALCULATE_BLOCKING_ALWAYS.
+        quote: '    response = runner.run(ExecutionMode.CALCULATE_BLOCKING_ALWAYS)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f7dbd174b793595f56785ceb77c74bbe
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f7dbd174b793595f56785ceb77c74bbe
+      - code: TR-API-F-000110
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/count_query_runner.py
+        symbol: TraceSpansCountQueryRunner
+        lines: 24-42
+        claim_type: default
+        claim: TraceSpansCountQueryRunner uses fail_fast_scalar_settings() for query execution.
+        quote: return fail_fast_scalar_settings()
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6edf9a4b876c082d7be9816f4eb30ae6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6edf9a4b876c082d7be9816f4eb30ae6
+      - code: TR-API-F-000111
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/count_query_runner.py
+        symbol: TraceSpansCountQueryRunner
+        lines: 24-42
+        claim_type: port
+        claim: >-
+          TraceSpansCountQueryRunner handles TraceSpansQuery and returns TraceSpansQueryResponse with results {"count":
+          count, "traceCount": trace_count}, defaulting both to 0 when empty.
+        quote: 'return TraceSpansQueryResponse(results={"count": count, "traceCount": trace_count})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6edf9a4b876c082d7be9816f4eb30ae6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6edf9a4b876c082d7be9816f4eb30ae6
+      - code: TR-API-F-000114
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/duration_histogram_query_runner.py
+        symbol: duration_bucket_expr
+        lines: 24-46
+        claim_type: schema
+        claim: >-
+          Buckets duration_nano onto a 1-2-5 logarithmic series (1, 2, 5 per power of 10), clamping zero-duration spans
+          to 1ns.
+        quote: '                duration_nano / pow(10, floor(log10(greatest(duration_nano, 1)))) < 2, 1,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-85492b41f38540562c873f3b377dcae1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-85492b41f38540562c873f3b377dcae1
+      - code: TR-API-F-000115
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/duration_histogram_query_runner.py
+        symbol: root_scope_expr
+        lines: 49-58
+        claim_type: default
+        claim: Scopes duration queries to root spans (is_root_span = 1) by default unless root_spans is explicitly False.
+        quote: '    if root_spans is not False:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b1e24c86b496203726e4de834cf0b014
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b1e24c86b496203726e4de834cf0b014
+      - code: TR-API-F-000116
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/duration_histogram_query_runner.py
+        symbol: run_duration_histogram_query
+        lines: 128-148
+        claim_type: default
+        claim: >-
+          Runs the duration histogram query with root_spans defaulting to True in
+          ExecutionMode.CALCULATE_BLOCKING_ALWAYS.
+        quote: '    root_spans: bool = True,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-967b0041ee6428c1055687471f1ff168
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-967b0041ee6428c1055687471f1ff168
+      - code: TR-API-F-000117
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/duration_histogram_query_runner.py
+        symbol: TraceSpansDurationHistogramQueryRunner
+        lines: 61-75
+        claim_type: branch
+        claim: >-
+          TraceSpansDurationHistogramQueryRunner counts only root spans by default; when query.rootSpans is explicitly
+          False, every matching span is counted.
+        quote: Root scoping is the default — a distribution of *traces* for the trace list, where counting
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ec73acb5082ab1b757b80b6403d07f34
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ec73acb5082ab1b757b80b6403d07f34
+      - code: TR-API-F-000139
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: run_latency_heatmap_query
+        lines: 215-236
+        claim_type: default
+        claim: >-
+          `run_latency_heatmap_query` computes counts per `(time bucket, 1-2-5 duration bucket)` with `root_spans=True`
+          by default, or all matching spans when `root_spans=False`.
+        quote: '    root_spans: bool = True,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-793e3ed1f35a6308f6a8768eaaf8e49d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-793e3ed1f35a6308f6a8768eaaf8e49d
+      - code: TR-API-F-000163
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/has_spans_query_runner.py
+        symbol: find_stored_trace_id
+        lines: 59-73
+        claim_type: port
+        claim: >-
+          `find_stored_trace_id` normalizes `trace_id` via `otel_trace_id` and executes `TracingStoredTraceIdQuery` on
+          `Workload.LOGS` without a date bound, returning the lowercase hex ID if any span is stored or `None`.
+        quote: '        query_type="TracingStoredTraceIdQuery", query=query, team=team, workload=Workload.LOGS'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1fa96964ac428f0ac315bdb531d28e0a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1fa96964ac428f0ac315bdb531d28e0a
+      - code: TR-API-F-000175
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_heatmap_query_runner.py
+        symbol: run_latency_heatmap_query
+        lines: 120-140
+        claim_type: fact
+        claim: >-
+          `run_latency_heatmap_query` executes `TraceSpansLatencyHeatmapQueryRunner` with
+          `ExecutionMode.CALCULATE_BLOCKING_ALWAYS` and `root_spans=True` by default.
+        quote: '    response = runner.run(ExecutionMode.CALCULATE_BLOCKING_ALWAYS)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-02b2cf1837d51ea46770bc1d7e240e87
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-02b2cf1837d51ea46770bc1d7e240e87
+      - code: TR-API-F-000176
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_heatmap_query_runner.py
+        symbol: TraceSpansLatencyHeatmapQueryRunner
+        lines: 26-39
+        claim_type: branch
+        claim: >-
+          TraceSpansLatencyHeatmapQueryRunner buckets only root spans by default, and counts all matching spans when
+          query.rootSpans is explicitly False.
+        quote: '    `query.rootSpans` is explicitly False (the operation detail page, scoped by span name),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cf62518a466c0ee78e4b7146d2d9e4e9
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cf62518a466c0ee78e4b7146d2d9e4e9
+      - code: TR-API-F-000189
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: _EXISTENCE_OPERATORS
+        lines: 315-315
+        claim_type: schema
+        claim: Defines existence operators for span attribute guards as IS_SET and IS_NOT_SET.
+        quote: _EXISTENCE_OPERATORS = frozenset({PropertyOperator.IS_SET, PropertyOperator.IS_NOT_SET})
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9107a1448218f8a8326b042ec03ec479
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9107a1448218f8a8326b042ec03ec479
+      - code: TR-API-F-000190
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: _NUMERIC_SPAN_ATTRIBUTE_OPERATORS
+        lines: 217-226
+        claim_type: schema
+        claim: Treats GT, GTE, LT, LTE, BETWEEN, and NOT_BETWEEN as numeric span attribute operators.
+        quote: _NUMERIC_SPAN_ATTRIBUTE_OPERATORS = frozenset(
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c2b9cf2f730aece1482d913399139db8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c2b9cf2f730aece1482d913399139db8
+      - code: TR-API-F-000191
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: _ROW_LIMIT
+        lines: 78-78
+        claim_type: limit
+        claim: Sets _ROW_LIMIT to 5000.
+        quote: _ROW_LIMIT = 5000
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-86982c46f64cb8e3d4e7bde2cf4df88d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-86982c46f64cb8e3d4e7bde2cf4df88d
+      - code: TR-API-F-000192
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: _SPAN_KIND_LABEL_TO_INT
+        lines: 121-128
+        claim_type: schema
+        claim: 'Maps span kind labels to integers: Unspecified=0, Internal=1, Server=2, Client=3, Producer=4, Consumer=5.'
+        quote: '"Unspecified": 0,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-23b10718f4f06ef6caf0fad028819bd6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-23b10718f4f06ef6caf0fad028819bd6
+      - code: TR-API-F-000193
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: _STATUS_CODE_LABEL_TO_INTS
+        lines: 131-134
+        claim_type: schema
+        claim: 'Maps status_code filter labels to integer codes: OK -> [0, 1] and Error -> [2].'
+        quote: '"OK": [0, 1],'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9a0402976202f6e94e7a4dc70986ee15
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9a0402976202f6e94e7a4dc70986ee15
+      - code: TR-API-F-000197
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: DEFAULT_SPAN_LIST_LIMIT
+        lines: 86-86
+        claim_type: default
+        claim: DEFAULT_SPAN_LIST_LIMIT is 100.
+        quote: DEFAULT_SPAN_LIST_LIMIT = 100
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-36eb8d7de2859123a4625f3d11a66aa3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-36eb8d7de2859123a4625f3d11a66aa3
+      - code: TR-API-F-000198
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: fail_fast_scalar_settings
+        lines: 522-535
+        claim_type: limit
+        claim: >-
+          Caps single-row scalar aggregate queries at max_execution_time=30s and max_bytes_to_read=10,000,000,000 bytes
+          with read_overflow_mode='throw'.
+        quote: max_bytes_to_read = 10_000_000_000
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c02cee2ebb5a90b85fd3ff3c9322e208
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c02cee2ebb5a90b85fd3ff3c9322e208
+      - code: TR-API-F-000199
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: MAX_PREFETCH_SPANS
+        lines: 88-88
+        claim_type: limit
+        claim: MAX_PREFETCH_SPANS is 100.
+        quote: MAX_PREFETCH_SPANS = 100
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f557ae8240dbf61371f4f61d821437c1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f557ae8240dbf61371f4f61d821437c1
+      - code: TR-API-F-000200
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: MAX_SPAN_LIST_LIMIT
+        lines: 87-87
+        claim_type: limit
+        claim: MAX_SPAN_LIST_LIMIT is 1000.
+        quote: MAX_SPAN_LIST_LIMIT = 1000
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e5be90efa3c7b12541f66b62bc2b20b3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e5be90efa3c7b12541f66b62bc2b20b3
+  - key: sec-facets-and-attribute-filtering
+    title: Facet Rail, Attribute Discovery & Filtering
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-otlp-setup-and-ingestion
+      - sec-sdk-span-lifecycle-and-export
+      - sec-span-search-and-lists
+    summary: >-
+      Filter spans by span fields, span attributes, and resource attributes using the curated and custom facet rail,
+      inline attribute filter actions, value autocomplete, and MCP attribute listing.
+    procedures:
+      - code: TR-API-PR-09
+        id: api-discover-attributes-and-facets
+        surface: api
+        surface_code: API
+        goal: >-
+          Discover span and resource attribute names, autocomplete attribute values, and group span counts into facet
+          breakdowns.
+        entry: >-
+          products/tracing/backend/logic.py#run_attribute_names_query, run_attribute_values_query, and
+          TraceSpansAttributeBreakdownQueryRunner
+        steps:
+          - text: >-
+              Query attribute names via run_attribute_names_query to retrieve items with {name, propertyFilterType,
+              matchedOn: 'key'} and the total count offset, where propertyFilterType defaults to 'span_attribute' unless
+              attribute_type is 'span_attribute' or 'span_resource_attribute'.
+            facts:
+              - TR-API-F-000210
+          - text: >-
+              Autocomplete values for a selected attribute key using run_attribute_values_query
+              (TracingAttributeValuesQuery on posthog.trace_attributes, Workload.LOGS, max_bytes_to_read=5_000_000_000,
+              read_overflow_mode='break'), which defaults to attribute_type='span_attribute', attribute_key='',
+              search='', limit=100, and offset=0.
+            facts:
+              - TR-API-F-000211
+              - TR-API-F-000212
+          - text: >-
+              Run TraceSpansAttributeBreakdownQueryRunner to group span counts by a span or resource attribute (or by
+              'service_name' or 'status_code' when breakdownType is TraceSpanBreakdownType.SPAN), optionally filtering
+              pre-group values with facetSearch (case-insensitive ILIKE), setting excludeBreakdownFilter=true to strip
+              matching filters on a copied query, and normalizing null ClickHouse fields to '', 0, and 0.0.
+            facts:
+              - TR-API-F-000100
+              - TR-API-F-000103
+              - TR-API-F-000104
+              - TR-API-F-000107
+              - TR-API-F-000108
+        facts:
+          - TR-API-F-000210
+          - TR-API-F-000211
+          - TR-API-F-000212
+          - TR-API-F-000100
+          - TR-API-F-000103
+          - TR-API-F-000104
+          - TR-API-F-000107
+          - TR-API-F-000108
+      - code: TR-API-PR-10
+        id: api-filter-spans-by-attributes
+        surface: api
+        surface_code: API
+        goal: >-
+          Filter spans using structured filterGroup expressions across built-in span fields, span attributes, and
+          resource attributes.
+        entry: >-
+          products/tracing/backend/presentation/views.py#_SpanPropertyFilterSerializer and
+          products/tracing/backend/logic.py#TraceSpansQueryRunner
+        steps:
+          - text: >-
+              Construct filterGroup as either a flat array of _SpanPropertyFilter items (combined with AND) or a nested
+              {type, values} group with type 'AND' or 'OR', specifying each filter's key, type ('span' for trace_id,
+              span_id, duration, name, kind, status_code, is_root_span; 'span_attribute'; or 'span_resource_attribute'),
+              and operator.
+            facts:
+              - TR-API-F-000313
+              - TR-API-F-000315
+              - TR-API-F-000320
+          - text: >-
+              Select an operator from _SPAN_ALL_OPERATORS: string operators ('exact', 'is_not', 'icontains',
+              'not_icontains', prefix/suffix operators, 'regex', 'not_regex'), numeric operators ('exact', 'gt', 'lt'),
+              or existence operators ('is_set', 'is_not_set').
+            facts:
+              - TR-API-F-000311
+              - TR-API-F-000312
+              - TR-API-F-000314
+              - TR-API-F-000316
+          - text: >-
+              Let SpanFilters and split_span_filters partition the filterGroup into SPAN, SPAN_ATTRIBUTE (appending
+              __float for numeric operators with all-numeric values, otherwise __str), and SPAN_RESOURCE_ATTRIBUTE
+              tuples, while with_attribute_set_guards adds IS_SET guards on non-existence filters with non-empty values
+              before span_filter_exprs builds the WHERE clause.
+            facts:
+              - TR-API-F-000217
+              - TR-API-F-000219
+              - TR-API-F-000220
+              - TR-API-F-000256
+              - TR-API-F-000257
+          - text: >-
+              Execute TraceSpansQueryRunner to return TraceSpansQueryResponse rows with span fields, UTC timestamps,
+              attributes, and resource_attributes (or set excludeAttributes=True to return empty map() payloads), and
+              optionally set compare=True with compare_to (e.g. '-1h', '-1d', '-7d') to include comparison window
+              results.
+            facts:
+              - TR-API-F-000231
+              - TR-API-F-000242
+              - TR-API-F-000307
+              - TR-API-F-000308
+              - TR-API-F-000322
+        facts:
+          - TR-API-F-000313
+          - TR-API-F-000315
+          - TR-API-F-000320
+          - TR-API-F-000311
+          - TR-API-F-000312
+          - TR-API-F-000314
+          - TR-API-F-000316
+          - TR-API-F-000217
+          - TR-API-F-000219
+          - TR-API-F-000220
+          - TR-API-F-000256
+          - TR-API-F-000257
+          - TR-API-F-000231
+          - TR-API-F-000242
+          - TR-API-F-000307
+          - TR-API-F-000308
+          - TR-API-F-000322
+      - code: TR-TS-PR-04
+        id: ts-configure-resource-attributes
+        surface: sdk:typescript
+        surface_code: TS
+        goal: >-
+          Configure recognized resource identity attributes on TypeScript trace spans so they can be faceted and
+          filtered.
+        entry: packages/core/src/traces/config.ts#resolveTracesConfig
+        steps:
+          - text: >-
+              Set recognized trace resource identity keys—service.name, service.version, and deployment.environment—via
+              resourceAttributes or top-level serviceName, serviceVersion, and environment options, noting that
+              resourceAttributes entries override top-level options.
+            facts:
+              - TR-TS-F-000010
+              - TR-TS-F-000014
+          - text: >-
+              Pass resourceAttributes as a plain object with string values for service.name, service.version, and
+              deployment.environment, because non-object or array values are ignored and non-string identity values are
+              stripped.
+            facts:
+              - TR-TS-F-000018
+        facts:
+          - TR-TS-F-000010
+          - TR-TS-F-000014
+          - TR-TS-F-000018
+      - code: TR-PY-PR-04
+        id: py-configure-resource-attributes
+        surface: sdk:python
+        surface_code: PY
+        goal: Configure resource attributes and span status metadata in the Python SDK for OTLP export and facet filtering.
+        entry: posthog/tracing/_config.py#resolve_traces_config and posthog/tracing/_export.py#SpanExporter
+        steps:
+          - text: >-
+              Provide resource_attributes in resolve_traces_config to override host attributes (os.name, os.version) and
+              top-level service_name, service_version, or environment options; OTLP resource attributes always include
+              service.name (defaulting to 'unknown_service'), telemetry.sdk.name, and telemetry.sdk.version, plus
+              deployment.environment and service.version when configured.
+            facts:
+              - TR-PY-F-000025
+              - TR-PY-F-000098
+          - text: >-
+              Initialize SpanExporter with your configured resource attributes, which are encoded once at initialization
+              and truncated to max_attribute_value_length.
+            facts:
+              - TR-PY-F-000047
+          - text: >-
+              Export spans in OTLP/JSON format where span statuses map to OTLP numeric codes (ok=1, error=2) for
+              status_code filtering.
+            facts:
+              - TR-PY-F-000095
+              - TR-PY-F-000117
+        facts:
+          - TR-PY-F-000025
+          - TR-PY-F-000098
+          - TR-PY-F-000047
+          - TR-PY-F-000095
+          - TR-PY-F-000117
+    unsupported_surfaces: []
+    refs:
+      - code: TR-API-F-000210
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: run_attribute_names_query
+        lines: 1225-1310
+        claim_type: schema
+        claim: >-
+          Returns attribute name items with {name, propertyFilterType, matchedOn: 'key'}, where propertyFilterType is
+          'span_attribute' unless attribute_type is 'span_attribute' or 'span_resource_attribute', plus total count
+          offset-adjusted.
+        quote: '            results.append({"name": name, "propertyFilterType": property_filter_type, "matchedOn": "key"})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fafc2871a7646ff69f8fbf07315e4b69
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fafc2871a7646ff69f8fbf07315e4b69
+      - code: TR-API-F-000320
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _SpanPropertyFilterSerializer
+        lines: 150-166
+        claim_type: schema
+        claim: >-
+          _SpanPropertyFilterSerializer requires key, type ("span" for built-in fields trace_id, span_id, duration,
+          name, kind, status_code, is_root_span; "span_attribute"; or "span_resource_attribute"), and operator from
+          _SPAN_ALL_OPERATORS.
+        quote: '        help_text=''"span" filters built-in span fields. "span_attribute" filters span-level attributes. "span_resource_attribute" filters resource-level attributes.'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d1c1f920a510adf58801289b9c300522
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d1c1f920a510adf58801289b9c300522
+      - code: TR-API-F-000322
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _SpanSerializer
+        lines: 920-965
+        claim_type: schema
+        claim: >-
+          Span row returns `uuid`, `trace_id`, `span_id`, `parent_span_id` (empty for root), `name`, `kind`,
+          `service_name`, `status_code` (0 unset, 1 ok, 2 error), `timestamp`, `end_time`, `duration_nano`,
+          `is_root_span`, `matched_filter` (integer `1` or `0`), `trace_start`, `trace_duration`, `attributes`, and
+          `resource_attributes`.
+        quote: '    status_code = serializers.IntegerField(help_text="OpenTelemetry status code: 0 unset, 1 ok, 2 error.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-575e3984758c747f9a8c0d74f44db0fa
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-575e3984758c747f9a8c0d74f44db0fa
+      - code: TR-API-F-000324
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _StoredTraceQuerySerializer
+        lines: 1188-1193
+        claim_type: input
+        claim: Stored-trace query accepts `trace_id` string up to `255` characters with `trim_whitespace=False`.
+        quote: '        help_text="A trace id from another product, such as an `$ai_trace_id`. Any string is accepted.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-90898b3bfb758c4af0046ee09346cfe7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-90898b3bfb758c4af0046ee09346cfe7
+      - code: TR-API-F-000325
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _StoredTraceResponseSerializer
+        lines: 1196-1201
+        claim_type: schema
+        claim: >-
+          Stored-trace response returns nullable `traceId` as lowercase hex when the team stores a span of that trace
+          across any time range, or `null` when not a 32-hex or hyphenated UUID OTel trace ID or no span is stored.
+        quote: '        "the id is not an OpenTelemetry trace id, as 32 hex characters or a hyphenated UUID, or no span is stored.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d5aa02ccc521068e41cbfc5bbefdbd21
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d5aa02ccc521068e41cbfc5bbefdbd21
+      - code: TR-API-F-000603
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/fan_out.rs
+        symbol: expand_into_events
+        lines: 123-215
+        claim_type: schema
+        claim: >-
+          Expanded OTel span events always include hex-encoded $ai_trace_id and $ai_span_id, $ai_ingestion_source set to
+          "otel", and stringified $otel_start_time_unix_nano and $otel_end_time_unix_nano.
+        quote: '"$ai_ingestion_source".to_string(),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-04843c6c258e44fba70ca44b8d3971c8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-04843c6c258e44fba70ca44b8d3971c8
+      - code: TR-PY-F-000025
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_config.py
+        symbol: resolve_traces_config
+        lines: 161-213
+        claim_type: fact
+        claim: >-
+          User resource_attributes override host resource attributes (os.name, os.version), and string service.name,
+          service.version, or deployment.environment values in resource_attributes take precedence over top-level
+          service_name, service_version, and environment options.
+        quote: '    """Validate the ``traces`` option, falling back to documented defaults per key.'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-4debf45e62a72abc5e19bc7f44be3316
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-4debf45e62a72abc5e19bc7f44be3316
+      - code: TR-PY-F-000047
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_export.py
+        symbol: SpanExporter.__init__
+        lines: 95-138
+        claim_type: fact
+        claim: >-
+          SpanExporter encodes resource attributes (service_name, service_version, environment, resource_attributes)
+          once at initialization and truncates values to max_attribute_value_length.
+        quote: '        # Encoded once: the resource is the same for every batch.'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-cedef85f00c8b34835b1956e0c57afe2
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-cedef85f00c8b34835b1956e0c57afe2
+      - code: TR-PY-F-000095
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_otlp.py
+        symbol: <module>
+        lines: 1-17
+        claim_type: fact
+        claim: Tracing encodes exported spans in OTLP/JSON format.
+        quote: '"""OTLP/JSON encoding for spans.'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-5c173aef62bea8268ffcd05ffd21264e
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-5c173aef62bea8268ffcd05ffd21264e
+      - code: TR-PY-F-000098
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_otlp.py
+        symbol: build_resource_attributes
+        lines: 379-397
+        claim_type: default
+        claim: >-
+          OTLP resource attributes always set `service.name` (defaulting to `"unknown_service"`), `telemetry.sdk.name`,
+          and `telemetry.sdk.version`, and include `deployment.environment` and `service.version` when configured,
+          overriding user `resource_attributes`.
+        quote: '    attributes["service.name"] = service_name or "unknown_service"'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-88db884ee81507d4ab6f636bd68803d5
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-88db884ee81507d4ab6f636bd68803d5
+      - code: TR-PY-F-000117
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_otlp.py
+        symbol: SPAN_STATUS_TO_OTLP
+        lines: 30-30
+        claim_type: schema
+        claim: 'Span statuses map to OTLP numeric codes: ok=1, error=2.'
+        quote: 'SPAN_STATUS_TO_OTLP = {"ok": 1, "error": 2}'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-419aa6170bbb5754026aa4f62d84eab2
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-419aa6170bbb5754026aa4f62d84eab2
+      - code: TR-TS-F-000010
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/config.ts
+        symbol: IDENTITY_KEYS
+        lines: 49-49
+        claim_type: schema
+        claim: Recognized trace resource identity keys are service.name, service.version, and deployment.environment.
+        quote: const IDENTITY_KEYS = ['service.name', 'service.version', 'deployment.environment'] as const
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-e9440fc1fd979c1753e6a0a667194380
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-e9440fc1fd979c1753e6a0a667194380
+      - code: TR-TS-F-000014
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/config.ts
+        symbol: resolveTracesConfig
+        lines: 113-142
+        claim_type: default
+        claim: >-
+          resourceAttributes['service.name'], resourceAttributes['service.version'], and
+          resourceAttributes['deployment.environment'] override top-level serviceName, serviceVersion, and environment
+          options.
+        quote: '    serviceName: (resourceAttributes?.[''service.name''] as string | undefined) ?? config?.serviceName,'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-0900e24413bd99cef7083df8f067bc8f
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-0900e24413bd99cef7083df8f067bc8f
+      - code: TR-TS-F-000018
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/config.ts
+        symbol: withUsableIdentityKeys
+        lines: 56-76
+        claim_type: input
+        claim: >-
+          Non-object or array resourceAttributes values are ignored, and non-string values for service.name,
+          service.version, or deployment.environment are stripped.
+        quote: '  if (!attributes || typeof attributes !== ''object'' || Array.isArray(attributes)) {'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-dd9cd74b88c33582519fef77b13d4b1b
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-dd9cd74b88c33582519fef77b13d4b1b
+      - code: TR-API-F-000100
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/attribute_breakdown_query_runner.py
+        symbol: TraceSpansAttributeBreakdownQueryRunner
+        lines: 47-94
+        claim_type: fact
+        claim: >-
+          TraceSpansAttributeBreakdownQueryRunner groups span counts by one span or resource attribute value, returning
+          one row per distinct value and grouping spans without the attribute under ''.
+        quote: set. One row per distinct value; spans without the attribute group under ``''``.
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-33cbcd6d8ae0765885172f96aa8f5ae2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-33cbcd6d8ae0765885172f96aa8f5ae2
+      - code: TR-API-F-000103
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/attribute_breakdown_query_runner.py
+        symbol: TraceSpansAttributeBreakdownQueryRunner.__init__
+        lines: 59-65
+        claim_type: error
+        claim: >-
+          Raises ValueError when breakdownType is TraceSpanBreakdownType.SPAN and breakdownKey is not in FACET_COLUMNS
+          ('service_name', 'status_code').
+        quote: '            raise ValueError(f"Unsupported span column for breakdown: {self.query.breakdownKey!r}")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e560b35c8327dd6096ab90591d846505
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e560b35c8327dd6096ab90591d846505
+      - code: TR-API-F-000104
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/attribute_breakdown_query_runner.py
+        symbol: TraceSpansAttributeBreakdownQueryRunner._build_query
+        lines: 96-157
+        claim_type: branch
+        claim: >-
+          When facetSearch is non-empty after stripping whitespace, filters breakdown_field pre-group using
+          case-insensitive ILIKE matching.
+        quote: '        if facet_search:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a17f70a112f44344ff10d53d594db896
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a17f70a112f44344ff10d53d594db896
+      - code: TR-API-F-000107
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/attribute_breakdown_query_runner.py
+        symbol: TraceSpansAttributeBreakdownQueryRunner._extract_filters
+        lines: 67-90
+        claim_type: branch
+        claim: >-
+          When excludeBreakdownFilter is true, strips filters matching breakdownKey (including serviceNames for
+          'service_name', __str/__float suffixed keys for SPAN_ATTRIBUTE, or resource_attribute keys) on a copied query
+          without mutating the caller's query.
+        quote: '        if not self.query.excludeBreakdownFilter:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-17ac78d7f9c78384866cb14d7666243a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-17ac78d7f9c78384866cb14d7666243a
+      - code: TR-API-F-000108
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/attribute_breakdown_query_runner.py
+        symbol: TraceSpansAttributeBreakdownQueryRunner._row_from_clickhouse
+        lines: 159-166
+        claim_type: default
+        claim: >-
+          Coerces null/falsy ClickHouse breakdown row fields to '' for value, 0 for error_count, and 0.0 for
+          p50_duration_nano and p95_duration_nano.
+        quote: '            value=row[0] or "",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-28f675116542e1ad9a597367211d5831
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-28f675116542e1ad9a597367211d5831
+      - code: TR-API-F-000211
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: run_attribute_values_query
+        lines: 1422-1489
+        claim_type: default
+        claim: >-
+          Attribute values query defaults to attribute_type='span_attribute', attribute_key='', search='', limit=100,
+          and offset=0.
+        quote: '    attribute_key: str = "",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-539071353c6cf32ed3095a32010e3be0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-539071353c6cf32ed3095a32010e3be0
+      - code: TR-API-F-000212
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: run_attribute_values_query
+        lines: 1422-1489
+        claim_type: port
+        claim: >-
+          Executes HogQL query type TracingAttributeValuesQuery against posthog.trace_attributes on Workload.LOGS with
+          max_bytes_to_read=5_000_000_000 and read_overflow_mode='break', returning {id, name} items ordered by
+          descending sum(attribute_count) then ascending attribute_value.
+        quote: '        query_type="TracingAttributeValuesQuery",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-539071353c6cf32ed3095a32010e3be0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-539071353c6cf32ed3095a32010e3be0
+      - code: TR-API-F-000217
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: span_filter_exprs
+        lines: 367-399
+        claim_type: wiring
+        claim: >-
+          Builds WHERE expressions for serviceNames (service_name IN ...), statusCodes (status_code IN ...), translated
+          SPAN filters, and IS_SET-guarded span and resource attributes.
+        quote: '"service_name IN {serviceNames}",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-382abdc4bd6b6870154b4e2c6f217873
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-382abdc4bd6b6870154b4e2c6f217873
+      - code: TR-API-F-000219
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: SpanFilters
+        lines: 337-343
+        claim_type: schema
+        claim: SpanFilters splits a filterGroup into span, span_attribute, and resource_attribute SpanPropertyFilter tuples.
+        quote: '    """A `filterGroup` split by the columns each filter reads."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-afaf70d85bad4d0dd62ddce6fa75e01d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-afaf70d85bad4d0dd62ddce6fa75e01d
+      - code: TR-API-F-000220
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: split_span_filters
+        lines: 346-364
+        claim_type: branch
+        claim: >-
+          Splits filter_group items by type into SPAN, SPAN_ATTRIBUTE (with __str/__float type suffix applied), and
+          SPAN_RESOURCE_ATTRIBUTE.
+        quote: 'elif prop_type == SpanPropertyFilterType.SPAN_ATTRIBUTE:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c1e224db3edf3f610c31c86924d4cfc3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c1e224db3edf3f610c31c86924d4cfc3
+      - code: TR-API-F-000231
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: TraceSpansQueryRunner._calculate
+        lines: 632-689
+        claim_type: schema
+        claim: >-
+          Returns TraceSpansQueryResponse rows with UTC timestamp, end_time, trace_start (defaulting to timestamp),
+          trace_duration (defaulting to duration_nano), attributes, resource_attributes, and parsed events when
+          _include_events is enabled.
+        quote: return TraceSpansQueryResponse(results=results, **self.paginator.response_params())
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6c1c1daf8eece0d621cfa957f6d43180
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6c1c1daf8eece0d621cfa957f6d43180
+      - code: TR-API-F-000242
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: TraceSpansQueryRunner.to_query
+        lines: 735-953
+        claim_type: branch
+        claim: >-
+          Setting `excludeAttributes=True` omits span `attributes` and `resource_attributes` payloads by returning empty
+          maps (`map()`).
+        quote: '"attributes": parse_expr("map()" if self.query.excludeAttributes else "attributes"),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3e8252522080e646e366e9adc51bf5f4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3e8252522080e646e366e9adc51bf5f4
+      - code: TR-API-F-000256
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: with_attribute_set_guards
+        lines: 318-334
+        claim_type: guard
+        claim: >-
+          Adds an IS_SET guard filter for each non-existence attribute filter that has a non-empty value so negated
+          filters do not match spans lacking the attribute.
+        quote: 'if prop.operator not in _EXISTENCE_OPERATORS and prop.key not in guards:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e8caa6a085c9a59e03c1a8facd855633
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e8caa6a085c9a59e03c1a8facd855633
+      - code: TR-API-F-000257
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: with_span_attribute_type_suffix
+        lines: 241-262
+        claim_type: branch
+        claim: >-
+          Appends __float to span attribute filter keys only when using a numeric operator with all-numeric values;
+          otherwise appends __str.
+        quote: 'if prop.operator in _NUMERIC_SPAN_ATTRIBUTE_OPERATORS:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b172bede818b3c6b363811bbf44833df
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b172bede818b3c6b363811bbf44833df
+      - code: TR-API-F-000307
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _CompareFilterSerializer
+        lines: 639-649
+        claim_type: default
+        claim: >-
+          `_CompareFilterSerializer` accepts optional `compare` boolean defaulting to `False`; when true, fetches
+          comparison window results under `compare`.
+        quote: '        help_text="When true, also fetch results for a comparison window and return them under `compare`.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1c8aabf5d17ca80b699943291792493f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1c8aabf5d17ca80b699943291792493f
+      - code: TR-API-F-000308
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _CompareFilterSerializer
+        lines: 639-649
+        claim_type: input
+        claim: >-
+          `_CompareFilterSerializer` accepts optional nullable `compare_to` relative date offset string (e.g. `'-1h'`,
+          `'-1d'`, `'-7d'`), defaulting to the immediately previous period of equal length.
+        quote: '        help_text="Relative date offset for the comparison window (e.g. ''-1h'', ''-1d'', ''-7d''). Defaults to the immediately previous period of equal length.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1c8aabf5d17ca80b699943291792493f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1c8aabf5d17ca80b699943291792493f
+      - code: TR-API-F-000309
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _HasSpansResponseSerializer
+        lines: 1182-1185
+        claim_type: schema
+        claim: >-
+          Has-spans response returns `hasSpans` (boolean) indicating whether the team has ingested any tracing spans yet
+          (used to gate the onboarding empty state).
+        quote: '        help_text="Whether the team has ingested any tracing spans yet. Used to gate the onboarding empty state."'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7ffe58fc2eeefb6e47b3d8cdbcdba08d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7ffe58fc2eeefb6e47b3d8cdbcdba08d
+      - code: TR-API-F-000310
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _MAX_SYMBOLS
+        lines: 1280-1280
+        claim_type: limit
+        claim: Symbol stats requests accept at most 1000 symbols in a single query.
+        quote: _MAX_SYMBOLS = 1000
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1486167a0ce23bb49d19c819a62e81ed
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1486167a0ce23bb49d19c819a62e81ed
+      - code: TR-API-F-000311
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _SPAN_ALL_OPERATORS
+        lines: 147-147
+        claim_type: schema
+        claim: _SPAN_ALL_OPERATORS combines _SPAN_STRING_OPERATORS, _SPAN_NUMERIC_OPERATORS, and _SPAN_EXISTENCE_OPERATORS.
+        quote: _SPAN_ALL_OPERATORS = _SPAN_STRING_OPERATORS + _SPAN_NUMERIC_OPERATORS + _SPAN_EXISTENCE_OPERATORS
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-77f800e7dbfe61f2124bb120d051a0b7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-77f800e7dbfe61f2124bb120d051a0b7
+      - code: TR-API-F-000312
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _SPAN_EXISTENCE_OPERATORS
+        lines: 146-146
+        claim_type: schema
+        claim: Supported span existence filter operators are 'is_set' and 'is_not_set'.
+        quote: _SPAN_EXISTENCE_OPERATORS = ["is_set", "is_not_set"]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3185e0ed6783c5c3513f749f6e98bbce
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3185e0ed6783c5c3513f749f6e98bbce
+      - code: TR-API-F-000313
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _SPAN_FILTER_GROUP_SCHEMA
+        lines: 172-208
+        claim_type: schema
+        claim: >-
+          `filterGroup` accepts either a flat array of `_SpanPropertyFilter` items (combined with `AND`) or a nested
+          `{type, values}` group object where `type` is `AND` or `OR` and inner groups also use `type` (`AND` or `OR`)
+          and `values`.
+        quote: '            "description": "A flat list of filters, combined with AND.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-aef58a709e033cda618aedf849a3e93a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-aef58a709e033cda618aedf849a3e93a
+      - code: TR-API-F-000314
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _SPAN_NUMERIC_OPERATORS
+        lines: 145-145
+        claim_type: schema
+        claim: Supported span numeric filter operators are 'exact', 'gt', and 'lt'.
+        quote: _SPAN_NUMERIC_OPERATORS = ["exact", "gt", "lt"]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-65d7a1708a13a73145fdcabe7253711c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-65d7a1708a13a73145fdcabe7253711c
+      - code: TR-API-F-000315
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _SPAN_PROPERTY_TYPE_CHOICES
+        lines: 135-135
+        claim_type: schema
+        claim: Supported span property filter types are 'span', 'span_attribute', and 'span_resource_attribute'.
+        quote: _SPAN_PROPERTY_TYPE_CHOICES = ["span", "span_attribute", "span_resource_attribute"]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5d3ba0c59fbca5a794f8f0a17e9c79c5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5d3ba0c59fbca5a794f8f0a17e9c79c5
+      - code: TR-API-F-000316
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _SPAN_STRING_OPERATORS
+        lines: 136-144
+        claim_type: schema
+        claim: >-
+          Supported span string filter operators are 'exact', 'is_not', 'icontains', 'not_icontains',
+          STRING_PREFIX_SUFFIX_OPERATORS, 'regex', and 'not_regex'.
+        quote: _SPAN_STRING_OPERATORS = [
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e1823ce71f635dfeafa7c9e98c46a666
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e1823ce71f635dfeafa7c9e98c46a666
+  - key: sec-attribute-breakdowns-and-impact
+    title: Attribute Breakdowns & User Impact Analysis
+    kind: api
+    status: stable
+    prereqs:
+      - sec-otlp-setup-and-ingestion
+      - sec-identity-and-session-linking
+    summary: >-
+      Break down span volume and error counts by attribute or facet keys and quantify affected unique users, unique
+      sessions, top sessions, and identity coverage across matched spans.
+    procedures:
+      - code: TR-API-PR-11
+        id: api-query-attribute-breakdown
+        surface: api
+        surface_code: API
+        goal: Break down span volume, error counts, and latency percentiles by a span or attribute key via the REST API.
+        entry: POST attribute-breakdown (SpansViewSet.attribute_breakdown)
+        steps:
+          - text: >-
+              Send a POST request to the attribute-breakdown endpoint with the tracing:read scope, specifying a
+              non-empty breakdownKey and a breakdownType of 'span', 'span_attribute', or 'span_resource_attribute' (when
+              breakdownType is 'span', breakdownKey must be 'service_name' or 'status_code').
+            facts:
+              - TR-API-F-000443
+              - TR-API-F-000441
+              - TR-API-F-000098
+          - text: >-
+              Optionally configure orderBy ('count' or 'error_count', defaulting to 'count'), dateRange (defaulting to
+              the last hour), filterGroup (defaulting to []), compareFilter, serviceNames, excludeBreakdownFilter
+              (defaulting to False), and facetSearch.
+            facts:
+              - TR-API-F-000351
+              - TR-API-F-000442
+              - TR-API-F-000097
+              - TR-API-F-000099
+          - text: >-
+              Inspect the synchronous response containing results and compare arrays, where each row returns value
+              (grouping spans lacking the attribute under ''), count, error_count (status_code = 2), p50_duration_nano,
+              and p95_duration_nano.
+            facts:
+              - TR-API-F-000101
+              - TR-API-F-000356
+              - TR-API-F-000443
+        facts:
+          - TR-API-F-000443
+          - TR-API-F-000441
+          - TR-API-F-000098
+          - TR-API-F-000351
+          - TR-API-F-000442
+          - TR-API-F-000097
+          - TR-API-F-000099
+          - TR-API-F-000101
+          - TR-API-F-000356
+      - code: TR-API-PR-12
+        id: api-analyze-span-impact
+        surface: api
+        surface_code: API
+        goal: Quantify affected unique users, unique sessions, top identities, and identity coverage across matched spans.
+        entry: POST impact (SpansViewSet)
+        steps:
+          - text: >-
+              Send a POST request to the impact endpoint on SpansViewSet with the tracing:read scope to compute session
+              and user impact statistics (HTTP 200).
+            facts:
+              - TR-API-F-000428
+              - TR-API-F-000138
+          - text: >-
+              Read total, spansWithSessionId, and spansWithDistinctId integer counts to measure identity coverage, along
+              with HyperLogLog-estimated unique sessions and users counts (roughly 1-2% error).
+            facts:
+              - TR-API-F-000386
+              - TR-API-F-000385
+              - TR-API-F-000172
+          - text: >-
+              Inspect topSessions and topUsers, which return at most 5 entries each ordered by descending span count, or
+              pass includeImpact=True on aggregation queries to include sessions and users per operation.
+            facts:
+              - TR-API-F-000170
+              - TR-API-F-000384
+              - TR-API-F-000345
+        facts:
+          - TR-API-F-000428
+          - TR-API-F-000138
+          - TR-API-F-000386
+          - TR-API-F-000385
+          - TR-API-F-000172
+          - TR-API-F-000170
+          - TR-API-F-000384
+          - TR-API-F-000345
+      - code: TR-MCP-PR-02
+        id: mcp-attribute-breakdown
+        surface: mcp
+        surface_code: MCP
+        goal: Run a read-only attribute breakdown query over traced spans using the PostHog MCP tool.
+        entry: MCP tool apm-attribute-breakdown
+        steps:
+          - text: >-
+              Ensure the tracing feature flag and tracing:read scope are enabled, then invoke the read-only, idempotent
+              apm-attribute-breakdown MCP tool (operation tracing_spans_attribute_breakdown_create) to retrieve results
+              and compare.
+            facts:
+              - TR-MCP-F-000016
+        facts:
+          - TR-MCP-F-000016
+    unsupported_surfaces: []
+    refs:
+      - code: TR-UI-F-000300
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingImpactCounts.tsx
+        symbol: TracingImpactCounts
+        lines: 22-76
+        claim_type: branch
+        claim: >-
+          When both spansWithSessionId and spansWithDistinctId are 0, TracingImpactCounts renders 'No session or user
+          IDs' (data-attr='tracing-impact-no-coverage') with a tooltip instructing users to add a session ID or distinct
+          ID to span attributes.
+        quote: <span className="text-muted text-xs" data-attr="tracing-impact-no-coverage">
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2203337c0ba1f22c29af4ec57db6beba
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2203337c0ba1f22c29af4ec57db6beba
+      - code: TR-API-F-000097
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/attribute_breakdown_query_runner.py
+        symbol: _ORDER_COLUMNS
+        lines: 31-34
+        claim_type: schema
+        claim: >-
+          TraceSpansAttributeBreakdownQuery supports ordering by TraceSpanBreakdownOrderBy.COUNT ('count') and
+          TraceSpanBreakdownOrderBy.ERROR_COUNT ('error_count').
+        quote: '    TraceSpanBreakdownOrderBy.ERROR_COUNT: "error_count",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-befe813e428c988c5d38316c15132035
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-befe813e428c988c5d38316c15132035
+      - code: TR-API-F-000098
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/attribute_breakdown_query_runner.py
+        symbol: FACET_COLUMNS
+        lines: 38-38
+        claim_type: schema
+        claim: Top-level SPAN attribute breakdowns only allow 'service_name' and 'status_code' as breakdownKey.
+        quote: 'FACET_COLUMNS: frozenset[str] = frozenset({"service_name", "status_code"})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6e0439064102da80e41005b451030189
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6e0439064102da80e41005b451030189
+      - code: TR-API-F-000099
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/attribute_breakdown_query_runner.py
+        symbol: run_attribute_breakdown_query
+        lines: 169-199
+        claim_type: port
+        claim: >-
+          Handles TraceSpansAttributeBreakdownQuery synchronously with ExecutionMode.CALCULATE_BLOCKING_ALWAYS and
+          exclude_breakdown_filter defaulting to False.
+        quote: '    response = runner.run(ExecutionMode.CALCULATE_BLOCKING_ALWAYS)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-76eb86dc3a1514767e7fa3780217d241
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-76eb86dc3a1514767e7fa3780217d241
+      - code: TR-API-F-000101
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/attribute_breakdown_query_runner.py
+        symbol: TraceSpansAttributeBreakdownQueryRunner
+        lines: 47-94
+        claim_type: port
+        claim: >-
+          TraceSpansAttributeBreakdownQueryRunner handles TraceSpansAttributeBreakdownQuery and returns
+          TraceSpansAttributeBreakdownQueryResponse with results and compare.
+        quote: return TraceSpansAttributeBreakdownQueryResponse(results=current_rows, compare=previous_rows)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-33cbcd6d8ae0765885172f96aa8f5ae2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-33cbcd6d8ae0765885172f96aa8f5ae2
+      - code: TR-API-F-000102
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/attribute_breakdown_query_runner.py
+        symbol: TraceSpansAttributeBreakdownQueryRunner.__init__
+        lines: 59-65
+        claim_type: default
+        claim: >-
+          Disables project timezone conversion (convertToProjectTimezone = False) and sets propertyGroupsMode to
+          PropertyGroupsMode.OPTIMIZED.
+        quote: '        self.modifiers.convertToProjectTimezone = False'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e560b35c8327dd6096ab90591d846505
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e560b35c8327dd6096ab90591d846505
+      - code: TR-API-F-000135
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: run_attribute_breakdown_query
+        lines: 147-172
+        claim_type: default
+        claim: >-
+          `run_attribute_breakdown_query` groups spans by `breakdown_key` (`breakdown_type`) with optional
+          `order_by=None`, `compare_filter=None`, `filter_group=None`, `service_names=None`,
+          `exclude_breakdown_filter=False`, and `facet_search=None`.
+        quote: '    exclude_breakdown_filter: bool = False,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2fffe05b8c7e7c863b78afd5d463adfe
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2fffe05b8c7e7c863b78afd5d463adfe
+      - code: TR-API-F-000138
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: run_impact_query
+        lines: 129-144
+        claim_type: wiring
+        claim: >-
+          Exposes run_impact_query on the tracing facade module for other products to compute sessions/people aggregates
+          for matching spans.
+        quote: '    """Run the sessions/people aggregates for the spans matching the given filters."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c190bf5cf6bc0e6e526e4a557b05ba8c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c190bf5cf6bc0e6e526e4a557b05ba8c
+      - code: TR-API-F-000170
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/impact_query_runner.py
+        symbol: TOP_IDENTITY_VALUES
+        lines: 25-25
+        claim_type: limit
+        claim: >-
+          `TOP_IDENTITY_VALUES` caps the `topSessions` and `topUsers` lists returned by `TraceSpansImpactQueryRunner` at
+          `5`.
+        quote: TOP_IDENTITY_VALUES = 5
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-922eb3631ffeb8ab3b5cd9d385917109
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-922eb3631ffeb8ab3b5cd9d385917109
+      - code: TR-API-F-000172
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/impact_query_runner.py
+        symbol: TraceSpansImpactQueryRunner._calculate
+        lines: 64-85
+        claim_type: schema
+        claim: >-
+          `TraceSpansImpactQueryRunner._calculate` returns `TraceSpansQueryResponse` with `total`, `spansWithSessionId`,
+          `sessions`, `spansWithDistinctId`, `users`, `topSessions`, and `topUsers` (defaulting to zeros and empty lists
+          when no rows match).
+        quote: '                "spansWithSessionId": spans_with_session_id,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1465a8d2523ae778e3b7ccc1a212fb26
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1465a8d2523ae778e3b7ccc1a212fb26
+      - code: TR-API-F-000345
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingAggregationQueryBodySerializer
+        lines: 652-716
+        claim_type: default
+        claim: >-
+          Aggregation query accepts optional `includeImpact` boolean defaulting to `False` to also return `sessions` and
+          `users` behind each operation.
+        quote: '            "Also return the sessions and people behind each operation. Off by default because it reads the span "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-16880d75d401e92a6b69524ce526dac5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-16880d75d401e92a6b69524ce526dac5
+      - code: TR-API-F-000351
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingAttributeBreakdownQueryBodySerializer
+        lines: 796-839
+        claim_type: default
+        claim: >-
+          Attribute breakdown query accepts optional `orderBy` (`"count"` or `"error_count"`, defaults to `"count"`),
+          `dateRange` (defaults to last hour), `compareFilter`, `serviceNames`, and `filterGroup` (defaults to `[]`).
+        quote: '        help_text="Order rows by span count or error count, descending. Defaults to count.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e9b5c0a0837361ffc78fd69e277049a2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e9b5c0a0837361ffc78fd69e277049a2
+      - code: TR-API-F-000356
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingAttributeBreakdownRowSerializer
+        lines: 846-853
+        claim_type: schema
+        claim: >-
+          Attribute breakdown row returns `value` (with spans lacking the attribute grouped under `''`), `count`,
+          `error_count` (`status_code = 2`), `p50_duration_nano`, and `p95_duration_nano`.
+        quote: '        help_text="The attribute''s value for this group. Spans without the attribute group under ''''."'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f426bcda83316071a413d6a00915e767
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f426bcda83316071a413d6a00915e767
+      - code: TR-API-F-000381
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingErrorCountsRequestSerializer.validate
+        lines: 535-540
+        claim_type: guard
+        claim: >-
+          Error counts requests with `spanIds` must also provide `traceIds`, or validation fails with `'spanIds needs
+          traceIds, because a span ID is only unique in its trace.'`.
+        quote: '            raise serializers.ValidationError("spanIds needs traceIds, because a span ID is only unique in its trace.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-62b28c85b8e790544c728b73f5edc525
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-62b28c85b8e790544c728b73f5edc525
+      - code: TR-API-F-000384
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingImpactResponseSerializer
+        lines: 1249-1276
+        claim_type: limit
+        claim: >-
+          The tracing impact response returns topSessions and topUsers lists ordered by span count descending with at
+          most 5 entries each.
+        quote: '        help_text="Top session IDs on the matching spans, ordered by span count descending (topK, at most 5)."'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4233452ff5756f1f278ccaf2acb2717d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4233452ff5756f1f278ccaf2acb2717d
+      - code: TR-API-F-000385
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingImpactResponseSerializer
+        lines: 1249-1276
+        claim_type: schema
+        claim: >-
+          The tracing impact response returns sessions and users as HyperLogLog estimated unique counts with roughly
+          1-2% error.
+        quote: '        help_text="Estimated number of unique session IDs across the matching spans (HyperLogLog, about 1-2% error)."'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4233452ff5756f1f278ccaf2acb2717d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4233452ff5756f1f278ccaf2acb2717d
+      - code: TR-API-F-000386
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingImpactResponseSerializer
+        lines: 1249-1276
+        claim_type: schema
+        claim: The tracing impact response returns total, spansWithSessionId, and spansWithDistinctId integer span counts.
+        quote: '    total = serializers.IntegerField(help_text="Number of spans matching the filters.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4233452ff5756f1f278ccaf2acb2717d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4233452ff5756f1f278ccaf2acb2717d
+      - code: TR-API-F-000428
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet
+        lines: 1397-1739
+        claim_type: port
+        claim: >-
+          SpansViewSet exposes a POST impact endpoint requiring the tracing:read scope and returning HTTP 200 with
+          session and user impact stats.
+        quote: '    @extend_schema(request=_TracingImpactRequestSerializer, responses={200: _TracingImpactResponseSerializer})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9e65a263bcfb97786359c9aa2fa758fb
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9e65a263bcfb97786359c9aa2fa758fb
+      - code: TR-API-F-000441
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.attribute_breakdown
+        lines: 2112-2185
+        claim_type: error
+        claim: >-
+          Requires non-empty string `breakdownKey` and `breakdownType` in `"span"`, `"span_attribute"`, or
+          `"span_resource_attribute"` (HTTP 400 otherwise); when `breakdownType` is `"span"`, `breakdownKey` must be in
+          `FACET_COLUMNS`.
+        quote: '                {"detail": ''`breakdownType` must be "span", "span_attribute" or "span_resource_attribute".''},'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6cf5e707a1555aa13ba2b7fb835fd1be
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6cf5e707a1555aa13ba2b7fb835fd1be
+      - code: TR-API-F-000442
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.attribute_breakdown
+        lines: 2112-2185
+        claim_type: input
+        claim: >-
+          Optional `orderBy` must be `"count"` or `"error_count"` (HTTP 400 otherwise); also accepts `dateRange`,
+          `filterGroup`, `compareFilter`, `serviceNames`, `excludeBreakdownFilter`, and `facetSearch`.
+        quote: '                    {"detail": ''`orderBy` must be "count" or "error_count".''},'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6cf5e707a1555aa13ba2b7fb835fd1be
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6cf5e707a1555aa13ba2b7fb835fd1be
+      - code: TR-API-F-000443
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.attribute_breakdown
+        lines: 2112-2185
+        claim_type: port
+        claim: >-
+          Exposes POST `attribute-breakdown` endpoint requiring the `tracing:read` scope and returning `results` and
+          `compare`.
+        quote: '    @action(detail=False, methods=["POST"], url_path="attribute-breakdown", required_scopes=["tracing:read"])'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6cf5e707a1555aa13ba2b7fb835fd1be
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6cf5e707a1555aa13ba2b7fb835fd1be
+      - code: TR-API-F-000466
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.symbol_stats
+        lines: 1741-1813
+        claim_type: port
+        claim: >-
+          `POST symbol-stats` emits the `tracing symbol stats queried` user action event with `symbol_count`,
+          `matched_count`, and `granularity`.
+        quote: '            "tracing symbol stats queried",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6b5e3b39dd74cc688c037108bcfe52da
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6b5e3b39dd74cc688c037108bcfe52da
+      - code: TR-API-F-000573
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/error_status.rs
+        symbol: ERROR_MESSAGE_KEYS
+        lines: 8-11
+        claim_type: input
+        claim: >-
+          OTel span error extraction reads error type and message pairs from ('exception.type', 'exception.message') and
+          ('error.type', 'error.message') span attributes.
+        quote: '    ("exception.type", "exception.message"),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5ecdd5cccf0fd38a84d51b348163e258
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5ecdd5cccf0fd38a84d51b348163e258
+      - code: TR-API-F-000618
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/fan_out.rs
+        symbol: tests.test_mixed_users_in_one_batch_get_independent_distinct_ids
+        lines: 550-604
+        claim_type: control
+        claim: >-
+          Multiple spans within the same OTel batch resolve distinct_id independently per span via
+          ai.telemetry.metadata.posthog_distinct_id.
+        quote: assert_eq!(events[1].distinct_id, "user-b");
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d5d9bb6dff2e8acb96f49ffd96f27324
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d5d9bb6dff2e8acb96f49ffd96f27324
+      - code: TR-MCP-F-000016
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: apm-attribute-breakdown
+        lines: 19-34
+        claim_type: port
+        claim: >-
+          Exposes read-only, non-destructive, idempotent MCP tool apm-attribute-breakdown (operation
+          tracing_spans_attribute_breakdown_create), gated by feature flag tracing and scope tracing:read, returning
+          results and compare.
+        quote: '        operation: tracing_spans_attribute_breakdown_create'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-43b582e6fc98c7865a994f11ba95b930
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-43b582e6fc98c7865a994f11ba95b930
+  - key: sec-saved-views-and-sql-queries
+    title: Saved Views & HogQL SQL Exploration
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-otlp-setup-and-ingestion
+    summary: >-
+      Save, pin, and reload filtered tracing views with filter summaries, validate strict date windows, and run ad-hoc
+      HogQL queries directly against posthog.trace_spans.
+    procedures:
+      - code: TR-UI-PR-04
+        id: ui-run-default-tracing-sql-query
+        surface: ui
+        surface_code: UI
+        goal: Explore recent trace spans directly in the Tracing SQL editor using the default HogQL query.
+        entry: TracingSqlEditor component (products/tracing/frontend/components/TracingSqlEditor/TracingSqlEditor.tsx)
+        steps:
+          - text: >-
+              Open the Tracing SQL editor with its default HogQL query, which selects `timestamp`, `service_name`,
+              `name`, `duration_ms` (`duration_nano / 1000000`), `status_code`, `trace_id`, and `span_id` from
+              `posthog.trace_spans` for the last 1 hour.
+            facts:
+              - TR-UI-F-000314
+        facts:
+          - TR-UI-F-000314
+      - code: TR-API-PR-13
+        id: api-save-tracing-views-and-validate-dates
+        surface: api
+        surface_code: API
+        goal: Store saved tracing filter presets and supply valid relative or ISO 8601 date windows for tracing API queries.
+        entry: >-
+          TracingView model & date_window normalization (products/tracing/backend/models.py,
+          products/tracing/backend/presentation/date_window.py)
+        steps:
+          - text: >-
+              Persist saved filter presets in `TracingView` with a team-unique `short_id` (max 12 chars), `name` (max
+              400 chars), `filters` JSON, and `pinned` boolean (defaults to `False`).
+            facts:
+              - TR-API-F-000270
+          - text: >-
+              Provide `dateRange` with `date_from` (defaults to `'-1h'` when missing, empty, or not a dict) and optional
+              `date_to`, using case-insensitive integer shorthand with `s`, `m` (minutes, unlike global `M`), `h`, `d`,
+              or `w`.
+            facts:
+              - TR-API-F-000277
+              - TR-API-F-000272
+              - TR-API-F-000273
+              - TR-API-F-000275
+          - text: >-
+              Pass ISO 8601 timestamps or global relative date expressions (such as `-1dStart`, `wStart`, `-3q`, or
+              `-1y`) through `date_from` or `date_to` when broader windows are needed.
+            facts:
+              - TR-API-F-000271
+              - TR-API-F-000276
+          - text: >-
+              Ensure `date_from` and `date_to` are valid strings with ISO 8601 years between 1970 and 9998 inclusive;
+              non-string or unrecognized inputs raise `ValidationError` (HTTP 400) rather than falling back to the
+              current time.
+            facts:
+              - TR-API-F-000274
+              - TR-API-F-000278
+              - TR-API-F-000279
+        facts:
+          - TR-API-F-000270
+          - TR-API-F-000277
+          - TR-API-F-000272
+          - TR-API-F-000273
+          - TR-API-F-000275
+          - TR-API-F-000271
+          - TR-API-F-000276
+          - TR-API-F-000274
+          - TR-API-F-000278
+          - TR-API-F-000279
+      - code: TR-API-PR-14
+        id: api-query-trace-spans-hogql
+        surface: api
+        surface_code: API
+        goal: >-
+          Execute HogQL queries and specialized span runners against `posthog.trace_spans` with paging and scan-limit
+          handling.
+        entry: >-
+          Tracing HogQL query runners & SpansViewSet (products/tracing/backend/logic.py,
+          products/tracing/backend/presentation/views.py)
+        steps:
+          - text: >-
+              Check whether spans exist via `HasSpansQueryRunner.run` (`SELECT 1 FROM posthog.trace_spans LIMIT 1`) or
+              list services via `TracingServiceNamesQuery`, both running on `Workload.LOGS`.
+            facts:
+              - TR-API-F-000166
+              - TR-API-F-000215
+          - text: >-
+              Run synchronous span aggregation queries (`TraceSpansAggregationQuery`) with `dateRange` (defaults to last
+              hour), optional `compareFilter` (defaults to previous period in UTC with 1-minute interval),
+              `serviceNames`, and `filterGroup` to group `posthog.trace_spans` by `service_name` and `name`.
+            facts:
+              - TR-API-F-000206
+              - TR-API-F-000346
+              - TR-API-F-000017
+              - TR-API-F-000004
+              - TR-API-F-000007
+          - text: >-
+              Query specialized projections against `posthog.trace_spans` for span/root-trace counts, attribute
+              breakdowns, latency percentiles (`kind IN (2, 5) OR is_root_span`), span trees, HyperLogLog user/session
+              impact, or unbounded single-trace lookups by `trace_id`.
+            facts:
+              - TR-API-F-000112
+              - TR-API-F-000105
+              - TR-API-F-000187
+              - TR-API-F-000026
+              - TR-API-F-000174
+              - TR-API-F-000241
+          - text: >-
+              Include optional paging parameters (`limit >= 1`, `offset >= 0`, `prefetchSpans >= 1`), and narrow
+              `dateRange`, `serviceNames`, `statusCodes`, or `filterGroup` if `CHQueryErrorTooManyBytes` returns HTTP
+              400.
+            facts:
+              - TR-API-F-000363
+              - TR-API-F-000436
+        facts:
+          - TR-API-F-000166
+          - TR-API-F-000215
+          - TR-API-F-000206
+          - TR-API-F-000346
+          - TR-API-F-000017
+          - TR-API-F-000004
+          - TR-API-F-000007
+          - TR-API-F-000112
+          - TR-API-F-000105
+          - TR-API-F-000187
+          - TR-API-F-000026
+          - TR-API-F-000174
+          - TR-API-F-000241
+          - TR-API-F-000363
+          - TR-API-F-000436
+    unsupported_surfaces: []
+    refs:
+      - code: TR-API-F-000112
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/count_query_runner.py
+        symbol: TraceSpansCountQueryRunner.to_query
+        lines: 44-53
+        claim_type: port
+        claim: >-
+          Queries posthog.trace_spans for total matching span count and distinct matching root-span trace count
+          (uniqExactIf(trace_id, is_root_span = 1)) using exact timestamp bounds.
+        quote: '            "SELECT count(), uniqExactIf(trace_id, is_root_span = 1) FROM posthog.trace_spans WHERE {where}",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f8cbf61b5ec42a5203f9841749b0285a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f8cbf61b5ec42a5203f9841749b0285a
+      - code: TR-API-F-000166
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/has_spans_query_runner.py
+        symbol: HasSpansQueryRunner.run
+        lines: 21-32
+        claim_type: port
+        claim: >-
+          `HasSpansQueryRunner.run` executes HogQL query `HasSpansQuery` (`SELECT 1 FROM posthog.trace_spans LIMIT 1`)
+          on `Workload.LOGS` and returns `True` if any span exists.
+        quote: '            query_type="HasSpansQuery",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c013eb9db57fc40829d864ff3f36ca76
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c013eb9db57fc40829d864ff3f36ca76
+      - code: TR-API-F-000241
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: TraceSpansQueryRunner._unbounded_trace_filter
+        lines: 1063-1074
+        claim_type: storage
+        claim: >-
+          Single-trace unbounded lookups match `(_part, _part_offset)` against `posthog.trace_spans` by `trace_id`
+          without a date range bound.
+        quote: '"(_part, _part_offset) IN (SELECT _part, _part_offset FROM posthog.trace_spans WHERE trace_id = {trace_id})",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fe6771f3be8b849b92c370ef2082de3c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fe6771f3be8b849b92c370ef2082de3c
+      - code: TR-API-F-000436
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet._run_scalar_span_query
+        lines: 1677-1729
+        claim_type: error
+        claim: >-
+          Scalar span aggregate queries catch `CHQueryErrorTooManyBytes` and return HTTP 400 with `'This query scans too
+          much data. Narrow the date range or add serviceNames, statusCodes, or filterGroup filters, then retry.'`.
+        quote: '                        "This query scans too much data. Narrow the date range or add serviceNames, "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e09938640f210bd46a67cd983c573407
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e09938640f210bd46a67cd983c573407
+      - code: TR-UI-F-000314
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingSqlEditor/TracingSqlEditor.tsx
+        symbol: DEFAULT_TRACING_QUERY
+        lines: 14-18
+        claim_type: default
+        claim: >-
+          The default tracing SQL query selects `timestamp`, `service_name`, `name`, `duration_ms` (`duration_nano /
+          1000000`), `status_code`, `trace_id`, and `span_id` from `posthog.trace_spans` for the last 1 hour, ordered by
+          `timestamp DESC` with `LIMIT 100`.
+        quote: FROM posthog.trace_spans
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a69953c3c33043e792dd9bed04bd121b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a69953c3c33043e792dd9bed04bd121b
+      - code: TR-API-F-000004
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: _SpanAggregationMixin._compare_query_date_range
+        lines: 119-140
+        claim_type: branch
+        claim: >-
+          When compareFilter.compare is true, span aggregation queries compare against compareFilter.compare_to if
+          provided, or otherwise default to the previous period in UTC with a 1-minute interval.
+        quote: 'if not compare_filter or not compare_filter.compare:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7e9d3fe0a4852f7a7d1f4b52e3614af7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7e9d3fe0a4852f7a7d1f4b52e3614af7
+      - code: TR-API-F-000007
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: _SpanAggregationMixin._where_without_date_range
+        lines: 193-200
+        claim_type: input
+        claim: >-
+          Span aggregation queries apply property filters and serviceNames across both primary and comparison date
+          windows.
+        quote: exprs.extend(span_filter_exprs(self.team, self.filters, service_names=self.query.serviceNames))
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-db0e6ead249bdfacf70393664ad0d03f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-db0e6ead249bdfacf70393664ad0d03f
+      - code: TR-API-F-000017
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansAggregationQueryRunner._build_query
+        lines: 293-369
+        claim_type: port
+        claim: >-
+          TraceSpansAggregationQuery reads posthog.trace_spans grouped by service_name and span name ordered by
+          total_duration_nano DESC, returning count, total/avg/p50/p95/p99/p999 durations, error_count (status_code =
+          2), and entry_span_count (is_root_span = 1 OR kind IN (2, 5)).
+        quote: ORDER BY total_duration_nano DESC
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0191b89132d7d08ce3df57a8f508abd2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0191b89132d7d08ce3df57a8f508abd2
+      - code: TR-API-F-000026
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/aggregation_query_runner.py
+        symbol: TraceSpansTreeQueryRunner._build_query
+        lines: 467-536
+        claim_type: port
+        claim: >-
+          TraceSpansTreeQuery reads posthog.trace_spans for traces matching spanName and serviceName, scopes the tree to
+          that serviceName, labels missing or empty parents as '<ROOT>', and returns up to _ROW_LIMIT edges ordered by
+          total_duration_nano DESC.
+        quote: if(empty(s.parent_span_id), '<ROOT>', coalesce(p.name, '<ROOT>')) AS parent_name,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3989d74d82c4f651170699e82ec101af
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3989d74d82c4f651170699e82ec101af
+      - code: TR-API-F-000035
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/check_query.py
+        symbol: build_check_query
+        lines: 88-127
+        claim_type: port
+        claim: >-
+          Traces alert check queries read from the `posthog.trace_spans` table, filtering by 4-hour `time_bucket`
+          bounds, `[start, end)` `timestamp` bounds, entry spans, and configured span/service filters.
+        quote: select_from=ast.JoinExpr(table=ast.Field(chain=["posthog", "trace_spans"])),
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0cf0276896ebd04891c32427a5f515f6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0cf0276896ebd04891c32427a5f515f6
+      - code: TR-API-F-000065
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/freshness.py
+        symbol: fetch_traces_checkpoint
+        lines: 12-22
+        claim_type: port
+        claim: >-
+          Traces alert evaluation reads the ingestion freshness checkpoint from `posthog.trace_spans_kafka_metrics` so
+          alerts do not evaluate windows still being written.
+        quote: consumption_table=("posthog", "trace_spans_kafka_metrics"),
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6c7d7f3e3985f05619b77b1f5c5180f6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6c7d7f3e3985f05619b77b1f5c5180f6
+      - code: TR-API-F-000086
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/source_config.py
+        symbol: validate_traces_edit
+        lines: 90-105
+        claim_type: guard
+        claim: Grouping a traces alert by `name` (operation) requires at least one service in `filters.serviceNames`.
+        quote: raise InvalidPlatformAlertEdit("grouping", "Grouping by operation needs at least one service filter.")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4af31fe25555309d8ab280d0d0d1ba96
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4af31fe25555309d8ab280d0d0d1ba96
+      - code: TR-API-F-000105
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/attribute_breakdown_query_runner.py
+        symbol: TraceSpansAttributeBreakdownQueryRunner._build_query
+        lines: 96-157
+        claim_type: port
+        claim: >-
+          Reads posthog.trace_spans grouped by breakdown_field to return value, count, error_count (status_code = 2),
+          p50_duration_nano, and p95_duration_nano, ordered by orderBy (default COUNT) DESC, value ASC, capped at
+          _ROW_LIMIT.
+        quote: '            FROM posthog.trace_spans'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a17f70a112f44344ff10d53d594db896
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a17f70a112f44344ff10d53d594db896
+      - code: TR-API-F-000174
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/impact_query_runner.py
+        symbol: TraceSpansImpactQueryRunner.to_query
+        lines: 87-114
+        claim_type: fact
+        claim: >-
+          `TraceSpansImpactQueryRunner.to_query` uses HyperLogLog `uniq()` and `topK(5, 3, 'counts')` on
+          `posthog.trace_spans` for approximate session/user counts and top-5 identity values.
+        quote: '                topK({top_n}, 3, ''counts'')(session_value) AS top_sessions,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cb3f8e454e61089e018a6b7995c012d2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cb3f8e454e61089e018a6b7995c012d2
+      - code: TR-API-F-000187
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/latency_percentiles_query_runner.py
+        symbol: TraceSpansLatencyPercentilesQueryRunner.to_query
+        lines: 68-134
+        claim_type: port
+        claim: >-
+          Reads posthog.trace_spans filtered by kind IN (2, 5) OR is_root_span and half-open timestamp bounds >=
+          date_from and < date_to.
+        quote: FROM posthog.trace_spans
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fd4d27c26877d6462bf5cdec4812d55d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fd4d27c26877d6462bf5cdec4812d55d
+      - code: TR-API-F-000206
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: run_aggregation_query
+        lines: 1492-1518
+        claim_type: wiring
+        claim: >-
+          run_aggregation_query runs TraceSpansAggregationQuery synchronously (ExecutionMode.CALCULATE_BLOCKING_ALWAYS)
+          with parameters date_range, compare_filter, filter_group, service_names, limit, offset (default 0),
+          include_impact (default False), group_by_endpoint (default False), and include_health (default False).
+        quote: '    response = runner.run(ExecutionMode.CALCULATE_BLOCKING_ALWAYS)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-80cdb975f32480881d240458e9371b10
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-80cdb975f32480881d240458e9371b10
+      - code: TR-API-F-000215
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: run_service_names_query
+        lines: 1160-1222
+        claim_type: port
+        claim: >-
+          Executes the `TracingServiceNamesQuery` HogQL query against `posthog.trace_spans` using `Workload.LOGS` and
+          UTC timezone.
+        quote: query_type="TracingServiceNamesQuery",
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ee657de948d0c2dd9263dad6d45b26bf
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ee657de948d0c2dd9263dad6d45b26bf
+      - code: TR-API-F-000270
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/models.py
+        symbol: TracingView
+        lines: 189-217
+        claim_type: storage
+        claim: >-
+          TracingView stores saved tracing filter presets with a team-unique short_id (max 12 chars), name (max 400
+          chars), filters JSON, and pinned (default False).
+        quote: '    short_id = models.CharField(max_length=12, blank=True, default=generate_short_id)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4a62f95cac261b04bdfd598a2be95f72
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4a62f95cac261b04bdfd598a2be95f72
+      - code: TR-API-F-000271
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/date_window.py
+        symbol: _GLOBAL_RELATIVE_RE
+        lines: 40-40
+        claim_type: input
+        claim: >-
+          Tracing date window parsing also preserves broader global relative date expressions such as '-1dStart',
+          'wStart', '-3q', and '-1y'.
+        quote: _GLOBAL_RELATIVE_RE = re.compile(r"-?(?:\d+[hdwmqysHDWMQY](?:Start|End)?|[hdwmqysHDWMQY](?:Start|End))")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a2c3c9af6f4c61caa4c54b86b12bb8bd
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a2c3c9af6f4c61caa4c54b86b12bb8bd
+      - code: TR-API-F-000272
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/date_window.py
+        symbol: _TRACING_WINDOW_RE
+        lines: 29-29
+        claim_type: input
+        claim: >-
+          Tracing relative window shorthand accepts case-insensitive integers with units s, m, h, d, or w (with optional
+          leading '-').
+        quote: _TRACING_WINDOW_RE = re.compile(r"^-?(?P<number>\d+)(?P<unit>[smhdw])$", re.IGNORECASE)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ee8344f16713aaae475c57126c5078fe
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ee8344f16713aaae475c57126c5078fe
+      - code: TR-API-F-000273
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/date_window.py
+        symbol: _UNIT_TO_RELATIVE_TOKEN
+        lines: 33-33
+        claim_type: input
+        claim: >-
+          In tracing relative windows, 'm' maps to minutes ('M' in the global parser), while 's', 'h', 'd', and 'w' map
+          to seconds, hours, days, and weeks.
+        quote: '_UNIT_TO_RELATIVE_TOKEN = {"s": "s", "m": "M", "h": "h", "d": "d", "w": "w"}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-90c65031df15bb9b41e7e4ca8b1c939b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-90c65031df15bb9b41e7e4ca8b1c939b
+      - code: TR-API-F-000274
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/date_window.py
+        symbol: <module>
+        lines: 1-25
+        claim_type: error
+        claim: >-
+          Invalid tracing date-window inputs raise a `ValidationError` (HTTP 400) rather than falling back to the
+          current time.
+        quote: '``ValidationError`` (HTTP 400) instead of silently falling back to "now" — which'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-aea3a616e4728188884c9df0fd23fef8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-aea3a616e4728188884c9df0fd23fef8
+      - code: TR-API-F-000275
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/date_window.py
+        symbol: <module>
+        lines: 1-25
+        claim_type: input
+        claim: >-
+          Tracing API relative date-window shorthand treats bare lowercase `m` as minutes (e.g. `-30m` means 30 minutes
+          ago), unlike PostHog's global `relative_date_parse` where `m` means months.
+        quote: bare lowercase ``m`` means **minutes**, whereas the global parser reads ``m`` as
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-aea3a616e4728188884c9df0fd23fef8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-aea3a616e4728188884c9df0fd23fef8
+      - code: TR-API-F-000276
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/date_window.py
+        symbol: <module>
+        lines: 1-25
+        claim_type: input
+        claim: >-
+          Tracing API date-window parsing passes ISO 8601 timestamps and global relative date grammar (such as
+          `-1dStart` and `-3q`) through unchanged.
+        quote: timestamps and the broader global relative grammar (``-1dStart``, ``-3q`` …) through
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-aea3a616e4728188884c9df0fd23fef8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-aea3a616e4728188884c9df0fd23fef8
+      - code: TR-API-F-000277
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/date_window.py
+        symbol: normalize_tracing_date_range
+        lines: 92-109
+        claim_type: default
+        claim: >-
+          Tracing dateRange normalization defaults date_from to '-1h' when missing, empty, or not a dict, and omits
+          date_to when absent or empty.
+        quote: 'def normalize_tracing_date_range(raw: object, *, default_date_from: str = "-1h") -> dict:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-797ec32cf0fd5344ddc89f6bbcfc2bc1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-797ec32cf0fd5344ddc89f6bbcfc2bc1
+      - code: TR-API-F-000278
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/date_window.py
+        symbol: normalize_tracing_window
+        lines: 51-89
+        claim_type: error
+        claim: >-
+          Non-string date_from/date_to values or unrecognized relative/ISO-8601 date strings raise ValidationError (HTTP
+          400); None or whitespace-only strings return None.
+        quote: '        raise serializers.ValidationError(f"Invalid date range value {value!r}: dates must be strings.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c4a470404352d39d0badd69ba13484b8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c4a470404352d39d0badd69ba13484b8
+      - code: TR-API-F-000279
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/date_window.py
+        symbol: normalize_tracing_window
+        lines: 51-89
+        claim_type: limit
+        claim: >-
+          ISO 8601 timestamps in tracing date ranges must have a year between 1970 and 9998 inclusive; out-of-range
+          years raise ValidationError.
+        quote: '        if not 1970 <= parsed.year <= 9998:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c4a470404352d39d0badd69ba13484b8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c4a470404352d39d0badd69ba13484b8
+      - code: TR-API-F-000346
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingAggregationQueryBodySerializer
+        lines: 652-716
+        claim_type: default
+        claim: >-
+          Aggregation query accepts optional `dateRange` (defaults to last hour), optional `compareFilter`, optional
+          `serviceNames` (list of strings), and optional `filterGroup` (defaults to `[]`, applied to both windows).
+        quote: '        help_text="Date range for the primary window. Defaults to last hour.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-16880d75d401e92a6b69524ce526dac5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-16880d75d401e92a6b69524ce526dac5
+      - code: TR-API-F-000363
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingBodyPagingSerializer
+        lines: 305-311
+        claim_type: limit
+        claim: >-
+          _TracingBodyPagingSerializer validates optional nullable paging keys limit (min_value=1), offset
+          (min_value=0), and prefetchSpans (min_value=1).
+        quote: '    limit = serializers.IntegerField(required=False, allow_null=True, min_value=1, help_text="Max results.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6128251b07e8a67960460d9393ed2e9a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6128251b07e8a67960460d9393ed2e9a

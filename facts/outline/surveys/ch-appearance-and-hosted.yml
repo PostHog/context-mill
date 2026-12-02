@@ -1,0 +1,3116 @@
+key: ch-appearance-and-hosted
+title: Appearance, previews, and hosted surveys
+status: stable
+prereqs:
+  - ch-creating-surveys
+intro: Customize survey styling, placement, fonts, and intro/thank-you screens, or publish standalone hosted link surveys.
+sections:
+  - key: sec-customize-appearance-and-screens
+    title: Customize survey theme, position, fonts, and intro/thank-you screens
+    kind: setting
+    status: stable
+    prereqs:
+      - sec-enable-surveys
+      - sec-install-and-init-sdk
+      - sec-api-and-mcp-auth-scopes
+      - sec-create-and-launch-survey
+    summary: >-
+      Configure survey colors, contrast fallbacks, font family, widget position, placeholders, feedback button tabs, and
+      intro or thank-you confirmation screens. (Unsupported tabs: MCP, RN, IOS, AND)
+    procedures:
+      - code: SV-UI-PR-02
+        id: frontend-creation-editing-full-editor-questions-branching-conditions
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Edit an existing survey in the full editor to configure question types, branching flow, event/action display
+          triggers, and appearance, then save changes.
+        entry: Survey detail page (/surveys/{id}) -> click 'Edit' or navigate to /surveys/{id}?edit=true
+        steps:
+          - text: >-
+              Open /surveys/{id}?edit=true (or click 'Edit' in the survey header and click 'Full editor' if the guided
+              wizard opens; click 'Guided editor' later to switch back).
+            facts:
+              - SV-UI-F-0522
+              - SV-UI-F-0913
+              - SV-UI-F-1041
+              - SV-UI-F-0156
+          - text: >-
+              Configure each question by selecting its 'Question type' (Open, 'Link/Notification', 'Rating', 'Single
+              choice select', or 'Multiple choice select'), toggling 'Optional' or 'Automatically submit on selection'
+              (for rating or single-choice questions without an open-ended option), and removing unneeded questions via
+              the question trash icon.
+            facts:
+              - SV-UI-F-0243
+              - SV-UI-F-0244
+              - SV-UI-F-0245
+              - SV-UI-F-0246
+              - SV-UI-F-0247
+              - SV-UI-F-0233
+              - SV-UI-F-0754
+              - SV-UI-F-0761
+          - text: >-
+              Add branching rules routing to a specific question, to the end of the survey, or per response value, and
+              click 'Preview branching flow' to inspect the visual graph in the 'Survey flow' modal (cyclic branching
+              rules are blocked on submit with an error toast).
+            facts:
+              - SV-UI-F-0577
+              - SV-UI-F-0578
+              - SV-UI-F-0579
+              - SV-UI-F-0082
+              - SV-UI-F-0229
+              - SV-UI-F-0570
+              - SV-UI-F-0912
+          - text: >-
+              Configure display triggers by adding actions or events (optionally with property filters using exact,
+              is_not, icontains, not_icontains, regex, not_regex, gt, or lt, and enabling 'Show every time these events
+              fire'), and open 'Full-screen survey editor' to customize appearance (rating button controls require a
+              Rating question; placeholder controls require an Open question).
+            facts:
+              - SV-UI-F-0131
+              - SV-UI-F-0289
+              - SV-UI-F-0290
+              - SV-UI-F-0293
+              - SV-UI-F-0200
+              - SV-UI-F-0201
+              - SV-UI-F-0814
+              - SV-UI-F-0824
+          - text: >-
+              Save the survey to submit PATCH /api/projects/{project_id}/surveys/{id}/ through authenticated project
+              access control (if change approval is required, an approval-required toast is shown and the survey
+              reloads).
+            facts:
+              - SV-UI-F-0997
+              - SV-UI-F-1088
+              - SV-UI-F-0910
+        facts:
+          - SV-UI-F-0522
+          - SV-UI-F-0913
+          - SV-UI-F-1041
+          - SV-UI-F-0156
+          - SV-UI-F-0243
+          - SV-UI-F-0244
+          - SV-UI-F-0245
+          - SV-UI-F-0246
+          - SV-UI-F-0247
+          - SV-UI-F-0233
+          - SV-UI-F-0754
+          - SV-UI-F-0761
+          - SV-UI-F-0577
+          - SV-UI-F-0578
+          - SV-UI-F-0579
+          - SV-UI-F-0082
+          - SV-UI-F-0229
+          - SV-UI-F-0570
+          - SV-UI-F-0912
+          - SV-UI-F-0131
+          - SV-UI-F-0289
+          - SV-UI-F-0290
+          - SV-UI-F-0293
+          - SV-UI-F-0200
+          - SV-UI-F-0201
+          - SV-UI-F-0814
+          - SV-UI-F-0824
+          - SV-UI-F-0997
+          - SV-UI-F-1088
+          - SV-UI-F-0910
+      - code: SV-API-PR-01
+        id: backend-rest-api-create-and-launch-survey
+        surface: api
+        surface_code: API
+        goal: >-
+          Create a validated survey with questions, appearance, conditions, and targeting flags, then launch it via the
+          authenticated PostHog Surveys REST API.
+        entry: POST /api/projects/{project_id}/surveys/
+        steps:
+          - text: >-
+              Send POST /api/projects/{project_id}/surveys/ with a project-unique `name`, `type`, `questions` (each
+              requiring `type` in `open`, `link`, `rating`, `single_choice`, or `multiple_choice` and non-empty
+              `question`; `choices` with 2–20 strings for choice questions; HTTPS or mailto `link` for link questions;
+              omit `id` on create for server-generated UUIDs), and optional `schedule` (`once`, `recurring`, `always`),
+              `responses_limit`, `enable_partial_responses`, `base_language` (BCP-47, default `en`), and `translations`
+              (cannot repeat `base_language`).
+            facts:
+              - SV-API-F-0101
+              - SV-API-F-0102
+              - SV-API-F-0103
+              - SV-API-F-0104
+              - SV-API-F-0105
+              - SV-API-F-0106
+              - SV-API-F-0154
+              - SV-API-F-0156
+              - SV-API-F-0165
+              - SV-API-F-0206
+              - SV-API-F-0239
+              - SV-API-F-0283
+              - SV-API-F-0284
+              - SV-API-F-0285
+              - SV-API-F-0288
+              - SV-API-F-0295
+          - text: >-
+              Configure optional `appearance` (`displayThankYouMessage`, `displayIntroScreen`, `surveyPopupDelaySeconds`
+              >= 0, `whiteLabel` boolean requiring Enterprise white-labelling, and avoiding `shuffleQuestions: true`
+              alongside question `branching`) and `conditions` (`url`, `urlMatchType`, `selector`,
+              `seenSurveyWaitPeriodInDays` >= 0, `events`, `deviceTypes`, `linkedFlagVariant`; for `external_survey`,
+              omit unsupported condition fields and `surveyPopupDelaySeconds`).
+            facts:
+              - SV-API-F-0098
+              - SV-API-F-0108
+              - SV-API-F-0110
+              - SV-API-F-0111
+              - SV-API-F-0113
+              - SV-API-F-0117
+              - SV-API-F-0118
+              - SV-API-F-0119
+              - SV-API-F-0169
+              - SV-API-F-0170
+              - SV-API-F-0171
+              - SV-API-F-0245
+              - SV-API-F-0247
+              - SV-API-F-0248
+          - text: >-
+              Optionally attach targeting via `linked_flag_id` (required when setting `conditions.linkedFlagVariant`),
+              `targeting_flag_id`, or `targeting_flag_filters` (`{groups: [{properties, rollout_percentage}]}`; requires
+              `survey:write` scope and cannot roll out 100% with an empty `properties` list), then read the returned
+              survey `id`, generated `questions[].id` values, and `feature_flag_keys`.
+            facts:
+              - SV-API-F-0145
+              - SV-API-F-0146
+              - SV-API-F-0152
+              - SV-API-F-0229
+              - SV-API-F-0230
+              - SV-API-F-0237
+              - SV-API-F-0241
+              - SV-API-F-0254
+              - SV-API-F-0255
+              - SV-API-F-0279
+              - SV-API-F-0280
+              - SV-API-F-0281
+          - text: >-
+              Call POST /api/projects/{project_id}/surveys/{id}/launch/ with `survey:write` scope to set `start_date` to
+              the current UTC timestamp, log a `launched` activity entry, and activate the survey's internal targeting
+              and response-sampling feature flags.
+            facts:
+              - SV-API-F-0273
+              - SV-API-F-0275
+              - SV-API-F-0276
+              - SV-API-F-0277
+              - SV-API-F-0306
+              - SV-API-F-0310
+        facts:
+          - SV-API-F-0101
+          - SV-API-F-0102
+          - SV-API-F-0103
+          - SV-API-F-0104
+          - SV-API-F-0105
+          - SV-API-F-0106
+          - SV-API-F-0154
+          - SV-API-F-0156
+          - SV-API-F-0165
+          - SV-API-F-0206
+          - SV-API-F-0239
+          - SV-API-F-0283
+          - SV-API-F-0284
+          - SV-API-F-0285
+          - SV-API-F-0288
+          - SV-API-F-0295
+          - SV-API-F-0098
+          - SV-API-F-0108
+          - SV-API-F-0110
+          - SV-API-F-0111
+          - SV-API-F-0113
+          - SV-API-F-0117
+          - SV-API-F-0118
+          - SV-API-F-0119
+          - SV-API-F-0169
+          - SV-API-F-0170
+          - SV-API-F-0171
+          - SV-API-F-0245
+          - SV-API-F-0247
+          - SV-API-F-0248
+          - SV-API-F-0145
+          - SV-API-F-0146
+          - SV-API-F-0152
+          - SV-API-F-0229
+          - SV-API-F-0230
+          - SV-API-F-0237
+          - SV-API-F-0241
+          - SV-API-F-0254
+          - SV-API-F-0255
+          - SV-API-F-0279
+          - SV-API-F-0280
+          - SV-API-F-0281
+          - SV-API-F-0273
+          - SV-API-F-0275
+          - SV-API-F-0276
+          - SV-API-F-0277
+          - SV-API-F-0306
+          - SV-API-F-0310
+      - code: SV-FLT-PR-03
+        id: sdk-mobile-flutter-configure-survey-appearance
+        surface: sdk:flutter
+        surface_code: FLT
+        goal: >-
+          Customize survey colors, contrast fallbacks, font family, placeholders, and intro/thank-you screens via
+          PostHogDisplaySurveyAppearance and SurveyAppearance.fromPostHog.
+        entry: PostHogDisplaySurveyAppearance(...) -> SurveyAppearance.fromPostHog(appearance)
+        steps:
+          - text: >-
+              Instantiate PostHogDisplaySurveyAppearance (or pass an appearance dictionary to
+              PostHogDisplaySurvey.fromDict) specifying optional hex or CSS color names (including
+              'CLEAR'/'TRANSPARENT'), fontFamily, placeholder, submitButtonText, surveyPopupDelaySeconds, and
+              intro/thank-you screen flags and copy.
+            facts:
+              - SV-FLT-F-0022
+              - SV-FLT-F-0027
+              - SV-FLT-F-0028
+              - SV-FLT-F-0029
+              - SV-FLT-F-0031
+              - SV-FLT-F-0036
+              - SV-FLT-F-0037
+              - SV-FLT-F-0040
+              - SV-FLT-F-0041
+              - SV-FLT-F-0052
+              - SV-FLT-F-0083
+              - SV-FLT-F-0084
+              - SV-FLT-F-0113
+              - SV-FLT-F-0114
+          - text: >-
+              Convert to a Flutter SurveyAppearance via SurveyAppearance.fromPostHog(survey.appearance), which expands
+              3-character hex codes, prepends opaque 'FF' to 6-character hex codes, ignores invalid color strings, and
+              falls back to SurveyAppearance.defaultAppearance defaults.
+            facts:
+              - SV-FLT-F-0072
+              - SV-FLT-F-0082
+              - SV-FLT-F-0084
+              - SV-FLT-F-0085
+              - SV-FLT-F-0114
+              - SV-FLT-F-0115
+              - SV-FLT-F-0135
+          - text: >-
+              Omit text color overrides when automatic contrast is desired: SurveyAppearance.fromPostHog computes HSP
+              brightness (Colors.black when HSP > 127.5, else Colors.white) for primary text against backgroundColor,
+              input text against inputBackgroundColor (with placeholder at alpha 153), submit button text against
+              submitButtonColor, and selected rating text against ratingButtonActiveColor.
+            facts:
+              - SV-FLT-F-0075
+              - SV-FLT-F-0076
+              - SV-FLT-F-0077
+              - SV-FLT-F-0078
+              - SV-FLT-F-0079
+              - SV-FLT-F-0081
+          - text: >-
+              Set fontFamily to a non-empty name to override the sheet's TextTheme and DefaultTextStyle (leaving it
+              null, empty, or 'inherit' to use the app theme), and override per-question button labels via buttonText
+              (falling back to appearance.submitButtonText and then 'Submit').
+            facts:
+              - SV-FLT-F-0068
+              - SV-FLT-F-0069
+              - SV-FLT-F-0070
+              - SV-FLT-F-0071
+              - SV-FLT-F-0080
+              - SV-FLT-F-0197
+        facts:
+          - SV-FLT-F-0022
+          - SV-FLT-F-0027
+          - SV-FLT-F-0028
+          - SV-FLT-F-0029
+          - SV-FLT-F-0031
+          - SV-FLT-F-0036
+          - SV-FLT-F-0037
+          - SV-FLT-F-0040
+          - SV-FLT-F-0041
+          - SV-FLT-F-0052
+          - SV-FLT-F-0083
+          - SV-FLT-F-0084
+          - SV-FLT-F-0113
+          - SV-FLT-F-0114
+          - SV-FLT-F-0072
+          - SV-FLT-F-0082
+          - SV-FLT-F-0085
+          - SV-FLT-F-0115
+          - SV-FLT-F-0135
+          - SV-FLT-F-0075
+          - SV-FLT-F-0076
+          - SV-FLT-F-0077
+          - SV-FLT-F-0078
+          - SV-FLT-F-0079
+          - SV-FLT-F-0081
+          - SV-FLT-F-0068
+          - SV-FLT-F-0069
+          - SV-FLT-F-0070
+          - SV-FLT-F-0071
+          - SV-FLT-F-0080
+          - SV-FLT-F-0197
+    unsupported_surfaces:
+      - surface: MCP
+        label: PostHog MCP
+        copy: This feature isn't currently supported on PostHog MCP.
+        reason: No code procedure or public fact found on PostHog MCP
+      - surface: RN
+        label: React Native SDK
+        copy: >-
+          This feature isn't currently supported on React Native SDK. Custom font selection (appearance.fontFamily other
+          than 'inherit') and feedback button surveys (NextToTrigger / non-Right tabPosition) are unsupported on
+          posthog-react-native.
+        reason: >-
+          Custom font selection (appearance.fontFamily other than 'inherit') and feedback button surveys (NextToTrigger
+          / non-Right tabPosition) are unsupported on posthog-react-native.
+      - surface: IOS
+        label: iOS SDK
+        copy: >-
+          This feature isn't currently supported on iOS SDK. Custom survey position (other than Right / NextToTrigger)
+          and feedback button surveys are unsupported on posthog-ios.
+        reason: >-
+          Custom survey position (other than Right / NextToTrigger) and feedback button surveys are unsupported on
+          posthog-ios.
+      - surface: AND
+        label: Android SDK
+        copy: >-
+          This feature isn't currently supported on Android SDK. Custom font selection, custom survey position, feedback
+          button surveys, and custom HTML are unsupported on posthog-android.
+        reason: >-
+          Custom font selection, custom survey position, feedback button surveys, and custom HTML are unsupported on
+          posthog-android.
+    refs:
+      - code: SV-UI-F-0082
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/HostedSurveyEdit.tsx
+        symbol: HostedSurveyEdit
+        lines: 431-724
+        claim_type: control
+        claim: >-
+          When the survey has branching logic, a 'Preview branching flow' button (data-attr='preview-survey-branching')
+          is shown and opens SurveyBranchingFlowModal.
+        quote: data-attr="preview-survey-branching"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+      - code: SV-UI-F-0131
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyActionTrigger.tsx
+        symbol: SurveyActionTrigger
+        lines: 14-49
+        claim_type: schema
+        claim: >-
+          Selecting trigger actions updates survey.conditions.actions.values with { id, name } objects while preserving
+          other survey.conditions fields.
+        quote: 'return { id: e.id, name: e.name }'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-61af44cbd84424f2714aefdd817cf12a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-61af44cbd84424f2714aefdd817cf12a
+      - code: SV-UI-F-0156
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEdit.tsx
+        symbol: SurveyEdit
+        lines: 279-2006
+        claim_type: control
+        claim: >-
+          Clicking the "Guided editor" button (data-attr="switch-to-wizard", shown when canUseSurveyWizard(survey) is
+          true) navigates to the survey wizard route and saves 'guided' as the user's preferred survey editor.
+        quote: render={<LinkPrimitive to={urls.surveyWizard(id)} />}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f8adef9a61f82ededc0291888f1b6fc5
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f8adef9a61f82ededc0291888f1b6fc5
+      - code: SV-UI-F-0200
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEdit.tsx
+        symbol: SurveyEdit
+        lines: 279-2006
+        claim_type: schema
+        claim: >-
+          Rating button customization options in SurveyEdit are enabled only when at least one question in
+          survey.questions has type SurveyQuestionType.Rating.
+        quote: question.type === SurveyQuestionType.Rating
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f8adef9a61f82ededc0291888f1b6fc5
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f8adef9a61f82ededc0291888f1b6fc5
+      - code: SV-UI-F-0201
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEdit.tsx
+        symbol: SurveyEdit
+        lines: 279-2006
+        claim_type: schema
+        claim: >-
+          Placeholder text customization options in SurveyEdit are enabled only when at least one question in
+          survey.questions has type SurveyQuestionType.Open.
+        quote: question.type === SurveyQuestionType.Open
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f8adef9a61f82ededc0291888f1b6fc5
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f8adef9a61f82ededc0291888f1b6fc5
+      - code: SV-UI-F-0229
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEdit.tsx
+        symbol: SurveyEdit
+        lines: 279-2006
+        claim_type: control
+        claim: >-
+          Survey Edit hosts `SurveyBranchingFlowModal` to display and close (`showFlowModal`) a visual overview of the
+          survey's question branching flow.
+        quote: <SurveyBranchingFlowModal survey={survey} isOpen={showFlowModal} onClose={() => setShowFlowModal(false)} />
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f8adef9a61f82ededc0291888f1b6fc5
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f8adef9a61f82ededc0291888f1b6fc5
+      - code: SV-UI-F-0233
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEditQuestionRow.tsx
+        symbol: SurveyEditQuestionHeader
+        lines: 59-121
+        claim_type: control
+        claim: >-
+          When the survey has more than one question, the question header renders a trash delete button
+          (data-attr='delete-survey-question-{index}') that removes the question and selects the previous question.
+        quote: data-attr={`delete-survey-question-${index}`}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b586919b870d1b4c2877605b49978d3a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b586919b870d1b4c2877605b49978d3a
+      - code: SV-UI-F-0243
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEditQuestionRow.tsx
+        symbol: SurveyEditQuestionGroup
+        lines: 123-904
+        claim_type: schema
+        claim: The 'Question type' selector includes SurveyQuestionType.Open for open-text questions.
+        quote: 'value: SurveyQuestionType.Open,'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1632e210fecfbf3fc344e085d420acd4
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1632e210fecfbf3fc344e085d420acd4
+      - code: SV-UI-F-0244
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEditQuestionRow.tsx
+        symbol: SurveyEditQuestionGroup
+        lines: 123-904
+        claim_type: schema
+        claim: The 'Question type' selector includes SurveyQuestionType.Link labeled 'Link/Notification'.
+        quote: 'value: SurveyQuestionType.Link,'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1632e210fecfbf3fc344e085d420acd4
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1632e210fecfbf3fc344e085d420acd4
+      - code: SV-UI-F-0245
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEditQuestionRow.tsx
+        symbol: SurveyEditQuestionGroup
+        lines: 123-904
+        claim_type: schema
+        claim: The 'Question type' selector includes SurveyQuestionType.Rating labeled 'Rating'.
+        quote: 'value: SurveyQuestionType.Rating,'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1632e210fecfbf3fc344e085d420acd4
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1632e210fecfbf3fc344e085d420acd4
+      - code: SV-UI-F-0246
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEditQuestionRow.tsx
+        symbol: SurveyEditQuestionGroup
+        lines: 123-904
+        claim_type: schema
+        claim: The 'Question type' selector includes SurveyQuestionType.SingleChoice labeled 'Single choice select'.
+        quote: 'value: SurveyQuestionType.SingleChoice,'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1632e210fecfbf3fc344e085d420acd4
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1632e210fecfbf3fc344e085d420acd4
+      - code: SV-UI-F-0247
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEditQuestionRow.tsx
+        symbol: SurveyEditQuestionGroup
+        lines: 123-904
+        claim_type: schema
+        claim: The 'Question type' selector includes SurveyQuestionType.MultipleChoice labeled 'Multiple choice select'.
+        quote: 'value: SurveyQuestionType.MultipleChoice,'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1632e210fecfbf3fc344e085d420acd4
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1632e210fecfbf3fc344e085d420acd4
+      - code: SV-UI-F-0289
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEventTrigger.tsx
+        symbol: SUPPORTED_OPERATORS
+        lines: 27-36
+        claim_type: schema
+        claim: >-
+          Survey event property filters support 8 operators: exact, is_not, icontains, not_icontains, regex, not_regex,
+          gt, and lt.
+        quote: 'export const SUPPORTED_OPERATORS: PropertyOperator[] = ['
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-9a1b20a2c904d6134264282e9fead8b3
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-9a1b20a2c904d6134264282e9fead8b3
+      - code: SV-UI-F-0290
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEventTrigger.tsx
+        symbol: convertArrayToPropertyFilters
+        lines: 53-70
+        claim_type: schema
+        claim: >-
+          Survey event property filter values stored in conditions.events[].propertyFilters or
+          conditions.cancelEvents[].propertyFilters are coerced to string arrays, and removing all filters clears
+          propertyFilters to undefined.
+        quote: 'values: Array.isArray(filter.value) ? filter.value.map(String) : [String(filter.value)],'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-36c5b5d7a090bac7eda858564d4c2703
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-36c5b5d7a090bac7eda858564d4c2703
+      - code: SV-UI-F-0293
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEventTrigger.tsx
+        symbol: SurveyEventSelector
+        lines: 102-251
+        claim_type: control
+        claim: >-
+          When repeated activation is enabled and available, the survey event trigger editor renders the checkbox "Show
+          every time these events fire (otherwise: once per user)" bound to conditions.events.repeatedActivation.
+        quote: 'label="Show every time these events fire (otherwise: once per user)"'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-901767bdc243a54464da5b6992f6d589
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-901767bdc243a54464da5b6992f6d589
+      - code: SV-UI-F-0522
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyViewRedesign/SurveyViewRedesign.tsx
+        symbol: SurveyViewRedesign
+        lines: 90-471
+        claim_type: control
+        claim: >-
+          Renders the 'Edit' button in the survey header (data-attr 'edit-survey', gated by Editor access), linking to
+          the survey wizard route when guided editor is active.
+        quote: 'render: <LinkPrimitive to={urls.surveyWizard(survey.id)} />,'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b14febd2abb71eec7d5e630608ad0d47
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b14febd2abb71eec7d5e630608ad0d47
+      - code: SV-UI-F-0570
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/branching-flow/SurveyBranchingFlowModal.tsx
+        symbol: SurveyBranchingFlowModal
+        lines: 14-22
+        claim_type: fact
+        claim: >-
+          Renders a "Survey flow" modal (90vw wide, 70vh content area) displaying the SurveyBranchingFlow diagram for
+          the provided survey when isOpen is true, and invokes onClose when dismissed.
+        quote: <LemonModal title="Survey flow" isOpen={isOpen} onClose={onClose} width="90vw">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a8ad9ea7e9401b9383ab124266787c1
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a8ad9ea7e9401b9383ab124266787c1
+      - code: SV-UI-F-0577
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/branching-flow/utils/surveyToGraph.ts
+        symbol: getDestinationNodeId
+        lines: 27-52
+        claim_type: schema
+        claim: >-
+          Setting question.branching.type to SurveyQuestionBranchingType.End connects the question directly to the
+          terminal 'end' node in the survey branching flow.
+        quote: 'case SurveyQuestionBranchingType.End:'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-cc01daadc3db44b6d4d1ef4154ecabe5
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-cc01daadc3db44b6d4d1ef4154ecabe5
+      - code: SV-UI-F-0578
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/branching-flow/utils/surveyToGraph.ts
+        symbol: getDestinationNodeId
+        lines: 27-52
+        claim_type: schema
+        claim: >-
+          Setting question.branching.type to SurveyQuestionBranchingType.SpecificQuestion connects the question to the
+          target question identified by branching.index.
+        quote: 'case SurveyQuestionBranchingType.SpecificQuestion:'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-cc01daadc3db44b6d4d1ef4154ecabe5
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-cc01daadc3db44b6d4d1ef4154ecabe5
+      - code: SV-UI-F-0579
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/branching-flow/utils/surveyToGraph.ts
+        symbol: getDestinationNodeId
+        lines: 27-52
+        claim_type: schema
+        claim: >-
+          When question.branching.type is SurveyQuestionBranchingType.ResponseBased, the question-level destination is
+          empty because routing is defined per response value.
+        quote: 'case SurveyQuestionBranchingType.ResponseBased:'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-cc01daadc3db44b6d4d1ef4154ecabe5
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-cc01daadc3db44b6d4d1ef4154ecabe5
+      - code: SV-UI-F-0754
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/hosted-canvas/HostedSurveySettingsPanel.tsx
+        symbol: HostedSurveySettingsPanel
+        lines: 66-263
+        claim_type: control
+        claim: When a question page is selected, an "Optional" checkbox toggles questions[activePageIndex].optional.
+        quote: label="Optional"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-a0fa98f516e0cf88e591e1c33e57a225
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-a0fa98f516e0cf88e591e1c33e57a225
+      - code: SV-UI-F-0761
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/hosted-canvas/HostedSurveySettingsPanel.tsx
+        symbol: HostedSurveySettingsPanel
+        lines: 66-263
+        claim_type: control
+        claim: >-
+          When canQuestionSkipSubmitButton(question) is true (rating or single-choice questions without an open-ended
+          option), an "Automatically submit on selection" checkbox toggles questions[activePageIndex].skipSubmitButton,
+          noting it requires posthog-js >= 1.244.0.
+        quote: label="Automatically submit on selection"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-a0fa98f516e0cf88e591e1c33e57a225
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-a0fa98f516e0cf88e591e1c33e57a225
+      - code: SV-UI-F-0814
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/survey-appearance/QuillSurveyAppearanceModal.tsx
+        symbol: QuillSurveyAppearanceModal
+        lines: 14-93
+        claim_type: control
+        claim: >-
+          Renders a 'Full-screen survey editor' outline button that opens the 'Customize Survey Appearance' full-screen
+          modal on click and is disabled with disabledReason when editing is restricted.
+        quote: <Button variant="outline" className="w-full" onClick={onOpen} disabledReason={disabledReason}>
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3a6d86a01d9460df392a1856773c551b
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3a6d86a01d9460df392a1856773c551b
+      - code: SV-UI-F-0824
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/survey-appearance/SurveyAppearanceModal.tsx
+        symbol: SurveyAppearanceModal
+        lines: 144-242
+        claim_type: control
+        claim: >-
+          SurveyAppearanceModal renders a 'Full-screen survey editor' trigger button that can be disabled with
+          disabledReason and opens the appearance modal on click.
+        quote: disabledReason={disabledReason || undefined}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-dfa9f89641700e55229d35d41fd3e9f9
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-dfa9f89641700e55229d35d41fd3e9f9
+      - code: SV-UI-F-0910
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyLogic.tsx
+        symbol: surveyLogic
+        lines: 1487-4198
+        claim_type: error
+        claim: >-
+          When updating a survey fails with an approval-required error, shows the approval-required toast with
+          change_request_id and code and reloads the survey.
+        quote: if (isApprovalRequiredError(errorObject)) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d6628e8cb77e261b0acf9fe1a6a568eb
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d6628e8cb77e261b0acf9fe1a6a568eb
+      - code: SV-UI-F-0912
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyLogic.tsx
+        symbol: surveyLogic
+        lines: 1487-4198
+        claim_type: error
+        claim: >-
+          Submitting a survey whose branching rules contain a cycle (`hasCycle`) aborts submission, shows an error toast
+          `'Your survey contains an endless cycle. Please revisit your branching rules.'`, and captures a `'survey cycle
+          detected'` event with `name`, `id`, `start_date`, and `end_date`.
+        quote: posthog.capture('survey cycle detected', {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d6628e8cb77e261b0acf9fe1a6a568eb
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d6628e8cb77e261b0acf9fe1a6a568eb
+      - code: SV-UI-F-0913
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyLogic.tsx
+        symbol: surveyLogic
+        lines: 1487-4198
+        claim_type: branch
+        claim: Navigating to a survey URL with a truthy `edit` query parameter enables survey editing mode.
+        quote: if (searchParams.edit) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d6628e8cb77e261b0acf9fe1a6a568eb
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d6628e8cb77e261b0acf9fe1a6a568eb
+      - code: SV-UI-F-0997
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveysLogic.tsx
+        symbol: surveysLogic
+        lines: 447-850
+        claim_type: storage
+        claim: >-
+          Updating a survey calls api.surveys.update(id, updatePayload), updates the survey in list and search results,
+          shows a 'Survey updated' toast, reloads currentTeam, and records a ProductKey.SURVEYS product intent when
+          intentContext is provided.
+        quote: const updatedSurvey = await api.surveys.update(id, { ...updatePayload })
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7c5a9b44231bbb25e0a39f79de04bb81
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7c5a9b44231bbb25e0a39f79de04bb81
+      - code: SV-UI-F-1041
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/wizard/SurveyWizard.tsx
+        symbol: SurveyWizard
+        lines: 72-558
+        claim_type: control
+        claim: >-
+          Clicking 'Full editor' (or switching from the Where step) persists 'full' as the preferred survey editor and
+          navigates to /surveys/{id}?edit=true when editing or /surveys/{id}#fromTemplate=true when creating.
+        quote: 'const target = isEditing ? `${urls.survey(id)}?edit=true` : `${urls.survey(id)}#fromTemplate=true`'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-757c0ae65d7ade50bdcb90bc0bd3989c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-757c0ae65d7ade50bdcb90bc0bd3989c
+      - code: SV-UI-F-1088
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/wizard/surveyWizardLogic.ts
+        symbol: surveyWizardLogic
+        lines: 194-610
+        claim_type: port
+        claim: >-
+          Updating an existing survey from the wizard sends the current survey state to `PATCH
+          /api/projects/{}/surveys/{}/`.
+        quote: const updatedSurvey = await api.surveys.update(props.id, values.survey)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-00bb667c163ffe3d7bbfc0744c4e2cd4
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-00bb667c163ffe3d7bbfc0744c4e2cd4
+      - code: SV-API-F-0098
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: CONDITION_FIELDS_NOT_APPLICABLE_TO_EXTERNAL_SURVEYS
+        lines: 439-447
+        claim_type: schema
+        claim: >-
+          External surveys exclude the condition fields url, urlMatchType, selector, seenSurveyWaitPeriodInDays,
+          linkedFlagVariant, deviceTypes, and deviceTypesMatchType.
+        quote: CONDITION_FIELDS_NOT_APPLICABLE_TO_EXTERNAL_SURVEYS = [
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-27b4a451fbe6408e88357016af11d026
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-27b4a451fbe6408e88357016af11d026
+      - code: SV-API-F-0101
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveyBaseQuestionSchemaSerializer
+        lines: 603-633
+        claim_type: schema
+        claim: >-
+          Every survey question requires type ("open", "link", "rating", "single_choice", or "multiple_choice") and
+          question, and accepts optional id (UUID; omit on create for server generation, or resend on edit so
+          $survey_response_<id> stays attached), description, descriptionContentType ("text" or "html"), optional,
+          buttonText, and translations (keyed by language code; must be resent on edit or lost).
+        quote: choices=["open", "link", "rating", "single_choice", "multiple_choice"],
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-71ddc3e801c6702ad0553ef02d4c3c74
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-71ddc3e801c6702ad0553ef02d4c3c74
+      - code: SV-API-F-0102
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveyLinkQuestionSchemaSerializer
+        lines: 647-650
+        claim_type: schema
+        claim: >-
+          Link questions (type: "link") extend the base question schema with required link (HTTPS or mailto URL) and
+          optional nullable branching.
+        quote: link = serializers.CharField(required=True, help_text="HTTPS or mailto URL for link questions.")
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-8539a32fbb2bcd46ea3e3f158d2c4096
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-8539a32fbb2bcd46ea3e3f158d2c4096
+      - code: SV-API-F-0103
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySingleChoiceQuestionSchemaSerializer
+        lines: 682-699
+        claim_type: schema
+        claim: >-
+          Single-choice questions (type: "single_choice") extend the base question schema with required choices (0-based
+          indices used for branching), optional shuffleOptions, optional hasOpenChoice (final option is open-text), and
+          optional nullable branching.
+        quote: type = serializers.ChoiceField(choices=["single_choice"], required=True)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-eba9f6a8d7b366919e133916f3224540
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-eba9f6a8d7b366919e133916f3224540
+      - code: SV-API-F-0104
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySingleChoiceQuestionSchemaSerializer
+        lines: 682-699
+        claim_type: limit
+        claim: Single-choice questions require choices to contain between 2 and 20 items.
+        quote: max_length=20,
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-eba9f6a8d7b366919e133916f3224540
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-eba9f6a8d7b366919e133916f3224540
+      - code: SV-API-F-0105
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveyMultipleChoiceQuestionSchemaSerializer
+        lines: 702-718
+        claim_type: schema
+        claim: >-
+          Multiple-choice questions (type: "multiple_choice") extend the base question schema with required choices (no
+          branching supported), optional shuffleOptions, and optional hasOpenChoice (final option is open-text).
+        quote: type = serializers.ChoiceField(choices=["multiple_choice"], required=True)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b12669f4e0800e8e7aaaea0d26ddd258
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b12669f4e0800e8e7aaaea0d26ddd258
+      - code: SV-API-F-0106
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveyMultipleChoiceQuestionSchemaSerializer
+        lines: 702-718
+        claim_type: limit
+        claim: Multiple-choice questions require choices to contain between 2 and 20 items.
+        quote: max_length=20,
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b12669f4e0800e8e7aaaea0d26ddd258
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b12669f4e0800e8e7aaaea0d26ddd258
+      - code: SV-API-F-0108
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveyAppearanceSchemaSerializer
+        lines: 789-884
+        claim_type: schema
+        claim: >-
+          Survey appearance schema accepts optional styling and branding fields: backgroundColor, submitButtonColor,
+          textColor, submitButtonText, submitButtonTextColor, descriptionTextColor, ratingButtonColor,
+          ratingButtonActiveColor, ratingButtonHoverColor, textSubtleColor, inputBackground, inputTextColor,
+          borderColor, placeholder, whiteLabel, autoDisappear, shuffleQuestions, fontFamily, maxWidth, zIndex,
+          disabledButtonOpacity, boxPadding, boxShadow, and borderRadius.
+        quote: 'class SurveyAppearanceSchemaSerializer(serializers.Serializer):'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-79c3e99d27b7540d1632c8a4ca86e5f0
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-79c3e99d27b7540d1632c8a4ca86e5f0
+      - code: SV-API-F-0110
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveyAppearanceSchemaSerializer
+        lines: 789-884
+        claim_type: schema
+        claim: >-
+          Survey thank-you screen appearance accepts optional displayThankYouMessage (boolean), thankYouMessageHeader
+          (string), thankYouMessageDescription (string), thankYouMessageDescriptionContentType ('html' or 'text'), and
+          thankYouMessageCloseButtonText (string).
+        quote: thankYouMessageDescriptionContentType = serializers.ChoiceField(
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-79c3e99d27b7540d1632c8a4ca86e5f0
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-79c3e99d27b7540d1632c8a4ca86e5f0
+      - code: SV-API-F-0111
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveyAppearanceSchemaSerializer
+        lines: 789-884
+        claim_type: schema
+        claim: >-
+          Survey intro screen appearance accepts optional displayIntroScreen (boolean; only shown when introScreenHeader
+          or introScreenDescription is set), introScreenHeader (string), introScreenDescription (string),
+          introScreenDescriptionContentType (DescriptionContentType choices), and introScreenButtonText (string).
+        quote: >-
+          help_text="Whether to show an intro screen before the first question. The intro screen shows only when
+          introScreenHeader or introScreenDescription is set.",
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-79c3e99d27b7540d1632c8a4ca86e5f0
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-79c3e99d27b7540d1632c8a4ca86e5f0
+      - code: SV-API-F-0113
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveyAppearanceSchemaSerializer
+        lines: 789-884
+        claim_type: schema
+        claim: >-
+          appearance.surveyPopupDelaySeconds accepts an optional nullable integer of seconds to wait before showing a
+          popover survey; null shows it without a delay.
+        quote: help_text="Seconds to wait before a popover survey appears. Null shows it without a delay.",
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-79c3e99d27b7540d1632c8a4ca86e5f0
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-79c3e99d27b7540d1632c8a4ca86e5f0
+      - code: SV-API-F-0117
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveyEventsConditionSchemaSerializer
+        lines: 899-908
+        claim_type: schema
+        claim: >-
+          Survey conditions.events accepts optional repeatedActivation (boolean: show every time an event triggers vs
+          once) and values (array of { name } event objects).
+        quote: 'class SurveyEventsConditionSchemaSerializer(serializers.Serializer):'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6ec2665e9443cf3d70d10b78fafd156b
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6ec2665e9443cf3d70d10b78fafd156b
+      - code: SV-API-F-0118
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveyConditionsSchemaSerializer
+        lines: 911-939
+        claim_type: schema
+        claim: >-
+          Survey conditions schema accepts optional url (blankable string), selector (blankable string),
+          seenSurveyWaitPeriodInDays (integer), urlMatchType (SURVEY_MATCH_TYPE_CHOICES), events ({ repeatedActivation,
+          values }), deviceTypes (list of 'Desktop'|'Mobile'|'Tablet'), deviceTypesMatchType
+          (SURVEY_MATCH_TYPE_CHOICES), and linkedFlagVariant (blankable string).
+        quote: 'class SurveyConditionsSchemaSerializer(serializers.Serializer):'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-cbf202d3998fc1ff9b49baf1db2ef04b
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-cbf202d3998fc1ff9b49baf1db2ef04b
+      - code: SV-API-F-0119
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveyConditionsSchemaSerializer
+        lines: 911-939
+        claim_type: limit
+        claim: conditions.seenSurveyWaitPeriodInDays enforces a minimum value of 0.
+        quote: min_value=0,
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-cbf202d3998fc1ff9b49baf1db2ef04b
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-cbf202d3998fc1ff9b49baf1db2ef04b
+      - code: SV-API-F-0145
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializer.get_feature_flag_keys
+        lines: 1113-1130
+        claim_type: schema
+        claim: >-
+          Survey `feature_flag_keys` returns a list of 4 `{key, value}` objects for `linked_flag_key`,
+          `targeting_flag_key`, `internal_targeting_flag_key`, and `internal_response_sampling_flag_key` (with `value`
+          set to the flag's key or `null`).
+        quote: '{"key": "linked_flag_key", "value": survey.linked_flag.key if survey.linked_flag else None},'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ec2ae607035438a3f22b92b87e4b8d1b
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ec2ae607035438a3f22b92b87e4b8d1b
+      - code: SV-API-F-0146
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializer.Meta.fields
+        lines: 1134-1173
+        claim_type: schema
+        claim: >-
+          Survey API responses expose: `id`, `name`, `description`, `type`, `schedule`, `linked_flag`, `linked_flag_id`,
+          `linked_insight_id`, `targeting_flag`, `internal_targeting_flag`, `questions`, `conditions`, `appearance`,
+          `created_at`, `created_by`, `start_date`, `end_date`, `archived`, `responses_limit`, `feature_flag_keys`,
+          `iteration_count`, `iteration_frequency_days`, `repeat_until_stopped`, `iteration_start_dates`,
+          `current_iteration`, `current_iteration_start_date`, `response_sampling_start_date`,
+          `response_sampling_interval_type`, `response_sampling_interval`, `response_sampling_limit`,
+          `response_sampling_daily_limits`, `enable_partial_responses`, `enable_iframe_embedding`, `base_language`,
+          `translations`, `user_access_level`, `form_content`, and `search_match_type`.
+        quote: '"responses_limit",'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-cb9f83c72617818849b9ec38af626a31
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-cb9f83c72617818849b9ec38af626a31
+      - code: SV-API-F-0152
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly
+        lines: 1214-2418
+        claim_type: schema
+        claim: >-
+          Survey create/update requests accept write-only fields `linked_flag_id`, `linked_insight_id`,
+          `targeting_flag_id`, `targeting_flag_filters`, `remove_targeting_flag`, and `_create_in_folder`, while `id`,
+          `linked_flag`, `targeting_flag`, `internal_targeting_flag`, `created_by`, and `created_at` are read-only.
+        quote: targeting_flag_filters = serializers.JSONField(required=False, write_only=True, allow_null=True)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-08fd7fad7d7fcf1c2b34ae5d85f8e768
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-08fd7fad7d7fcf1c2b34ae5d85f8e768
+      - code: SV-API-F-0154
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly
+        lines: 1214-2418
+        claim_type: limit
+        claim: >-
+          On survey create/update, `base_language` is an optional blank-allowed BCP-47 string with max length 20
+          (defaulting to `'en'`) that cannot also appear as a key in `translations`.
+        quote: base_language = serializers.CharField(
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-08fd7fad7d7fcf1c2b34ae5d85f8e768
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-08fd7fad7d7fcf1c2b34ae5d85f8e768
+      - code: SV-API-F-0156
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly
+        lines: 1214-2418
+        claim_type: error
+        claim: >-
+          If `schedule` is non-null and not one of `"once"`, `"recurring"`, or `"always"`, survey create/update fails
+          validation with `"Schedule must be one of: once, recurring, always"`.
+        quote: 'raise serializers.ValidationError("Schedule must be one of: once, recurring, always")'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-08fd7fad7d7fcf1c2b34ae5d85f8e768
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-08fd7fad7d7fcf1c2b34ae5d85f8e768
+      - code: SV-API-F-0165
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly.Meta.fields
+        lines: 1286-1326
+        claim_type: schema
+        claim: >-
+          Exposes the survey create/update API fields: id, name, description, type, schedule, linked_flag,
+          linked_flag_id, linked_insight_id, targeting_flag_id, targeting_flag, internal_targeting_flag,
+          targeting_flag_filters, remove_targeting_flag, questions, conditions, appearance, created_at, created_by,
+          start_date, end_date, archived, responses_limit, iteration_count, iteration_frequency_days,
+          repeat_until_stopped, iteration_start_dates, current_iteration, current_iteration_start_date,
+          response_sampling_start_date, response_sampling_interval_type, response_sampling_interval,
+          response_sampling_limit, response_sampling_daily_limits, enable_partial_responses, enable_iframe_embedding,
+          base_language, translations, _create_in_folder, and form_content.
+        quote: '"response_sampling_interval_type",'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-0fad9c9bd097d2be229fee70e6f904c2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-0fad9c9bd097d2be229fee70e6f904c2
+      - code: SV-API-F-0169
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly.validate_appearance
+        lines: 1337-1370
+        claim_type: error
+        claim: >-
+          Rejects negative appearance.surveyPopupDelaySeconds values with ValidationError 'Survey popup delay seconds
+          must be a positive integer'.
+        quote: 'if survey_popup_delay_seconds and survey_popup_delay_seconds < 0:'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-711e23273ff25cd7f2a29a8f9f351a01
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-711e23273ff25cd7f2a29a8f9f351a01
+      - code: SV-API-F-0170
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly.validate_appearance
+        lines: 1337-1370
+        claim_type: error
+        claim: >-
+          Requires appearance.whiteLabel (when provided) to be a boolean, raising ValidationError 'whiteLabel must be a
+          boolean' otherwise.
+        quote: 'if survey_white_label is not None and not isinstance(survey_white_label, bool):'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-711e23273ff25cd7f2a29a8f9f351a01
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-711e23273ff25cd7f2a29a8f9f351a01
+      - code: SV-API-F-0171
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly.validate_appearance
+        lines: 1337-1370
+        claim_type: guard
+        claim: >-
+          Requires the organization to have AvailableFeature.WHITE_LABELLING enabled when appearance.whiteLabel is true,
+          otherwise raising an Enterprise upgrade ValidationError.
+        quote: 'if survey_white_label and not use_survey_white_labelling:'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-711e23273ff25cd7f2a29a8f9f351a01
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-711e23273ff25cd7f2a29a8f9f351a01
+      - code: SV-API-F-0206
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly.validate_questions
+        lines: 1637-1782
+        claim_type: error
+        claim: Omitting or passing an empty questions[].question raises a validation error ("Question text is required").
+        quote: raise serializers.ValidationError("Question text is required")
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6e228017a5e11412f992306492a79734
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6e228017a5e11412f992306492a79734
+      - code: SV-API-F-0229
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly.validate
+        lines: 1789-2002
+        claim_type: input
+        claim: >-
+          When `linked_flag_id` is provided in a survey create or update payload, looks up the `FeatureFlag` in the team
+          and rejects with validation error `"Feature Flag with this ID does not exist"` if no matching flag exists.
+        quote: linked_flag = FeatureFlag.objects.get(pk=linked_flag_id, team_id=self.context["team_id"])
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-33f0bb49797bfe56a8bd3f8e08020967
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-33f0bb49797bfe56a8bd3f8e08020967
+      - code: SV-API-F-0230
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly.validate
+        lines: 1789-2002
+        claim_type: input
+        claim: >-
+          When `targeting_flag_id` is provided in a survey create or update payload, looks up the `FeatureFlag` in the
+          team and rejects with validation error `"Targeting Feature Flag with this ID does not exist"` if no matching
+          flag exists.
+        quote: targeting_flag = FeatureFlag.objects.get(pk=targeting_flag_id, team_id=self.context["team_id"])
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-33f0bb49797bfe56a8bd3f8e08020967
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-33f0bb49797bfe56a8bd3f8e08020967
+      - code: SV-API-F-0237
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly.validate
+        lines: 1789-2002
+        claim_type: error
+        claim: >-
+          On survey creation, rejects requests that set `conditions.linkedFlagVariant` without `linked_flag_id` with
+          validation error `"linkedFlagVariant can only be used when a linked_flag_id is specified"`.
+        quote: '"linkedFlagVariant can only be used when a linked_flag_id is specified"'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-33f0bb49797bfe56a8bd3f8e08020967
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-33f0bb49797bfe56a8bd3f8e08020967
+      - code: SV-API-F-0239
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly.validate
+        lines: 1789-2002
+        claim_type: input
+        claim: >-
+          On `POST` survey creation, enforces project-wide uniqueness of `name` across existing surveys in `project_id`,
+          rejecting duplicates with error code `"unique"` and a suggested free name hint.
+        quote: and Survey.objects.filter(name=data.get("name"), team__project_id=self.context["project_id"]).exists()
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-33f0bb49797bfe56a8bd3f8e08020967
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-33f0bb49797bfe56a8bd3f8e08020967
+      - code: SV-API-F-0241
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly.validate
+        lines: 1789-2002
+        claim_type: error
+        claim: >-
+          Rejects `targeting_flag_filters` with error code `"invalid"` and message `"Invalid operation: User targeting
+          rolls out to everyone. If you want to roll out to everyone, delete this targeting"` if any group in
+          `targeting_flag_filters.groups` has `rollout_percentage` equal to `100` or `None` and an empty `properties`
+          list.
+        quote: >-
+          "Invalid operation: User targeting rolls out to everyone. If you want to roll out to everyone, delete this
+          targeting"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-33f0bb49797bfe56a8bd3f8e08020967
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-33f0bb49797bfe56a8bd3f8e08020967
+      - code: SV-API-F-0245
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly.validate
+        lines: 1789-2002
+        claim_type: error
+        claim: >-
+          When effective `appearance.shuffleQuestions` is `True` (merging incoming `appearance` over existing survey
+          `appearance`, defaulting to `False`) and any effective question has a non-null `branching` config, rejects
+          with `"Question shuffling and question branching cannot be used together. Please disable one of these
+          features."`.
+        quote: '"Question shuffling and question branching cannot be used together. "'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-33f0bb49797bfe56a8bd3f8e08020967
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-33f0bb49797bfe56a8bd3f8e08020967
+      - code: SV-API-F-0247
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly.validate
+        lines: 1789-2002
+        claim_type: error
+        claim: >-
+          When `type` is `Survey.SurveyType.EXTERNAL_SURVEY`, rejects non-null `conditions` keys in
+          `CONDITION_FIELDS_NOT_APPLICABLE_TO_EXTERNAL_SURVEYS` and non-empty `conditions.actions.values` or
+          `conditions.events.values` under field `conditions` with `"The following condition fields are not allowed for
+          external surveys: ..."`.
+        quote: 'f"The following condition fields are not allowed for external surveys: {'', ''.join(condition_errors)}"'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-33f0bb49797bfe56a8bd3f8e08020967
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-33f0bb49797bfe56a8bd3f8e08020967
+      - code: SV-API-F-0248
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly.validate
+        lines: 1789-2002
+        claim_type: error
+        claim: >-
+          When `type` is `Survey.SurveyType.EXTERNAL_SURVEY`, rejects non-null `appearance.surveyPopupDelaySeconds` with
+          validation error on `appearance`: `"surveyPopupDelaySeconds is not allowed for external surveys"`.
+        quote: errors["appearance"] = "surveyPopupDelaySeconds is not allowed for external surveys"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-33f0bb49797bfe56a8bd3f8e08020967
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-33f0bb49797bfe56a8bd3f8e08020967
+      - code: SV-API-F-0254
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly.create
+        lines: 2057-2117
+        claim_type: guard
+        claim: Requires `survey:write` feature flag write scope when `targeting_flag_id` is supplied on survey creation.
+        quote: 'if validated_data.get("targeting_flag_id"):'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-e23744094a93c99368ff00bee1ad0bad
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-e23744094a93c99368ff00bee1ad0bad
+      - code: SV-API-F-0255
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly.create
+        lines: 2057-2117
+        claim_type: guard
+        claim: >-
+          When `targeting_flag_filters` is supplied on survey creation, enforces `survey:write` feature flag write
+          scope, creates a targeting feature flag from those filters, and sets `targeting_flag_id` to the new flag's ID.
+        quote: 'if validated_data.get("targeting_flag_filters"):'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-e23744094a93c99368ff00bee1ad0bad
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-e23744094a93c99368ff00bee1ad0bad
+      - code: SV-API-F-0273
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly._add_internal_response_sampling_filters
+        lines: 2294-2313
+        claim_type: storage
+        claim: >-
+          Creates a `-sampling` internal targeting flag with 100% rollout (`variant: ""`, `rollout_percentage: 100`,
+          `properties: []`), active if `start_date` is set, and saves it on the `Survey`.
+        quote: instance.internal_response_sampling_flag = self._create_or_update_targeting_flag(
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-5fc489a76b8f4e01214161e20ec61789
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-5fc489a76b8f4e01214161e20ec61789
+      - code: SV-API-F-0275
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly._add_user_survey_interacted_filters
+        lines: 2338-2371
+        claim_type: storage
+        claim: >-
+          When `internal_targeting_flag` already exists, merges `build_internal_targeting_groups(survey_key,
+          instance.conditions)` into its filters, updates its `active` state, and saves the `-custom` flag and `Survey`.
+        quote: 'if instance.internal_targeting_flag:'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6139315abc47d06c66bf3b323a182121
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6139315abc47d06c66bf3b323a182121
+      - code: SV-API-F-0276
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly._add_user_survey_interacted_filters
+        lines: 2338-2371
+        claim_type: storage
+        claim: >-
+          When `internal_targeting_flag` does not exist, creates a new `-custom` internal targeting flag with
+          `build_internal_targeting_groups(survey_key, instance.conditions)` and saves `internal_targeting_flag_id` on
+          the `Survey`.
+        quote: new_flag = self._create_or_update_targeting_flag(
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6139315abc47d06c66bf3b323a182121
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6139315abc47d06c66bf3b323a182121
+      - code: SV-API-F-0277
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnly._create_or_update_targeting_flag
+        lines: 2373-2418
+        claim_type: branch
+        claim: >-
+          When updating a survey with an existing targeting flag, patches that flag's filters; otherwise creates a new
+          feature flag with key `<SURVEY_TARGETING_FLAG_PREFIX><10-char-hex><flag_name_suffix>` and `creation_context:
+          "surveys"`.
+        quote: 'if existing_flag:'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-5f667aa47136b3eaa67fe2351390329b
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-5f667aa47136b3eaa67fe2351390329b
+      - code: SV-API-F-0279
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnlySchema
+        lines: 2421-2521
+        claim_type: schema
+        claim: >-
+          Survey create/update request accepts optional nullable write-only `linked_flag_id` (integer) to link a feature
+          flag.
+        quote: linked_flag_id = serializers.IntegerField(
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b44059703e9b1543c613308980e89c4c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b44059703e9b1543c613308980e89c4c
+      - code: SV-API-F-0280
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnlySchema
+        lines: 2421-2521
+        claim_type: schema
+        claim: >-
+          Survey create/update request accepts optional write-only `targeting_flag_id` (integer) to attach an existing
+          targeting feature flag.
+        quote: targeting_flag_id = serializers.IntegerField(
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b44059703e9b1543c613308980e89c4c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b44059703e9b1543c613308980e89c4c
+      - code: SV-API-F-0281
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnlySchema
+        lines: 2421-2521
+        claim_type: schema
+        claim: >-
+          Survey create/update request accepts optional nullable write-only `targeting_flag_filters` object (`{groups:
+          [{properties, rollout_percentage}]}`) to target users by properties.
+        quote: 'targeting_flag_filters = FeatureFlagFiltersSchemaSerializer(  # type: ignore[assignment]'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b44059703e9b1543c613308980e89c4c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b44059703e9b1543c613308980e89c4c
+      - code: SV-API-F-0283
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnlySchema
+        lines: 2421-2521
+        claim_type: schema
+        claim: >-
+          Survey create/update request accepts optional nullable `questions` (list of question objects), `appearance`
+          object, and `conditions` object.
+        quote: questions = SurveyQuestionsSchemaField(
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b44059703e9b1543c613308980e89c4c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b44059703e9b1543c613308980e89c4c
+      - code: SV-API-F-0284
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnlySchema
+        lines: 2421-2521
+        claim_type: schema
+        claim: >-
+          Survey create/update request accepts optional nullable `schedule` enum (`'once'` default, `'recurring'`, or
+          `'always'`).
+        quote: 'schedule = serializers.ChoiceField(  # type: ignore[assignment]'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b44059703e9b1543c613308980e89c4c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b44059703e9b1543c613308980e89c4c
+      - code: SV-API-F-0285
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnlySchema
+        lines: 2421-2521
+        claim_type: limit
+        claim: >-
+          Survey create/update request accepts optional nullable integer `responses_limit` specifying the maximum number
+          of responses before automatically stopping the survey.
+        quote: responses_limit = serializers.IntegerField(
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b44059703e9b1543c613308980e89c4c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b44059703e9b1543c613308980e89c4c
+      - code: SV-API-F-0288
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveySerializerCreateUpdateOnlySchema
+        lines: 2421-2521
+        claim_type: schema
+        claim: >-
+          Survey create/update request accepts optional nullable boolean `enable_partial_responses`; when `true`,
+          responses are stored after at least one question is answered rather than requiring all questions.
+        quote: enable_partial_responses = serializers.BooleanField(
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b44059703e9b1543c613308980e89c4c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b44059703e9b1543c613308980e89c4c
+      - code: SV-API-F-0295
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveyViewSet
+        lines: 2561-3820
+        claim_type: guard
+        claim: >-
+          Survey API endpoints enforce project/org scoping, approval handling, and access control on `scope_object =
+          "survey"`.
+        quote: scope_object = "survey"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6ef5fb9937e18588f1eb2c8797aefbe3
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6ef5fb9937e18588f1eb2c8797aefbe3
+      - code: SV-API-F-0306
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveyViewSet.launch
+        lines: 2662-2712
+        claim_type: port
+        claim: >-
+          POST /api/projects/{project_id}/surveys/{id}/launch/ requires survey:write scope and returns 200 with the
+          serialized Survey.
+        quote: '@action(methods=["POST"], detail=True, required_scopes=["survey:write"])'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ea43c5453d8564b9c79b2c00343698ba
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ea43c5453d8564b9c79b2c00343698ba
+      - code: SV-API-F-0310
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveyViewSet.launch
+        lines: 2662-2712
+        claim_type: storage
+        claim: >-
+          Launching a survey sets start_date to the current UTC timestamp, persists it, logs a 'launched' activity
+          entry, and returns the updated Survey.
+        quote: survey.save(update_fields=["start_date"])
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ea43c5453d8564b9c79b2c00343698ba
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ea43c5453d8564b9c79b2c00343698ba
+      - code: SV-FLT-F-0022
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/posthog_display_survey.dart
+        symbol: PostHogDisplaySurvey.fromDict
+        lines: 18-156
+        claim_type: schema
+        claim: >-
+          When dict['appearance'] is non-null, fromDict constructs PostHogDisplaySurveyAppearance with optional
+          color/text/font fields (fontFamily, backgroundColor, borderColor, submitButtonColor, submitButtonText,
+          submitButtonTextColor, textColor, descriptionTextColor, ratingButtonColor, ratingButtonActiveColor,
+          inputBackground, inputTextColor, placeholder), thank-you fields (thankYouMessageHeader,
+          thankYouMessageDescription, thankYouMessageCloseButtonText), and intro-screen fields (introScreenHeader,
+          introScreenDescription, introScreenButtonText).
+        quote: if (dict['appearance'] != null) {
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-2b95068547631299b33a1c8c9bb0f3bd
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-2b95068547631299b33a1c8c9bb0f3bd
+      - code: SV-FLT-F-0027
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/posthog_display_survey_appearance.dart
+        symbol: PostHogDisplaySurveyAppearance
+        lines: 5-63
+        claim_type: schema
+        claim: PostHogDisplaySurveyAppearance is an immutable public Dart model representing survey appearance configuration.
+        quote: class PostHogDisplaySurveyAppearance {
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3cd6d6190f3acc3b9f23f677aa02d917
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3cd6d6190f3acc3b9f23f677aa02d917
+      - code: SV-FLT-F-0028
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/posthog_display_survey_appearance.dart
+        symbol: PostHogDisplaySurveyAppearance
+        lines: 5-63
+        claim_type: schema
+        claim: Exposes optional String? fontFamily field for customizing survey typography.
+        quote: final String? fontFamily;
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3cd6d6190f3acc3b9f23f677aa02d917
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3cd6d6190f3acc3b9f23f677aa02d917
+      - code: SV-FLT-F-0029
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/posthog_display_survey_appearance.dart
+        symbol: PostHogDisplaySurveyAppearance
+        lines: 5-63
+        claim_type: schema
+        claim: Exposes optional String? backgroundColor field for customizing survey background color.
+        quote: final String? backgroundColor;
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3cd6d6190f3acc3b9f23f677aa02d917
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3cd6d6190f3acc3b9f23f677aa02d917
+      - code: SV-FLT-F-0031
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/posthog_display_survey_appearance.dart
+        symbol: PostHogDisplaySurveyAppearance
+        lines: 5-63
+        claim_type: schema
+        claim: Exposes optional String? submitButtonColor field for customizing the submit button background color.
+        quote: final String? submitButtonColor;
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3cd6d6190f3acc3b9f23f677aa02d917
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3cd6d6190f3acc3b9f23f677aa02d917
+      - code: SV-FLT-F-0036
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/posthog_display_survey_appearance.dart
+        symbol: PostHogDisplaySurveyAppearance
+        lines: 5-63
+        claim_type: schema
+        claim: Exposes optional String? ratingButtonColor field for customizing inactive rating button color.
+        quote: final String? ratingButtonColor;
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3cd6d6190f3acc3b9f23f677aa02d917
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3cd6d6190f3acc3b9f23f677aa02d917
+      - code: SV-FLT-F-0037
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/posthog_display_survey_appearance.dart
+        symbol: PostHogDisplaySurveyAppearance
+        lines: 5-63
+        claim_type: schema
+        claim: Exposes optional String? ratingButtonActiveColor field for customizing selected/active rating button color.
+        quote: final String? ratingButtonActiveColor;
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3cd6d6190f3acc3b9f23f677aa02d917
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3cd6d6190f3acc3b9f23f677aa02d917
+      - code: SV-FLT-F-0040
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/posthog_display_survey_appearance.dart
+        symbol: PostHogDisplaySurveyAppearance
+        lines: 5-63
+        claim_type: schema
+        claim: Exposes optional String? placeholder field for customizing open-text input placeholder text.
+        quote: final String? placeholder;
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3cd6d6190f3acc3b9f23f677aa02d917
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3cd6d6190f3acc3b9f23f677aa02d917
+      - code: SV-FLT-F-0041
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/posthog_display_survey_appearance.dart
+        symbol: PostHogDisplaySurveyAppearance
+        lines: 5-63
+        claim_type: schema
+        claim: Exposes optional double? surveyPopupDelaySeconds field specifying popup delay in seconds.
+        quote: final double? surveyPopupDelaySeconds;
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3cd6d6190f3acc3b9f23f677aa02d917
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3cd6d6190f3acc3b9f23f677aa02d917
+      - code: SV-FLT-F-0052
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/posthog_display_survey_appearance.dart
+        symbol: PostHogDisplaySurveyAppearance.PostHogDisplaySurveyAppearance
+        lines: 7-32
+        claim_type: schema
+        claim: >-
+          Public const constructor PostHogDisplaySurveyAppearance({...}) accepts optional named parameters for all 24
+          appearance fields.
+        quote: const PostHogDisplaySurveyAppearance({
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-01e2cb02999862d047f45d8073a1eff2
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-01e2cb02999862d047f45d8073a1eff2
+      - code: SV-FLT-F-0068
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: surveyQuestionButtonLabel
+        lines: 11-19
+        claim_type: branch
+        claim: surveyQuestionButtonLabel returns buttonText when it is non-null and contains non-whitespace characters.
+        quote: if (buttonText != null && buttonText.trim().isNotEmpty) {
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-c48ac555b5845b92774995e97cdb0b6a
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-c48ac555b5845b92774995e97cdb0b6a
+      - code: SV-FLT-F-0069
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: surveyQuestionButtonLabel
+        lines: 11-19
+        claim_type: branch
+        claim: >-
+          When buttonText is null or whitespace-only, surveyQuestionButtonLabel falls back to fallback if fallback
+          contains non-whitespace characters.
+        quote: if (fallback.trim().isNotEmpty) {
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-c48ac555b5845b92774995e97cdb0b6a
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-c48ac555b5845b92774995e97cdb0b6a
+      - code: SV-FLT-F-0070
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: surveyQuestionButtonLabel
+        lines: 11-19
+        claim_type: default
+        claim: When both buttonText and fallback are null or whitespace-only, surveyQuestionButtonLabel defaults to 'Submit'.
+        quote: return 'Submit';
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-c48ac555b5845b92774995e97cdb0b6a
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-c48ac555b5845b92774995e97cdb0b6a
+      - code: SV-FLT-F-0071
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: surveyFontFamily
+        lines: 25-31
+        claim_type: branch
+        claim: >-
+          surveyFontFamily returns null (falling back to the app default font) when fontFamily is null,
+          empty/whitespace, or 'inherit' (case-insensitive); otherwise it returns the trimmed fontFamily string.
+        quote: if (family == null || family.isEmpty || family.toLowerCase() == 'inherit') {
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-467f28b3dacbaedc39e97e7615993efe
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-467f28b3dacbaedc39e97e7615993efe
+      - code: SV-FLT-F-0072
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: SurveyAppearance.SurveyAppearance
+        lines: 36-64
+        claim_type: schema
+        claim: >-
+          SurveyAppearance exposes appearance configuration fields with default colors and labels: white background,
+          black submit/question/close/choice colors, 'Submit' button text, light grey rating buttons (#EEEEEE) with
+          black active state, #BDBDBD border, and #757575 placeholder text.
+        quote: const SurveyAppearance({
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3aeab3d984d2170d1f1e92acaeb8900e
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-3aeab3d984d2170d1f1e92acaeb8900e
+      - code: SV-FLT-F-0075
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: SurveyAppearance.fromPostHog
+        lines: 98-162
+        claim_type: branch
+        claim: >-
+          SurveyAppearance.fromPostHog sets inputBackgroundColor from appearance.inputBackground if valid, otherwise
+          #F8F8F8 when backgroundColor luminance exceeds 0.95 or backgroundColor itself otherwise.
+        quote: final inputBackgroundColor = _colorFromHex(appearance?.inputBackground) ??
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-6fbd0a8460ba747c520dfe118df9e67b
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-6fbd0a8460ba747c520dfe118df9e67b
+      - code: SV-FLT-F-0076
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: SurveyAppearance.fromPostHog
+        lines: 98-162
+        claim_type: default
+        claim: >-
+          SurveyAppearance.fromPostHog derives primaryTextColor (used for questionTextColor, closeButtonColor,
+          choiceButtonBorderColor, choiceButtonTextColor, and fallback descriptionTextColor) from appearance.textColor
+          or a contrasting black/white color against backgroundColor.
+        quote: final primaryTextColor = _colorFromHex(appearance?.textColor) ??
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-6fbd0a8460ba747c520dfe118df9e67b
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-6fbd0a8460ba747c520dfe118df9e67b
+      - code: SV-FLT-F-0077
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: SurveyAppearance.fromPostHog
+        lines: 98-162
+        claim_type: default
+        claim: >-
+          SurveyAppearance.fromPostHog derives inputTextColor from appearance.inputTextColor or a contrasting
+          black/white color against inputBackgroundColor, and sets inputPlaceholderColor to inputTextColor at alpha 153.
+        quote: final inputTextColor = _colorFromHex(appearance?.inputTextColor) ??
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-6fbd0a8460ba747c520dfe118df9e67b
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-6fbd0a8460ba747c520dfe118df9e67b
+      - code: SV-FLT-F-0078
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: SurveyAppearance.fromPostHog
+        lines: 98-162
+        claim_type: default
+        claim: >-
+          SurveyAppearance.fromPostHog derives submitButtonTextColor from appearance.submitButtonTextColor or a
+          contrasting black/white color against submitButtonColor.
+        quote: 'submitButtonTextColor: _colorFromHex(appearance?.submitButtonTextColor) ??'
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-6fbd0a8460ba747c520dfe118df9e67b
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-6fbd0a8460ba747c520dfe118df9e67b
+      - code: SV-FLT-F-0079
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: SurveyAppearance.fromPostHog
+        lines: 98-162
+        claim_type: default
+        claim: >-
+          SurveyAppearance.fromPostHog computes ratingButtonSelectedTextColor as black or white contrasting with
+          ratingButtonActiveColor, and sets ratingButtonUnselectedTextColor to inputTextColor at alpha 128.
+        quote: 'ratingButtonSelectedTextColor: _getContrastingTextColor('
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-6fbd0a8460ba747c520dfe118df9e67b
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-6fbd0a8460ba747c520dfe118df9e67b
+      - code: SV-FLT-F-0080
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: SurveyAppearance.fromPostHog
+        lines: 98-162
+        claim_type: branch
+        claim: >-
+          SurveyAppearance.fromPostHog normalizes empty appearance.placeholder strings to null and normalizes
+          appearance.fontFamily via surveyFontFamily.
+        quote: 'inputPlaceholder?.isNotEmpty == true ? inputPlaceholder : null,'
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-6fbd0a8460ba747c520dfe118df9e67b
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-6fbd0a8460ba747c520dfe118df9e67b
+      - code: SV-FLT-F-0081
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: SurveyAppearance._getContrastingTextColor
+        lines: 167-175
+        claim_type: branch
+        claim: >-
+          Contrasting text color selection computes HSP perceptual brightness from RGB and chooses Colors.black when HSP
+          > 127.5 or Colors.white otherwise.
+        quote: 'return hsp > 127.5 ? Colors.black : Colors.white;'
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-e08301d45ebfe2bc56bf8ff2251738ad
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-e08301d45ebfe2bc56bf8ff2251738ad
+      - code: SV-FLT-F-0082
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: SurveyAppearance._colorFromHex
+        lines: 177-202
+        claim_type: input
+        claim: Hex color parsing returns null when colorString is null or empty.
+        quote: if (colorString == null || colorString.isEmpty) return null;
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-61042d9e02f88cc01c7cbb5782d1061c
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-61042d9e02f88cc01c7cbb5782d1061c
+      - code: SV-FLT-F-0083
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: SurveyAppearance._colorFromHex
+        lines: 177-202
+        claim_type: input
+        claim: >-
+          Color parsing accepts case-insensitive CSS color names via _cssToHexDictionary as well as hex strings with or
+          without a leading '#'.
+        quote: _cssToHexDictionary[colorString.toUpperCase()] ?? colorString;
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-61042d9e02f88cc01c7cbb5782d1061c
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-61042d9e02f88cc01c7cbb5782d1061c
+      - code: SV-FLT-F-0084
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: SurveyAppearance._colorFromHex
+        lines: 177-202
+        claim_type: input
+        claim: >-
+          Color parsing expands 3-character hex strings (RGB to RRGGBB) and prepends opaque alpha 'FF' to 6-character
+          hex strings.
+        quote: if (hex.length == 3) {
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-61042d9e02f88cc01c7cbb5782d1061c
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-61042d9e02f88cc01c7cbb5782d1061c
+      - code: SV-FLT-F-0085
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: SurveyAppearance._colorFromHex
+        lines: 177-202
+        claim_type: error
+        claim: >-
+          Invalid color strings that fail integer hex parsing are silently ignored and return null, falling back to
+          default theme colors.
+        quote: return Color(int.parse('0x$hex'));
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-61042d9e02f88cc01c7cbb5782d1061c
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-61042d9e02f88cc01c7cbb5782d1061c
+      - code: SV-FLT-F-0113
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: SurveyAppearance
+        lines: 34-348
+        claim_type: schema
+        claim: >-
+          SurveyAppearance defines a CSS named color to hex lookup table covering standard CSS colors (ALICEBLUE through
+          YELLOWGREEN) as well as CLEAR and TRANSPARENT.
+        quote: static const _cssToHexDictionary = {
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-88dc916f31757f0ed253f7cb76abb540
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-88dc916f31757f0ed253f7cb76abb540
+      - code: SV-FLT-F-0114
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: SurveyAppearance
+        lines: 34-348
+        claim_type: schema
+        claim: >-
+          SurveyAppearance maps the CSS color names 'CLEAR' and 'TRANSPARENT' to 8-digit hex '00000000' (fully
+          transparent).
+        quote: '''TRANSPARENT'': ''00000000'','
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-88dc916f31757f0ed253f7cb76abb540
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-88dc916f31757f0ed253f7cb76abb540
+      - code: SV-FLT-F-0115
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: SurveyAppearance
+        lines: 34-348
+        claim_type: default
+        claim: >-
+          SurveyAppearance.defaultAppearance exposes a static constant default SurveyAppearance instance constructed
+          with no arguments.
+        quote: static const defaultAppearance = SurveyAppearance();
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-88dc916f31757f0ed253f7cb76abb540
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-88dc916f31757f0ed253f7cb76abb540
+      - code: SV-FLT-F-0135
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/survey_service.dart
+        symbol: SurveyService._buildSurveyWidget
+        lines: 187-200
+        claim_type: fact
+        claim: >-
+          Builds a SurveyBottomSheet configured with SurveyAppearance.fromPostHog(survey.appearance) and the onShown,
+          onResponse, and onClosed callbacks.
+        quote: 'appearance: SurveyAppearance.fromPostHog(survey.appearance),'
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-eabe98c4f777a7819886f331aae22f5d
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-eabe98c4f777a7819886f331aae22f5d
+      - code: SV-FLT-F-0197
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/widgets/survey_bottom_sheet.dart
+        symbol: _SurveyBottomSheetState.build
+        lines: 181-201
+        claim_type: branch
+        claim: >-
+          Applies appearance.fontFamily to the sheet's TextTheme and DefaultTextStyle when specified; otherwise inherits
+          the surrounding Flutter theme.
+        quote: if (fontFamily == null) {
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-4449a5fce07f1dea1588e40dc4846b4f
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-4449a5fce07f1dea1588e40dc4846b4f
+      - code: SV-UI-F-0194
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEdit.tsx
+        symbol: SurveyEdit
+        lines: 279-2006
+        claim_type: guard
+        claim: >-
+          The 'Add question' button is disabled while editing a translation with disabledReason 'Cannot add questions
+          while editing a translation'.
+        quote: '? ''Cannot add questions while editing a translation'''
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f8adef9a61f82ededc0291888f1b6fc5
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f8adef9a61f82ededc0291888f1b6fc5
+      - code: SV-UI-F-0369
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveySettings.tsx
+        symbol: SurveyDefaultAppearance
+        lines: 70-188
+        claim_type: control
+        claim: >-
+          When globalSurveyAppearanceConfigAvailable is enabled, renders a 'Save appearance changes' button that
+          validates and saves the default survey appearance.
+        quote: <Button variant="primary" onClick={updateSurveySettings} disabledReason={restrictedReason}>
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-fa6d84eb885a042a3a9527089aaa8160
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-fa6d84eb885a042a3a9527089aaa8160
+      - code: SV-UI-F-0540
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyWidgetCustomization.tsx
+        symbol: SurveyWidgetCustomization
+        lines: 35-149
+        claim_type: control
+        claim: >-
+          Renders a "Feedback button type" select control for appearance.widgetType with options "Embedded tab"
+          (SurveyWidgetType.Tab) and "Custom" (SurveyWidgetType.Selector).
+        quote: <LemonField.Pure label="Feedback button type">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-52bc4b2c9a8a5f822ce524a06d1e451c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-52bc4b2c9a8a5f822ce524a06d1e451c
+      - code: SV-UI-F-0547
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyWidgetCustomization.tsx
+        symbol: SurveyWidgetCustomization
+        lines: 35-149
+        claim_type: guard
+        claim: >-
+          Gates the "Button position" controls (visual grid selector and dropdown with Top, Left, Right, Bottom) behind
+          AvailableFeature.SURVEYS_STYLING, disabling them when surveysStylingAvailable is false.
+        quote: <PayGateIcon feature={AvailableFeature.SURVEYS_STYLING} />
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-52bc4b2c9a8a5f822ce524a06d1e451c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-52bc4b2c9a8a5f822ce524a06d1e451c
+      - code: SV-UI-F-0548
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyWidgetCustomization.tsx
+        symbol: SurveyWidgetCustomization
+        lines: 35-149
+        claim_type: guard
+        claim: Documents that the "Button position" setting requires at least version 1.294.0 of posthog-js.
+        quote: info="Requires at least version 1.294.0 of posthog-js"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-52bc4b2c9a8a5f822ce524a06d1e451c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-52bc4b2c9a8a5f822ce524a06d1e451c
+      - code: SV-UI-F-0549
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyWidgetCustomization.tsx
+        symbol: SurveyWidgetCustomization
+        lines: 35-149
+        claim_type: default
+        claim: Defaults the "Button position" selector (appearance.tabPosition) to SurveyTabPosition.Right when unset.
+        quote: currentPosition={appearance.tabPosition ?? SurveyTabPosition.Right}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-52bc4b2c9a8a5f822ce524a06d1e451c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-52bc4b2c9a8a5f822ce524a06d1e451c
+      - code: SV-UI-F-0551
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/Surveys.tsx
+        symbol: NewSurveyButton
+        lines: 39-84
+        claim_type: guard
+        claim: >-
+          Requires at least Editor access level on the Survey resource to use the New survey button on the Surveys
+          scene.
+        quote: >-
+          <AccessControlAction resourceType={AccessControlResourceType.Survey}
+          minAccessLevel={AccessControlLevel.Editor}>
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-e07acb2ea0316892a7e08f9444a8f19f
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-e07acb2ea0316892a7e08f9444a8f19f
+      - code: SV-UI-F-0575
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/branching-flow/utils/autolayout.ts
+        symbol: getLayoutedNodes
+        lines: 30-126
+        claim_type: default
+        claim: 'Laid-out survey flow nodes receive `position: { x, y }`, defaulting any missing ELK coordinate to `0`.'
+        quote: 'position: { x: node.x || 0, y: node.y || 0 },'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-006483d83c4d27634218537138bce364
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-006483d83c4d27634218537138bce364
+      - code: SV-UI-F-1307
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyOpportunityButton.tsx
+        symbol: SurveyOpportunityButton
+        lines: 49-151
+        claim_type: branch
+        claim: >-
+          When the surveys-insight-button-experiment feature flag is 'test', clicking the button opens QuickSurveyModal
+          for a funnel instead of launching the Max AI create_survey tool.
+        quote: const shouldUseQuickCreate = featureFlags[FEATURE_FLAGS.SURVEYS_INSIGHT_BUTTON_EXPERIMENT] === 'test'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ab7fe728b3c90c321df923ed7ca69949
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ab7fe728b3c90c321df923ed7ca69949
+      - code: SV-UI-F-1523
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/constants.tsx
+        symbol: defaultSurveyAppearance
+        lines: 80-107
+        claim_type: default
+        claim: >-
+          defaultSurveyAppearance sets default SurveyAppearance styling and behavior: backgroundColor "#eeeded",
+          submitButtonColor "black", submitButtonTextColor "white", position SurveyPosition.Right, tabPosition
+          SurveyTabPosition.Right, widgetType SurveyWidgetType.Tab, widgetLabel "Feedback", displayThankYouMessage true,
+          thankYouMessageHeader "Thank you for your feedback!", placeholder "Start typing...", whiteLabel false,
+          shuffleQuestions false, maxWidth "300px", zIndex "2147482647", and surveyPopupDelaySeconds undefined.
+        quote: export const defaultSurveyAppearance = {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-aaa707db9f4e258a8c9cb8c41f8691ff
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-aaa707db9f4e258a8c9cb8c41f8691ff
+      - code: SV-UI-F-0697
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/hosted-canvas/HostedSurveyCanvas.tsx
+        symbol: getLuminance
+        lines: 37-63
+        claim_type: input
+        claim: >-
+          Contrast calculation for hosted survey colors accepts 'white', 'black', 3-digit #rgb, and 6-digit #rrggbb hex
+          strings (case-insensitive, trimmed) and returns null for missing or non-hex color strings.
+        quote: if (hex === 'white') {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-4fbc7753960d45921a3d885e74752008
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-4fbc7753960d45921a3d885e74752008
+      - code: SV-UI-F-0819
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/survey-appearance/QuillSurveyContainerAppearance.tsx
+        symbol: QuillSurveyContainerAppearance
+        lines: 27-172
+        claim_type: guard
+        claim: >-
+          Survey container appearance controls (font family, position selector/dropdown, and next-to-trigger button) are
+          disabled when survey styling is unavailable (`surveysStylingAvailable` is false) or when `disabledReason` is
+          provided.
+        quote: const disabled = !surveysStylingAvailable || !!disabledReason
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1221e8128265d942f03750b467722bcd
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1221e8128265d942f03750b467722bcd
+      - code: SV-UI-F-0821
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/survey-appearance/QuillSurveyContainerAppearance.tsx
+        symbol: QuillSurveyContainerAppearance
+        lines: 27-172
+        claim_type: guard
+        claim: Custom font family selection requires at least version 1.223.4 of `posthog-js`.
+        quote: Custom font selection requires at least version 1.223.4 of posthog-js
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1221e8128265d942f03750b467722bcd
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1221e8128265d942f03750b467722bcd
+      - code: SV-UI-F-0823
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/survey-appearance/QuillSurveyContainerAppearance.tsx
+        symbol: QuillSurveyContainerAppearance
+        lines: 27-172
+        claim_type: guard
+        claim: The "next to feedback button" position option requires `posthog.js` version 1.235.2 or higher.
+        quote: The "next to feedback button" option requires posthog.js version 1.235.2 or higher.
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1221e8128265d942f03750b467722bcd
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1221e8128265d942f03750b467722bcd
+      - code: SV-UI-F-0838
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/survey-appearance/SurveyAppearanceSections.tsx
+        symbol: SurveyContainerAppearance
+        lines: 101-223
+        claim_type: guard
+        claim: >-
+          Documents in the 'Font family' field info that custom font selection requires at least posthog-js version
+          1.223.4.
+        quote: info="Custom font selection requires at least version 1.223.4 of posthog-js"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-362d42824284a9552eec7a244fd68980
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-362d42824284a9552eec7a244fd68980
+      - code: SV-UI-F-0841
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/survey-appearance/SurveyAppearanceSections.tsx
+        symbol: SurveyContainerAppearance
+        lines: 101-223
+        claim_type: guard
+        claim: >-
+          Documents in the 'Position' field info for selector widget surveys that the 'next to feedback button' option
+          requires posthog.js version 1.235.2 or higher.
+        quote: '? ''The "next to feedback button" option requires posthog.js version 1.235.2 or higher.'''
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-362d42824284a9552eec7a244fd68980
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-362d42824284a9552eec7a244fd68980
+      - code: SV-UI-F-1917
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/utils.ts
+        symbol: validateSurveyAppearance
+        lines: 80-115
+        claim_type: error
+        claim: >-
+          Requires appearance.widgetSelector and returns 'Please enter a CSS selector.' when surveyType is
+          SurveyType.Widget, widgetType is 'selector', and widgetSelector is missing.
+        quote: surveyType === SurveyType.Widget && appearance?.widgetType === 'selector' && !appearance.widgetSelector
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f91994ed7976451480e857b8cc3a05ca
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f91994ed7976451480e857b8cc3a05ca
+      - code: SV-API-F-0534
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/prompts.py
+        symbol: SURVEY_CREATION_SYSTEM_PROMPT
+        lines: 5-135
+        claim_type: schema
+        claim: >-
+          AI survey creation supports three survey types: `popover` (page overlay), `widget` (CSS selector or embedded
+          button), and `api` (headless survey for custom implementations).
+        quote: '- **api**: Headless survey for custom implementations'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-cbba36c168d90892e3d2fa8e5ea72a7e
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-cbba36c168d90892e3d2fa8e5ea72a7e
+      - code: SV-AND-F-0194
+        surface: AND
+        repo: posthog-android
+        path: posthog/src/main/java/com/posthog/surveys/PostHogDisplaySurveyAppearance.kt
+        symbol: PostHogDisplaySurveyAppearance.Companion.fromSurveyAppearance
+        lines: 67-110
+        claim_type: branch
+        claim: >-
+          thankYouMessageDescriptionContentType on PostHogDisplaySurveyAppearance is set to
+          PostHogDisplaySurveyTextContentType.HTML when the survey appearance's
+          thankYouMessageDescriptionContentType.value is "html", and PostHogDisplaySurveyTextContentType.TEXT otherwise.
+        quote: if (appearance.thankYouMessageDescriptionContentType?.value == "html") {
+        pin: 4c3c125da08c48fd09289ccd5a092ead9d59138d-6627e104d244d423516e814dbc933138
+        affirmed: 4c3c125da08c48fd09289ccd5a092ead9d59138d-6627e104d244d423516e814dbc933138
+      - code: SV-AND-F-0195
+        surface: AND
+        repo: posthog-android
+        path: posthog/src/main/java/com/posthog/surveys/PostHogDisplaySurveyAppearance.kt
+        symbol: PostHogDisplaySurveyAppearance.Companion.fromSurveyAppearance
+        lines: 67-110
+        claim_type: branch
+        claim: >-
+          introScreenDescriptionContentType on PostHogDisplaySurveyAppearance is set to
+          PostHogDisplaySurveyTextContentType.HTML when the survey appearance's introScreenDescriptionContentType.value
+          is "html", and PostHogDisplaySurveyTextContentType.TEXT otherwise.
+        quote: if (appearance.introScreenDescriptionContentType?.value == "html") {
+        pin: 4c3c125da08c48fd09289ccd5a092ead9d59138d-6627e104d244d423516e814dbc933138
+        affirmed: 4c3c125da08c48fd09289ccd5a092ead9d59138d-6627e104d244d423516e814dbc933138
+      - code: SV-AND-F-0196
+        surface: AND
+        repo: posthog-android
+        path: posthog/src/main/java/com/posthog/surveys/PostHogDisplaySurveyAppearance.kt
+        symbol: PostHogDisplaySurveyAppearance.Companion.fromSurveyAppearance
+        lines: 67-110
+        claim_type: default
+        claim: >-
+          displayThankYouMessage and displayIntroScreen on PostHogDisplaySurveyAppearance fall back to false when
+          omitted (null) in the survey appearance payload.
+        quote: 'displayThankYouMessage = appearance.displayThankYouMessage ?: false,'
+        pin: 4c3c125da08c48fd09289ccd5a092ead9d59138d-6627e104d244d423516e814dbc933138
+        affirmed: 4c3c125da08c48fd09289ccd5a092ead9d59138d-6627e104d244d423516e814dbc933138
+      - code: SV-AND-F-0197
+        surface: AND
+        repo: posthog-android
+        path: posthog/src/main/java/com/posthog/surveys/PostHogDisplaySurveyAppearance.kt
+        symbol: PostHogDisplaySurveyAppearance.Companion.fromSurveyAppearance
+        lines: 67-110
+        claim_type: branch
+        claim: >-
+          When a SurveyTranslation is provided, its non-null thankYouMessageHeader, thankYouMessageDescription,
+          thankYouMessageCloseButtonText, introScreenHeader, introScreenDescription, and introScreenButtonText values
+          override the base survey appearance strings.
+        quote: 'thankYouMessageHeader = translation?.thankYouMessageHeader ?: appearance.thankYouMessageHeader,'
+        pin: 4c3c125da08c48fd09289ccd5a092ead9d59138d-6627e104d244d423516e814dbc933138
+        affirmed: 4c3c125da08c48fd09289ccd5a092ead9d59138d-6627e104d244d423516e814dbc933138
+      - code: SV-AND-F-0266
+        surface: AND
+        repo: posthog-android
+        path: posthog/src/main/java/com/posthog/surveys/SurveyAppearance.kt
+        symbol: SurveyAppearance
+        lines: 3-38
+        claim_type: schema
+        claim: '`SurveyAppearance.submitButtonTextColor` accepts an optional `String?`.'
+        quote: 'val submitButtonTextColor: String?,'
+        pin: 4c3c125da08c48fd09289ccd5a092ead9d59138d-567c6c980d0be0e90249d99d3e6b8467
+        affirmed: 4c3c125da08c48fd09289ccd5a092ead9d59138d-567c6c980d0be0e90249d99d3e6b8467
+      - code: SV-AND-F-0274
+        surface: AND
+        repo: posthog-android
+        path: posthog/src/main/java/com/posthog/surveys/SurveyAppearance.kt
+        symbol: SurveyAppearance
+        lines: 3-38
+        claim_type: schema
+        claim: '`SurveyAppearance.whiteLabel` accepts an optional `Boolean?`.'
+        quote: 'val whiteLabel: Boolean?,'
+        pin: 4c3c125da08c48fd09289ccd5a092ead9d59138d-567c6c980d0be0e90249d99d3e6b8467
+        affirmed: 4c3c125da08c48fd09289ccd5a092ead9d59138d-567c6c980d0be0e90249d99d3e6b8467
+      - code: SV-AND-F-0275
+        surface: AND
+        repo: posthog-android
+        path: posthog/src/main/java/com/posthog/surveys/SurveyAppearance.kt
+        symbol: SurveyAppearance
+        lines: 3-38
+        claim_type: schema
+        claim: '`SurveyAppearance.autoDisappear` accepts an optional `Boolean?`.'
+        quote: 'val autoDisappear: Boolean?,'
+        pin: 4c3c125da08c48fd09289ccd5a092ead9d59138d-567c6c980d0be0e90249d99d3e6b8467
+        affirmed: 4c3c125da08c48fd09289ccd5a092ead9d59138d-567c6c980d0be0e90249d99d3e6b8467
+      - code: SV-AND-F-0284
+        surface: AND
+        repo: posthog-android
+        path: posthog/src/main/java/com/posthog/surveys/SurveyAppearance.kt
+        symbol: SurveyAppearance
+        lines: 3-38
+        claim_type: schema
+        claim: '`SurveyAppearance.surveyPopupDelaySeconds` accepts an optional `Double?`.'
+        quote: 'val surveyPopupDelaySeconds: Double?,'
+        pin: 4c3c125da08c48fd09289ccd5a092ead9d59138d-567c6c980d0be0e90249d99d3e6b8467
+        affirmed: 4c3c125da08c48fd09289ccd5a092ead9d59138d-567c6c980d0be0e90249d99d3e6b8467
+      - code: SV-AND-F-0289
+        surface: AND
+        repo: posthog-android
+        path: posthog/src/main/java/com/posthog/surveys/SurveyAppearance.kt
+        symbol: SurveyAppearance
+        lines: 3-38
+        claim_type: default
+        claim: '`SurveyAppearance.displayIntroScreen` accepts an optional `Boolean?` and defaults to `null`.'
+        quote: 'val displayIntroScreen: Boolean? = null,'
+        pin: 4c3c125da08c48fd09289ccd5a092ead9d59138d-567c6c980d0be0e90249d99d3e6b8467
+        affirmed: 4c3c125da08c48fd09289ccd5a092ead9d59138d-567c6c980d0be0e90249d99d3e6b8467
+      - code: SV-FLT-F-0054
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/posthog_display_survey_appearance.dart
+        symbol: PostHogDisplaySurveyAppearance.PostHogDisplaySurveyAppearance
+        lines: 7-32
+        claim_type: default
+        claim: displayIntroScreen defaults to false when omitted from PostHogDisplaySurveyAppearance.
+        quote: this.displayIntroScreen = false,
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-01e2cb02999862d047f45d8073a1eff2
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-01e2cb02999862d047f45d8073a1eff2
+      - code: SV-FLT-F-0089
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: SurveyAppearance
+        lines: 34-348
+        claim_type: schema
+        claim: SurveyAppearance exposes public Color field submitButtonTextColor for the submit button label color.
+        quote: final Color submitButtonTextColor;
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-88dc916f31757f0ed253f7cb76abb540
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-88dc916f31757f0ed253f7cb76abb540
+      - code: SV-FLT-F-0110
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/lib/src/surveys/models/survey_appearance.dart
+        symbol: SurveyAppearance
+        lines: 34-348
+        claim_type: schema
+        claim: SurveyAppearance exposes public Color field choiceButtonBorderColor for multiple-choice button border color.
+        quote: final Color choiceButtonBorderColor;
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-88dc916f31757f0ed253f7cb76abb540
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-88dc916f31757f0ed253f7cb76abb540
+      - code: SV-IOS-F-0013
+        surface: IOS
+        repo: posthog-ios
+        path: PostHog/Models/Surveys/PostHogSurvey+Display.swift
+        symbol: PostHogSurveyAppearance.toDisplayAppearance
+        lines: 113-141
+        claim_type: default
+        claim: PostHogDisplaySurveyAppearance defaults displayIntroScreen to false when nil.
+        quote: 'displayIntroScreen: displayIntroScreen ?? false,'
+        pin: ba9fa9e4c09230afa1c620d5d76d7b304e8223c4-112205ab086f8f93c9477f49ea5d3710
+        affirmed: ba9fa9e4c09230afa1c620d5d76d7b304e8223c4-112205ab086f8f93c9477f49ea5d3710
+      - code: SV-IOS-F-0031
+        surface: IOS
+        repo: posthog-ios
+        path: PostHog/Models/Surveys/PostHogSurveyEnums.swift
+        symbol: SurveyPlacement.resolve
+        lines: 186-193
+        claim_type: default
+        claim: >-
+          SurveyPlacement.resolve maps wire position strings ("top_left".."right") to vertical/horizontal edges and
+          defaults to bottom-center when the position is nil or unrecognized.
+        quote: guard let wire else { return bottomCenter }
+        pin: ba9fa9e4c09230afa1c620d5d76d7b304e8223c4-a562d124a72019bc712b755c74e7aa07
+        affirmed: ba9fa9e4c09230afa1c620d5d76d7b304e8223c4-a562d124a72019bc712b755c74e7aa07
+      - code: SV-IOS-F-0268
+        surface: IOS
+        repo: posthog-ios
+        path: PostHog/Surveys/SurveySheet.swift
+        symbol: SwiftUISurveyAppearance
+        lines: 205-357
+        claim_type: branch
+        claim: >-
+          font(_:bold:) uses a custom font scaled relative to style.textStyle when fontName is set, otherwise falls back
+          to style.systemFont and optionally applies bold styling.
+        quote: 'let font = fontName.map { Font.custom($0, size: style.defaultPointSize, relativeTo: style.textStyle) }'
+        pin: ba9fa9e4c09230afa1c620d5d76d7b304e8223c4-56551fed2550e31888ca717ed3dd09ea
+        affirmed: ba9fa9e4c09230afa1c620d5d76d7b304e8223c4-56551fed2550e31888ca717ed3dd09ea
+      - code: SV-WEB-F-0093
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser-common/src/surveys-renderer.tsx
+        symbol: SurveyManager._manageWidgetSelectorListener
+        lines: 530-585
+        claim_type: control
+        claim: >-
+          Attaches a click listener to the widgetSelector element that stops propagation and dispatches a window
+          CustomEvent (DISPATCH_FEEDBACK_WIDGET_EVENT) with surveyId and computed trigger position.
+        quote: if (!currentElement.hasAttribute(WIDGET_LISTENER_ATTRIBUTE)) {
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-b3277ee9e44cfbc412416f9479da348e
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-b3277ee9e44cfbc412416f9479da348e
+      - code: SV-WEB-F-0133
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser-common/src/surveys-renderer.tsx
+        symbol: SurveyManager.callSurveysAndEvaluateDisplayLogic
+        lines: 1047-1116
+        claim_type: branch
+        claim: >-
+          Renders a SurveyType.Widget survey as a feedback tab when survey.appearance.widgetType is
+          SurveyWidgetType.Tab.
+        quote: if (survey.appearance?.widgetType === SurveyWidgetType.Tab) {
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-b0748220a1723dafe8c610ca34e0a9e8
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-b0748220a1723dafe8c610ca34e0a9e8
+      - code: SV-WEB-F-0162
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser-common/src/surveys-renderer.tsx
+        symbol: getTabPositionStyles
+        lines: 1568-1586
+        claim_type: default
+        claim: Defaults the feedback tab position to SurveyTabPosition.Right when no position is provided.
+        quote: 'function getTabPositionStyles(position: SurveyTabPosition = SurveyTabPosition.Right): JSX.CSSProperties {'
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-8ae4810f3deed582dd1e3d4fb8b33af8
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-8ae4810f3deed582dd1e3d4fb8b33af8
+      - code: SV-WEB-F-0177
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser-common/src/surveys-renderer.tsx
+        symbol: FeedbackWidget
+        lines: 1981-2097
+        claim_type: branch
+        claim: >-
+          Hides the feedback button after dismissal or confirmation close whenever `survey.schedule !==
+          SurveySchedule.Always`.
+        quote: if (survey.schedule !== SurveySchedule.Always) {
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-56dfa48ba642bdf4ff6b2b15620f13ff
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-56dfa48ba642bdf4ff6b2b15620f13ff
+      - code: SV-WEB-F-0179
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser-common/src/surveys-renderer.tsx
+        symbol: FeedbackWidget
+        lines: 1981-2097
+        claim_type: control
+        claim: >-
+          When `survey.appearance?.widgetType === 'tab'`, renders a `<button>` (`ph-survey-widget-tab`, plus
+          `widget-tab-top` when `tabPosition === SurveyTabPosition.Top`) displaying `survey.appearance?.widgetLabel ||
+          ''` that toggles the survey on click.
+        quote: >-
+          className={`ph-survey-widget-tab ${survey.appearance?.tabPosition === SurveyTabPosition.Top ? 'widget-tab-top'
+          : ''}`}
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-56dfa48ba642bdf4ff6b2b15620f13ff
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-56dfa48ba642bdf4ff6b2b15620f13ff
+      - code: SV-WEB-F-0340
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser-common/src/surveys/surveys-extension-utils.tsx
+        symbol: getFontFamily
+        lines: 40-48
+        claim_type: schema
+        claim: 'Exports `getFontFamily(fontFamily?: string): string` to resolve a survey''s CSS `font-family` string.'
+        quote: 'export function getFontFamily(fontFamily?: string): string {'
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-9954c018c6aa2a0d5be1a3f8fa2456a1
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-9954c018c6aa2a0d5be1a3f8fa2456a1
+      - code: SV-WEB-F-0344
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser-common/src/surveys/surveys-extension-utils.tsx
+        symbol: addSurveyCSSVariablesToElement
+        lines: 94-163
+        claim_type: fact
+        claim: >-
+          Merges `appearance` over `defaultSurveyAppearance` and writes `--ph-survey-*` and `--ph-widget-*` CSS
+          variables (`--ph-survey-font-family`, `--ph-survey-box-padding`, `--ph-survey-max-width`,
+          `--ph-survey-z-index`, `--ph-survey-border-color`, `--ph-survey-background-color`, `--ph-survey-box-shadow`,
+          `--ph-survey-disabled-button-opacity`, `--ph-survey-submit-button-color`, `--ph-survey-rating-bg-color`,
+          `--ph-survey-rating-active-bg-color`, `--ph-survey-text-subtle-color`, `--ph-widget-color`,
+          `--ph-widget-z-index`, `--ph-survey-scrollbar-thumb-color`, `--ph-survey-scrollbar-track-color`,
+          `--ph-survey-outline-color`) onto `element.style`.
+        quote: hostStyle.setProperty('--ph-survey-background-color', effectiveAppearance.backgroundColor)
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-b12a677fd55b6fad212539afeac40316
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-b12a677fd55b6fad212539afeac40316
+      - code: SV-FLT-F-0210
+        surface: FLT
+        repo: posthog-flutter
+        path: posthog_flutter/android/src/main/kotlin/com/posthog/flutter/PostHogDisplaySurveyExt.kt
+        symbol: PostHogDisplaySurvey
+        claim_type: branch
+        claim: >-
+          When appearance is non-null, "appearance" is included with theme colors, fontFamily, placeholder,
+          surveyPopupDelaySeconds, thank-you message fields, and intro screen fields.
+        quote: appearance?.let { app ->
+        pin: df97547d612967e99784ccd8e2c6fb0dd6155a5b-854fceb4d38a2201c643776f14e53373
+        affirmed: df97547d612967e99784ccd8e2c6fb0dd6155a5b-854fceb4d38a2201c643776f14e53373
+      - code: SV-UI-F-1275
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/LaunchSurveyButton.tsx
+        symbol: LaunchSurveyButton
+        lines: 13-39
+        claim_type: default
+        claim: LaunchSurveyButton defaults its button label to "Launch" and its size to "small" when not provided.
+        quote: children = 'Launch',
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-96bf4cfe078bf66a3b8a3bb0e8f2e151
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-96bf4cfe078bf66a3b8a3bb0e8f2e151
+      - code: SV-UI-F-1431
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/question-visualizations/OpenQuestionSummaryV2.tsx
+        symbol: OpenQuestionSummaryV2
+        lines: 41-291
+        claim_type: schema
+        claim: >-
+          Sends thumb survey feedback to surveyId OPEN_QUESTION_SUMMARY_SURVEY_ID with properties customer_survey_id
+          (survey.id), customer_question_id (questionId), and $ai_trace_id (summary?.traceId).
+        quote: 'customer_survey_id: survey.id,'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6cf3fbde6be22adc3b281806f8c7ddf3
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-6cf3fbde6be22adc3b281806f8c7ddf3
+      - code: SV-UI-F-1562
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/constants.tsx
+        symbol: getMatchingSurveyThemeId
+        lines: 934-946
+        claim_type: default
+        claim: When `appearance` is omitted or null, `getMatchingSurveyThemeId` defaults to the `'clean'` theme ID.
+        quote: if (!appearance) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-8f10edbfd632780c227cec51d00c97e7
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-8f10edbfd632780c227cec51d00c97e7
+      - code: SV-UI-F-1632
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/survey-appearance/SurveyAppearanceModal.tsx
+        symbol: SurveyPreview
+        lines: 52-126
+        claim_type: default
+        claim: SurveyPreview defaults the preview background theme to 'light'.
+        quote: const [surveyPreviewBackground, setSurveyPreviewBackground] = useState<'light' | 'dark'>('light')
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b2a9d69b4903df7f2cd85e76c7196583
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b2a9d69b4903df7f2cd85e76c7196583
+      - code: SV-UI-F-0866
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/survey-appearance/SurveyCustomization.tsx
+        symbol: Customization
+        lines: 48-223
+        claim_type: guard
+        claim: >-
+          When the `AvailableFeature.SURVEYS_STYLING` entitlement (`surveysStylingAvailable`) is unavailable,
+          Customization displays a `PayGateMini` upsell banner (`featureDetail="survey-customization"`) and disables the
+          theme selector.
+        quote: <PayGateMini feature={AvailableFeature.SURVEYS_STYLING} featureDetail="survey-customization">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-e1c23752e0a57acda28c6f80888984c2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-e1c23752e0a57acda28c6f80888984c2
+      - code: SV-UI-F-0877
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/survey-appearance/siteTheme.ts
+        symbol: WCAG_AA_TEXT_CONTRAST
+        lines: 6-6
+        claim_type: limit
+        claim: >-
+          Requires a minimum contrast ratio of 4.5 for survey text and button text colors against their backgrounds in
+          the 'site' survey theme.
+        quote: const WCAG_AA_TEXT_CONTRAST = 4.5
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3fcb58c87895f56d86a6d2c04cae740e
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-3fcb58c87895f56d86a6d2c04cae740e
+      - code: SV-UI-F-0878
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/survey-appearance/siteTheme.ts
+        symbol: WCAG_AA_NON_TEXT_CONTRAST
+        lines: 7-7
+        claim_type: limit
+        claim: >-
+          Requires a minimum contrast ratio of 3 for a site's button_color against background_color in the 'site' survey
+          theme.
+        quote: const WCAG_AA_NON_TEXT_CONTRAST = 3
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-be48b3f79a200eb7df6712c809d61a94
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-be48b3f79a200eb7df6712c809d61a94
+      - code: SV-UI-F-0879
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/survey-appearance/siteTheme.ts
+        symbol: MAX_BORDER_RADIUS_PX
+        lines: 8-8
+        claim_type: limit
+        claim: Caps the 'site' survey theme's appearance.borderRadius at 16px.
+        quote: const MAX_BORDER_RADIUS_PX = 16
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7d4a14ddd3109f91d42e0a7c5d0c8c29
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7d4a14ddd3109f91d42e0a7c5d0c8c29
+      - code: SV-UI-F-0881
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/survey-appearance/siteTheme.ts
+        symbol: readableOn
+        lines: 10-15
+        claim_type: default
+        claim: >-
+          Falls back to '#000000' or '#ffffff' (whichever has higher contrast against background) when the preferred
+          color fails the 4.5 contrast threshold.
+        quote: 'return contrastRatio(''#000000'', background) >= contrastRatio(''#ffffff'', background) ? ''#000000'' : ''#ffffff'''
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c2264365d41b6c87eff8b30475e2f0a2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c2264365d41b6c87eff8b30475e2f0a2
+      - code: SV-UI-F-0887
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/survey-appearance/siteTheme.ts
+        symbol: siteTheme
+        lines: 17-48
+        claim_type: default
+        claim: Sets 'site' theme appearance.fontFamily to 'inherit' and appearance.inputBackground to style.background_color.
+        quote: 'fontFamily: ''inherit'','
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-209b3df9f6e9a2a67ccf4b94d93c0d1e
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-209b3df9f6e9a2a67ccf4b94d93c0d1e
+      - code: SV-UI-F-2013
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/wizard/steps/AppearanceStep.tsx
+        symbol: AppearanceStep
+        lines: 37-323
+        claim_type: guard
+        claim: >-
+          When AvailableFeature.SURVEYS_STYLING is unavailable, the Survey Appearance wizard step displays a paywall
+          banner (featureDetail 'survey-appearance-wizard') and disables theme selection, color inputs, position, font
+          family, survey width, and border radius controls.
+        quote: <PayGateMini feature={AvailableFeature.SURVEYS_STYLING} featureDetail="survey-appearance-wizard">
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-37f2006426d24871c1adee73428a293a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-37f2006426d24871c1adee73428a293a
+      - code: SV-API-F-0115
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/api/survey.py
+        symbol: SurveyAppearanceSchemaSerializer
+        lines: 789-884
+        claim_type: default
+        claim: appearance.backButtonText is an optional string overriding the back button label, defaulting to 'Back'.
+        quote: help_text="Optional override for the back button label. Defaults to 'Back'.",
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-79c3e99d27b7540d1632c8a4ca86e5f0
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-79c3e99d27b7540d1632c8a4ca86e5f0
+  - key: sec-hosted-link-surveys
+    title: Create or convert a hosted link survey
+    kind: action
+    status: stable
+    prereqs:
+      - sec-enable-surveys
+      - sec-create-and-launch-survey
+    summary: >-
+      Create a hosted link survey or convert between a hosted link survey and an in-app popover while customizing its
+      questions, style, and collection settings. (Unsupported tabs: RN, IOS, AND, FLT)
+    procedures:
+      - code: SV-UI-PR-03
+        id: frontend-creation-editing-hosted-survey-create-and-convert
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Create or convert a survey to a hosted link survey, customize its questions, style, and collection settings,
+          or convert it back to an in-app popover.
+        entry: Survey wizard template step (/surveys/new) or existing survey editor (/surveys/{id}?edit=true)
+        steps:
+          - text: >-
+              In the survey wizard template step, switch the mode control to 'Hosted link' and select a template to open
+              the hosted survey editor, or click 'Convert to hosted' on an existing in-app survey and confirm 'Convert
+              to hosted survey?' to switch while keeping questions and styling.
+            facts:
+              - SV-UI-F-1069
+              - SV-UI-F-1084
+              - SV-UI-F-0152
+              - SV-UI-F-1043
+          - text: >-
+              Add questions by type, adjust rating display style or NPS setting, add or remove an 'Other' open-ended
+              option on single- or multiple-choice questions, and edit the intro screen (switching between 'text' and
+              'html' description tabs or deleting the intro screen via its trash button).
+            facts:
+              - SV-UI-F-0062
+              - SV-UI-F-0756
+              - SV-UI-F-0758
+              - SV-UI-F-0759
+              - SV-UI-F-0760
+              - SV-UI-F-0230
+              - SV-UI-F-0231
+          - text: >-
+              Expand the collapsible 'Style' panel to customize hosted survey appearance and the collapsible
+              'Collection' panel to configure completion limits and response collection settings.
+            facts:
+              - SV-UI-F-0074
+              - SV-UI-F-0078
+          - text: >-
+              To switch a hosted survey back to an in-app popover survey later, click 'Convert to in-app' and confirm
+              'Convert' in the 'Convert to in-app survey?' dialog (which disables iframe embedding while keeping
+              questions and style).
+            facts:
+              - SV-UI-F-0084
+              - SV-UI-F-0067
+          - text: >-
+              Retrieve the shareable external survey URL or iframe embed HTML snippet for distribution, and persist
+              survey edits via PATCH /api/projects/{project_id}/surveys/{id}/.
+            facts:
+              - SV-UI-F-0008
+              - SV-UI-F-0010
+              - SV-UI-F-0997
+        facts:
+          - SV-UI-F-1069
+          - SV-UI-F-1084
+          - SV-UI-F-0152
+          - SV-UI-F-1043
+          - SV-UI-F-0062
+          - SV-UI-F-0756
+          - SV-UI-F-0758
+          - SV-UI-F-0759
+          - SV-UI-F-0760
+          - SV-UI-F-0230
+          - SV-UI-F-0231
+          - SV-UI-F-0074
+          - SV-UI-F-0078
+          - SV-UI-F-0084
+          - SV-UI-F-0067
+          - SV-UI-F-0008
+          - SV-UI-F-0010
+          - SV-UI-F-0997
+    unsupported_surfaces:
+      - surface: RN
+        label: React Native SDK
+        copy: >-
+          This feature isn't currently supported on React Native SDK. Hosted link surveys are served as standalone web
+          pages and are not rendered inside posthog-react-native.
+        reason: Hosted link surveys are served as standalone web pages and are not rendered inside posthog-react-native.
+      - surface: IOS
+        label: iOS SDK
+        copy: >-
+          This feature isn't currently supported on iOS SDK. Hosted link surveys are served as standalone web pages and
+          are not rendered inside posthog-ios.
+        reason: Hosted link surveys are served as standalone web pages and are not rendered inside posthog-ios.
+      - surface: AND
+        label: Android SDK
+        copy: >-
+          This feature isn't currently supported on Android SDK. Hosted link surveys are served as standalone web pages
+          and are not rendered inside posthog-android.
+        reason: Hosted link surveys are served as standalone web pages and are not rendered inside posthog-android.
+      - surface: FLT
+        label: Flutter SDK
+        copy: >-
+          This feature isn't currently supported on Flutter SDK. Hosted link surveys are served as standalone web pages
+          and are not rendered inside posthog_flutter.
+        reason: Hosted link surveys are served as standalone web pages and are not rendered inside posthog_flutter.
+    refs:
+      - code: SV-UI-F-0008
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/CopySurveyLink.tsx
+        symbol: getSurveyUrl
+        lines: 13-17
+        claim_type: schema
+        claim: 'getSurveyUrl(surveyId: string): string builds the shareable external survey URL for a survey ID.'
+        quote: 'export function getSurveyUrl(surveyId: string): string {'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-5a8a8c9365ee5b242e30d73ae7ae4bd2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-5a8a8c9365ee5b242e30d73ae7ae4bd2
+      - code: SV-UI-F-0010
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/CopySurveyLink.tsx
+        symbol: getEmbedSnippet
+        lines: 19-62
+        claim_type: schema
+        claim: >-
+          getEmbedSnippet(surveyId: string): string returns an HTML snippet with <div
+          id="posthog-survey-container-<surveyId>"></div> and an inline <script> that mounts <iframe
+          id="posthog-survey-<surveyId>">.
+        quote: 'export function getEmbedSnippet(surveyId: string): string {'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-00b5c1a318f76da5c4e26e72bbdb9420
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-00b5c1a318f76da5c4e26e72bbdb9420
+      - code: SV-UI-F-0062
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/HostedSurveyEdit.tsx
+        symbol: HostedSurveyEdit
+        lines: 431-724
+        claim_type: schema
+        claim: >-
+          Adding a question accepts a SurveyQuestionType, creates a question initialized from
+          defaultSurveyFieldValues[type].questions[0], appends it to survey.questions, and selects the new question
+          page.
+        quote: 'const addQuestion = (type: SurveyQuestionType): void => {'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+      - code: SV-UI-F-0067
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/HostedSurveyEdit.tsx
+        symbol: HostedSurveyEdit
+        lines: 431-724
+        claim_type: schema
+        claim: >-
+          Confirming 'Convert' switches survey.type to SurveyType.Popover, sets enable_iframe_embedding to false, and
+          resets the selected page index to 0 while keeping existing questions and style.
+        quote: setSurveyValue('type', SurveyType.Popover)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+      - code: SV-UI-F-0074
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/HostedSurveyEdit.tsx
+        symbol: HostedSurveyEdit
+        lines: 431-724
+        claim_type: control
+        claim: Provides a collapsible 'Style' panel for customizing hosted survey appearance.
+        quote: 'header: ''Style'','
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+      - code: SV-UI-F-0078
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/HostedSurveyEdit.tsx
+        symbol: HostedSurveyEdit
+        lines: 431-724
+        claim_type: control
+        claim: >-
+          Provides a collapsible 'Collection' panel containing the 'Completion limit' controls and
+          SurveyResponsesCollection settings.
+        quote: 'header: ''Collection'','
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+      - code: SV-UI-F-0084
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/HostedSurveyEdit.tsx
+        symbol: HostedSurveyEdit
+        lines: 431-724
+        claim_type: control
+        claim: >-
+          Triggering 'Convert to in-app' opens a confirmation dialog titled 'Convert to in-app survey?' with 'Convert'
+          and 'Cancel' actions.
+        quote: 'title: ''Convert to in-app survey?'','
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+      - code: SV-UI-F-0152
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEdit.tsx
+        symbol: SurveyEdit
+        lines: 279-2006
+        claim_type: control
+        claim: >-
+          Clicking the "Convert to hosted" button (data-attr="convert-to-hosted-survey") in the survey editor header
+          opens a confirmation dialog titled "Convert to hosted survey?" explaining that questions and styling are kept
+          while display conditions and in-app placement settings will not apply.
+        quote: <Button data-attr="convert-to-hosted-survey" onClick={convertToHostedSurvey}>
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f8adef9a61f82ededc0291888f1b6fc5
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f8adef9a61f82ededc0291888f1b6fc5
+      - code: SV-UI-F-0230
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEditIntroScreenContent.tsx
+        symbol: SurveyEditIntroScreenContent
+        lines: 27-137
+        claim_type: control
+        claim: >-
+          Switching tabs in the `'Intro description'` editor updates
+          `survey.appearance.introScreenDescriptionContentType` to `'html'` or `'text'`.
+        quote: 'introScreenDescriptionContentType: key === ''html'' ? ''html'' : ''text'','
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f4b7db6be6289f4ee99dd7e0bcd1f18f
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f4b7db6be6289f4ee99dd7e0bcd1f18f
+      - code: SV-UI-F-0231
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEditIntroScreenHeader.tsx
+        symbol: SurveyEditIntroScreenHeader
+        lines: 9-38
+        claim_type: control
+        claim: >-
+          Trash icon button (data-attr="delete-survey-intro-screen") in the "Intro screen" header hides the intro screen
+          by setting appearance.displayIntroScreen to false and switches the selected page to index 0.
+        quote: data-attr="delete-survey-intro-screen"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-12feee78bdf2f409baf80955f25f3731
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-12feee78bdf2f409baf80955f25f3731
+      - code: SV-UI-F-0756
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/hosted-canvas/HostedSurveySettingsPanel.tsx
+        symbol: HostedSurveySettingsPanel
+        lines: 66-263
+        claim_type: default
+        claim: >-
+          Changing a Rating question's display style resets questions[activePageIndex].scale to
+          SURVEY_RATING_SCALE.LIKERT_5_POINT, sets appearance.ratingButtonColor to '#939393' for 'emoji' or 'white'
+          otherwise, and resets branching for that question.
+        quote: 'ratingButtonColor: value === ''emoji'' ? ''#939393'' : ''white'','
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-a0fa98f516e0cf88e591e1c33e57a225
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-a0fa98f516e0cf88e591e1c33e57a225
+      - code: SV-UI-F-0758
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/hosted-canvas/HostedSurveySettingsPanel.tsx
+        symbol: HostedSurveySettingsPanel
+        lines: 66-263
+        claim_type: control
+        claim: In RatingSettings, toggling the NPS setting updates questions[activePageIndex].isNpsQuestion.
+        quote: onIsNpsChange={(checked) => updateQuestionField('isNpsQuestion', checked)}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-a0fa98f516e0cf88e591e1c33e57a225
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-a0fa98f516e0cf88e591e1c33e57a225
+      - code: SV-UI-F-0759
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/hosted-canvas/HostedSurveySettingsPanel.tsx
+        symbol: HostedSurveySettingsPanel
+        lines: 66-263
+        claim_type: control
+        claim: >-
+          When the selected question is SingleChoice or MultipleChoice, OpenChoiceControl allows adding an open-ended
+          option that appends 'Other' to choices and sets hasOpenChoice: true.
+        quote: '? { ...q, choices: [...choices, ''Other''], hasOpenChoice: true }'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-a0fa98f516e0cf88e591e1c33e57a225
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-a0fa98f516e0cf88e591e1c33e57a225
+      - code: SV-UI-F-0760
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/hosted-canvas/HostedSurveySettingsPanel.tsx
+        symbol: HostedSurveySettingsPanel
+        lines: 66-263
+        claim_type: control
+        claim: >-
+          In OpenChoiceControl for SingleChoice or MultipleChoice questions, removing the open-ended option drops the
+          last entry from choices and sets hasOpenChoice: false.
+        quote: '? { ...q, choices: choices.slice(0, -1), hasOpenChoice: false }'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-a0fa98f516e0cf88e591e1c33e57a225
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-a0fa98f516e0cf88e591e1c33e57a225
+      - code: SV-UI-F-0997
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveysLogic.tsx
+        symbol: surveysLogic
+        lines: 447-850
+        claim_type: storage
+        claim: >-
+          Updating a survey calls api.surveys.update(id, updatePayload), updates the survey in list and search results,
+          shows a 'Survey updated' toast, reloads currentTeam, and records a ProductKey.SURVEYS product intent when
+          intentContext is provided.
+        quote: const updatedSurvey = await api.surveys.update(id, { ...updatePayload })
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7c5a9b44231bbb25e0a39f79de04bb81
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7c5a9b44231bbb25e0a39f79de04bb81
+      - code: SV-UI-F-1043
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/wizard/SurveyWizard.tsx
+        symbol: SurveyWizard
+        lines: 72-558
+        claim_type: schema
+        claim: >-
+          Clicking 'Convert to hosted' opens a 'Convert to hosted survey?' confirmation modal warning that display
+          conditions and in-app placement settings will not apply; confirming sets survey.type to
+          SurveyType.ExternalSurvey and navigates to the survey editor.
+        quote: setSurveyValue('type', SurveyType.ExternalSurvey)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-757c0ae65d7ade50bdcb90bc0bd3989c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-757c0ae65d7ade50bdcb90bc0bd3989c
+      - code: SV-UI-F-1069
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/wizard/steps/TemplateStep.tsx
+        symbol: TemplateStep
+        lines: 96-245
+        claim_type: control
+        claim: >-
+          The template mode segmented control lets users switch between 'In-app survey' ('in_app') and 'Hosted link'
+          with a 'Beta' tag ('hosted'), dispatching surveyWizardLogic.setTemplateMode.
+        quote: onChange={(value) => setTemplateMode(value as SurveyTemplateMode)}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d5982f6c84acd6a4419197a19c5ce901
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-d5982f6c84acd6a4419197a19c5ce901
+      - code: SV-UI-F-1084
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/wizard/surveyWizardLogic.ts
+        symbol: surveyWizardLogic
+        lines: 194-610
+        claim_type: branch
+        claim: >-
+          When `templateMode` is `'hosted'`, selecting a template exits the wizard and redirects to `/surveys/new` for a
+          new survey or `/surveys/<id>?edit=true` for an existing survey.
+        quote: 'router.actions.push(props.id === ''new'' ? urls.survey(''new'') : `${urls.survey(props.id)}?edit=true`)'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-00bb667c163ffe3d7bbfc0744c4e2cd4
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-00bb667c163ffe3d7bbfc0744c4e2cd4
+      - code: SV-UI-F-0044
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/HostedSurveyEdit.tsx
+        symbol: HostedSurveySharingPanel
+        lines: 258-303
+        claim_type: control
+        claim: >-
+          The hosted survey Sharing panel provides a URL parameters dropdown to identify, prefill, and translate hosted
+          surveys via URL parameters.
+        quote: <HostedSurveyUrlParamsDropdown />
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-888a825ebaeca44faad6871392847647
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-888a825ebaeca44faad6871392847647
+      - code: SV-UI-F-0050
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/HostedSurveyEdit.tsx
+        symbol: HostedSurveyUrlParamsDropdown
+        lines: 305-352
+        claim_type: control
+        claim: >-
+          The "Useful URL params" dropdown includes a "Hosted survey docs" link opening
+          https://posthog.com/docs/surveys/creating-surveys#identifying-respondents-on-hosted-surveys in a new tab.
+        quote: to="https://posthog.com/docs/surveys/creating-surveys#identifying-respondents-on-hosted-surveys"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-adb98a74dc4170a49d067560ca434f87
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-adb98a74dc4170a49d067560ca434f87
+      - code: SV-UI-F-0057
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/HostedSurveyEdit.tsx
+        symbol: HostedSurveyEdit
+        lines: 431-724
+        claim_type: default
+        claim: >-
+          The hosted survey preview canvas defaults to 'desktop' viewport mode and allows toggling between 'desktop' and
+          'mobile' viewports.
+        quote: const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop')
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+      - code: SV-UI-F-0059
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/HostedSurveyEdit.tsx
+        symbol: HostedSurveyEdit
+        lines: 431-724
+        claim_type: branch
+        claim: >-
+          When creating a new hosted survey (id === 'new'), no hosted survey URL is available yet; for existing surveys,
+          the hosted URL is derived via getSurveyUrl(id).
+        quote: 'const hostedSurveyUrl = id === ''new'' ? null : getSurveyUrl(id)'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+      - code: SV-UI-F-0068
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/HostedSurveyEdit.tsx
+        symbol: HostedSurveyEdit
+        lines: 431-724
+        claim_type: control
+        claim: Editing the survey name in the hosted survey header updates survey.name.
+        quote: onNameChange={(name) => setSurveyValue('name', name)}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+      - code: SV-UI-F-0069
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/HostedSurveyEdit.tsx
+        symbol: HostedSurveyEdit
+        lines: 431-724
+        claim_type: control
+        claim: Editing the survey description in the hosted survey header updates survey.description.
+        quote: onDescriptionChange={(description) => setSurveyValue('description', description)}
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-7a9d6991b51440d2f0f56a0e608e56c2
+      - code: SV-UI-F-0135
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEdit.tsx
+        symbol: SurveyCompletionConditions
+        lines: 93-249
+        claim_type: default
+        claim: >-
+          Selecting the "until_limit" collection mode clears adaptive sampling settings and defaults
+          survey.responses_limit to 100 if not already set.
+        quote: setSurveyValue('responses_limit', survey.responses_limit || 100)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-2a78f62d2872d89f4ef3f69724611c80
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-2a78f62d2872d89f4ef3f69724611c80
+      - code: SV-UI-F-0136
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyEdit.tsx
+        symbol: SurveyCompletionConditions
+        lines: 93-249
+        claim_type: default
+        claim: >-
+          Selecting the "until_adaptive_limit" collection mode clears response_limit settings and defaults
+          survey.response_sampling_interval to 1 if not already set.
+        quote: setSurveyValue('response_sampling_interval', survey.response_sampling_interval || 1)
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-2a78f62d2872d89f4ef3f69724611c80
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-2a78f62d2872d89f4ef3f69724611c80
+      - code: SV-UI-F-1042
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/wizard/SurveyWizard.tsx
+        symbol: SurveyWizard
+        lines: 72-558
+        claim_type: guard
+        claim: >-
+          Exposes the 'Convert to hosted' button (data-attr='convert-to-hosted-survey') only when the
+          SURVEYS_HOSTED_EDITOR feature flag is enabled and survey.type is not SurveyType.ExternalSurvey.
+        quote: const canConvertToHosted = hostedEditorEnabled && survey.type !== SurveyType.ExternalSurvey
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-757c0ae65d7ade50bdcb90bc0bd3989c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-757c0ae65d7ade50bdcb90bc0bd3989c
+      - code: SV-UI-F-1046
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/wizard/SurveyWizard.tsx
+        symbol: SurveyWizard
+        lines: 72-558
+        claim_type: control
+        claim: On the template step for a new survey, renders a 'Surveys' back link navigating to /surveys.
+        quote: <LemonButton type="tertiary" size="small" icon={<IconArrowLeft />} to={urls.surveys()}>
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-757c0ae65d7ade50bdcb90bc0bd3989c
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-757c0ae65d7ade50bdcb90bc0bd3989c
+      - code: SV-AND-F-0203
+        surface: AND
+        repo: posthog-android
+        path: posthog/src/main/java/com/posthog/surveys/PostHogDisplaySurveyQuestion.kt
+        symbol: PostHogDisplaySurveyQuestion.Companion.fromSurveyQuestion
+        lines: 30-158
+        claim_type: schema
+        claim: >-
+          SurveyQuestionType.LINK converts to PostHogDisplayLinkQuestion, setting link to translation?.link or falling
+          back to LinkSurveyQuestion.link.
+        quote: SurveyQuestionType.LINK -> {
+        pin: 4c3c125da08c48fd09289ccd5a092ead9d59138d-aa76f3885d56b26047abfbe1492ecbe2
+        affirmed: 4c3c125da08c48fd09289ccd5a092ead9d59138d-aa76f3885d56b26047abfbe1492ecbe2
+      - code: SV-WEB-F-0079
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser-common/src/surveys-renderer.tsx
+        symbol: SurveyManager
+        lines: 141-1169
+        claim_type: error
+        claim: >-
+          Logs an error if attempting to focus a survey while another survey is already in focus, before replacing the
+          focused survey ID.
+        quote: if (!isNull(this._surveyInFocus)) {
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-1f9b95e095689c783f7d99772ef065a4
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-1f9b95e095689c783f7d99772ef065a4
+      - code: SV-WEB-F-0105
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser-common/src/surveys-renderer.tsx
+        symbol: SurveyManager._processPrefillData
+        lines: 747-799
+        claim_type: error
+        claim: If an exception occurs while processing prefill data, logs an error and returns null.
+        quote: logger.error('[Survey Prefill] Error handling prefill:', error)
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-c1436130d042fd41ff3dd6b4050b79e7
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-c1436130d042fd41ff3dd6b4050b79e7
+      - code: SV-WEB-F-0430
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser-next/src/products/surveys/surveys-extension.ts
+        symbol: createSurveys
+        lines: 22-264
+        claim_type: schema
+        claim: >-
+          displaySurvey(id, settings?) ensures the renderer and surveys are loaded, merges settings over
+          DEFAULT_DISPLAY_SURVEY_OPTIONS, and displays the specified survey unless disposed.
+        quote: if (!disposed) shared.displaySurvey(id, { ...DEFAULT_DISPLAY_SURVEY_OPTIONS, ...settings })
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-dfe50b578392d3fa930c6ec8dafa3496
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-dfe50b578392d3fa930c6ec8dafa3496
+      - code: SV-UI-F-1522
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/constants.tsx
+        symbol: BACK_BUTTON_DEFAULT_TEXT
+        lines: 67-67
+        claim_type: default
+        claim: The survey back button text defaults to "Back".
+        quote: export const BACK_BUTTON_DEFAULT_TEXT = 'Back'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-01682c30acf2733d7ea6c82214e5d410
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-01682c30acf2733d7ea6c82214e5d410
+      - code: SV-UI-F-1860
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/surveyNotificationModalLogic.ts
+        symbol: surveyNotificationModalLogic
+        lines: 1284-1608
+        claim_type: guard
+        claim: Defers processing a notification deep link while the survey is still loading or has not been saved yet.
+        quote: if (values.surveyLoading || values.survey.id === NEW_SURVEY.id) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-db9924a6553386724320b6a71df31441
+      - code: SV-API-F-0889
+        surface: API
+        repo: posthog
+        path: products/surveys/backend/site_snapshot.py
+        symbol: find_snapshot_moment.matches
+        lines: 145-156
+        claim_type: input
+        claim: >-
+          Requires `$viewport_width` between the device's `min_width` and `max_width`, `$viewport_height` between 1 and
+          5000, and the survey URL condition to match `$current_url`.
+        quote: '"{width} BETWEEN {min_width} AND {max_width} AND {height} BETWEEN 1 AND {max_height} AND {url_condition}",'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f1415206670e25ac4dbecfb67ae5f7f6
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-f1415206670e25ac4dbecfb67ae5f7f6
+      - code: SV-WEB-F-0589
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser-common/src/surveys/surveys-extension-utils.tsx
+        symbol: getContrastingTextColor
+        lines: 349-374
+        claim_type: default
+        claim: >-
+          Exports `getContrastingTextColor(color = defaultSurveyAppearance.backgroundColor)`, defaulting `color` to
+          `defaultSurveyAppearance.backgroundColor` and falling back to `BLACK_TEXT_COLOR` for unrecognized color
+          strings.
+        quote: 'export function getContrastingTextColor(color: string = defaultSurveyAppearance.backgroundColor) {'
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-7d1d4d6dcb16c00280e1420d12b0c3ad
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-7d1d4d6dcb16c00280e1420d12b0c3ad
+      - code: SV-UI-F-0493
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/SurveyViewRedesign/SurveyViewRedesign.tsx
+        symbol: SurveyViewRedesign
+        lines: 90-471
+        claim_type: branch
+        claim: >-
+          Displays a loading skeleton instead of the survey view while an unsaved survey is still loading (surveyLoading
+          && survey.id === 'new').
+        quote: if (isInitialSurveyLoad) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b14febd2abb71eec7d5e630608ad0d47
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-b14febd2abb71eec7d5e630608ad0d47
+      - code: SV-UI-F-0560
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/Surveys.tsx
+        symbol: Surveys
+        lines: 86-139
+        claim_type: branch
+        claim: Selecting the 'Settings' tab renders SurveySettings.
+        quote: '{tab === SurveysTabs.Settings && <SurveySettings />}'
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-99a35d88e525471b58e3fdc7a1176a6a
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-99a35d88e525471b58e3fdc7a1176a6a
+      - code: SV-UI-F-1274
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/HostedSurveyRespondentHint.tsx
+        symbol: HostedSurveyRespondentHint
+        lines: 3-28
+        claim_type: control
+        claim: >-
+          Renders a 'Learn more about hosted survey URLs' link opening
+          https://posthog.com/docs/surveys/creating-surveys#identifying-respondents-on-hosted-surveys in a new tab.
+        quote: to="https://posthog.com/docs/surveys/creating-surveys#identifying-respondents-on-hosted-surveys"
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c7f3354dfc0ac36c7c73aecfdd032a40
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-c7f3354dfc0ac36c7c73aecfdd032a40
+      - code: SV-UI-F-1305
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/components/SurveyNotifications.tsx
+        symbol: SurveyNotifications
+        lines: 24-216
+        claim_type: branch
+        claim: Displays two skeleton placeholder rows while survey notifications are loading.
+        quote: if (surveyNotificationsLoading) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-468840d92452f26c16de33e6341a0e97
+      - code: SV-UI-F-0755
+        surface: UI
+        repo: posthog
+        path: frontend/src/scenes/surveys/hosted-canvas/HostedSurveySettingsPanel.tsx
+        symbol: HostedSurveySettingsPanel
+        lines: 66-263
+        claim_type: branch
+        claim: >-
+          When the selected question has type Rating, the hosted survey settings panel renders RatingSettings for
+          display style, scale, and NPS configuration.
+        quote: '{question.type === SurveyQuestionType.Rating ? ('
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-a0fa98f516e0cf88e591e1c33e57a225
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-a0fa98f516e0cf88e591e1c33e57a225
+      - code: SV-UI-F-2229
+        surface: UI
+        repo: posthog
+        path: products/surveys/frontend/draftReview/SurveyProvenanceDetails.tsx
+        symbol: SurveyProvenanceDetails
+        lines: 10-49
+        claim_type: branch
+        claim: Displays a loading skeleton placeholder while survey provenance metadata is not yet available.
+        quote: if (!provenance) {
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1040fb13cade7d80f52299a27d594056
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-1040fb13cade7d80f52299a27d594056
+      - code: SV-WEB-F-0193
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser-common/src/surveys-renderer.tsx
+        symbol: Questions
+        lines: 1726-1979
+        claim_type: branch
+        claim: >-
+          In live mode, clicking Back is a no-op when visitedIndices is empty; otherwise pops the last visited question
+          index, navigates back to it, and updates stored in-progress survey state.
+        quote: if (visitedIndices.length === 0) {
+        pin: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-0cf3af19bb532145188bb7cb6083f58f
+        affirmed: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc-0cf3af19bb532145188bb7cb6083f58f
+      - code: SV-MCP-F-0273
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/cli/catalog/executor.ts
+        symbol: hasUiApp
+        claim_type: branch
+        claim: >-
+          For anyOf and oneOf union schemas, conformInput returns the conformed value of the first branch whose compiled
+          Zod schema validates it, or falls back to the raw value.
+        quote: const branches = (schema['anyOf'] ?? schema['oneOf']) as JsonSchemaNode[] | undefined
+        pin: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ef88dcff398c43c8eccc29b41c8ce11d
+        affirmed: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d-ef88dcff398c43c8eccc29b41c8ce11d

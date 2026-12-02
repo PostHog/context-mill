@@ -1,0 +1,1450 @@
+key: ch-cross-product-correlation
+title: Cross-Product Correlation (AI, Errors & Logs)
+status: stable
+prereqs:
+  - ch-instrumentation-and-ingestion
+  - ch-trace-inspection
+intro: >-
+  Unify distributed traces with PostHog AI Observability events, Error Tracking exceptions, application logs, and
+  session context.
+sections:
+  - key: sec-ai-observability-and-llm-spans
+    title: AI Observability & LLM OTLP Span Correlation
+    kind: integration
+    status: stable
+    prereqs:
+      - sec-otlp-setup-and-ingestion
+    summary: >-
+      Ingest and classify Vercel AI, Pydantic AI, Traceloop, and GenAI OTLP spans with gateway provenance verification,
+      and render linked posthog.ai_events parented inside the trace timeline.
+    procedures:
+      - code: TR-API-PR-22
+        id: api-ingest-classify-ai-otlp-spans
+        surface: api
+        surface_code: API
+        goal: >-
+          Ingest and classify AI and LLM OpenTelemetry spans into PostHog AI events based on provider attribute prefixes
+          and operation names.
+        entry: rust/capture/src/otel/providers.rs (SUPPORTED_PROVIDERS / get_event_name) & rust/capture/src/otel/fan_out.rs
+        steps:
+          - text: >-
+              Send OTLP spans with provider-specific attribute prefixes so ingestion matches the first provider in
+              SUPPORTED_PROVIDERS in precedence order (VERCEL_AI, PYDANTIC_AI, TRACELOOP, then GEN_AI) and runs its
+              SupportedProvider classify function.
+            facts:
+              - TR-API-F-000697
+              - TR-API-F-000699
+              - TR-API-F-000700
+              - TR-API-F-000701
+          - text: >-
+              Set gen_ai.operation.name to "chat" to emit $ai_generation or "embeddings" to emit $ai_embedding; AI SDK 7
+              spans carrying ai.usage.* without ai.operationId also fall back to gen_ai.operation.name.
+            facts:
+              - TR-API-F-000695
+              - TR-API-F-000702
+              - TR-API-F-000704
+              - TR-API-F-000705
+          - text: >-
+              For Traceloop-instrumented spans, set llm.request.type to "chat" or "completion" to emit $ai_generation,
+              or "embedding" or "embeddings" to emit $ai_embedding.
+            facts:
+              - TR-API-F-000706
+              - TR-API-F-000707
+          - text: >-
+              Leave non-inference or unrecognized operation names as-is to fall back to the default $ai_span event name
+              when the classification attribute key is missing, non-string, or unrecognized.
+            facts:
+              - TR-API-F-000694
+              - TR-API-F-000703
+          - text: >-
+              Verify emitted events include $ai_trace_id, $ai_span_id, $ai_ingestion_source="otel", service.name,
+              $otel_span_name, and nanosecond start and end timestamps.
+            facts:
+              - TR-API-F-000612
+        facts:
+          - TR-API-F-000697
+          - TR-API-F-000699
+          - TR-API-F-000700
+          - TR-API-F-000701
+          - TR-API-F-000695
+          - TR-API-F-000702
+          - TR-API-F-000704
+          - TR-API-F-000705
+          - TR-API-F-000706
+          - TR-API-F-000707
+          - TR-API-F-000694
+          - TR-API-F-000703
+          - TR-API-F-000612
+      - code: TR-API-PR-23
+        id: api-verify-ai-gateway-provenance
+        surface: api
+        surface_code: API
+        goal: >-
+          Sign and verify AI OTLP ingestion batches from an AI gateway so verified relay metadata is stamped and forged
+          gateway properties are stripped.
+        entry: rust/capture/src/otel/provenance.rs (verify / apply)
+        steps:
+          - text: >-
+              Configure a non-empty signing secret and send OTLP batches with signature, signed-at timestamp, and
+              non-empty request ID headers signed with scope "otel-v1" over the token, scope, content-type,
+              content-encoding, body, and timestamp.
+            facts:
+              - TR-API-F-000682
+              - TR-API-F-000687
+              - TR-API-F-000688
+              - TR-API-F-000693
+          - text: >-
+              Ensure requests arrive within FRESHNESS_WINDOW_SECS and without body tampering, as expired timestamps
+              return Provenance::Stale and mismatched bodies return Provenance::Invalid.
+            facts:
+              - TR-API-F-000689
+              - TR-API-F-000690
+          - text: >-
+              When provenance verification returns Provenance::Verified, capture strips client-supplied GATEWAY_PREFIX
+              properties and stamps $ai_gateway_verified=true, $ai_gateway_relay=true (RELAY_PROPERTY), and
+              $ai_gateway_request_id (REQUEST_ID_PROPERTY) while preserving $ai_trace_id.
+            facts:
+              - TR-API-F-000683
+              - TR-API-F-000685
+              - TR-API-F-000686
+              - TR-API-F-000691
+          - text: >-
+              For unsigned or invalid batches, rely on provenance application to strip forged $ai_gateway_verified and
+              RELAY_PROPERTY values while keeping $ai_trace_id intact, and monitor verification outcomes under the
+              "capture_ai_otel_gateway_provenance" metric.
+            facts:
+              - TR-API-F-000684
+              - TR-API-F-000692
+        facts:
+          - TR-API-F-000682
+          - TR-API-F-000687
+          - TR-API-F-000688
+          - TR-API-F-000693
+          - TR-API-F-000689
+          - TR-API-F-000690
+          - TR-API-F-000683
+          - TR-API-F-000685
+          - TR-API-F-000686
+          - TR-API-F-000691
+          - TR-API-F-000684
+          - TR-API-F-000692
+    unsupported_surfaces: []
+    refs:
+      - code: TR-API-F-000612
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/fan_out.rs
+        symbol: tests.test_expand_single_span
+        lines: 306-352
+        claim_type: port
+        claim: >-
+          A span with gen_ai.operation.name set to "chat" is emitted as an $ai_generation event with $ai_trace_id,
+          $ai_span_id, $ai_ingestion_source="otel", service.name, $otel_span_name, and nanosecond start/end timestamps.
+        quote: assert_eq!(event.event_name, "$ai_generation");
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e56ad40d626745b9ad66740c4c1df6ce
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e56ad40d626745b9ad66740c4c1df6ce
+      - code: TR-API-F-000682
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/provenance.rs
+        symbol: <module>
+        lines: 1-205
+        claim_type: wiring
+        claim: The otel::provenance module publicly re-exports Provenance from crate::gateway_provenance.
+        quote: pub use crate::gateway_provenance::Provenance;
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-562155277f00849a9c9c0feb59dded31
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-562155277f00849a9c9c0feb59dded31
+      - code: TR-API-F-000683
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/provenance.rs
+        symbol: apply
+        lines: 54-85
+        claim_type: guard
+        claim: >-
+          All client-supplied event properties prefixed with GATEWAY_PREFIX are stripped from every OTEL span event, and
+          $ai_gateway_verified=true, $ai_gateway_relay=true, and $ai_gateway_request_id are stamped only when provenance
+          is Verified.
+        quote: properties.retain(|key, _| !key.starts_with(shared::GATEWAY_PREFIX));
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fc9ca1fb0833a7639bc003daf4c90350
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fc9ca1fb0833a7639bc003daf4c90350
+      - code: TR-API-F-000684
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/provenance.rs
+        symbol: PROVENANCE_METRIC
+        lines: 14-14
+        claim_type: fact
+        claim: AI OTEL gateway provenance is recorded under the metric name "capture_ai_otel_gateway_provenance".
+        quote: 'const PROVENANCE_METRIC: &str = "capture_ai_otel_gateway_provenance";'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8d1fb5312be027cd90a33157fb0ef3d6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8d1fb5312be027cd90a33157fb0ef3d6
+      - code: TR-API-F-000685
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/provenance.rs
+        symbol: RELAY_PROPERTY
+        lines: 12-12
+        claim_type: schema
+        claim: Verified gateway-relayed OTEL span events are stamped with the "$ai_gateway_relay" event property.
+        quote: 'const RELAY_PROPERTY: &str = "$ai_gateway_relay";'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fa06f5604dc0e42575672065cc73f747
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fa06f5604dc0e42575672065cc73f747
+      - code: TR-API-F-000686
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/provenance.rs
+        symbol: REQUEST_ID_PROPERTY
+        lines: 13-13
+        claim_type: schema
+        claim: >-
+          Verified gateway-relayed OTEL span events record the gateway request ID in the "$ai_gateway_request_id" event
+          property.
+        quote: 'const REQUEST_ID_PROPERTY: &str = "$ai_gateway_request_id";'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3c91b62d187e6be097c8a7c7ea8dca4e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3c91b62d187e6be097c8a7c7ea8dca4e
+      - code: TR-API-F-000687
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/provenance.rs
+        symbol: SIGNATURE_SCOPE
+        lines: 11-11
+        claim_type: schema
+        claim: Gateway provenance signatures for OTEL requests use the fixed scope string "otel-v1".
+        quote: 'const SIGNATURE_SCOPE: &str = "otel-v1";'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b169ec22946ee6b8935cb3913a146390
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b169ec22946ee6b8935cb3913a146390
+      - code: TR-API-F-000688
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/provenance.rs
+        symbol: tests.accepts_gateway_known_answer_vector
+        lines: 113-127
+        claim_type: guard
+        claim: >-
+          Gateway provenance verification returns Provenance::Verified when signature, signed-at, and request-id headers
+          match the signing secret, token, content-type, content-encoding, body, and timestamp.
+        quote: Provenance::Verified
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5a178b264a16a3696ebf525cd439214a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5a178b264a16a3696ebf525cd439214a
+      - code: TR-API-F-000689
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/provenance.rs
+        symbol: tests.rejects_stale_signature
+        lines: 145-159
+        claim_type: guard
+        claim: >-
+          Gateway provenance verification returns Provenance::Stale when the signature age exceeds
+          FRESHNESS_WINDOW_SECS.
+        quote: now() + chrono::Duration::seconds(shared::FRESHNESS_WINDOW_SECS + 1),
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9d532ff700c78436bee5da7d9c71cc76
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9d532ff700c78436bee5da7d9c71cc76
+      - code: TR-API-F-000690
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/provenance.rs
+        symbol: tests.rejects_tampered_body
+        lines: 129-143
+        claim_type: guard
+        claim: >-
+          Gateway provenance verification returns Provenance::Invalid when the request body does not match the gateway
+          signature.
+        quote: Provenance::Invalid
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-dd5efd92fc9c777f26e16a34ca851fe1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-dd5efd92fc9c777f26e16a34ca851fe1
+      - code: TR-API-F-000691
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/provenance.rs
+        symbol: tests.strips_forged_properties_and_stamps_verified_batches
+        lines: 161-187
+        claim_type: guard
+        claim: >-
+          For verified gateway batches on $ai_span events, client-supplied $ai_gateway_verified and
+          $ai_gateway_request_id are overwritten with the verified boolean, RELAY_PROPERTY, and the verified request ID
+          while preserving $ai_trace_id.
+        quote: 'event_name: "$ai_span".to_string(),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d410eb07dde91574884d75fd4b1b2741
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d410eb07dde91574884d75fd4b1b2741
+      - code: TR-API-F-000692
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/provenance.rs
+        symbol: tests.strips_forged_properties_from_unsigned_batches
+        lines: 189-204
+        claim_type: guard
+        claim: >-
+          For unsigned or invalid gateway batches on $ai_span events, forged $ai_gateway_verified and RELAY_PROPERTY
+          properties are stripped while preserving $ai_trace_id.
+        quote: 'properties: json!({"$ai_gateway_verified": true, "$ai_trace_id": "trace-1"}),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-918f8c956794f1a6e4a8e08c5af3c5ba
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-918f8c956794f1a6e4a8e08c5af3c5ba
+      - code: TR-API-F-000693
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/provenance.rs
+        symbol: verify
+        lines: 17-52
+        claim_type: guard
+        claim: >-
+          Gateway provenance verification requires a non-empty signing secret, signature, signed-at timestamp, and
+          non-empty request ID headers, verifying the HMAC/signature over [token, "otel-v1", content_type,
+          content_encoding, sha256_hex(body), request_id, signed_at].
+        quote: let body_digest = hex::encode(Sha256::digest(body));
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4446118eb017f5e92810f63ffaffd49a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4446118eb017f5e92810f63ffaffd49a
+      - code: TR-API-F-000694
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/providers.rs
+        symbol: classify_by_key
+        lines: 16-26
+        claim_type: default
+        claim: OTEL spans whose classification attribute key is missing or not a string default to the "$ai_span" event name.
+        quote: .unwrap_or("$ai_span")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ad2c0511d0db84404f9ce502fe2aca01
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ad2c0511d0db84404f9ce502fe2aca01
+      - code: TR-API-F-000695
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/providers.rs
+        symbol: classify_gen_ai_operation
+        lines: 30-36
+        claim_type: schema
+        claim: >-
+          Standard GenAI operations map "chat" to "$ai_generation", "embeddings" to "$ai_embedding", and all other
+          operation names to "$ai_span".
+        quote: '"chat" => "$ai_generation",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-19329e0af0e363e9c167ddd5b962f662
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-19329e0af0e363e9c167ddd5b962f662
+      - code: TR-API-F-000697
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/providers.rs
+        symbol: get_provider_raw
+        lines: 106-114
+        claim_type: branch
+        claim: >-
+          `get_provider_raw` selects the first provider in `SUPPORTED_PROVIDERS` whose attribute key prefix matches any
+          span attribute key, returning `None` if no prefix matches.
+        quote: '            .any(|kv| p.prefixes.iter().any(|prefix| kv.key.starts_with(prefix)))'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f32b112954810077e72c03f0e4cf7f9a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f32b112954810077e72c03f0e4cf7f9a
+      - code: TR-API-F-000699
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/providers.rs
+        symbol: SUPPORTED_PROVIDERS
+        lines: 93-101
+        claim_type: wiring
+        claim: >-
+          OpenTelemetry tracing ingestion evaluates supported providers in precedence order: framework-specific
+          (`VERCEL_AI`, `PYDANTIC_AI`), then spec variations (`TRACELOOP`), then generic OpenTelemetry semantic
+          conventions (`GEN_AI`).
+        quote: 'const SUPPORTED_PROVIDERS: &[SupportedProvider] = &['
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5aece578e46b9412ec268d92cbb69466
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5aece578e46b9412ec268d92cbb69466
+      - code: TR-API-F-000700
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/providers.rs
+        symbol: SupportedProvider
+        lines: 7-12
+        claim_type: fact
+        claim: >-
+          SupportedProvider exposes a public classify function pointer mapping an OpenTelemetry span attribute map to a
+          PostHog event type string.
+        quote: '    pub classify: fn(&serde_json::Map<String, Value>) -> &''static str,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1ce2b4158addb88741edd01863bc351d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1ce2b4158addb88741edd01863bc351d
+      - code: TR-API-F-000701
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/providers.rs
+        symbol: tests.get_event_name
+        lines: 126-135
+        claim_type: wiring
+        claim: >-
+          Span event classification finds the first matching provider in `SUPPORTED_PROVIDERS` by attribute key prefix
+          and runs that provider's classifier to determine the PostHog event name.
+        quote: '            .map(|p| (p.classify)(attrs))'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-48cf7e083f8090ee421be0f9d53c9c21
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-48cf7e083f8090ee421be0f9d53c9c21
+      - code: TR-API-F-000702
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/providers.rs
+        symbol: tests.test_ai_sdk_7_gen_ai_native_spans_classify_by_operation_name
+        lines: 225-252
+        claim_type: branch
+        claim: >-
+          AI SDK 7 spans carrying `ai.usage.*` attributes without `ai.operationId` match `VERCEL_AI` and fall back to
+          `gen_ai.operation.name`: `"chat"` -> `$ai_generation`, `"embeddings"` -> `$ai_embedding`, and non-inference
+          operations like `"execute_tool"` -> `$ai_span`.
+        quote: '            ("execute_tool", "$ai_span"),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4bc242b69547264ee2826dea68f25ff1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4bc242b69547264ee2826dea68f25ff1
+      - code: TR-API-F-000703
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/providers.rs
+        symbol: tests.test_from_gen_ai_operation_name
+        lines: 137-151
+        claim_type: default
+        claim: Unrecognized `gen_ai.operation.name` values default to `$ai_span`.
+        quote: '            get_event_name(&attrs_with("gen_ai.operation.name", "unknown")),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2e85da8ef593d508f6333e9629ca53ff
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2e85da8ef593d508f6333e9629ca53ff
+      - code: TR-API-F-000704
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/providers.rs
+        symbol: tests.test_from_gen_ai_operation_name
+        lines: 137-151
+        claim_type: port
+        claim: Generic OpenTelemetry `gen_ai.operation.name="embeddings"` emits `$ai_embedding`.
+        quote: '            get_event_name(&attrs_with("gen_ai.operation.name", "embeddings")),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2e85da8ef593d508f6333e9629ca53ff
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2e85da8ef593d508f6333e9629ca53ff
+      - code: TR-API-F-000705
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/providers.rs
+        symbol: tests.test_from_gen_ai_operation_name
+        lines: 137-151
+        claim_type: port
+        claim: >-
+          Generic OpenTelemetry `gen_ai.operation.name` classifies `"chat"` as `$ai_generation`, `"embeddings"` as
+          `$ai_embedding`, and unrecognized values such as `"unknown"` as `$ai_span`.
+        quote: '            get_event_name(&attrs_with("gen_ai.operation.name", "chat")),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2e85da8ef593d508f6333e9629ca53ff
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2e85da8ef593d508f6333e9629ca53ff
+      - code: TR-API-F-000706
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/providers.rs
+        symbol: tests.test_from_traceloop_request_type
+        lines: 174-190
+        claim_type: port
+        claim: Traceloop `llm.request.type` classifies `"embedding"` and `"embeddings"` as `$ai_embedding`.
+        quote: '            ("embedding", "$ai_embedding"),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-295739705bb28bfd6282bea217e56aca
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-295739705bb28bfd6282bea217e56aca
+      - code: TR-API-F-000707
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/providers.rs
+        symbol: tests.test_from_traceloop_request_type
+        lines: 174-190
+        claim_type: port
+        claim: Traceloop `llm.request.type` classifies `"chat"` and `"completion"` as `$ai_generation`.
+        quote: '            ("chat", "$ai_generation"),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-295739705bb28bfd6282bea217e56aca
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-295739705bb28bfd6282bea217e56aca
+  - key: sec-error-tracking-correlation
+    title: Error Tracking & Exception Correlation
+    kind: integration
+    status: stable
+    prereqs:
+      - sec-otlp-setup-and-ingestion
+      - sec-sdk-span-lifecycle-and-export
+    summary: >-
+      Attach active $trace_id and $span_id properties to captured exceptions in SDKs and middleware, recover HTTP status
+      and exception messages on OTLP error spans, and surface correlated error issues and exact counts in trace views.
+    procedures:
+      - code: TR-API-PR-24
+        id: api-query-error-counts
+        surface: api
+        surface_code: API
+        goal: Query Error Tracking issue-linked exception counts across traces, spans, and sessions.
+        entry: POST /spans/error-counts (SpansViewSet.error_counts)
+        steps:
+          - text: >-
+              Ensure the caller has `tracing:read` scope on the `spans` router and at least `viewer` access for
+              `error_tracking`, otherwise `POST error-counts` fails with HTTP 403 (`'You do not have access to error
+              tracking.'`).
+            facts:
+              - TR-API-F-000301
+              - TR-API-F-000427
+              - TR-API-F-000448
+          - text: >-
+              Include at least one of `traceIds`, `spanIds`, or `sessionIds` in the request body (otherwise validation
+              fails with `'Pass at least one of traceIds, spanIds or sessionIds.'`), provide `traceIds` alongside
+              `spanIds`, and keep each lookup within `MAX_IDS_PER_LOOKUP = 200` IDs.
+            facts:
+              - TR-API-F-000124
+              - TR-API-F-000377
+              - TR-API-F-000380
+          - text: >-
+              Read `traceResults`, `spanResults`, and `sessionResults` for integer `exceptions` counts (with lowercase
+              hex `trace_id` and lowercased span IDs) of `$exception` events linked to a non-null `$exception_issue_id`
+              within `[date_from, date_to]`, noting that entries with zero exceptions are omitted.
+            facts:
+              - TR-API-F-000121
+              - TR-API-F-000122
+              - TR-API-F-000123
+              - TR-API-F-000376
+              - TR-API-F-000382
+              - TR-API-F-000411
+        facts:
+          - TR-API-F-000301
+          - TR-API-F-000427
+          - TR-API-F-000448
+          - TR-API-F-000124
+          - TR-API-F-000377
+          - TR-API-F-000380
+          - TR-API-F-000121
+          - TR-API-F-000122
+          - TR-API-F-000123
+          - TR-API-F-000376
+          - TR-API-F-000382
+          - TR-API-F-000411
+      - code: TR-API-PR-25
+        id: api-inspect-trace-summary-errors
+        surface: api
+        surface_code: API
+        goal: Inspect correlated error spans, exception messages, and facade counts in trace summaries.
+        entry: products.tracing.backend.facade.api / _TraceSummarySerializer
+        steps:
+          - text: >-
+              Import cross-product tracing helpers solely from `products.tracing.backend.facade.api`, which exports
+              `count_trace_exceptions`, `count_span_exceptions`, `count_session_exceptions`, `DEFAULT_SUMMARY_LIMIT`,
+              and `MAX_SUMMARY_LIMIT`.
+            facts:
+              - TR-API-F-000125
+              - TR-API-F-000128
+              - TR-API-F-000129
+              - TR-API-F-000130
+              - TR-API-F-000131
+              - TR-API-F-000134
+          - text: >-
+              Read `_TraceSummarySerializer` fields (`span_count`, `error_count`, `errors`, `top_self_time`,
+              `repeated_spans`, and `services`), using `annotate_self_time` to populate `self_time_nano` in place on a
+              full trace's `spans` list.
+            facts:
+              - TR-API-F-000126
+              - TR-API-F-000341
+          - text: >-
+              Inspect each item in `errors` via `_TraceSummaryErrorSerializer` (extending `_TraceSummarySpanSerializer`)
+              for `name` (truncated to 120 characters), `duration_ms`, `self_ms`, optional `span_id`, optional `service`
+              (omitted when matching the root span's service), `error` (`true` on error spans), and nullable `message`
+              (exception message or error attribute, or `null` when none).
+            facts:
+              - TR-API-F-000337
+              - TR-API-F-000342
+        facts:
+          - TR-API-F-000125
+          - TR-API-F-000128
+          - TR-API-F-000129
+          - TR-API-F-000130
+          - TR-API-F-000131
+          - TR-API-F-000134
+          - TR-API-F-000126
+          - TR-API-F-000341
+          - TR-API-F-000337
+          - TR-API-F-000342
+      - code: TR-TS-PR-06
+        id: ts-attach-active-trace-context
+        surface: sdk:typescript
+        surface_code: TS
+        goal: Extract active OpenTelemetry `$trace_id` and `$span_id` properties for exception events in the Node SDK.
+        entry: getActiveTraceProperties (packages/node/src/extensions/error-tracking/trace-context.ts)
+        steps:
+          - text: >-
+              Ensure an active `OtelSpan` exposing `spanContext()` (with optional `traceId` and `spanId` fields, where
+              `traceId` matches 32 case-insensitive hexadecimal characters) is registered on
+              `globalThis[Symbol.for('opentelemetry.js.api.1')]`.
+            facts:
+              - TR-TS-F-000232
+              - TR-TS-F-000235
+          - text: >-
+              Call `getActiveTraceProperties` to read the active span from
+              `globalThis[Symbol.for('opentelemetry.js.api.1')]` and return lowercase `{ $trace_id, $span_id }` when
+              both IDs are valid non-zero hex strings, or `{}` otherwise.
+            facts:
+              - TR-TS-F-000230
+        facts:
+          - TR-TS-F-000232
+          - TR-TS-F-000235
+          - TR-TS-F-000230
+    unsupported_surfaces: []
+    refs:
+      - code: TR-API-F-000342
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TraceSummarySpanSerializer
+        lines: 988-996
+        claim_type: schema
+        claim: >-
+          Trace summary span entry returns `name` (truncated to 120 characters), `duration_ms`, `self_ms`, optional
+          `span_id`, optional `service` (omitted when root span's service), and optional `error` (present and true on
+          error status).
+        quote: '    name = serializers.CharField(help_text="Span name, truncated to 120 characters.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fe7528962daa6f073fbe246ed8075b88
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fe7528962daa6f073fbe246ed8075b88
+      - code: TR-TS-F-000230
+        surface: TS
+        repo: posthog-js
+        path: packages/node/src/extensions/error-tracking/trace-context.ts
+        symbol: getActiveTraceProperties
+        lines: 14-37
+        claim_type: fact
+        claim: >-
+          getActiveTraceProperties reads the active OpenTelemetry span from
+          globalThis[Symbol.for('opentelemetry.js.api.1')] and returns lowercase { $trace_id, $span_id } when both IDs
+          are valid non-zero hex strings, or {} otherwise.
+        quote: 'return { $trace_id: traceId.toLowerCase(), $span_id: spanId.toLowerCase() }'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-353599ae105eccbd8a68dfbd3f9adf5f
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-353599ae105eccbd8a68dfbd3f9adf5f
+      - code: TR-TS-F-000232
+        surface: TS
+        repo: posthog-js
+        path: packages/node/src/extensions/error-tracking/trace-context.ts
+        symbol: OtelSpan
+        lines: 10-10
+        claim_type: schema
+        claim: OtelSpan expects a spanContext() method returning optional traceId and spanId fields.
+        quote: 'type OtelSpan = { spanContext(): { traceId?: unknown; spanId?: unknown } }'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-9529964ea68866ffa797c412787be1df
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-9529964ea68866ffa797c412787be1df
+      - code: TR-TS-F-000235
+        surface: TS
+        repo: posthog-js
+        path: packages/node/src/extensions/error-tracking/trace-context.ts
+        symbol: TRACE_ID_PATTERN
+        lines: 1-1
+        claim_type: schema
+        claim: Valid OpenTelemetry trace IDs must match 32 hexadecimal characters (case-insensitive).
+        quote: const TRACE_ID_PATTERN = /^[0-9a-f]{32}$/i
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-07bbbd87ce08981f828133c4257b31f2
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-07bbbd87ce08981f828133c4257b31f2
+      - code: TR-API-F-000121
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/error_counts.py
+        symbol: count_session_exceptions
+        lines: 95-121
+        claim_type: port
+        claim: >-
+          Reads $exception events with non-null properties.$exception_issue_id matching properties.$session_id within
+          [date_from, date_to], omitting sessions with zero exceptions and returning {} when session_ids is empty.
+        quote: '        WHERE event = ''$exception'''
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8e3552c9f98cb4eed3d17f189618addb
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8e3552c9f98cb4eed3d17f189618addb
+      - code: TR-API-F-000122
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/error_counts.py
+        symbol: count_span_exceptions
+        lines: 63-92
+        claim_type: port
+        claim: >-
+          Reads $exception events with non-null properties.$exception_issue_id matching lowercased properties.$trace_id
+          and properties.$span_id within [date_from, date_to], returning {} when span_ids or trace_ids is empty.
+        quote: '        WHERE event = ''$exception'''
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-62bb983d2a07fa99dbbd8382e4eac147
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-62bb983d2a07fa99dbbd8382e4eac147
+      - code: TR-API-F-000123
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/error_counts.py
+        symbol: count_trace_exceptions
+        lines: 31-60
+        claim_type: port
+        claim: >-
+          Reads $exception events with non-null properties.$exception_issue_id matching lower(properties.$trace_id)
+          within [date_from, date_to], omitting traces with zero exceptions and returning {} when trace_ids is empty.
+        quote: '        WHERE event = ''$exception'''
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d165ff7a118ca747f7ce5998c63f6bca
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d165ff7a118ca747f7ce5998c63f6bca
+      - code: TR-API-F-000124
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/error_counts.py
+        symbol: MAX_IDS_PER_LOOKUP
+        lines: 13-13
+        claim_type: limit
+        claim: Caps error count lookups at MAX_IDS_PER_LOOKUP = 200 IDs per query.
+        quote: MAX_IDS_PER_LOOKUP = 200
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-666a99e875c49ac2fe6525476f80f877
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-666a99e875c49ac2fe6525476f80f877
+      - code: TR-API-F-000125
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: <module>
+        lines: 1-79
+        claim_type: wiring
+        claim: products.tracing.backend.facade.api is the sole module other products are allowed to import from tracing.
+        quote: This is the ONLY module other products are allowed to import.
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fecf077805625b79699c12bb6479ae2a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fecf077805625b79699c12bb6479ae2a
+      - code: TR-API-F-000126
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: annotate_self_time
+        lines: 257-259
+        claim_type: fact
+        claim: '`annotate_self_time` mutates a full trace''s `spans` list in place to set `self_time_nano` on every span dict.'
+        quote: '    """Set `self_time_nano` on every span dict of a full trace, in place."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-331645241cd586c263cf9ff161b60792
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-331645241cd586c263cf9ff161b60792
+      - code: TR-API-F-000128
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: count_session_exceptions
+        lines: 291-298
+        claim_type: fact
+        claim: >-
+          `count_session_exceptions` returns counts of Error Tracking issue-linked exceptions per session within
+          `[date_from, date_to]`, omitting sessions that have zero such exceptions.
+        quote: '    A session with no such exceptions is absent from the result rather than present with a zero.'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-754c8598d989207e7f4c0cf8a5ccd7d4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-754c8598d989207e7f4c0cf8a5ccd7d4
+      - code: TR-API-F-000129
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: count_span_exceptions
+        lines: 278-288
+        claim_type: fact
+        claim: >-
+          `count_span_exceptions` returns counts of Error Tracking issue-linked exceptions per span within `[date_from,
+          date_to]` bounded by both `span_ids` and `trace_ids`, with lowercased span ID keys.
+        quote: '    as well. Keys come back lowercased.'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fb04bd6ddcd782e06196b8c38dd16773
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fb04bd6ddcd782e06196b8c38dd16773
+      - code: TR-API-F-000130
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: count_trace_exceptions
+        lines: 267-275
+        claim_type: fact
+        claim: >-
+          `count_trace_exceptions` returns counts of Error Tracking issue-linked exceptions per trace within
+          `[date_from, date_to]` with lowercased trace ID keys, omitting traces that have zero such exceptions.
+        quote: '    Keys come back lowercased. A trace with no such exceptions is absent from the result rather'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-abe91f4102281afa99d0baaa5bd0eec7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-abe91f4102281afa99d0baaa5bd0eec7
+      - code: TR-API-F-000131
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: DEFAULT_SUMMARY_LIMIT
+        lines: 95-95
+        claim_type: default
+        claim: Tracing facade exports DEFAULT_SUMMARY_LIMIT.
+        quote: DEFAULT_SUMMARY_LIMIT = _DEFAULT_SUMMARY_LIMIT
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e0c05de309c38d6442973fb338634e7a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e0c05de309c38d6442973fb338634e7a
+      - code: TR-API-F-000132
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: FACET_COLUMNS
+        lines: 84-84
+        claim_type: fact
+        claim: Tracing facade exports FACET_COLUMNS.
+        quote: FACET_COLUMNS = _FACET_COLUMNS
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2f4d498161d19f08ef48f6ebd56b640f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2f4d498161d19f08ef48f6ebd56b640f
+      - code: TR-API-F-000133
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: MAX_IDS_PER_LOOKUP
+        lines: 88-88
+        claim_type: limit
+        claim: Tracing facade exports MAX_IDS_PER_LOOKUP.
+        quote: MAX_IDS_PER_LOOKUP = _MAX_IDS_PER_LOOKUP
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3985030fdd47a965ca1dc245ff81d6d5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3985030fdd47a965ca1dc245ff81d6d5
+      - code: TR-API-F-000134
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/api.py
+        symbol: MAX_SUMMARY_LIMIT
+        lines: 96-96
+        claim_type: limit
+        claim: Tracing facade exports MAX_SUMMARY_LIMIT.
+        quote: MAX_SUMMARY_LIMIT = _MAX_SUMMARY_LIMIT
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-223fe73ca5ef4915f383856a1c729af1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-223fe73ca5ef4915f383856a1c729af1
+      - code: TR-API-F-000301
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/urls.py
+        symbol: <module>
+        lines: 1-8
+        claim_type: port
+        claim: Tracing API registers SpansViewSet under the 'spans' HTTP router prefix (basename='tracing-spans').
+        quote: router.register(r"spans", SpansViewSet, basename="tracing-spans")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a9221a065b5f95bd13ec58b585e1b013
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a9221a065b5f95bd13ec58b585e1b013
+      - code: TR-API-F-000337
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TraceSummaryErrorSerializer
+        lines: 999-1003
+        claim_type: schema
+        claim: >-
+          Trace summary error entry extends `_TraceSummarySpanSerializer` with nullable `message` (exception message or
+          error attribute, `null` when none).
+        quote: '        help_text="The exception message, or the error attribute the span carries. Null when the span records none.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f46d7795fe2d0f87a3090b936cd2e68d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f46d7795fe2d0f87a3090b936cd2e68d
+      - code: TR-API-F-000341
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TraceSummarySerializer
+        lines: 1024-1067
+        claim_type: schema
+        claim: >-
+          Trace summary returns `span_count`, `truncated`, and optional `trace_id`, `start` (ISO 8601), `duration_ms`,
+          `service_count`, `error_count`, `root`, `services` (top 10), `top_self_time`, `repeated_spans`, and `errors`.
+        quote: '        help_text="True when the trace has more spans than were summarized, so counts are lower bounds."'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ede2a87565e76715580cc8c016040375
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ede2a87565e76715580cc8c016040375
+      - code: TR-API-F-000376
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingErrorCountSerializer
+        lines: 543-546
+        claim_type: schema
+        claim: >-
+          _TracingErrorCountSerializer returns integer exceptions counting exception events in the window that error
+          tracking linked to an issue.
+        quote: '        help_text="Exception events in the window that error tracking linked to an issue."'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-96aa6875ab55445c87db1e37c0ba61da
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-96aa6875ab55445c87db1e37c0ba61da
+      - code: TR-API-F-000377
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingErrorCountsRequestSerializer
+        lines: 503-533
+        claim_type: guard
+        claim: >-
+          _TracingErrorCountsRequestSerializer spanIds are only counted within the requested traces, so traceIds is
+          required alongside spanIds.
+        quote: '            f"property. Only counted within the requested traces, so `traceIds` is required "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8a9f1ada66b9dd8d6582e3719a4f1194
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8a9f1ada66b9dd8d6582e3719a4f1194
+      - code: TR-API-F-000380
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingErrorCountsRequestSerializer.validate
+        lines: 535-540
+        claim_type: guard
+        claim: >-
+          Error counts requests must include at least one of `traceIds`, `spanIds`, or `sessionIds`, or validation fails
+          with `'Pass at least one of traceIds, spanIds or sessionIds.'`.
+        quote: '            raise serializers.ValidationError("Pass at least one of traceIds, spanIds or sessionIds.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-62b28c85b8e790544c728b73f5edc525
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-62b28c85b8e790544c728b73f5edc525
+      - code: TR-API-F-000382
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingErrorCountsResponseSerializer
+        lines: 561-573
+        claim_type: schema
+        claim: >-
+          _TracingErrorCountsResponseSerializer returns traceResults, spanResults, and sessionResults lists, omitting
+          any trace, span, or session with zero exceptions.
+        quote: '        help_text="One entry per requested trace that had exceptions. Traces with none are omitted.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1c4e5a474d3605be65e97eae8d96799e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1c4e5a474d3605be65e97eae8d96799e
+      - code: TR-API-F-000411
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingTraceErrorCountSerializer
+        lines: 549-550
+        claim_type: schema
+        claim: _TracingTraceErrorCountSerializer extends _TracingErrorCountSerializer with lowercase hex trace_id.
+        quote: '    trace_id = serializers.CharField(help_text="The trace the exceptions belong to, lowercase hex.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d528e23e5095338639c4a15f3b2f6563
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d528e23e5095338639c4a15f3b2f6563
+      - code: TR-API-F-000427
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet
+        lines: 1397-1739
+        claim_type: port
+        claim: >-
+          SpansViewSet exposes a POST count endpoint requiring the tracing:read scope and returning HTTP 200 with count
+          and traceCount.
+        quote: '    @action(detail=False, methods=["POST"], required_scopes=["tracing:read"])'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9e65a263bcfb97786359c9aa2fa758fb
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9e65a263bcfb97786359c9aa2fa758fb
+      - code: TR-API-F-000435
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet._report_usage
+        lines: 1448-1453
+        claim_type: guard
+        claim: >-
+          Usage telemetry failures in `_report_usage` are captured via `capture_exception` and swallowed so read
+          responses do not fail with a 5xx.
+        quote: '            report_user_action(request.user, event, properties, team=self.team, request=request)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-79aa13ebc952dcb29ff7eeb9f273992e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-79aa13ebc952dcb29ff7eeb9f273992e
+      - code: TR-API-F-000448
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: SpansViewSet.error_counts
+        lines: 1467-1511
+        claim_type: guard
+        claim: >-
+          If the user lacks `viewer` access level for `error_tracking`, `POST error-counts` fails with HTTP 403 (`'You
+          do not have access to error tracking.'`).
+        quote: '            raise PermissionDenied("You do not have access to error tracking.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a02ddf73192692744aa4ecfaa51f404d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a02ddf73192692744aa4ecfaa51f404d
+  - key: sec-logs-and-session-navigation
+    title: Logs, Sessions & Service Cross-Navigation
+    kind: integration
+    status: stable
+    prereqs:
+      - sec-otlp-setup-and-ingestion
+      - sec-identity-and-session-linking
+      - sec-waterfall-and-trace-views
+    summary: >-
+      Jump from logs into the trace dialog with timeline markers and 'Your log' badges, display resolved person and
+      session identity chips, enrich active spans with request context, and link directly to service views.
+    procedures:
+      - code: TR-UI-PR-09
+        id: ui-inspect-trace-from-log
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Inspect a trace opened from a log entry, navigate between log markers and emitting spans, and scope related
+          log filters.
+        entry: TraceDialog (opened from a log entry in Logs)
+        steps:
+          - text: >-
+              Review the 'Opened from log' banner (`data-attr="trace-dialog-opened-from-log"`) to see the masked log
+              body (`ph-replay-block ph-no-capture`) and severity badge (`trace`/`debug` as `muted`, `info` as
+              `default`, `warn` as `warning`, `error`/`fatal` as `danger`), or click 'Back to log'
+              (`data-attr="trace-dialog-back-to-log"`) to return to the log.
+            facts:
+              - TR-UI-F-000148
+              - TR-UI-F-000143
+              - TR-UI-F-000144
+              - TR-UI-F-000146
+              - TR-UI-F-000127
+          - text: >-
+              Click the 'Emitted by' button (`data-attr="trace-dialog-opened-span"`) to select the emitting span and
+              inspect its timeline offset and relative log timing (`written <duration> before this span started`,
+              `written <duration> after this span ended`, or `+<duration> into this span`).
+            facts:
+              - TR-UI-F-000147
+              - TR-UI-F-000171
+          - text: >-
+              Toggle the span inspector panel (`toggleInspector`, open by default) or fullscreen mode
+              (`toggleFullscreen`, off by default), and inspect the Errors tab when `sessionErrorBadgesEnabled` is
+              enabled.
+            facts:
+              - TR-UI-F-000136
+              - TR-UI-F-000137
+              - TR-UI-F-000139
+          - text: >-
+              When `traceSpans.truncated` is true, follow the info banner to open the full trace in Tracing since
+              `traceIdentity` and Errors tab session scope are withheld on partial traces; otherwise scope log filters
+              by `span_id` or `trace_id`.
+            facts:
+              - TR-UI-F-000130
+              - TR-UI-F-000138
+              - TR-UI-F-000572
+        facts:
+          - TR-UI-F-000148
+          - TR-UI-F-000143
+          - TR-UI-F-000144
+          - TR-UI-F-000146
+          - TR-UI-F-000127
+          - TR-UI-F-000147
+          - TR-UI-F-000171
+          - TR-UI-F-000136
+          - TR-UI-F-000137
+          - TR-UI-F-000139
+          - TR-UI-F-000130
+          - TR-UI-F-000138
+          - TR-UI-F-000572
+      - code: TR-API-PR-26
+        id: api-query-trace-and-service-spans
+        surface: api
+        surface_code: API
+        goal: Query paginated trace spans, service call trees, and service health or sparkline metrics via the Tracing API.
+        entry: >-
+          Tracing REST API endpoints (_TracingTraceRequestSerializer, _TracingTreeQueryBodySerializer,
+          ServiceHealthQueryRunner, TraceSpansSparklineQueryRunner)
+        steps:
+          - text: >-
+              Fetch trace spans with an optional `dateRange` (omit to search all retained spans) and paginate results
+              ordered by start time ascending in pages of up to 2000 spans using `offset` (default `0`) and
+              `nextOffset`.
+            facts:
+              - TR-API-F-000414
+              - TR-API-F-000416
+          - text: >-
+              Execute a call-tree query (`run_tree_query`) with required `spanName` (`span_name`) and `serviceName`
+              (`service_name`), plus optional `compare_filter`, `filter_group`, and `service_names`.
+            facts:
+              - TR-API-F-000216
+              - TR-API-F-000418
+          - text: >-
+              Query service health and sparkline aggregations via `ServiceHealthQueryRunner` (supporting entry span
+              scope, `serviceNames`, and case-insensitive environment filters) and `TraceSpansSparklineQueryRunner`
+              (returning UTC ISO time, service, and count).
+            facts:
+              - TR-API-F-000506
+              - TR-API-F-000521
+        facts:
+          - TR-API-F-000414
+          - TR-API-F-000416
+          - TR-API-F-000216
+          - TR-API-F-000418
+          - TR-API-F-000506
+          - TR-API-F-000521
+      - code: TR-TS-PR-07
+        id: ts-run-with-active-span
+        surface: sdk:typescript
+        surface_code: TS
+        goal: Execute a callback with an active span bound to the OpenTelemetry context in the TypeScript SDK.
+        entry: runWithActiveSpan (packages/core/src/traces/span.ts)
+        steps:
+          - text: >-
+              Wrap your operation with `runWithActiveSpan(span, fn)` so non-noop spans run inside
+              `contextManager.with(span, ...)` while `NOOP_SPAN` invokes `fn(span)` directly without entering a context.
+            facts:
+              - TR-TS-F-000160
+        facts:
+          - TR-TS-F-000160
+      - code: TR-PY-PR-06
+        id: py-enrich-active-span-context
+        surface: sdk:python
+        surface_code: PY
+        goal: >-
+          Enrich active OpenTelemetry spans with PostHog request context and safely reinitialize tracing after process
+          forks in Python.
+        entry: >-
+          posthog.integrations.otel (PostHogContextSpanProcessor, enrich_current_span) and
+          PostHogTraces.reinit_after_fork
+        steps:
+          - text: >-
+              Import `PostHogContextSpanProcessor` and `enrich_current_span` from `posthog.integrations.otel`, and call
+              `enrich_current_span()` to attach request IDs from the active request context onto an existing recording
+              OpenTelemetry span (explicit span attributes take precedence, and missing OpenTelemetry support or lookup
+              failures are suppressed).
+            facts:
+              - TR-PY-F-000002
+              - TR-PY-F-000004
+              - TR-PY-F-000003
+          - text: >-
+              Call `PostHogTraces.reinit_after_fork()` in forked child processes to clear inherited live spans and
+              reinitialize the lock, active span `ContextVar`, drop log, and exporter.
+            facts:
+              - TR-PY-F-000147
+        facts:
+          - TR-PY-F-000002
+          - TR-PY-F-000004
+          - TR-PY-F-000003
+          - TR-PY-F-000147
+      - code: TR-GO-PR-04
+        id: go-enrich-span-request-context
+        surface: sdk:go
+        surface_code: GO
+        goal: Enrich active OpenTelemetry spans with session and request context on each HTTP request in Go.
+        entry: otel.NewRequestContextMiddleware
+        steps:
+          - text: >-
+              Wrap your HTTP handler with `NewRequestContextMiddleware(client, next, opts...)` to enrich the active span
+              from the request context on each request and deactivate enrichment after the handler returns.
+            facts:
+              - TR-GO-F-000025
+          - text: >-
+              Ensure `RequestContext.SessionId` is populated so `enrichContextSpan` sets the `"sessionId"` string span
+              attribute when non-empty and not already present on the span.
+            facts:
+              - TR-GO-F-000021
+        facts:
+          - TR-GO-F-000025
+          - TR-GO-F-000021
+    unsupported_surfaces: []
+    refs:
+      - code: TR-GO-F-000025
+        surface: GO
+        repo: posthog-go
+        path: otel/context_span_processor.go
+        symbol: NewRequestContextMiddleware
+        lines: 101-114
+        claim_type: wiring
+        claim: >-
+          NewRequestContextMiddleware(client, next, opts...) wraps posthog.NewRequestContextMiddleware to enrich the
+          active span from context on each HTTP request and deactivate enrichment after the handler returns.
+        quote: >-
+          func NewRequestContextMiddleware(client posthog.Client, next http.Handler, opts
+          ...posthog.RequestContextOption) http.Handler {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-8103c1e1bfbb373e786606b366f77604
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-8103c1e1bfbb373e786606b366f77604
+      - code: TR-PY-F-000002
+        surface: PY
+        repo: posthog-python
+        path: posthog/integrations/otel.py
+        symbol: __all__
+        lines: 8-8
+        claim_type: fact
+        claim: The posthog.integrations.otel module publicly exports PostHogContextSpanProcessor and enrich_current_span.
+        quote: __all__ = ["PostHogContextSpanProcessor", "enrich_current_span"]
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-320f0c4a9fabc8fe20a57c89de8e305c
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-320f0c4a9fabc8fe20a57c89de8e305c
+      - code: TR-PY-F-000004
+        surface: PY
+        repo: posthog-python
+        path: posthog/integrations/otel.py
+        symbol: enrich_current_span
+        lines: 11-17
+        claim_type: fact
+        claim: >-
+          enrich_current_span() adds request IDs from the active request context to an existing recording OpenTelemetry
+          span, with explicit span attributes taking precedence.
+        quote: '    """Add request IDs to an existing recording span after request context is set.'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-ef55b86d9d85a03601122b9fbbef1658
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-ef55b86d9d85a03601122b9fbbef1658
+      - code: TR-UI-F-000572
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/traceLogScope.ts
+        symbol: scopeFilter
+        lines: 18-27
+        claim_type: fact
+        claim: >-
+          Builds an exact PropertyFilterType.Log filter on span_id when scope is 'span' or trace_id otherwise, passing
+          the hex ID.
+        quote: 'key: scope === ''span'' ? ''span_id'' : ''trace_id'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-765e89b8be822636912543be919b5669
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-765e89b8be822636912543be919b5669
+      - code: TR-API-F-000216
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/logic.py
+        symbol: run_tree_query
+        lines: 1541-1566
+        claim_type: port
+        claim: >-
+          Runs TraceSpansTreeQuery for a required span_name and service_name with optional compare_filter, filter_group,
+          and service_names using ExecutionMode.CALCULATE_BLOCKING_ALWAYS.
+        quote: '    query = TraceSpansTreeQuery('
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b5c39dff95638e05cc19284b3345452c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b5c39dff95638e05cc19284b3345452c
+      - code: TR-API-F-000414
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingTraceRequestSerializer
+        lines: 433-465
+        claim_type: input
+        claim: >-
+          _TracingTraceRequestSerializer accepts optional dateRange; omitting it searches all retained spans for the
+          trace.
+        quote: '        help_text="Date range for the query. Omit it to search all retained spans for this trace.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b684e73e8de551cae1cd31afbb1d9a6a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b684e73e8de551cae1cd31afbb1d9a6a
+      - code: TR-API-F-000416
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingTraceRequestSerializer
+        lines: 433-465
+        claim_type: limit
+        claim: >-
+          _TracingTraceRequestSerializer offset (min_value=0, default 0) paginates trace spans ordered by start time
+          ascending in pages of up to 2000 spans via nextOffset.
+        quote: '        help_text="Pagination offset into the trace''s spans (ordered by start time ascending). Each page returns up to 2000 spans; pass the response''s `nextOffset` to load the next page. Defaults to 0.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b684e73e8de551cae1cd31afbb1d9a6a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b684e73e8de551cae1cd31afbb1d9a6a
+      - code: TR-API-F-000418
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/presentation/views.py
+        symbol: _TracingTreeQueryBodySerializer
+        lines: 868-902
+        claim_type: input
+        claim: >-
+          Call-tree query requires `spanName` and `serviceName` to scope the matched trace set and returned tree to
+          spans from that service.
+        quote: '            "Span name to scope the matched trace set. Required because the "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-264a9e99c8e796f8d210882618d3bf18
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-264a9e99c8e796f8d210882618d3bf18
+      - code: TR-API-F-000506
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/service_health_query_runner.py
+        symbol: ServiceHealthQueryRunner._execute
+        lines: 215-241
+        claim_type: port
+        claim: >-
+          Executes HogQL query TraceSpansServiceHealthQuery with Workload.LOGS, applying optional entry span scope,
+          service_name IN serviceNames, and case-insensitive environment filters.
+        quote: query_type="TraceSpansServiceHealthQuery",
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9fc2c205579159002efaaf53710c1a85
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9fc2c205579159002efaaf53710c1a85
+      - code: TR-API-F-000521
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/sparkline_query_runner.py
+        symbol: TraceSpansSparklineQueryRunner._calculate
+        lines: 15-37
+        claim_type: port
+        claim: >-
+          Executes TraceSpansSparklineQuery with Workload.LOGS and returns TraceSpansQueryResponse items with UTC ISO
+          time, service, and count.
+        quote: query_type="TraceSpansSparklineQuery",
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b943b48720f93c52c3ef5970b8489de1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b943b48720f93c52c3ef5970b8489de1
+      - code: TR-API-F-000611
+        surface: API
+        repo: posthog
+        path: rust/capture/src/otel/fan_out.rs
+        symbol: tests.test_empty_request
+        lines: 501-508
+        claim_type: guard
+        claim: An ExportTraceServiceRequest with no resource_spans produces zero events.
+        quote: assert!(events.is_empty());
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-21fb715f0758a9dee4ff2458318dc265
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-21fb715f0758a9dee4ff2458318dc265
+      - code: TR-GO-F-000021
+        surface: GO
+        repo: posthog-go
+        path: otel/context_span_processor.go
+        symbol: enrichContextSpan
+        lines: 60-95
+        claim_type: fact
+        claim: >-
+          enrichContextSpan sets string span attribute "sessionId" from RequestContext.SessionId if non-empty and not
+          already present on the span.
+        quote: attrs = append(attrs, attribute.String("sessionId", request.SessionId))
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-e60d795f35e9d1d061c18ced8e0663d4
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-e60d795f35e9d1d061c18ced8e0663d4
+      - code: TR-PY-F-000003
+        surface: PY
+        repo: posthog-python
+        path: posthog/integrations/otel.py
+        symbol: enrich_current_span
+        lines: 11-17
+        claim_type: error
+        claim: >-
+          enrich_current_span() suppresses missing OpenTelemetry support and context lookup failures so request handling
+          is not interrupted.
+        quote: '    context lookup failures do not interrupt request handling.'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-ef55b86d9d85a03601122b9fbbef1658
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-ef55b86d9d85a03601122b9fbbef1658
+      - code: TR-PY-F-000147
+        surface: PY
+        repo: posthog-python
+        path: posthog/tracing/_pipeline.py
+        symbol: PostHogTraces.reinit_after_fork
+        lines: 122-129
+        claim_type: fact
+        claim: >-
+          `reinit_after_fork` clears inherited live spans and reinitializes the lock, active span `ContextVar`, drop
+          log, and exporter in the child process.
+        quote: '        self._live_spans.clear()'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-ad9c71f18706923281519bdd6e216164
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-ad9c71f18706923281519bdd6e216164
+      - code: TR-TS-F-000160
+        surface: TS
+        repo: posthog-js
+        path: packages/core/src/traces/span.ts
+        symbol: runWithActiveSpan
+        lines: 838-840
+        claim_type: branch
+        claim: >-
+          runWithActiveSpan invokes fn(span) directly without entering a context when span is NOOP_SPAN, and otherwise
+          runs it inside contextManager.with(span, ...).
+        quote: 'return span === NOOP_SPAN ? fn(span) : contextManager.with(span, () => fn(span))'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-3d59aa981371e0edd0940e27d93c909b
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-3d59aa981371e0edd0940e27d93c909b
+      - code: TR-UI-F-000078
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/alerting/tracesAlertUtils.ts
+        symbol: describeTracesScope
+        lines: 302-307
+        claim_type: fact
+        claim: >-
+          describeTracesScope(config) displays 'All services' when filters.serviceNames is empty or missing, otherwise
+          joins service names with ', ', and appends ', with filters' when filters.filterGroup has active filters.
+        quote: 'const scope = services.length === 0 ? ''All services'' : services.join('', '')'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9e02058ab0933d047f58bd9b6b665b5d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9e02058ab0933d047f58bd9b6b665b5d
+      - code: TR-UI-F-000127
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDialog/TraceDialog.tsx
+        symbol: TraceDialog
+        lines: 21-115
+        claim_type: branch
+        claim: >-
+          TraceDialog sets the close shortcut label to 'Back to log' when openedFrom is present (otherwise 'Close') and
+          passes showErrorsTab={sessionErrorBadgesEnabled} to TraceView.
+        quote: '                <TraceViewShortcuts closeLabel={openedFrom ? ''Back to log'' : ''Close''}>'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-22f4a7e2e697e0842d5af9a3553a8144
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-22f4a7e2e697e0842d5af9a3553a8144
+      - code: TR-UI-F-000130
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDialog/TraceDialog.tsx
+        symbol: TraceDialog
+        lines: 21-115
+        claim_type: limit
+        claim: >-
+          When traceSpans.truncated is true, TraceDialog displays an info banner ('Showing the first {spanCount} spans.
+          Open this trace in Tracing to see all of them.') and passes spansPartial={true} to TraceView.
+        quote: '                    Showing the first {summary.spanCount.toLocaleString()} spans. Open this trace in Tracing to see all'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-22f4a7e2e697e0842d5af9a3553a8144
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-22f4a7e2e697e0842d5af9a3553a8144
+      - code: TR-UI-F-000136
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDialog/traceDialogLogic.ts
+        symbol: traceDialogLogic
+        lines: 208-425
+        claim_type: default
+        claim: >-
+          In the trace dialog UI, the span inspector panel defaults to open (`inspectorOpen: true`), persists across
+          sessions, and toggles via `toggleInspector`.
+        quote: '        inspectorOpen: ['
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-531e273d40d2aa176549bfcaf1513f1d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-531e273d40d2aa176549bfcaf1513f1d
+      - code: TR-UI-F-000137
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDialog/traceDialogLogic.ts
+        symbol: traceDialogLogic
+        lines: 208-425
+        claim_type: default
+        claim: >-
+          In the trace dialog UI, fullscreen mode defaults to off (`isFullscreen: false`), persists across sessions, and
+          toggles via `toggleFullscreen`.
+        quote: '        isFullscreen: ['
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-531e273d40d2aa176549bfcaf1513f1d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-531e273d40d2aa176549bfcaf1513f1d
+      - code: TR-UI-F-000138
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDialog/traceDialogLogic.ts
+        symbol: traceDialogLogic
+        lines: 208-425
+        claim_type: guard
+        claim: >-
+          The trace dialog withholds `traceIdentity` (returning `EMPTY_TRACE_IDENTITY`) when the loaded trace spans are
+          truncated (`traceSpans.truncated`).
+        quote: '                traceSpans && !traceSpans.truncated'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-531e273d40d2aa176549bfcaf1513f1d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-531e273d40d2aa176549bfcaf1513f1d
+      - code: TR-UI-F-000139
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDialog/traceDialogLogic.ts
+        symbol: traceDialogLogic
+        lines: 208-425
+        claim_type: guard
+        claim: >-
+          The trace dialog's Errors tab session scope (`traceSessionId`) is only populated when
+          `sessionErrorBadgesEnabled` is true and the trace is not truncated.
+        quote: '                badgesEnabled && traceSpans && !traceSpans.truncated'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-531e273d40d2aa176549bfcaf1513f1d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-531e273d40d2aa176549bfcaf1513f1d
+      - code: TR-UI-F-000143
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDialog/TraceDialogLogMark.tsx
+        symbol: LOG_MARK_TAG_TYPE
+        lines: 9-16
+        claim_type: schema
+        claim: >-
+          TraceDialogLogMark maps log severity_text values to LemonTagType values: trace and debug to 'muted', info to
+          'default', warn to 'warning', and error and fatal to 'danger'.
+        quote: 'export const LOG_MARK_TAG_TYPE: Record<LogMessage[''severity_text''], LemonTagType> = {'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cb49d6484042c8bcb4590f51cfabc8d7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cb49d6484042c8bcb4590f51cfabc8d7
+      - code: TR-UI-F-000144
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDialog/TraceDialogLogMark.tsx
+        symbol: TraceDialogLogMark
+        lines: 26-45
+        claim_type: default
+        claim: >-
+          TraceDialogLogMark renders an aria-hidden IconLive badge styled by LOG_MARK_TAG_TYPE[severity], defaulting to
+          bg-muted for unmapped severities.
+        quote: '                MARK_CLASS[LOG_MARK_TAG_TYPE[severity]] ?? ''bg-muted'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b017e7d10da3bb0814b202ecd9d1676a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b017e7d10da3bb0814b202ecd9d1676a
+      - code: TR-UI-F-000146
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDialog/TraceDialogOpenedFromLog.tsx
+        symbol: TraceDialogOpenedFromLog
+        lines: 12-73
+        claim_type: control
+        claim: >-
+          Provides a 'Back to log' button (`data-attr="trace-dialog-back-to-log"`) that closes the trace dialog with
+          reason `'back_to_log'`.
+        quote: '                onClick={() => closeTraceDialog(''back_to_log'')}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cd210c375eabbd89fb611c44dd1eeabf
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cd210c375eabbd89fb611c44dd1eeabf
+      - code: TR-UI-F-000147
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDialog/TraceDialogOpenedFromLog.tsx
+        symbol: TraceDialogOpenedFromLog
+        lines: 12-73
+        claim_type: control
+        claim: >-
+          When `openedSpan` is present, displays an 'Emitted by' button (`data-attr="trace-dialog-opened-span"`) that
+          calls `selectSpan(openedSpan.span_id)` on click and shows the `+formatDuration(...)` offset from
+          `timeline.startUs` when `openedAtUs != null`.
+        quote: '                        onClick={() => selectSpan(openedSpan.span_id)}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cd210c375eabbd89fb611c44dd1eeabf
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cd210c375eabbd89fb611c44dd1eeabf
+      - code: TR-UI-F-000148
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDialog/TraceDialogOpenedFromLog.tsx
+        symbol: TraceDialogOpenedFromLog
+        lines: 12-73
+        claim_type: guard
+        claim: >-
+          Renders the 'Opened from log' banner (`data-attr="trace-dialog-opened-from-log"`) only when `openedFrom` is
+          present, displaying log severity and masked log body (`ph-replay-block ph-no-capture`).
+        quote: '            data-attr="trace-dialog-opened-from-log"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cd210c375eabbd89fb611c44dd1eeabf
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cd210c375eabbd89fb611c44dd1eeabf
+      - code: TR-UI-F-000171
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TraceDialog/TraceDialogSpanRow.tsx
+        symbol: logTimingLabel
+        lines: 47-55
+        claim_type: fact
+        claim: >-
+          Formats log-to-span timing text as `written <duration> before this span started`, `written <duration> after
+          this span ended`, or `+<duration> into this span`.
+        quote: '        return `written ${formatDuration((startUs - logUs) * 1_000)} before this span started`'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5dae41e80f62f00158958e81e958005d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5dae41e80f62f00158958e81e958005d

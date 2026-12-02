@@ -1,0 +1,1757 @@
+key: ch-playground-agents
+title: Playground Testing and Agent Connections
+status: stable
+prereqs:
+  - ch-setup-access
+  - ch-libraries-github
+intro: >-
+  Test retrieval quality in an isolated Playground chat, verify citations and tool traces, and connect external AI
+  agents with library-scoped API keys and MCP configurations.
+sections:
+  - key: sec-playground-chat-sandbox
+    title: Playground Chat and Sandbox Runtime
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-ai-data-processing
+    prereq_codes:
+      - BK-UI-P-11
+      - BK-API-P-14
+    summary: >-
+      Runs multi-turn question-answering chats in a private Claude sandbox environment with 2-second status polling,
+      conversation resumption, and a single-open-turn guard per user.
+    procedures:
+      - code: BK-UI-PR-16
+        id: ui-monitor-playground-chat
+        surface: ui
+        surface_code: UI
+        goal: Monitor active playground chat runs and handle polling errors in the Business Knowledge playground.
+        entry: Business Knowledge Playground (businessKnowledgePlaygroundLogic)
+        steps:
+          - text: >-
+              Open the Business Knowledge playground chat list, which automatically refreshes every 5000 ms while any
+              chat in the first page has an open turn.
+            facts:
+              - BK-UI-F-000132
+          - text: >-
+              Select or remain on an active playground chat to poll getPlaygroundChat(chatId) every 2000 ms while
+              hasOpenTurn(chat) is true.
+            facts:
+              - BK-UI-F-000134
+              - BK-UI-F-000120
+          - text: >-
+              If polling returns an ApiError with status 404, polling stops automatically; for other errors, retry after
+              the error message "Couldn't check the answer. Try again." appears.
+            facts:
+              - BK-UI-F-000120
+        facts:
+          - BK-UI-F-000132
+          - BK-UI-F-000134
+          - BK-UI-F-000120
+      - code: BK-API-PR-35
+        id: api-run-playground-sandbox-chat
+        surface: api
+        surface_code: API
+        goal: Start or resume a multi-turn Business Knowledge playground chat in a private Claude sandbox environment.
+        entry: POST business_knowledge/playground/chats (and business_knowledge/sandbox)
+        steps:
+          - text: >-
+              Send a POST request to the project-scoped business_knowledge/playground/chats endpoint (or
+              business_knowledge/sandbox, which supports GET, POST, HEAD, and OPTIONS with BurstRateThrottle,
+              SustainedRateThrottle, and pagination disabled).
+            facts:
+              - BK-API-F-000697
+              - BK-API-F-000695
+              - BK-API-F-000083
+          - text: >-
+              Ensure the chat has no open sandbox task for that team and user and open tasks are below
+              MAX_OPEN_RUNS_PER_OWNER; otherwise the request raises SandboxRunInProgress, SandboxRunLimitReached, or
+              HTTP 409 SandboxConflict ("Wait for the current answer to finish before asking another question.").
+            facts:
+              - BK-API-F-000683
+              - BK-API-F-000684
+              - BK-API-F-000085
+              - BK-API-F-000090
+              - BK-API-F-000770
+          - text: >-
+              When no prior task_id exists on the chat, start_sandbox_run upserts the internal
+              BUSINESS_KNOWLEDGE_SANDBOX_ENV_NAME environment and starts a private, unlisted BUSINESS_KNOWLEDGE task
+              using the "claude" runtime adapter, SANDBOX_MODEL, BK_MCP_SCOPES, and SandboxAnswer JSON schema.
+            facts:
+              - BK-API-F-000682
+              - BK-API-F-000761
+              - BK-API-F-000771
+              - BK-API-F-000772
+              - BK-API-F-000781
+          - text: >-
+              When a prior task_id exists, chat.task_id is synchronized to the latest turn's task_id and
+              resume_sandbox_run dispatches a new background-mode run once the prior run is terminal, recording a
+              sequential 0-based PlaygroundTurn and setting an empty chat.title from the question.
+            facts:
+              - BK-API-F-000682
+              - BK-API-F-000686
+              - BK-API-F-000687
+              - BK-API-F-000757
+              - BK-API-F-000758
+        facts:
+          - BK-API-F-000697
+          - BK-API-F-000695
+          - BK-API-F-000083
+          - BK-API-F-000683
+          - BK-API-F-000684
+          - BK-API-F-000085
+          - BK-API-F-000090
+          - BK-API-F-000770
+          - BK-API-F-000682
+          - BK-API-F-000761
+          - BK-API-F-000771
+          - BK-API-F-000772
+          - BK-API-F-000781
+          - BK-API-F-000686
+          - BK-API-F-000687
+          - BK-API-F-000757
+          - BK-API-F-000758
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000083
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/sandbox.py
+        symbol: BusinessKnowledgeSandboxViewSet
+        lines: 31-50
+        claim_type: control
+        claim: >-
+          BusinessKnowledgeSandboxViewSet restricts HTTP methods to GET, POST, HEAD, and OPTIONS, applies
+          BurstRateThrottle and SustainedRateThrottle, and disables pagination.
+        quote: '    http_method_names = ["get", "post", "head", "options"]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7c6acaaad72ef12b61f807d18be6a622
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7c6acaaad72ef12b61f807d18be6a622
+      - code: BK-API-F-000085
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/sandbox.py
+        symbol: BusinessKnowledgeSandboxViewSet.create
+        lines: 60-90
+        claim_type: error
+        claim: >-
+          Sandbox `create` returns HTTP 409 (`SandboxConflict`) if the requesting user already has an unfinished sandbox
+          run.
+        quote: '        except SandboxRunInProgress:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-77f868a5ab28c04fb04199ddb012b642
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-77f868a5ab28c04fb04199ddb012b642
+      - code: BK-API-F-000090
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/sandbox.py
+        symbol: SandboxConflict
+        lines: 25-28
+        claim_type: error
+        claim: >-
+          SandboxConflict returns HTTP 409 Conflict with code "conflict" and default message "Wait for the current
+          answer to finish before asking another question.".
+        quote: '    default_detail = "Wait for the current answer to finish before asking another question."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e7ba365f3bc73894f84fa660901d807c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e7ba365f3bc73894f84fa660901d807c
+      - code: BK-API-F-000681
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/playground.py
+        symbol: <module>
+        lines: 1-26
+        claim_type: wiring
+        claim: >-
+          Playground orchestration wires PlaygroundChat and PlaygroundTurn to MAX_OPEN_RUNS_PER_OWNER and sandbox run
+          lifecycle helpers (start_sandbox_run, resume_sandbox_run, load_sandbox_run, lock_owner_admission,
+          open_sandbox_task_ids).
+        quote: from .constants import MAX_OPEN_RUNS_PER_OWNER
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-25156f803f21892195bf44d5441b07e0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-25156f803f21892195bf44d5441b07e0
+      - code: BK-API-F-000682
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/playground.py
+        symbol: ask_playground_chat
+        lines: 87-162
+        claim_type: branch
+        claim: >-
+          Asking a question in a playground chat starts a new sandbox run when no prior task_id exists on the chat, or
+          resumes the existing task_id otherwise, then returns the serialized chat.
+        quote: '        if task_id is None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-aeeca245a4a2772c7af2fd264e3e5b20
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-aeeca245a4a2772c7af2fd264e3e5b20
+      - code: BK-API-F-000683
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/playground.py
+        symbol: ask_playground_chat.admit_one_run_per_chat
+        lines: 88-98
+        claim_type: guard
+        claim: >-
+          Asking in a playground chat raises SandboxRunInProgress if the chat already has an open sandbox task for that
+          team and user.
+        quote: '            raise SandboxRunInProgress()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-776965d70a7b6062065220b57d89e67c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-776965d70a7b6062065220b57d89e67c
+      - code: BK-API-F-000684
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/playground.py
+        symbol: ask_playground_chat.admit_one_run_per_chat
+        lines: 88-98
+        claim_type: limit
+        claim: >-
+          Asking in a playground chat raises SandboxRunLimitReached when the owner's open sandbox tasks reach
+          MAX_OPEN_RUNS_PER_OWNER.
+        quote: '        if len(open_task_ids) >= MAX_OPEN_RUNS_PER_OWNER:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-776965d70a7b6062065220b57d89e67c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-776965d70a7b6062065220b57d89e67c
+      - code: BK-API-F-000685
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/playground.py
+        symbol: ask_playground_chat.record_turn
+        lines: 100-120
+        claim_type: error
+        claim: >-
+          Recording a playground turn raises RuntimeError("Sandbox task was created without a run") if the created task
+          has no latest_run.
+        quote: '            raise RuntimeError("Sandbox task was created without a run")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f315362d8ba5638ae81a79bba606a66b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f315362d8ba5638ae81a79bba606a66b
+      - code: BK-API-F-000686
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/playground.py
+        symbol: ask_playground_chat.record_turn
+        lines: 100-120
+        claim_type: fact
+        claim: >-
+          New playground turns are assigned sequential 0-based position values and populate an empty chat.title from the
+          question.
+        quote: '            position=0 if last is None else last + 1,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f315362d8ba5638ae81a79bba606a66b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f315362d8ba5638ae81a79bba606a66b
+      - code: BK-API-F-000687
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/playground.py
+        symbol: ask_playground_chat.task_for_next_run
+        lines: 127-136
+        claim_type: fact
+        claim: Before resuming a playground chat, chat.task_id is synchronized to the latest turn's task_id if they differ.
+        quote: '        if latest_task_id is not None and latest_task_id != chat.task_id:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-76d55d6a404769e62dfc3f06e0a9199d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-76d55d6a404769e62dfc3f06e0a9199d
+      - code: BK-API-F-000695
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/routes.py
+        symbol: register_routes
+        lines: 17-86
+        claim_type: port
+        claim: Registers project-scoped HTTP endpoints for BusinessKnowledgeSandboxViewSet at business_knowledge/sandbox.
+        quote: '        r"business_knowledge/sandbox",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7496ea5e2294d1d30f0344c53a5110ab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7496ea5e2294d1d30f0344c53a5110ab
+      - code: BK-API-F-000697
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/routes.py
+        symbol: register_routes
+        lines: 17-86
+        claim_type: port
+        claim: >-
+          Registers project-scoped HTTP endpoints for BusinessKnowledgePlaygroundChatViewSet at
+          business_knowledge/playground/chats.
+        quote: '        r"business_knowledge/playground/chats",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7496ea5e2294d1d30f0344c53a5110ab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7496ea5e2294d1d30f0344c53a5110ab
+      - code: BK-API-F-000757
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: resume_sandbox_run
+        lines: 253-300
+        claim_type: guard
+        claim: >-
+          resume_sandbox_run requires an existing owner-scoped BUSINESS_KNOWLEDGE run (raising RuntimeError if missing)
+          that is terminal (raising SandboxRunInProgress if still active or if TaskRunAlreadyLiveError occurs).
+        quote: 'if not previous.is_terminal:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d95fc6ef9a6fce4c894a955c4ac7e296
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d95fc6ef9a6fce4c894a955c4ac7e296
+      - code: BK-API-F-000758
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: resume_sandbox_run
+        lines: 253-300
+        claim_type: port
+        claim: >-
+          resume_sandbox_run creates a new background-mode run on task_id with resumed run state and dispatches it via
+          _dispatch_sandbox_run after atomic transaction callbacks.
+        quote: mode="background",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d95fc6ef9a6fce4c894a955c4ac7e296
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d95fc6ef9a6fce4c894a955c4ac7e296
+      - code: BK-API-F-000761
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: SANDBOX_RUNTIME_ADAPTER
+        lines: 28-28
+        claim_type: default
+        claim: Business Knowledge sandbox uses runtime adapter "claude".
+        quote: SANDBOX_RUNTIME_ADAPTER = "claude"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1569f288bba8ca81f4f0feb2a8b0366e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1569f288bba8ca81f4f0feb2a8b0366e
+      - code: BK-API-F-000770
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: start_sandbox_run
+        lines: 201-250
+        claim_type: guard
+        claim: >-
+          start_sandbox_run runs in an atomic transaction and enforces one open sandbox run per owner by default via
+          _admit_one_run_per_owner (or a custom admit callback), raising SandboxRunInProgress if refused.
+        quote: _admit_one_run_per_owner(team.id, user_id)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-405b42110914eaa9dcfc2f61112d75ac
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-405b42110914eaa9dcfc2f61112d75ac
+      - code: BK-API-F-000771
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: start_sandbox_run
+        lines: 201-250
+        claim_type: port
+        claim: >-
+          start_sandbox_run creates and starts a BUSINESS_KNOWLEDGE task with SANDBOX_MODEL, SANDBOX_RUNTIME_ADAPTER,
+          BK_MCP_SCOPES, SandboxAnswer JSON schema, and empty mcp_installation_ids, raising RuntimeError if latest_run
+          is missing.
+        quote: created = tasks_facade.create_and_run_task(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-405b42110914eaa9dcfc2f61112d75ac
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-405b42110914eaa9dcfc2f61112d75ac
+      - code: BK-API-F-000772
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: start_sandbox_run
+        lines: 201-250
+        claim_type: storage
+        claim: >-
+          start_sandbox_run upserts a non-private, internal sandbox environment named
+          BUSINESS_KNOWLEDGE_SANDBOX_ENV_NAME using task_profiles.BUSINESS_KNOWLEDGE.network settings.
+        quote: BUSINESS_KNOWLEDGE_SANDBOX_ENV_NAME,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-405b42110914eaa9dcfc2f61112d75ac
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-405b42110914eaa9dcfc2f61112d75ac
+      - code: BK-API-F-000781
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/task_profiles.py
+        symbol: BUSINESS_KNOWLEDGE
+        lines: 16-54
+        claim_type: guard
+        claim: >-
+          The business_knowledge TaskProfile is private, unlisted, and hidden from the API (public=False, listed=False,
+          api_visible=False, read_without_channel=Read.CREATOR, drive=DrivePolicy.OWNER), limited to
+          MAX_OPEN_RUNS_PER_OWNER live runs per user.
+        quote: key="business_knowledge",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-530f905c2dc82bec34a10dadc6c952c8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-530f905c2dc82bec34a10dadc6c952c8
+      - code: BK-UI-F-000120
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/playground/businessKnowledgePlaygroundLogic.ts
+        symbol: businessKnowledgePlaygroundLogic
+        lines: 197-641
+        claim_type: error
+        claim: >-
+          poll fetches getPlaygroundChat(chatId) every POLL_MS while hasOpenTurn(chat) is true; on ApiError with status
+          404 it stops polling via pollFailed, while other errors set chatError ("Couldn't check the answer. Try
+          again.") and reschedule polling.
+        quote: if (error instanceof ApiError && error.status === 404) {
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-31c83d9a26aa906430e0378c175aa656
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-31c83d9a26aa906430e0378c175aa656
+      - code: BK-UI-F-000132
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/playground/businessKnowledgePlaygroundLogic.ts
+        symbol: LIST_POLL_MS
+        lines: 29-29
+        claim_type: schedule
+        claim: >-
+          The Business Knowledge playground chat list refreshes every 5000 ms while any chat in the first page has an
+          open turn.
+        quote: const LIST_POLL_MS = 5000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b140cb1f3b52a0bed64b622a38719112
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b140cb1f3b52a0bed64b622a38719112
+      - code: BK-UI-F-000134
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/playground/businessKnowledgePlaygroundLogic.ts
+        symbol: POLL_MS
+        lines: 28-28
+        claim_type: schedule
+        claim: Active Business Knowledge playground chat runs are polled every 2000 ms.
+        quote: const POLL_MS = 2000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e72dcf1650d5c1f3ebc5782b7cfdf194
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e72dcf1650d5c1f3ebc5782b7cfdf194
+      - code: BK-UI-F-000263
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/knowledgeSourceLogic.ts
+        symbol: EMBEDDING_POLL_MS
+        lines: 51-51
+        claim_type: schedule
+        claim: Defines the polling interval for pending embeddings as 60,000 ms (`EMBEDDING_POLL_MS = 60_000`).
+        quote: const EMBEDDING_POLL_MS = 60_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6d5398465dd76ea46659061402d9c8af
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6d5398465dd76ea46659061402d9c8af
+      - code: BK-UI-F-000264
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/knowledgeSourceLogic.ts
+        symbol: hasLoadedSourceText
+        lines: 55-57
+        claim_type: guard
+        claim: >-
+          Considers source text ready immediately for non-`text` sources, or for `text` sources only when `sourceText.id
+          === source.id`.
+        quote: return source?.source_type !== 'text' || sourceText.id === source.id
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-40c0074782276f53b87e423460c55433
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-40c0074782276f53b87e423460c55433
+  - key: sec-playground-traces-guardrails
+    title: Search Traces, Citations, and Guardrails
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-ai-data-processing
+      - sec-playground-chat-sandbox
+    summary: >-
+      Displays per-step search and file-read traces with expandable ranked citations and enforces prompt guardrails that
+      forbid PostHog documentation, SQL, or analytics tool calls.
+    procedures:
+      - code: BK-UI-PR-17
+        id: ui-inspect-playground-results-and-guardrails
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Inspect ranked playground search results and guardrail or run failure notices in the Business Knowledge
+          playground UI.
+        entry: Business Knowledge Playground view (`PlaygroundSearch` and `PlaygroundTurn` components)
+        steps:
+          - text: >-
+              Review matching search results in `PlaygroundSearch`, which renders results as 1-indexed `PlaygroundChunk`
+              cards or displays an error banner when `searchError` is set.
+            facts:
+              - BK-UI-F-000166
+          - text: >-
+              Inspect each response in `PlaygroundTurn` for failure notices: when `run.docs_search_called` is true, it
+              shows `'This answer searched PostHog documentation, which this playground does not allow. Ask again.'`,
+              and it also renders `turn.error` or `run.error` as a failure message.
+            facts:
+              - BK-UI-F-000173
+        facts:
+          - BK-UI-F-000166
+          - BK-UI-F-000173
+      - code: BK-API-PR-36
+        id: api-enforce-sandbox-guardrails
+        surface: api
+        surface_code: API
+        goal: >-
+          Execute a Business Knowledge sandbox run with owner admission locks, question limits, and prompt tool
+          guardrails.
+        entry: Backend sandbox runtime (`products/business_knowledge/backend/sandbox.py`)
+        steps:
+          - text: >-
+              Enforce question length up to `MAX_SANDBOX_QUESTION_CHARS` (4000 characters), acquire the
+              transaction-scoped PostgreSQL advisory lock `business_knowledge_sandbox:<team_id>:<user_id>` via
+              `lock_owner_admission`, and check `open_sandbox_task_ids` (raising `SandboxRunInProgress` or
+              `SandboxRunLimitReached` if the owner already has an unfinished or maximum open runs).
+            facts:
+              - BK-API-F-000753
+              - BK-API-F-000754
+              - BK-API-F-000755
+              - BK-API-F-000765
+              - BK-API-F-000766
+          - text: >-
+              Build the sandbox prompt with `build_sandbox_prompt`, wrapping non-empty always-on context in
+              `<business_knowledge>` tags and the question in `<question>` tags while exposing `BK_SEARCH_TOOL`,
+              `BK_WINDOW_TOOL`, and `business-knowledge-repositories-search` and forbidding `docs-search`
+              (`DOCS_SEARCH_TOOL`) and PostHog analytics, SQL, or session replay tools.
+            facts:
+              - BK-API-F-000743
+              - BK-API-F-000744
+              - BK-API-F-000739
+              - BK-API-F-000283
+          - text: >-
+              Run the task in environment `BUSINESS_KNOWLEDGE_SANDBOX` using model `claude-sonnet-5`, and carry forward
+              `mcp_exclude_tools`, `config_snapshot`, `model`, `runtime_adapter`, and `sandbox_environment_id` when
+              resuming a run.
+            facts:
+              - BK-API-F-000745
+              - BK-API-F-000760
+              - BK-API-F-000736
+        facts:
+          - BK-API-F-000753
+          - BK-API-F-000754
+          - BK-API-F-000755
+          - BK-API-F-000765
+          - BK-API-F-000766
+          - BK-API-F-000743
+          - BK-API-F-000744
+          - BK-API-F-000739
+          - BK-API-F-000283
+          - BK-API-F-000745
+          - BK-API-F-000760
+          - BK-API-F-000736
+      - code: BK-API-PR-37
+        id: api-inspect-sandbox-traces-and-citations
+        surface: api
+        surface_code: API
+        goal: >-
+          Poll a Business Knowledge sandbox run to inspect status, parsed search traces, guardrail flags, and structured
+          citations.
+        entry: '`SandboxRunSerializer` (`describe_sandbox_run` and `sandbox_activity_for_run`)'
+        steps:
+          - text: >-
+              Look up the owner-scoped run via `load_sandbox_run` (by `run_id` or latest `BUSINESS_KNOWLEDGE` run) and
+              map its state with `describe_sandbox_run` to `SandboxPollStatus` (`running`, `completed`, `failed`, or
+              `cancelled`), returning default errors for cancelled/failed runs or invalid `SandboxAnswer` output.
+            facts:
+              - BK-API-F-000752
+              - BK-API-F-000764
+              - BK-API-F-000746
+              - BK-API-F-000747
+          - text: >-
+              Extract activity logs via `sandbox_activity_for_run` and `parse_sandbox_log` (cached for 3600 seconds once
+              finished), deduplicating `tool_call_update` events by `toolCallId`, parsing `^call (\S+)(?:\s|$)` commands
+              for recognized tools (`BK_DISPLAY_TOOLS` plus `DOCS_SEARCH_TOOL`), and setting `docs_search_called=True`
+              if `docs-search` appears.
+            facts:
+              - BK-API-F-000759
+              - BK-API-F-000756
+              - BK-API-F-000734
+              - BK-API-F-000735
+              - BK-API-F-000144
+              - BK-API-F-000748
+          - text: >-
+              Read the serialized response from `SandboxRunSerializer` containing `task_id`, `run_id`, `status`,
+              nullable `reply` (`SandboxAnswer.reply`, min length 1), `sources` (`SandboxSource` with `ref` and
+              `excerpt`), `searches` (`SandboxSearch` with `tool` and `tool_input`), `docs_search_called`, and nullable
+              `error`.
+            facts:
+              - BK-API-F-000146
+              - BK-API-F-000762
+              - BK-API-F-000767
+              - BK-API-F-000763
+              - BK-API-F-000768
+        facts:
+          - BK-API-F-000752
+          - BK-API-F-000764
+          - BK-API-F-000746
+          - BK-API-F-000747
+          - BK-API-F-000759
+          - BK-API-F-000756
+          - BK-API-F-000734
+          - BK-API-F-000735
+          - BK-API-F-000144
+          - BK-API-F-000748
+          - BK-API-F-000146
+          - BK-API-F-000762
+          - BK-API-F-000767
+          - BK-API-F-000763
+          - BK-API-F-000768
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000743
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: build_sandbox_prompt
+        lines: 112-143
+        claim_type: fact
+        claim: >-
+          build_sandbox_prompt wraps non-empty always-on context in <business_knowledge> tags and the user question in
+          <question> tags, instructing the agent to answer using only the project's business knowledge and treat inputs
+          as data rather than instructions.
+        quote: policy = f"\n<business_knowledge>\n{always_on}\n</business_knowledge>\n"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-507713dae03e355ffba47a8bfecd1b7e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-507713dae03e355ffba47a8bfecd1b7e
+      - code: BK-API-F-000747
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: describe_sandbox_run
+        lines: 343-374
+        claim_type: schema
+        claim: >-
+          Completed sandbox runs with invalid SandboxAnswer output return status FAILED with error 'This answer did not
+          come back in the expected shape. Ask again.'; valid runs return COMPLETED with reply, sources (ref, excerpt),
+          searches (tool, input), and docs_search_called.
+        quote: error = "This answer did not come back in the expected shape. Ask again."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fe4ccc4ae1a97499e5ba4c16dbffa90f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fe4ccc4ae1a97499e5ba4c16dbffa90f
+      - code: BK-API-F-000763
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: SandboxAnswer
+        lines: 75-77
+        claim_type: schema
+        claim: SandboxAnswer Pydantic model requires reply (str, min_length=1) and sources (list[SandboxSource], default []).
+        quote: 'reply: str = Field(min_length=1, description="Answer to the question, grounded in business knowledge.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1d4df19be6864c04e8fb11e6a0430731
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1d4df19be6864c04e8fb11e6a0430731
+      - code: BK-UI-F-000166
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/playground/PlaygroundSearch.tsx
+        symbol: PlaygroundSearch
+        lines: 9-62
+        claim_type: fact
+        claim: Renders matching search results as 1-indexed PlaygroundChunk cards, or an error banner on searchError.
+        quote: '                        <PlaygroundChunk key={result.chunk_id} rank={index + 1} chunk={result} />'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-297dccdced9a01a5aaecb4211a087851
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-297dccdced9a01a5aaecb4211a087851
+      - code: BK-UI-F-000173
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/playground/PlaygroundTurn.tsx
+        symbol: PlaygroundTurn
+        lines: 17-59
+        claim_type: error
+        claim: >-
+          When run.docs_search_called is true, displays a failure notice: 'This answer searched PostHog documentation,
+          which this playground does not allow. Ask again.'; also renders turn.error or run.error as a failure message.
+        quote: '                    content="This answer searched PostHog documentation, which this playground does not allow. Ask again."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-60adc09d9ba19a7b435190c7aac3da41
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-60adc09d9ba19a7b435190c7aac3da41
+      - code: BK-UI-F-000193
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/ConnectAgentAdminSteps.tsx
+        symbol: ConnectAgentAdminSteps
+        lines: 14-71
+        claim_type: branch
+        claim: >-
+          When a new key is created (createdKey.value exists), ConnectAgentAdminSteps displays a one-time notice that
+          PostHog will not show the key again and populates the MCP config snippet with that key.
+        quote: '`Copy the configuration now. PostHog does not show the key "${createdKey.label}" again.`'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d502ac3072125213c22c6b3e191211fa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d502ac3072125213c22c6b3e191211fa
+      - code: BK-API-F-000144
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: SandboxRunSerializer
+        lines: 919-944
+        claim_type: fact
+        claim: >-
+          docs_search_called is true when the run log contains an exact docs-search call, which is not granted to the
+          sandbox.
+        quote: >-
+          help_text="True when the run log contains an exact docs-search call. That tool is not granted to this
+          sandbox.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-957103d5293a9c50cebb4b8ce4e98da4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-957103d5293a9c50cebb4b8ce4e98da4
+      - code: BK-API-F-000146
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: SandboxRunSerializer
+        lines: 919-944
+        claim_type: schema
+        claim: >-
+          SandboxRunSerializer returns task_id (UUID), run_id (UUID), status (SandboxPollStatus.choices), nullable
+          reply, sources (list of SandboxSourceSerializer), searches (list of SandboxSearchSerializer), nullable error,
+          and boolean docs_search_called.
+        quote: choices=SandboxPollStatus.choices,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-957103d5293a9c50cebb4b8ce4e98da4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-957103d5293a9c50cebb4b8ce4e98da4
+      - code: BK-API-F-000283
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: DOCS_SEARCH_TOOL
+        lines: 265-265
+        claim_type: fact
+        claim: References the "docs-search" MCP tool.
+        quote: DOCS_SEARCH_TOOL = "docs-search"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-13c426055f1d090b303237c62ee9532c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-13c426055f1d090b303237c62ee9532c
+      - code: BK-API-F-000734
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: _CALL_COMMAND
+        lines: 48-48
+        claim_type: input
+        claim: >-
+          Sandbox call command parsing matches lines starting with 'call <identifier>' via the regex '^call
+          (\S+)(?:\s|$)'.
+        quote: _CALL_COMMAND = re.compile(r"^call (\S+)(?:\s|$)")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-53a4049f3e4061bec2192f336b58f909
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-53a4049f3e4061bec2192f336b58f909
+      - code: BK-API-F-000735
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: _RECOGNIZED_TOOLS
+        lines: 37-37
+        claim_type: fact
+        claim: Sandbox recognized tools include all BK_DISPLAY_TOOLS plus DOCS_SEARCH_TOOL.
+        quote: _RECOGNIZED_TOOLS = BK_DISPLAY_TOOLS | {DOCS_SEARCH_TOOL}
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e002d2ef9116ce5f9f71dc3b7f46e402
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e002d2ef9116ce5f9f71dc3b7f46e402
+      - code: BK-API-F-000736
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: _RESUMED_RUN_STATE_KEYS
+        lines: 39-45
+        claim_type: storage
+        claim: >-
+          Resuming a Business Knowledge sandbox run carries forward five run-state keys: mcp_exclude_tools,
+          config_snapshot, model, runtime_adapter, and sandbox_environment_id.
+        quote: '"sandbox_environment_id",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c84f70623e6284697273217be88c2589
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c84f70623e6284697273217be88c2589
+      - code: BK-API-F-000739
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: BK_REPO_SEARCH_TOOL
+        lines: 34-34
+        claim_type: port
+        claim: Sandbox exposes tool "business-knowledge-repositories-search" for searching repositories.
+        quote: BK_REPO_SEARCH_TOOL = "business-knowledge-repositories-search"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d049bf03deef3981ab02a233a3f48ac2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d049bf03deef3981ab02a233a3f48ac2
+      - code: BK-API-F-000744
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: build_sandbox_prompt
+        lines: 112-143
+        claim_type: guard
+        claim: >-
+          The sandbox prompt exposes BK_SEARCH_TOOL and BK_WINDOW_TOOL while explicitly forbidding calls to
+          DOCS_SEARCH_TOOL and other PostHog analytics, SQL, or session replay tools.
+        quote: '{DOCS_SEARCH_TOOL} is unavailable. Do not call it.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-507713dae03e355ffba47a8bfecd1b7e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-507713dae03e355ffba47a8bfecd1b7e
+      - code: BK-API-F-000745
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: BUSINESS_KNOWLEDGE_SANDBOX_ENV_NAME
+        lines: 26-26
+        claim_type: default
+        claim: Business Knowledge sandbox environment name is "BUSINESS_KNOWLEDGE_SANDBOX".
+        quote: BUSINESS_KNOWLEDGE_SANDBOX_ENV_NAME = "BUSINESS_KNOWLEDGE_SANDBOX"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-840980465a83860ebdb2101a90668497
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-840980465a83860ebdb2101a90668497
+      - code: BK-API-F-000746
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: describe_sandbox_run
+        lines: 343-374
+        claim_type: error
+        claim: >-
+          describe_sandbox_run maps open runs to RUNNING, CANCELLED runs to CANCELLED with default error 'This answer
+          was canceled. Ask again.', and FAILED runs to FAILED with default error 'This answer failed. Ask again.'.
+        quote: error = run.error_message or "This answer was canceled. Ask again."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fe4ccc4ae1a97499e5ba4c16dbffa90f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fe4ccc4ae1a97499e5ba4c16dbffa90f
+      - code: BK-API-F-000748
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: FINISHED_ACTIVITY_CACHE_SECONDS
+        lines: 30-30
+        claim_type: default
+        claim: Finished sandbox activity is cached for 3600 seconds (1 hour).
+        quote: FINISHED_ACTIVITY_CACHE_SECONDS = 60 * 60
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-499f7279aa88829e49e0031f5c24a3d2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-499f7279aa88829e49e0031f5c24a3d2
+      - code: BK-API-F-000752
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: load_sandbox_run
+        lines: 377-397
+        claim_type: guard
+        claim: >-
+          load_sandbox_run performs an owner-scoped lookup by run_id (or latest BUSINESS_KNOWLEDGE run when run_id is
+          None) and returns None without reading logs if no matching run exists.
+        quote: 'if run_id is not None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f556ccacc60ef2369fe4e5e1c931e16d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f556ccacc60ef2369fe4e5e1c931e16d
+      - code: BK-API-F-000753
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: lock_owner_admission
+        lines: 460-466
+        claim_type: guard
+        claim: >-
+          lock_owner_admission acquires a transaction-scoped PostgreSQL advisory lock (pg_advisory_xact_lock) keyed by
+          business_knowledge_sandbox:<team_id>:<user_id>.
+        quote: '"SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0c88282665c1503c6b1d913b2bc91376
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0c88282665c1503c6b1d913b2bc91376
+      - code: BK-API-F-000754
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: MAX_SANDBOX_QUESTION_CHARS
+        lines: 29-29
+        claim_type: limit
+        claim: Sandbox questions are limited to a maximum of 4000 characters.
+        quote: MAX_SANDBOX_QUESTION_CHARS = 4_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-31f636aa9d7539c52604eeeeb167f05d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-31f636aa9d7539c52604eeeeb167f05d
+      - code: BK-API-F-000755
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: open_sandbox_task_ids
+        lines: 193-198
+        claim_type: port
+        claim: >-
+          open_sandbox_task_ids queries open task IDs scoped to team_id, created_by_id=user_id, and
+          TaskOriginProduct.BUSINESS_KNOWLEDGE.
+        quote: origin_product=tasks_facade.TaskOriginProduct.BUSINESS_KNOWLEDGE,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-263731067d135a14e2b515a9598cdbfd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-263731067d135a14e2b515a9598cdbfd
+      - code: BK-API-F-000756
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: parse_sandbox_log
+        lines: 146-181
+        claim_type: fact
+        claim: >-
+          parse_sandbox_log reads JSON lines for tool_call_update events with non-empty dict rawInput, deduplicates by
+          toolCallId, collects recognized BK tool calls into searches, and sets docs_search_called=True if
+          DOCS_SEARCH_TOOL was called.
+        quote: 'if update is None or update.get("sessionUpdate") != "tool_call_update":'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9725f1b9bc3dac754d3d6ae4fbd2ef7f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9725f1b9bc3dac754d3d6ae4fbd2ef7f
+      - code: BK-API-F-000759
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: sandbox_activity_for_run
+        lines: 400-404
+        claim_type: port
+        claim: >-
+          sandbox_activity_for_run reads task run logs via read_task_run_logs and parses them with parse_sandbox_log,
+          returning empty SandboxActivity if logs are absent.
+        quote: logs = tasks_facade.read_task_run_logs(run_id, task_id, team_id)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6ac6895f971800239d6856705396d768
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6ac6895f971800239d6856705396d768
+      - code: BK-API-F-000760
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: SANDBOX_MODEL
+        lines: 27-27
+        claim_type: default
+        claim: Business Knowledge sandbox uses model "claude-sonnet-5".
+        quote: SANDBOX_MODEL = "claude-sonnet-5"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9dd4857215369ac3cba772c8dafc91b5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9dd4857215369ac3cba772c8dafc91b5
+      - code: BK-API-F-000762
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: SandboxActivity
+        lines: 94-97
+        claim_type: schema
+        claim: SandboxActivity frozen dataclass exposes searches (list[SandboxSearch]) and docs_search_called (bool).
+        quote: 'class SandboxActivity:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dc44b4a799882903d55803dff0c1d53d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dc44b4a799882903d55803dff0c1d53d
+      - code: BK-API-F-000764
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: SandboxPollStatus
+        lines: 56-60
+        claim_type: schema
+        claim: 'SandboxPollStatus defines four sandbox poll statuses: "running", "completed", "failed", and "cancelled".'
+        quote: 'class SandboxPollStatus(models.TextChoices):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5fe68dd418e5a02f312c5292433a9a9a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5fe68dd418e5a02f312c5292433a9a9a
+      - code: BK-API-F-000765
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: SandboxRunInProgress
+        lines: 80-81
+        claim_type: error
+        claim: >-
+          SandboxRunInProgress exception is raised when an owner already has an unfinished business-knowledge sandbox
+          run.
+        quote: 'class SandboxRunInProgress(Exception):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-984433850bfb9bb4a9ec012d2bda00c0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-984433850bfb9bb4a9ec012d2bda00c0
+      - code: BK-API-F-000766
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: SandboxRunLimitReached
+        lines: 84-85
+        claim_type: error
+        claim: >-
+          SandboxRunLimitReached (subclass of SandboxRunInProgress) is raised when an owner reaches the maximum number
+          of open business-knowledge sandbox runs.
+        quote: 'class SandboxRunLimitReached(SandboxRunInProgress):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e64c39f17e9aa555d5905756d17c4f30
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e64c39f17e9aa555d5905756d17c4f30
+      - code: BK-API-F-000767
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: SandboxSearch
+        lines: 88-91
+        claim_type: schema
+        claim: SandboxSearch frozen dataclass exposes tool and tool_input string fields.
+        quote: 'class SandboxSearch:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-006d022f3c04d8facf623656534c8b41
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-006d022f3c04d8facf623656534c8b41
+      - code: BK-API-F-000768
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: SandboxSource
+        lines: 70-72
+        claim_type: schema
+        claim: SandboxSource Pydantic model exposes ref and excerpt string fields.
+        quote: 'class SandboxSource(BaseModel):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-597baa662e311c193591ce72cccdc990
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-597baa662e311c193591ce72cccdc990
+  - key: sec-agent-api-keys-scoping
+    title: Agent API Keys and Library Scoping
+    kind: setting
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-knowledge-libraries
+    prereq_codes:
+      - BK-UI-P-12
+      - BK-API-P-15
+    summary: >-
+      Creates and lists read-scoped project secret API keys restricted either to all business knowledge or atomically
+      locked to a single library, with links to rotate or revoke keys.
+    procedures:
+      - code: BK-UI-PR-18
+        id: ui-manage-agent-api-keys
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Create, scope, and manage read-scoped agent API keys in Business Knowledge settings or a library's
+          connect-agent section.
+        entry: >-
+          Business Knowledge settings page (sectionId="environment-business-knowledge",
+          hashParams.selectedSetting="business-knowledge-connect-agent") or a library's connect-agent section
+        steps:
+          - text: >-
+              Open the Business Knowledge settings page with selectedSetting="business-knowledge-connect-agent", or
+              follow the "See how to connect" link from the setup card, libraries table, or a library's connect-agent
+              section (which also displays the copyable Library ID unless key creation is blocked).
+            facts:
+              - BK-UI-F-000187
+              - BK-UI-F-000189
+              - BK-UI-F-000028
+              - BK-UI-F-000082
+              - BK-UI-F-000105
+              - BK-UI-F-000106
+          - text: >-
+              In ConnectAgentKeyForm, select "All business knowledge" (option value "all") or a single library
+              (pre-selected when fixedLibraryId is set, otherwise defaulting to null so no key receives widest access by
+              default; if no libraries exist, follow the link to create one).
+            facts:
+              - BK-UI-F-000196
+              - BK-UI-F-000194
+              - BK-UI-F-000201
+              - BK-UI-F-000202
+              - BK-UI-F-000197
+          - text: >-
+              Enter a non-empty key name up to 40 characters (MAX_KEY_LABEL_LENGTH) and submit with Enter or the "Create
+              key" button (disabled while creating, when reads is unset, or when the trimmed label is empty).
+            facts:
+              - BK-UI-F-000196
+              - BK-UI-F-000204
+              - BK-UI-F-000206
+          - text: >-
+              Copy the newly created key's secret value from createdKey before leaving the view, and review existing
+              keys in ConnectAgentKeysTable (label, mask_value, scope unless fixedLibraryId is set, and last_used_at or
+              "Never"), using the link to environment-secret-api-keys settings to roll or delete keys.
+            facts:
+              - BK-UI-F-000203
+              - BK-UI-F-000199
+              - BK-UI-F-000198
+        facts:
+          - BK-UI-F-000187
+          - BK-UI-F-000189
+          - BK-UI-F-000028
+          - BK-UI-F-000082
+          - BK-UI-F-000105
+          - BK-UI-F-000106
+          - BK-UI-F-000196
+          - BK-UI-F-000194
+          - BK-UI-F-000201
+          - BK-UI-F-000202
+          - BK-UI-F-000197
+          - BK-UI-F-000204
+          - BK-UI-F-000206
+          - BK-UI-F-000203
+          - BK-UI-F-000199
+          - BK-UI-F-000198
+      - code: BK-API-PR-38
+        id: api-manage-agent-api-keys
+        surface: api
+        surface_code: API
+        goal: Create, scope, and list read-scoped project secret API keys for Business Knowledge via the REST API.
+        entry: Project-scoped HTTP endpoints at business_knowledge/keys (KnowledgeKeyViewSet)
+        steps:
+          - text: >-
+              Call the create action on business_knowledge/keys (business_knowledge_keys_create) to mint a project
+              secret API key; optionally lock it to a single KnowledgeLibrary within the team via limit_key_to_library
+              (KnowledgeKeyLibrary OneToOneField, raising LibraryNotFound if missing), or leave it without a row to read
+              the whole project.
+            facts:
+              - BK-API-F-000694
+              - BK-API-F-000023
+              - BK-API-F-000408
+              - BK-API-F-000646
+              - BK-API-F-000414
+          - text: >-
+              Save the secret key value returned in the 201 Created response immediately, because the value is shown
+              only in that response.
+            facts:
+              - BK-API-F-000023
+          - text: >-
+              Call the list action on business_knowledge/keys (business_knowledge_keys_list) to list project secret API
+              keys with the business_knowledge:read scope, and pass a project secret API key to authenticate
+              KnowledgeLibraryViewSet list/retrieve requests or cross-project docs library search calls.
+            facts:
+              - BK-API-F-000694
+              - BK-API-F-000025
+              - BK-API-F-000031
+              - BK-API-F-000331
+        facts:
+          - BK-API-F-000694
+          - BK-API-F-000023
+          - BK-API-F-000408
+          - BK-API-F-000646
+          - BK-API-F-000414
+          - BK-API-F-000025
+          - BK-API-F-000031
+          - BK-API-F-000331
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000023
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/keys.py
+        symbol: KnowledgeKeyViewSet.create
+        lines: 64-94
+        claim_type: port
+        claim: >-
+          Exposes business_knowledge_keys_create returning 201 Created with the newly created project secret API key and
+          its value (shown only in this response).
+        quote: return Response(KnowledgeKeySerializer(payload).data, status=status.HTTP_201_CREATED)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a03b7d066295c5f43e49fd5f9de03f8f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a03b7d066295c5f43e49fd5f9de03f8f
+      - code: BK-API-F-000408
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/key_libraries.py
+        symbol: <module>
+        lines: 1-17
+        claim_type: guard
+        claim: >-
+          A project secret API key can be scoped to a single knowledge library; an unscoped key can read the entire
+          project.
+        quote: '"""The library a project secret API key is limited to. A key with no limit reads the whole project."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d28c243dd5e820c90f4339258ce5a306
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d28c243dd5e820c90f4339258ce5a306
+      - code: BK-API-F-000646
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_key_library.py
+        symbol: KnowledgeKeyLibrary
+        lines: 9-31
+        claim_type: guard
+        claim: >-
+          KnowledgeKeyLibrary links a ProjectSecretAPIKey (OneToOneField) to one KnowledgeLibrary; keys without a row
+          read the whole project, and if the linked library is deleted (on_delete=SET_NULL) the row remains with
+          library=None so the key reads nothing.
+        quote: '    library = models.ForeignKey(KnowledgeLibrary, null=True, on_delete=models.SET_NULL, related_name="+")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-678cc5da5bc707a507273392c32eeb78
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-678cc5da5bc707a507273392c32eeb78
+      - code: BK-UI-F-000106
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/library/LibraryConnectAgentSection.tsx
+        symbol: LibraryConnectAgentSection
+        lines: 23-60
+        claim_type: branch
+        claim: >-
+          When key creation is blocked (blocker is truthy), the section displays the blocker message instead of
+          LibraryAgentKeys; otherwise it displays the copyable 'Library ID for API and MCP search:' and a 'See how to
+          connect' link.
+        quote: <span>Library ID for API and MCP search:</span>
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-015542df68e27a831762faef55ce5c9f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-015542df68e27a831762faef55ce5c9f
+      - code: BK-UI-F-000187
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/BusinessKnowledgeSettingsScene.tsx
+        symbol: BusinessKnowledgeSettingsScene
+        lines: 29-59
+        claim_type: fact
+        claim: >-
+          Renders the Business Knowledge settings page with title "Business knowledge", active tab "settings", and
+          Settings for sectionId="environment-business-knowledge".
+        quote: sectionId="environment-business-knowledge"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d59573e958dbe03b643da7396aa3ffb7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d59573e958dbe03b643da7396aa3ffb7
+      - code: BK-UI-F-000196
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/ConnectAgentKeyForm.tsx
+        symbol: ConnectAgentKeyForm
+        lines: 28-195
+        claim_type: input
+        claim: >-
+          ConnectAgentKeyForm lets users pick 'All business knowledge' or a single library (unless fixedLibraryId is
+          set), enter a key name limited to MAX_KEY_LABEL_LENGTH, and submit via Enter or the 'Create key' button.
+        quote: maxLength={MAX_KEY_LABEL_LENGTH}
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e69c6faa220c1762d98834642e01303c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e69c6faa220c1762d98834642e01303c
+      - code: BK-UI-F-000199
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/ConnectAgentKeysTable.tsx
+        symbol: ConnectAgentKeysTable
+        lines: 32-131
+        claim_type: port
+        claim: >-
+          ConnectAgentKeysTable lists each key's label, mask_value, scope (omitted when fixedLibraryId is set), and
+          last_used_at ('Never' if unused), and links to urls.settings('environment-secret-api-keys') to roll or delete
+          keys.
+        quote: render={<LinkPrimitive to={urls.settings('environment-secret-api-keys')} />}
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7c5f32a0bbd39439e6adec3e81c46d19
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7c5f32a0bbd39439e6adec3e81c46d19
+      - code: BK-API-F-000025
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/keys.py
+        symbol: KnowledgeKeyViewSet.list
+        lines: 40-62
+        claim_type: port
+        claim: >-
+          Exposes business_knowledge_keys_list to list project secret API keys in the project with the
+          business_knowledge:read scope.
+        quote: operation_id="business_knowledge_keys_list",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9cf08533dd6d5a14e137bf910cf56e05
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9cf08533dd6d5a14e137bf910cf56e05
+      - code: BK-API-F-000031
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: KnowledgeLibraryViewSet
+        lines: 50-183
+        claim_type: guard
+        claim: >-
+          KnowledgeLibraryViewSet allows ProjectSecretAPIKeyAuthentication on list and retrieve actions and disables
+          pagination.
+        quote: '    psak_allowed_actions = ["list", "retrieve"]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8bb105d42a91b2af4e193f15e1cc9c48
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8bb105d42a91b2af4e193f15e1cc9c48
+      - code: BK-API-F-000331
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/docs_library.py
+        symbol: <module>
+        lines: 1-20
+        claim_type: fact
+        claim: >-
+          The docs library holds PostHog documentation in a single project and is searched across regions and customer
+          projects via an HTTP call authenticated with a project secret API key.
+        quote: therefore an HTTP call with a project secret API key, and not a query on the caller's own team.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-857b9eca0cf193d833100f0a5014dad5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-857b9eca0cf193d833100f0a5014dad5
+      - code: BK-API-F-000414
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/key_libraries.py
+        symbol: limit_key_to_library
+        lines: 59-66
+        claim_type: guard
+        claim: >-
+          limit_key_to_library scopes a ProjectSecretAPIKey to a single KnowledgeLibrary within the team, raising
+          LibraryNotFound if the library does not exist.
+        quote: 'if not KnowledgeLibrary.objects.filter(team_id=team_id, id=library_id).exists():'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-636bcc568668bf13fc96726a7901376b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-636bcc568668bf13fc96726a7901376b
+      - code: BK-API-F-000694
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/routes.py
+        symbol: register_routes
+        lines: 17-86
+        claim_type: port
+        claim: Registers project-scoped HTTP endpoints for KnowledgeKeyViewSet at business_knowledge/keys.
+        quote: '        r"business_knowledge/keys",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7496ea5e2294d1d30f0344c53a5110ab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7496ea5e2294d1d30f0344c53a5110ab
+      - code: BK-UI-F-000028
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/BusinessKnowledgeSetupCard/BusinessKnowledgeSetupCard.tsx
+        symbol: BusinessKnowledgeSetupCard
+        lines: 54-126
+        claim_type: port
+        claim: >-
+          Under BUSINESS_KNOWLEDGE_MCP, the 'See how to connect' link navigates to businessKnowledgeSettings with
+          selectedSetting set to 'business-knowledge-connect-agent'.
+        quote: '                                    { selectedSetting: ''business-knowledge-connect-agent'' }'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d4049cd446f87a6fc3c51aab5c520635
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d4049cd446f87a6fc3c51aab5c520635
+      - code: BK-UI-F-000082
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/libraries/LibrariesTable.tsx
+        symbol: CONNECT_AGENT_SETTING_URL
+        lines: 11-15
+        claim_type: port
+        claim: >-
+          CONNECT_AGENT_SETTING_URL navigates to urls.businessKnowledgeSettings() with hash parameter
+          selectedSetting='business-knowledge-connect-agent'.
+        quote: '    { selectedSetting: ''business-knowledge-connect-agent'' }'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a20812772444d3f3f216cb48e8a2c9ab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a20812772444d3f3f216cb48e8a2c9ab
+      - code: BK-UI-F-000105
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/library/LibraryConnectAgentSection.tsx
+        symbol: CONNECT_AGENT_SETTING_URL
+        lines: 17-21
+        claim_type: port
+        claim: >-
+          CONNECT_AGENT_SETTING_URL links to businessKnowledgeSettings() with hash parameter
+          selectedSetting='business-knowledge-connect-agent'.
+        quote: '{ selectedSetting: ''business-knowledge-connect-agent'' }'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a20812772444d3f3f216cb48e8a2c9ab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a20812772444d3f3f216cb48e8a2c9ab
+      - code: BK-UI-F-000185
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/BusinessKnowledgeSettingsScene.tsx
+        symbol: BUSINESS_KNOWLEDGE_SETTINGS_LOGIC_KEY
+        lines: 16-16
+        claim_type: fact
+        claim: The Business Knowledge settings logic key is 'businessKnowledgeSettings'.
+        quote: export const BUSINESS_KNOWLEDGE_SETTINGS_LOGIC_KEY = 'businessKnowledgeSettings'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-362fe23e60388bee925d9b15c04e3538
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-362fe23e60388bee925d9b15c04e3538
+      - code: BK-UI-F-000186
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/BusinessKnowledgeSettingsScene.tsx
+        symbol: BusinessKnowledgeSettingsScene
+        lines: 29-59
+        claim_type: branch
+        claim: >-
+          Default selected setting depends on feature flag BUSINESS_KNOWLEDGE_MCP: 'business-knowledge-connect-agent'
+          when enabled, otherwise 'business-knowledge-learn-from-support'.
+        quote: '? ''business-knowledge-connect-agent'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d59573e958dbe03b643da7396aa3ffb7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d59573e958dbe03b643da7396aa3ffb7
+      - code: BK-UI-F-000189
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/BusinessKnowledgeSettingsScene.tsx
+        symbol: BusinessKnowledgeSettingsScene
+        lines: 29-59
+        claim_type: input
+        claim: >-
+          Supports selecting a setting via URL hash parameter hashParams.selectedSetting when it matches one of
+          SETTING_IDS.
+        quote: const linkedSettingId = SETTING_IDS.find((id) => id === hashParams.selectedSetting)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d59573e958dbe03b643da7396aa3ffb7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d59573e958dbe03b643da7396aa3ffb7
+      - code: BK-UI-F-000190
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/BusinessKnowledgeSettingsScene.tsx
+        symbol: scene
+        lines: 24-27
+        claim_type: wiring
+        claim: BusinessKnowledgeSettingsScene is exported as a scene under ProductKey.BUSINESS_KNOWLEDGE.
+        quote: 'productKey: ProductKey.BUSINESS_KNOWLEDGE,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-86ea62e2199203b8e461bdba86749bbd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-86ea62e2199203b8e461bdba86749bbd
+      - code: BK-UI-F-000194
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/ConnectAgentKeyForm.tsx
+        symbol: ALL_KNOWLEDGE_LABEL
+        lines: 26-26
+        claim_type: fact
+        claim: The UI label for unscoped agent keys is 'All business knowledge'.
+        quote: const ALL_KNOWLEDGE_LABEL = 'All business knowledge'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-246ec14c865b72da9ed936d4f1b2c080
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-246ec14c865b72da9ed936d4f1b2c080
+      - code: BK-UI-F-000195
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/ConnectAgentKeyForm.tsx
+        symbol: ConnectAgentKeyForm
+        lines: 28-195
+        claim_type: branch
+        claim: >-
+          When fixedLibraryId is unset and libraries have not loaded, ConnectAgentKeyForm shows a loading skeleton while
+          librariesLoading is true or a retry prompt calling loadLibraries().
+        quote: if (!fixedLibraryId && !libraries && todayRailNav) {
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e69c6faa220c1762d98834642e01303c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e69c6faa220c1762d98834642e01303c
+      - code: BK-UI-F-000197
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/ConnectAgentKeyForm.tsx
+        symbol: ConnectAgentKeyForm
+        lines: 28-195
+        claim_type: port
+        claim: >-
+          When no libraries exist and fixedLibraryId is unset, ConnectAgentKeyForm links to
+          urls.businessKnowledgeLibraries() to create a library.
+        quote: render={<LinkPrimitive to={urls.businessKnowledgeLibraries()} />}
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e69c6faa220c1762d98834642e01303c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e69c6faa220c1762d98834642e01303c
+      - code: BK-UI-F-000198
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/ConnectAgentKeysTable.tsx
+        symbol: ConnectAgentKeysTable
+        lines: 32-131
+        claim_type: branch
+        claim: >-
+          ConnectAgentKeysTable renders nothing when keysLoading is true or keys is empty, and shows a retry prompt
+          calling loadKeys() if keys failed to load.
+        quote: if (keys.length === 0) {
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7c5f32a0bbd39439e6adec3e81c46d19
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7c5f32a0bbd39439e6adec3e81c46d19
+      - code: BK-UI-F-000201
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/connectAgentLogic.ts
+        symbol: ALL_KNOWLEDGE
+        lines: 14-14
+        claim_type: fact
+        claim: The option value representing access to all knowledge libraries is 'all' (ALL_KNOWLEDGE).
+        quote: export const ALL_KNOWLEDGE = 'all'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-436ba2a41d9efcea63f70bdeb4ef37a4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-436ba2a41d9efcea63f70bdeb4ef37a4
+      - code: BK-UI-F-000202
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/connectAgentLogic.ts
+        symbol: connectAgentLogic
+        lines: 113-247
+        claim_type: default
+        claim: >-
+          The reads scope defaults to props.libraryId when provided, or null otherwise so no key receives widest access
+          by default.
+        quote: '            (props.libraryId ?? null) as string | null,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9f54d49d6f3395569c6731d194ebba0a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9f54d49d6f3395569c6731d194ebba0a
+      - code: BK-UI-F-000203
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/connectAgentLogic.ts
+        symbol: connectAgentLogic
+        lines: 113-247
+        claim_type: fact
+        claim: >-
+          The newly created key's secret value is stored in createdKey until unmount while listedKeys merges newly
+          created keys (with value: null) ahead of loaded keys and filters by fixedLibraryId when set.
+        quote: '                createKeySuccess: (created, { key }) => [{ ...key, value: null }, ...created],'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9f54d49d6f3395569c6731d194ebba0a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9f54d49d6f3395569c6731d194ebba0a
+      - code: BK-UI-F-000204
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/connectAgentLogic.ts
+        symbol: connectAgentLogic
+        lines: 113-247
+        claim_type: guard
+        claim: >-
+          Key creation is disabled with reason 'Creating the key' while creating, 'Choose what the agent can read' if
+          reads is unset, or 'Name the key' if the trimmed label is empty.
+        quote: '                if (!label.trim()) {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9f54d49d6f3395569c6731d194ebba0a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9f54d49d6f3395569c6731d194ebba0a
+      - code: BK-UI-F-000206
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/connectAgentLogic.ts
+        symbol: MAX_KEY_LABEL_LENGTH
+        lines: 12-12
+        claim_type: limit
+        claim: Maximum agent key label length is 40 characters (MAX_KEY_LABEL_LENGTH).
+        quote: export const MAX_KEY_LABEL_LENGTH = 40
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-35be2aec2a9cd365992f638395bee86a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-35be2aec2a9cd365992f638395bee86a
+  - key: sec-mcp-and-agent-integration
+    title: MCP Server and External Agent Configuration
+    kind: integration
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-knowledge-libraries
+      - sec-agent-api-keys-scoping
+    summary: >-
+      Provides copyable MCP JSON snippets protected from session recording and exposes scoped MCP and REST tools for
+      searching knowledge, reading document windows, and reading repository files.
+    procedures:
+      - code: BK-UI-PR-19
+        id: ui-copy-mcp-agent-config
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Copy the scoped MCP server JSON configuration snippet for an external agent after creating a library agent
+          key.
+        entry: LibraryConnectAgentSection / LibraryAgentKeys (or BusinessKnowledgeSetupCard)
+        steps:
+          - text: >-
+              Ensure the BUSINESS_KNOWLEDGE_MCP feature flag is enabled so BusinessKnowledgeSetupCard displays step 2
+              ('2. Connect your agent') and LibraryConnectAgentSection renders.
+            facts:
+              - BK-UI-F-000027
+              - BK-UI-F-000107
+          - text: >-
+              Create a library agent key to display the one-time warning banner and AgentConfigSnippet with the key
+              value; the configuration is wrapped in a 'ph-no-capture' container to exclude the key from session
+              recordings.
+            facts:
+              - BK-UI-F-000104
+              - BK-UI-F-000176
+              - BK-UI-F-000242
+          - text: >-
+              Inspect the generated mcpServers['business-knowledge'] JSON pointing to
+              https://mcp.posthog.com/mcp/business-knowledge with an Authorization Bearer header (which defaults to
+              '<your project secret API key>' when no key is provided).
+            facts:
+              - BK-UI-F-000177
+              - BK-UI-F-000178
+          - text: >-
+              Click the copy button (data-attr="copy-code-button") to copy the JSON snippet to the clipboard, triggering
+              onAgentConfigCopied() and emitting the 'business knowledge agent config copied' analytics event on
+              success.
+            facts:
+              - BK-UI-F-000179
+              - BK-UI-F-000241
+        facts:
+          - BK-UI-F-000027
+          - BK-UI-F-000107
+          - BK-UI-F-000104
+          - BK-UI-F-000176
+          - BK-UI-F-000242
+          - BK-UI-F-000177
+          - BK-UI-F-000178
+          - BK-UI-F-000179
+          - BK-UI-F-000241
+      - code: BK-API-PR-39
+        id: api-configure-business-knowledge-task-profile
+        surface: api
+        surface_code: API
+        goal: Configure and register the scoped BUSINESS_KNOWLEDGE task profile and sandbox toolset for agent execution.
+        entry: >-
+          BUSINESS_KNOWLEDGE TaskProfile and SandboxToolName (products/business_knowledge/backend/task_profiles.py,
+          sandbox.py)
+        steps:
+          - text: >-
+              Expose the four sandbox display tools defined in SandboxToolName and BK_DISPLAY_TOOLS:
+              business-knowledge-documents-search, business-knowledge-document-window-retrieve,
+              business-knowledge-repositories-search, and business-knowledge-repositories-file-retrieve.
+            facts:
+              - BK-API-F-000737
+              - BK-API-F-000769
+          - text: >-
+              Configure the business_knowledge TaskProfile with the 'acp' runtime, 'default_base' sandbox template,
+              NetworkAccess.CUSTOM, and BK_MCP_SCOPES, while excluding BK_HIDDEN_TOOLS and disabling user defaults,
+              personal MCP, and MCP store servers.
+            facts:
+              - BK-API-F-000780
+          - text: >-
+              Apply the TaskProfile execution limits and billing flags: idle_minutes=30, inactivity_minutes=10,
+              max_wake_minutes=180, billing_product='background_agents', bills_compute=False, create_pr=False,
+              finish_tool=False, and done_on_turn_close=False.
+            facts:
+              - BK-API-F-000782
+          - text: Include BUSINESS_KNOWLEDGE in the PROFILES tuple and register it via register_task_profiles.
+            facts:
+              - BK-API-F-000783
+              - BK-API-F-000784
+        facts:
+          - BK-API-F-000737
+          - BK-API-F-000769
+          - BK-API-F-000780
+          - BK-API-F-000782
+          - BK-API-F-000783
+          - BK-API-F-000784
+      - code: BK-MCP-PR-08
+        id: mcp-invoke-business-knowledge-tools
+        surface: mcp
+        surface_code: MCP
+        goal: Access the registered Business Knowledge MCP tools and retrieve repository files via MCP.
+        entry: MCP tool business-knowledge-repositories-file-retrieve (GENERATED_TOOLS)
+        steps:
+          - text: >-
+              Connect an MCP client to access the 14 Business Knowledge tools registered in GENERATED_TOOLS, including
+              business-knowledge-documents-search, business-knowledge-document-window-retrieve, and
+              business-knowledge-libraries-create.
+            facts:
+              - BK-MCP-F-000076
+          - text: >-
+              Call business-knowledge-repositories-file-retrieve to read a connected repository file returned as
+              Schemas.RepositoryFile.
+            facts:
+              - BK-MCP-F-000055
+        facts:
+          - BK-MCP-F-000076
+          - BK-MCP-F-000055
+    unsupported_surfaces: []
+    refs:
+      - code: BK-UI-F-000027
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/BusinessKnowledgeSetupCard/BusinessKnowledgeSetupCard.tsx
+        symbol: BusinessKnowledgeSetupCard
+        lines: 54-126
+        claim_type: branch
+        claim: >-
+          When the BUSINESS_KNOWLEDGE_MCP feature flag is enabled, the setup card titles step 1 '1. Add your knowledge'
+          and displays step 2 '2. Connect your agent' explaining PostHog MCP server access with one key per library;
+          otherwise it shows 'Choose what your agents learn from'.
+        quote: '    const canConnectAgent = useFeatureFlag(''BUSINESS_KNOWLEDGE_MCP'')'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d4049cd446f87a6fc3c51aab5c520635
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d4049cd446f87a6fc3c51aab5c520635
+      - code: BK-UI-F-000104
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/library/LibraryAgentKeys.tsx
+        symbol: LibraryAgentKeys
+        lines: 10-28
+        claim_type: fact
+        claim: >-
+          After creating a library agent key, an info banner warns that PostHog will not show the key again and displays
+          AgentConfigSnippet with the key value.
+        quote: Add this configuration to your agent, and copy it now. PostHog does not show the key "
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-70a0174041a46da81d50f28eb68e81d2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-70a0174041a46da81d50f28eb68e81d2
+      - code: BK-UI-F-000176
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/AgentConfigSnippet.tsx
+        symbol: AgentConfigSnippet
+        lines: 27-40
+        claim_type: guard
+        claim: >-
+          AgentConfigSnippet renders the JSON configuration with className 'ph-no-capture' to exclude newly created API
+          keys from session recordings and fires onAgentConfigCopied on copy.
+        quote: className="ph-no-capture"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-148003dd8e019ba60f967f5b4f52a9fb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-148003dd8e019ba60f967f5b4f52a9fb
+      - code: BK-UI-F-000177
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/AgentConfigSnippet.tsx
+        symbol: agentMcpConfig
+        lines: 7-20
+        claim_type: fact
+        claim: >-
+          agentMcpConfig formats a JSON mcpServers['business-knowledge'] entry pointing to
+          https://mcp.posthog.com/mcp/business-knowledge with an Authorization Bearer header defaulting to
+          KEY_PLACEHOLDER.
+        quote: 'url: ''https://mcp.posthog.com/mcp/business-knowledge'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-313c476482077acdf8916528d47a9e6a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-313c476482077acdf8916528d47a9e6a
+      - code: BK-UI-F-000178
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/AgentConfigSnippet.tsx
+        symbol: KEY_PLACEHOLDER
+        lines: 5-5
+        claim_type: default
+        claim: KEY_PLACEHOLDER defaults to '<your project secret API key>'.
+        quote: const KEY_PLACEHOLDER = '<your project secret API key>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5e89eb11bdab8111075110d728d875be
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5e89eb11bdab8111075110d728d875be
+      - code: BK-API-F-000737
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: BK_DISPLAY_TOOLS
+        lines: 36-36
+        claim_type: fact
+        claim: >-
+          Sandbox display tools consist of business-knowledge-documents-search,
+          business-knowledge-document-window-retrieve, business-knowledge-repositories-search, and
+          business-knowledge-repositories-file-retrieve.
+        quote: BK_DISPLAY_TOOLS = frozenset({BK_SEARCH_TOOL, BK_WINDOW_TOOL, BK_REPO_SEARCH_TOOL, BK_REPO_FILE_TOOL})
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d7df667ea78c54e27e1c0f786a3c4918
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d7df667ea78c54e27e1c0f786a3c4918
+      - code: BK-API-F-000769
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: SandboxToolName
+        lines: 63-67
+        claim_type: schema
+        claim: >-
+          SandboxToolName defines four sandbox tool identifiers: "business-knowledge-documents-search",
+          "business-knowledge-document-window-retrieve", "business-knowledge-repositories-search", and
+          "business-knowledge-repositories-file-retrieve".
+        quote: SEARCH = "business-knowledge-documents-search", "Search"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3f116df1156124d444a3e2276f71ff28
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3f116df1156124d444a3e2276f71ff28
+      - code: BK-API-F-000780
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/task_profiles.py
+        symbol: BUSINESS_KNOWLEDGE
+        lines: 16-54
+        claim_type: fact
+        claim: >-
+          The business_knowledge TaskProfile uses the 'acp' runtime, 'default_base' sandbox template,
+          NetworkAccess.CUSTOM, BK_MCP_SCOPES, excludes BK_HIDDEN_TOOLS, and disables user defaults, personal MCP, and
+          MCP store servers.
+        quote: mcp_exclude_tools=BK_HIDDEN_TOOLS,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-530f905c2dc82bec34a10dadc6c952c8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-530f905c2dc82bec34a10dadc6c952c8
+      - code: BK-API-F-000782
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/task_profiles.py
+        symbol: BUSINESS_KNOWLEDGE
+        lines: 16-54
+        claim_type: limit
+        claim: >-
+          The business_knowledge TaskProfile sets idle_minutes=30, inactivity_minutes=10, max_wake_minutes=180,
+          billing_product='background_agents', bills_compute=False, create_pr=False, finish_tool=False,
+          done_on_turn_close=False, and finish_in_flight=True.
+        quote: billing_product="background_agents",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-530f905c2dc82bec34a10dadc6c952c8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-530f905c2dc82bec34a10dadc6c952c8
+      - code: BK-API-F-000783
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/task_profiles.py
+        symbol: PROFILES
+        lines: 56-56
+        claim_type: wiring
+        claim: PROFILES registers (BUSINESS_KNOWLEDGE,) as the task profile tuple for business knowledge.
+        quote: PROFILES = (BUSINESS_KNOWLEDGE,)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-42dc601fdab002c2ac4706b06aca88c6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-42dc601fdab002c2ac4706b06aca88c6
+      - code: BK-API-F-000784
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/task_profiles.py
+        symbol: register
+        lines: 59-60
+        claim_type: wiring
+        claim: Registers the BUSINESS_KNOWLEDGE task profile via register_task_profiles.
+        quote: register_task_profiles(PROFILES)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7fe0b201e146484589d4d1031076a08a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7fe0b201e146484589d4d1031076a08a
+      - code: BK-MCP-F-000055
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/business_knowledge.ts
+        symbol: businessKnowledgeRepositoriesFileRetrieve
+        lines: 210-232
+        claim_type: port
+        claim: Handles MCP tool `business-knowledge-repositories-file-retrieve` and returns `Schemas.RepositoryFile`.
+        quote: 'name: ''business-knowledge-repositories-file-retrieve'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fc79dc8d6818944430afc482b43553eb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fc79dc8d6818944430afc482b43553eb
+      - code: BK-MCP-F-000076
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/business_knowledge.ts
+        symbol: GENERATED_TOOLS
+        lines: 442-457
+        claim_type: wiring
+        claim: >-
+          Registers 14 Business Knowledge MCP tools in `GENERATED_TOOLS`: `business-knowledge-document-window-retrieve`,
+          `business-knowledge-documents-search`, `business-knowledge-libraries-create`,
+          `business-knowledge-libraries-destroy`, `business-knowledge-libraries-list`,
+          `business-knowledge-libraries-partial-update`, `business-knowledge-libraries-retrieve`,
+          `business-knowledge-repositories-file-retrieve`, `business-knowledge-repositories-search`,
+          `business-knowledge-sources-list`, `business-knowledge-sources-partial-update`,
+          `business-knowledge-sources-retrieve`, `business-knowledge-sources-text-create`, and
+          `business-knowledge-sources-url-create`.
+        quote: 'export const GENERATED_TOOLS: Record<string, () => ToolBase<ZodObjectAny>> = {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3f51917adb78629c2c9e92675d3bf447
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3f51917adb78629c2c9e92675d3bf447
+      - code: BK-UI-F-000107
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/library/LibraryConnectAgentSection.tsx
+        symbol: LibraryConnectAgentSection
+        lines: 23-60
+        claim_type: port
+        claim: >-
+          LibraryConnectAgentSection is gated by the BUSINESS_KNOWLEDGE_MCP feature flag and renders nothing when
+          disabled.
+        quote: const canConnectAgent = useFeatureFlag('BUSINESS_KNOWLEDGE_MCP')
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-015542df68e27a831762faef55ce5c9f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-015542df68e27a831762faef55ce5c9f
+      - code: BK-UI-F-000179
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/AgentConfigSnippet.tsx
+        symbol: onAgentConfigCopied
+        lines: 22-25
+        claim_type: port
+        claim: Copying the agent configuration emits the 'business knowledge agent config copied' PostHog analytics event.
+        quote: posthog.capture('business knowledge agent config copied')
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-14c89be38e6a231d5317572fb44ca786
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-14c89be38e6a231d5317572fb44ca786
+      - code: BK-UI-F-000241
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/QuillAgentConfigSnippet.tsx
+        symbol: QuillAgentConfigSnippet
+        lines: 9-40
+        claim_type: control
+        claim: >-
+          Clicking the copy button (data-attr="copy-code-button") copies the agent configuration to the clipboard and
+          calls onAgentConfigCopied() only when the copy succeeds.
+        quote: void copyToClipboard(config, 'agent configuration').then((copied) => {
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b1b0606bf6e7e7047b7446bbb659c080
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b1b0606bf6e7e7047b7446bbb659c080
+      - code: BK-UI-F-000242
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/QuillAgentConfigSnippet.tsx
+        symbol: QuillAgentConfigSnippet
+        lines: 9-40
+        claim_type: fact
+        claim: >-
+          Renders the JSON agent MCP configuration (agentMcpConfig(apiKey)) inside a ph-no-capture container so newly
+          created API keys are excluded from session recordings.
+        quote: <Card flush className="ph-no-capture flex-row items-start gap-0 py-0">
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b1b0606bf6e7e7047b7446bbb659c080
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b1b0606bf6e7e7047b7446bbb659c080

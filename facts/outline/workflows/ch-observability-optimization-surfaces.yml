@@ -1,0 +1,2790 @@
+key: ch-observability-optimization-surfaces
+title: Observability, AI Optimization & Programmatic Surfaces
+status: stable
+prereqs:
+  - ch-workflow-builder
+intro: >-
+  Inspect workflow invocations, rendered message assets, and engagement outcomes, review AI-generated email optimization
+  proposals, and operate Workflows across the web app, REST API, and MCP.
+sections:
+  - key: sec-invocations-logs-assets
+    title: Workflow overview, invocations, email activity & message assets
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-triggers-entry-goals
+      - sec-testing-drafts-publishing
+    summary: >-
+      Tracks conversion and in-flight counts, inspects individual invocation payloads and notebook results, queries
+      workflow email activity logs, and retrieves rendered message asset snapshots.
+    procedures:
+      - code: WF-UI-PR-34
+        id: ui-inspect-workflow-overview-logs
+        surface: ui
+        surface_code: UI
+        goal: Inspect workflow conversion goals, overview metrics, and filtered invocation logs in the PostHog web app.
+        entry: /workflows/:id/:tab
+        steps:
+          - text: >-
+              Open a saved workflow at /workflows/:id/:tab to access the 'Workflow', 'Invocations', 'Metrics', 'Assets',
+              and 'History' tabs (legacy 'logs' and 'suggestions' tab URLs redirect to 'invocations' and 'self-driving'
+              while preserving query parameters).
+            facts:
+              - WF-UI-F-003690
+              - WF-UI-F-003705
+          - text: >-
+              Review the Goal section in the workflow overview to check configured conversion goal events, property
+              filters, and conversion window text, or add a conversion goal if none is set.
+            facts:
+              - WF-UI-F-003210
+          - text: >-
+              Check the 'Converted' metric card when a conversion goal is configured to view the conversion rate (capped
+              at 100% when started > 0) or click 'Try again' if conversion stats fail to load.
+            facts:
+              - WF-UI-F-003202
+          - text: >-
+              Drill down from email metrics into the 'Invocations' tab with pre-applied log filters, such as 'bounce'
+              (WARN/ERROR), 'Permanent bounce' (ERROR), 'Transient bounce' (WARN), 'Skipping send' (INFO), 'has no email
+              address' (WARN), or 'reached the frequency cap' (INFO).
+            facts:
+              - WF-UI-F-003629
+              - WF-UI-F-003630
+        facts:
+          - WF-UI-F-003690
+          - WF-UI-F-003705
+          - WF-UI-F-003210
+          - WF-UI-F-003202
+          - WF-UI-F-003629
+          - WF-UI-F-003630
+      - code: WF-API-PR-38
+        id: api-query-workflow-email-logs
+        surface: api
+        surface_code: API
+        goal: List workflow email sends and retrieve individual email delivery and engagement timelines via the REST API.
+        entry: GET workflow_email_log_list / GET workflow email send detail (WorkflowEmailLogViewSet)
+        steps:
+          - text: >-
+              Ensure the 'workflows-email-activity' feature flag is enabled, an authenticated user identity with
+              'viewer' access to the workflow and person resources is present, and the project's engagement events
+              setting is on to record '$workflows_email_*' delivery, open, and click events (returns 404 when the flag
+              is disabled or no user identity is present, and 403 without person viewer access).
+            facts:
+              - WF-API-F-000652
+              - WF-API-F-000653
+              - WF-API-F-000658
+              - WF-API-F-000660
+          - text: >-
+              Call the list endpoint ('workflow_email_log_list') with 'hog_flow:read' and 'person:read' scopes, passing
+              required 'workflow_id' (UUID) and optional 'date_from', 'date_to', 'limit' (default 50, range 1-200), and
+              'offset' (default 0) to receive newest-first 'results', 'has_more', and 'engagement_events_enabled'.
+            facts:
+              - WF-API-F-000656
+              - WF-API-F-000657
+              - WF-API-F-000659
+              - WF-API-F-000661
+          - text: >-
+              Call the retrieve endpoint with path parameter 'id' (the send's 'invocation_id' UUID) and required query
+              parameter 'action_id' (string, max length 200) using 'hog_flow:read' and 'person:read' scopes to receive
+              the send details and oldest-first 'timeline' of sends, deliveries, bounces, opens, and clicks (or
+              'query:read' as well for the 'activity' action).
+            facts:
+              - WF-API-F-000654
+              - WF-API-F-000655
+              - WF-API-F-000659
+              - WF-API-F-000662
+              - WF-API-F-000663
+        facts:
+          - WF-API-F-000652
+          - WF-API-F-000653
+          - WF-API-F-000658
+          - WF-API-F-000660
+          - WF-API-F-000656
+          - WF-API-F-000657
+          - WF-API-F-000659
+          - WF-API-F-000661
+          - WF-API-F-000654
+          - WF-API-F-000655
+          - WF-API-F-000662
+          - WF-API-F-000663
+      - code: WF-API-PR-39
+        id: api-inspect-invocations-message-assets
+        surface: api
+        surface_code: API
+        goal: >-
+          Count workflow invocations, query invocation results in HogQL, and retrieve rendered message asset snapshots
+          via the API.
+        entry: HogFlowViewSet (invocation_results_count, assets, asset_content) / HogQL table hog_invocation_results
+        steps:
+          - text: >-
+              Authorize requests to 'invocation_results', 'invocation_result', 'invocation_results_count', 'assets', and
+              'asset_content' with 'hog_flow:read' and 'person:read' scopes, and use 'invocation_results_count' with
+              'HogInvocationResultsFiltersSerializer' filters to count matching invocations without the list endpoint's
+              500-row cap.
+            facts:
+              - WF-API-F-001016
+              - WF-API-F-001032
+          - text: >-
+              Query the 'hog_invocation_results' HogQL table to inspect 'team_id', 'function_kind', 'function_id',
+              'invocation_id', 'parent_run_id', 'status', 'attempts', 'is_retry', 'scheduled_at', 'first_scheduled_at',
+              and 'error_kind'.
+            facts:
+              - WF-API-F-000205
+              - WF-API-F-000206
+          - text: >-
+              List message assets via the 'assets' action using optional filters ('parent_run_id', 'action_id',
+              'invocation_id', 'distinct_id', 'search', 'after' defaulting to '-30d', 'before', 'limit' 1-500 defaulting
+              to 50, and 'offset' >= 0 defaulting to 0) to retrieve 'MessageAssetSerializer' records including 'kind'
+              ('email' or 'push'), 'function_name', and 'parent_run_id'.
+            facts:
+              - WF-API-F-000990
+              - WF-API-F-001164
+              - WF-API-F-001165
+              - WF-API-F-001166
+              - WF-API-F-001167
+          - text: >-
+              Retrieve a specific rendered message snapshot via 'asset_content' by passing required 'invocation_id' and
+              optional 'action_id' (blank string for standalone email sends), or paginate person-scoped assets with
+              'after' (default '-30d'), 'before', 'limit' (1-500, default 50), and 'offset' (min 0, default 0).
+            facts:
+              - WF-API-F-001163
+              - WF-API-F-001168
+        facts:
+          - WF-API-F-001016
+          - WF-API-F-001032
+          - WF-API-F-000205
+          - WF-API-F-000206
+          - WF-API-F-000990
+          - WF-API-F-001164
+          - WF-API-F-001165
+          - WF-API-F-001166
+          - WF-API-F-001167
+          - WF-API-F-001163
+          - WF-API-F-001168
+      - code: WF-MCP-PR-14
+        id: mcp-inspect-workflow-invocations
+        surface: mcp
+        surface_code: MCP
+        goal: List workflow invocations and inspect individual invocation payloads using PostHog MCP tools.
+        entry: workflows-list-invocations / workflows-get-invocation
+        steps:
+          - text: >-
+              Call 'workflows-list-invocations' for a workflow 'id' with optional filters 'after', 'before',
+              'distinct_id', 'error_message_contains', 'limit', and 'status' to list matching workflow invocations.
+            facts:
+              - WF-MCP-F-000324
+          - text: >-
+              Call 'workflows-get-invocation' (read-only, idempotent, requiring 'hog_flow:read' and 'person:read'
+              scopes) with the workflow 'id' and 'invocation_id' to retrieve 'HogInvocationResultDetail' including
+              'invocation_globals' (the triggering event, person, and groups payload).
+            facts:
+              - WF-MCP-F-000097
+              - WF-MCP-F-000098
+              - WF-MCP-F-000309
+        facts:
+          - WF-MCP-F-000324
+          - WF-MCP-F-000097
+          - WF-MCP-F-000098
+          - WF-MCP-F-000309
+    unsupported_surfaces: []
+    refs:
+      - code: WF-API-F-000652
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/workflow_email_log.py
+        symbol: ENGAGEMENT_NOTE
+        lines: 38-42
+        claim_type: fact
+        claim: >-
+          Workflow email subject, recipient person, delivery, opens, and clicks are populated from `$workflows_email_*`
+          events, which are only recorded while the project's engagement events setting is on.
+        quote: '    "come from the `$workflows_email_*` events, which are only recorded while the project''s engagement events "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2b6576429ba48c097a62daef9389b094
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2b6576429ba48c097a62daef9389b094
+      - code: WF-MCP-F-000097
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-get-invocation
+        lines: 330-344
+        claim_type: port
+        claim: >-
+          workflows-get-invocation is a read-only, idempotent MCP tool backed by hog_flows_invocation_result_retrieve
+          requiring hog_flow:read and person:read scopes.
+        quote: 'operation: hog_flows_invocation_result_retrieve'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f94e135d8e1d8d1155f2c2bd816d92a3
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f94e135d8e1d8d1155f2c2bd816d92a3
+      - code: WF-MCP-F-000309
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/workflows.ts
+        symbol: workflowsGetInvocation
+        lines: 440-454
+        claim_type: port
+        claim: >-
+          Exposes MCP tool 'workflows-get-invocation' which GETs
+          /api/projects/{project_id}/hog_flows/{id}/invocation_results/{invocation_id}/ and returns
+          Schemas.HogInvocationResultDetail.
+        quote: '    name: ''workflows-get-invocation'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1c3cbb4ce8f381c8e8e076561f8194cd
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1c3cbb4ce8f381c8e8e076561f8194cd
+      - code: WF-MCP-F-000324
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/workflows.ts
+        symbol: workflowsListInvocations
+        lines: 641-663
+        claim_type: port
+        claim: >-
+          Exposes MCP tool 'workflows-list-invocations' which GETs
+          /api/projects/{project_id}/hog_flows/{id}/invocation_results/ with query params after, before, distinct_id,
+          error_message_contains, limit, and status, returning Schemas.HogInvocationResult[] with a /workflows PostHog
+          URL.
+        quote: '    name: ''workflows-list-invocations'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-dc797bfc2d17404f348241b574f9b68a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-dc797bfc2d17404f348241b574f9b68a
+      - code: WF-UI-F-003202
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/overview/WorkflowOverview.tsx
+        symbol: WorkflowOverview
+        lines: 78-302
+        claim_type: branch
+        claim: >-
+          The "Converted" metric card is rendered only when hasConversionGoal is true, showing a "Try again" button on
+          conversionStatsFailed or the conversion rate capped at 100% when conversionStats.started > 0.
+        quote: '                                        {`${percentage(Math.min(conversionRate, 1), 1)} conversion rate`}'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8dcd6d413f3d1f38f2158f5dde52e9b6
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8dcd6d413f3d1f38f2158f5dde52e9b6
+      - code: WF-UI-F-003210
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/overview/WorkflowOverviewDetails.tsx
+        symbol: WorkflowOverviewDetails
+        lines: 56-182
+        claim_type: branch
+        claim: >-
+          The Goal section lists conversion goal events, property filters, and conversion window text when a goal is
+          configured, or 'No conversion goal. Add one to measure what this workflow drives.' when none is set.
+        quote: '                        No conversion goal. Add one to measure what this workflow drives.'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c50c0cc122bbb3724884d4d5af0dee8e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c50c0cc122bbb3724884d4d5af0dee8e
+      - code: WF-UI-F-003629
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/workflowMetricsSummaryLogic.ts
+        symbol: EMAIL_METRIC_INVOCATION_FILTERS
+        lines: 436-455
+        claim_type: branch
+        claim: >-
+          Email bounce metrics drill down into Invocations logs using search 'bounce' (WARN/ERROR) for email_bounced,
+          'Permanent bounce' (ERROR) for email_bounced_hard, 'Transient bounce' (WARN) for email_bounced_transient, and
+          'Undetermined bounce' (WARN) for email_bounced_undetermined.
+        quote: '    email_bounced: { search: ''bounce'', levels: [''WARN'', ''ERROR''] },'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-01fbfaa6188d863f510333507ffbde5a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-01fbfaa6188d863f510333507ffbde5a
+      - code: WF-UI-F-003630
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/workflowMetricsSummaryLogic.ts
+        symbol: EMAIL_METRIC_INVOCATION_FILTERS
+        lines: 436-455
+        claim_type: branch
+        claim: >-
+          Skip and block email metrics drill down into Invocations logs with 'Skipping send' at INFO for
+          email_bounce_prevented, 'has no email address' at WARN for email_missing_recipient, 'reached the frequency
+          cap' at INFO for message_frequency_capped, 'Complaint' at WARN/ERROR for email_blocked, 'for this project' at
+          WARN for email_suspended, and 'Skipping send' at ERROR for email_paused.
+        quote: '    message_frequency_capped: { search: ''reached the frequency cap'', levels: [''INFO''] },'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-01fbfaa6188d863f510333507ffbde5a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-01fbfaa6188d863f510333507ffbde5a
+      - code: WF-UI-F-003690
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/WorkflowScene.tsx
+        symbol: WorkflowScene
+        lines: 73-291
+        claim_type: branch
+        claim: >-
+          Saved workflows always show 'Workflow', 'Invocations', 'Metrics', 'Assets', and 'History' (WorkflowRevisions +
+          ActivityLog for ActivityScope.HOG_FLOW) tabs, and conditionally show the 'self-driving' suggestions tab when
+          suggestionsAvailable is true.
+        quote: 'const activeTab = tabs.some((tab) => tab?.key === currentTab) ? currentTab : ''workflow'''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f3dba2ba90d36a06017c1fa499faa33a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f3dba2ba90d36a06017c1fa499faa33a
+      - code: WF-UI-F-003705
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/workflowSceneLogic.ts
+        symbol: workflowSceneLogic
+        lines: 67-161
+        claim_type: port
+        claim: >-
+          workflowSceneLogic handles /workflows/:id/:tab routes and redirects legacy 'logs' tab URLs to 'invocations'
+          and 'suggestions' tab URLs to 'self-driving' while preserving query parameters.
+        quote: '        ''/workflows/:id/:tab'': ({ id, tab }, searchParams) => {'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-17b59b73c0a1df12c73d53b006142de2
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-17b59b73c0a1df12c73d53b006142de2
+      - code: WF-API-F-000205
+        surface: API
+        repo: posthog
+        path: posthog/hogql/database/schema/hog_invocation_results.py
+        symbol: HOG_INVOCATION_RESULTS_FIELDS
+        lines: 33-54
+        claim_type: schema
+        claim: >-
+          `hog_invocation_results` exposes HogQL fields: non-nullable `team_id`, `function_kind`, `function_id`,
+          `invocation_id`, `parent_run_id`, `status`, `attempts`, `is_retry`, `scheduled_at`, `first_scheduled_at`,
+          `error_kind`, `error_message`, `event_uuid`, `distinct_id`, `person_id`, `version`, `is_deleted`, and nullable
+          `started_at`, `finished_at`, `duration_ms`.
+        quote: 'HOG_INVOCATION_RESULTS_FIELDS: dict[str, FieldOrTable] = {'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1b42f8fc72906daf71d26c99ebf848d9
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1b42f8fc72906daf71d26c99ebf848d9
+      - code: WF-API-F-000206
+        surface: API
+        repo: posthog
+        path: posthog/hogql/database/schema/hog_invocation_results.py
+        symbol: HogInvocationResultsTable
+        lines: 57-64
+        claim_type: port
+        claim: Exposes the `hog_invocation_results` HogQL table.
+        quote: return "hog_invocation_results"
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-6f2f7ac2924bd747329f72e9b227c3ff
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-6f2f7ac2924bd747329f72e9b227c3ff
+      - code: WF-API-F-000212
+        surface: API
+        repo: posthog
+        path: posthog/hogql/database/schema/log_entries.py
+        symbol: ReplayConsoleLogsLogEntriesTable.lazy_select
+        lines: 57-70
+        claim_type: guard
+        claim: '`console_logs_log_entries` queries `log_entries` filtered to `log_source = ''session_replay''`.'
+        quote: right=ast.Constant(value="session_replay"),
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-323a5eae611e7d9ad12078d0016ec952
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-323a5eae611e7d9ad12078d0016ec952
+      - code: WF-API-F-000653
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/workflow_email_log.py
+        symbol: FEATURE_FLAG
+        lines: 37-37
+        claim_type: guard
+        claim: Workflow email log endpoints are gated behind the `workflows-email-activity` feature flag.
+        quote: FEATURE_FLAG = "workflows-email-activity"
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-662133ae51e03f021d188080a732e7e9
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-662133ae51e03f021d188080a732e7e9
+      - code: WF-API-F-000654
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/workflow_email_log.py
+        symbol: INVOCATION_PARAMETER
+        lines: 43-48
+        claim_type: input
+        claim: Path parameter `id` is a UUID representing the `invocation_id` of the workflow run that sent the email.
+        quote: '    description="The workflow run that sent the email, the `invocation_id` of a send.",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-06bb13dd4844ccd97485b0a8a3bbeed5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-06bb13dd4844ccd97485b0a8a3bbeed5
+      - code: WF-API-F-000655
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/workflow_email_log.py
+        symbol: WorkflowEmailDetailSerializer
+        lines: 102-106
+        claim_type: schema
+        claim: >-
+          `WorkflowEmailDetailSerializer` extends `WorkflowEmailSendSerializer` with `timeline` listing the send,
+          deliveries, bounces, opens, and clicks in the `ACTIVITY_WINDOW_DAYS` days after the send, oldest first.
+        quote: 'class WorkflowEmailDetailSerializer(WorkflowEmailSendSerializer):'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-dbb4556bf7f6fc287a297344eb52c08f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-dbb4556bf7f6fc287a297344eb52c08f
+      - code: WF-API-F-000656
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/workflow_email_log.py
+        symbol: WorkflowEmailListQuerySerializer
+        lines: 51-58
+        claim_type: input
+        claim: >-
+          `WorkflowEmailListQuerySerializer` requires `workflow_id` (UUID) and accepts optional `date_from` (default
+          `DEFAULT_LIST_DAYS` ago), `date_to` (default now), `limit` (default 50, min 1, max 200), and `offset` (default
+          0, min 0).
+        quote: '    limit = serializers.IntegerField(required=False, default=50, min_value=1, max_value=200, help_text="Page size.")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-3fe20b8c91f0f50dd66716a071b0cf2f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-3fe20b8c91f0f50dd66716a071b0cf2f
+      - code: WF-API-F-000657
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/workflow_email_log.py
+        symbol: WorkflowEmailListSerializer
+        lines: 93-99
+        claim_type: schema
+        claim: '`WorkflowEmailListSerializer` returns `results` (newest first), `has_more`, and `engagement_events_enabled`.'
+        quote: '    results = WorkflowEmailSendSerializer(many=True, help_text="Sends, newest first.")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ebfdb068d0b97636ff22b9cdad56e9b5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ebfdb068d0b97636ff22b9cdad56e9b5
+      - code: WF-API-F-000658
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/workflow_email_log.py
+        symbol: WorkflowEmailLogViewSet
+        lines: 113-155
+        claim_type: guard
+        claim: >-
+          `WorkflowEmailLogViewSet` (OpenAPI tag `email_logs`) enforces `CDPLogPropertyAccessPermission` and checks
+          `viewer` access on required resources.
+        quote: '    permission_classes = [CDPLogPropertyAccessPermission]'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-fa98a46a80fb04607c07f60bff92b3dd
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-fa98a46a80fb04607c07f60bff92b3dd
+      - code: WF-API-F-000659
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/workflow_email_log.py
+        symbol: WorkflowEmailLogViewSet.dangerously_get_required_scopes
+        lines: 120-126
+        claim_type: guard
+        claim: >-
+          `list` and `retrieve` require `hog_flow:read` and `person:read` scopes; `activity` requires `hog_flow:read`,
+          `person:read`, and `query:read` scopes.
+        quote: '            return ["hog_flow:read", "person:read", "query:read"]'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-a30e2736cd55b30f4203a1a34bae17be
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-a30e2736cd55b30f4203a1a34bae17be
+      - code: WF-API-F-000660
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/workflow_email_log.py
+        symbol: WorkflowEmailLogViewSet.initial
+        lines: 128-140
+        claim_type: error
+        claim: >-
+          Returns 404 for all `WorkflowEmailLogViewSet` actions when the `workflows-email-activity` feature flag is
+          disabled or no user identity is present.
+        quote: '            FEATURE_FLAG,'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-17048efd32ec6004bfcf2c1705099e9b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-17048efd32ec6004bfcf2c1705099e9b
+      - code: WF-API-F-000661
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/workflow_email_log.py
+        symbol: WorkflowEmailLogViewSet.list
+        lines: 157-192
+        claim_type: fact
+        claim: >-
+          GET `workflow_email_log_list` lists a workflow's email sends using `WorkflowEmailListQuerySerializer`,
+          requiring `person` viewer access (403 otherwise) and returning 404 if the workflow is missing or not viewable.
+        quote: '        operation_id="workflow_email_log_list",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c05490247dee24de86dfcd919ade196c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c05490247dee24de86dfcd919ade196c
+      - code: WF-API-F-000662
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/workflow_email_log.py
+        symbol: WorkflowEmailLogViewSet.retrieve
+        lines: 194-224
+        claim_type: fact
+        claim: >-
+          GET workflow email send detail by `id` (`invocation_id`) and `action_id` requires `person` viewer access (403
+          otherwise) and returns 200 `WorkflowEmailDetailSerializer` or 404 if the send or workflow is not found or not
+          viewable.
+        quote: '        query_serializer=WorkflowEmailSendQuerySerializer,'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-000a95e18ea701b781cbeddbe241e62a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-000a95e18ea701b781cbeddbe241e62a
+      - code: WF-API-F-000663
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/workflow_email_log.py
+        symbol: WorkflowEmailSendQuerySerializer
+        lines: 61-64
+        claim_type: input
+        claim: >-
+          `WorkflowEmailSendQuerySerializer` requires `action_id` (string, max length 200) identifying the email step
+          that sent the email.
+        quote: '    action_id = serializers.CharField('
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-e158aa08fd74f463e8729b9014cdd2b3
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-e158aa08fd74f463e8729b9014cdd2b3
+      - code: WF-API-F-000990
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.assets
+        lines: 8213-8247
+        claim_type: schema
+        claim: >-
+          Accepts `MessageAssetsRequestSerializer` query parameters (`limit`, `offset`, `parent_run_id`, `action_id`,
+          `invocation_id`, `distinct_id`, `search`, `after`, `before`) and returns `MessageAssetSerializer(many=True)`
+          with `function_name` populated from the workflow name.
+        quote: parameters=[MessageAssetsRequestSerializer],
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c9801d0ec9636671b9780c9b57a79934
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c9801d0ec9636671b9780c9b57a79934
+      - code: WF-API-F-001016
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.dangerously_get_required_scopes
+        lines: 6120-6183
+        claim_type: guard
+        claim: >-
+          The `invocation_results`, `invocation_result`, `invocation_results_count`, `assets`, and `asset_content`
+          actions all require `["hog_flow:read", "person:read"]`.
+        quote: '        if self.action in ("invocation_results", "invocation_result", "invocation_results_count"):'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-fa7d1a2a5800145e03558b6ba78a16fa
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-fa7d1a2a5800145e03558b6ba78a16fa
+      - code: WF-API-F-001032
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.invocation_results_count
+        lines: 8151-8186
+        claim_type: limit
+        claim: >-
+          Counts invocations matching the same filters as `invocation_results` (`HogInvocationResultsFiltersSerializer`)
+          without the list endpoint's 500-row cap.
+        quote: Count invocations matching the same filters as the list endpoint,
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-389457f72ac03adf7cd28039896e41ca
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-389457f72ac03adf7cd28039896e41ca
+      - code: WF-API-F-001163
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/message_assets.py
+        symbol: MessageAssetContentRequestSerializer
+        lines: 87-94
+        claim_type: input
+        claim: >-
+          MessageAssetContentRequestSerializer requires invocation_id and accepts optional action_id (allow_blank=True,
+          default empty string for standalone email sends).
+        quote: '        help_text="The email step (action node) that sent the email. Defaults to empty for standalone email sends.",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7da496056c2fea8bf72380fddaa3e204
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7da496056c2fea8bf72380fddaa3e204
+      - code: WF-API-F-001164
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/message_assets.py
+        symbol: MessageAssetSerializer
+        lines: 4-34
+        claim_type: schema
+        claim: >-
+          MessageAssetSerializer returns invocation_id, action_id, function_id, function_name (allow_blank=True, empty
+          if workflow deleted), parent_run_id (empty for event-triggered runs), kind ('email' or 'push'), distinct_id,
+          person_id, recipient, subject, status (currently always 'sent'), and sent_at (DateTimeField).
+        quote: '        help_text="Message channel this asset was sent on: ''email'' or ''push''. The per-person endpoints "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c17bea5c98591b940a2282b6ab7a60ba
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c17bea5c98591b940a2282b6ab7a60ba
+      - code: WF-API-F-001165
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/message_assets.py
+        symbol: MessageAssetsRequestSerializer
+        lines: 37-84
+        claim_type: default
+        claim: >-
+          MessageAssetsRequestSerializer defaults after to '-30d', limit to 50 (constrained to 1-500), and offset to 0
+          (min 0).
+        quote: '        default="-30d",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-59112f973a2dc0de3d995f20d4745226
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-59112f973a2dc0de3d995f20d4745226
+      - code: WF-API-F-001166
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/message_assets.py
+        symbol: MessageAssetsRequestSerializer
+        lines: 37-84
+        claim_type: input
+        claim: >-
+          MessageAssetsRequestSerializer accepts optional filters parent_run_id (allow_blank=True; empty string filters
+          to non-batch event-triggered assets), action_id, invocation_id, distinct_id, search (case-insensitive
+          substring on recipient email or subject), after, before, limit, and offset.
+        quote: '        help_text="Case-insensitive substring match on recipient email or subject.",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-59112f973a2dc0de3d995f20d4745226
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-59112f973a2dc0de3d995f20d4745226
+      - code: WF-API-F-001167
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/message_assets.py
+        symbol: MessageAssetsRequestSerializer
+        lines: 37-84
+        claim_type: limit
+        claim: MessageAssetsRequestSerializer enforces limit between 1 and 500 and offset >= 0.
+        quote: '        max_value=500,'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-59112f973a2dc0de3d995f20d4745226
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-59112f973a2dc0de3d995f20d4745226
+      - code: WF-API-F-001168
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/message_assets.py
+        symbol: PersonMessageAssetsRequestSerializer
+        lines: 97-120
+        claim_type: limit
+        claim: >-
+          PersonMessageAssetsRequestSerializer accepts optional after (default '-30d'), before, limit (1-500, default
+          50), and offset (min 0, default 0).
+        quote: '        help_text="Maximum number of assets to return (1-500, default 50).",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-a9440afa5ad7e270c6d2a57609f4b880
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-a9440afa5ad7e270c6d2a57609f4b880
+      - code: WF-MCP-F-000098
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-get-invocation
+        lines: 330-344
+        claim_type: schema
+        claim: >-
+          workflows-get-invocation returns a single workflow invocation by invocation_id including invocation_globals
+          (the triggering event, person, and groups payload).
+        quote: Get a single workflow invocation by invocation_id, including invocation_globals — the raw triggering payload
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f94e135d8e1d8d1155f2c2bd816d92a3
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f94e135d8e1d8d1155f2c2bd816d92a3
+  - key: sec-ai-optimization-proposals
+    title: Automated AI optimization proposals & email comparisons
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-testing-drafts-publishing
+    summary: >-
+      Monitors workflow send and open/conversion readiness, proposes daily email and step improvements, and provides
+      side-by-side HTML diffs with remote-image blocking.
+    procedures:
+      - code: WF-UI-PR-35
+        id: ui-monitor-optimization-readiness
+        surface: ui
+        surface_code: UI
+        goal: Check whether a live workflow meets the readiness requirements for automated AI optimization proposals.
+        entry: Workflow optimization readiness panel in the Workflows UI
+        steps:
+          - text: >-
+              Confirm the optimization readiness view is visible: when optimization is enabled, it appears only while
+              scout_status is 'running'; when disabled, it appears if turnOnDisabledReason is unset and scout_status is
+              'running' or 'not_running'.
+            facts:
+              - WF-UI-F-003360
+              - WF-UI-F-003361
+          - text: >-
+              Check the 'Scheduled check' step in the readiness checklist, which displays 'blocked' when optimization is
+              disabled, 'done' when enabled with a sample meeting both age and sends requirements, and 'waiting'
+              otherwise.
+            facts:
+              - WF-UI-F-003362
+          - text: >-
+              Wait at least 48 hours after a workflow version goes live so suggestions can evaluate it, noting that an
+              overdue scheduled check displays as 'soon' during a 6-hour grace window.
+            facts:
+              - WF-UI-F-003358
+              - WF-UI-F-003359
+        facts:
+          - WF-UI-F-003360
+          - WF-UI-F-003361
+          - WF-UI-F-003362
+          - WF-UI-F-003358
+          - WF-UI-F-003359
+      - code: WF-UI-PR-36
+        id: ui-review-optimization-proposals
+        surface: ui
+        surface_code: UI
+        goal: Inspect proposed step, email, and instruction changes in the workflow AI optimization diff view.
+        entry: Workflow optimization suggestions diff view in the Workflows UI
+        steps:
+          - text: >-
+              Review the per-step and top-level field changes comparing suggested actions against live actions by step
+              ID, where missing live steps are marked as new and field labels omit 'config', 'inputs', and 'value' path
+              segments.
+            facts:
+              - WF-UI-F-003338
+              - WF-UI-F-003343
+          - text: >-
+              For newly proposed steps, review non-empty key fields (name, subject, preheader, and to.email) in the main
+              group and remaining fields in other; for existing steps, review email.value.html in email,
+              email.value.design in other, and all other fields in main.
+            facts:
+              - WF-UI-F-003339
+              - WF-UI-F-003342
+              - WF-UI-F-003340
+          - text: >-
+              Inspect field changes inline when both values are 80 characters or fewer without newlines, or switch to
+              the 'html', 'plaintext', or 'json' diff views for longer or structured values.
+            facts:
+              - WF-UI-F-003337
+              - WF-UI-F-003341
+          - text: >-
+              Review step instruction proposals in the read-only markdown diff editor with word wrap, collapsed
+              unchanged regions, and visible whitespace-only edits, or as a 'New instructions' or 'Instructions removed'
+              preformatted block when one side is empty.
+            facts:
+              - WF-UI-F-002811
+              - WF-UI-F-002812
+              - WF-UI-F-002813
+        facts:
+          - WF-UI-F-003338
+          - WF-UI-F-003343
+          - WF-UI-F-003339
+          - WF-UI-F-003342
+          - WF-UI-F-003340
+          - WF-UI-F-003337
+          - WF-UI-F-003341
+          - WF-UI-F-002811
+          - WF-UI-F-002812
+          - WF-UI-F-002813
+    unsupported_surfaces: []
+    refs:
+      - code: WF-UI-F-002770
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/components/EmailSendingRateLimitPicker.tsx
+        symbol: EmailSendingRateLimitPicker
+        lines: 20-92
+        claim_type: control
+        claim: >-
+          Provides a 'Limit sending rate' checkbox (data-attr='workflow-email-rate-limit-toggle') that toggles the rate
+          limit between DEFAULT_RATE_LIMIT and null.
+        quote: label="Limit sending rate"
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f7b21f3a81e4152e11715e174821b1da
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f7b21f3a81e4152e11715e174821b1da
+      - code: WF-UI-F-002530
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/panel/HogFlowStepNameFields.tsx
+        symbol: HogFlowStepNameFields
+        lines: 10-51
+        claim_type: guard
+        claim: >-
+          The step name field (data-attr="workflow-step-name") enforces minLength={1}, saves on blur, and ignores empty
+          or whitespace-only values.
+        quote: if (trimmed) {
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ea2f0cec8e2df493b482f4478af73ca
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ea2f0cec8e2df493b482f4478af73ca
+      - code: WF-UI-F-002771
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/components/EmailSendingRateLimitPicker.tsx
+        symbol: EmailSendingRateLimitPicker
+        lines: 20-92
+        claim_type: input
+        claim: Provides a 'Rate limit period' selector with 'minute' and 'hour' options.
+        quote: '{ value: ''minute'' as const, label: ''minute'' },'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f7b21f3a81e4152e11715e174821b1da
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f7b21f3a81e4152e11715e174821b1da
+      - code: WF-UI-F-002772
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/components/EmailSendingRateLimitPicker.tsx
+        symbol: EmailSendingRateLimitPicker
+        lines: 20-92
+        claim_type: limit
+        claim: >-
+          Clamps the 'Maximum emails per period' numeric input to integers between 1 and 1,000,000 and restores the
+          committed count on blur if left empty.
+        quote: const next = Math.min(1_000_000, Math.max(1, Math.floor(count)))
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f7b21f3a81e4152e11715e174821b1da
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f7b21f3a81e4152e11715e174821b1da
+      - code: WF-UI-F-002807
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/components/HogFlowFunctionMappings.tsx
+        symbol: HogFlowFunctionMappings
+        lines: 20-201
+        claim_type: control
+        claim: Provides Rename, Duplicate, and Remove actions in the ellipsis dropdown menu on each mapping panel.
+        quote: <LemonButton onClick={() => duplicateMapping(mapping)}>
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-77135727b2a4ed0f4d039a25cfd58586
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-77135727b2a4ed0f4d039a25cfd58586
+      - code: WF-UI-F-002811
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/components/InstructionsDiff.tsx
+        symbol: DIFF_OPTIONS
+        lines: 12-27
+        claim_type: control
+        claim: >-
+          Configures the inline read-only diff view with word wrap, collapsed unchanged regions, and
+          ignoreTrimWhitespace set to false so whitespace-only edits remain visible.
+        quote: 'ignoreTrimWhitespace: false,'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-071c6e1fe637123ccaa651dcfce49a02
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-071c6e1fe637123ccaa651dcfce49a02
+      - code: WF-UI-F-002812
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/components/InstructionsDiff.tsx
+        symbol: InstructionsDiff
+        lines: 29-69
+        claim_type: branch
+        claim: >-
+          When either before or after instructions text is empty, renders a static preformatted block labeled
+          'Instructions removed' or 'New instructions' instead of the Monaco diff editor.
+        quote: '{before ? ''Instructions removed'' : ''New instructions''}'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-402d0f190b94c1826ef98edbeba1a964
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-402d0f190b94c1826ef98edbeba1a964
+      - code: WF-UI-F-002813
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/components/InstructionsDiff.tsx
+        symbol: InstructionsDiff
+        lines: 29-69
+        claim_type: control
+        claim: When both before and after instructions are non-empty, renders a read-only MonacoDiffEditor in markdown mode.
+        quote: language="markdown"
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-402d0f190b94c1826ef98edbeba1a964
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-402d0f190b94c1826ef98edbeba1a964
+      - code: WF-UI-F-002832
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/components/RealtimeCohortCalculatingBanner.tsx
+        symbol: RealtimeCohortCalculatingBanner
+        lines: 14-37
+        claim_type: branch
+        claim: >-
+          Renders a warning banner stating the cohort has a calculation problem and the send cannot start when
+          status.state is 'needs_attention'.
+        quote: if (status.state === 'needs_attention') {
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-554ae8a9f028925b8a8defbb1c29793a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-554ae8a9f028925b8a8defbb1c29793a
+      - code: WF-UI-F-002856
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/components/rrule-helpers.ts
+        symbol: ONE_TIME_RRULE
+        lines: 5-5
+        claim_type: default
+        claim: One-time workflow schedules are represented by the RRULE string "FREQ=DAILY;COUNT=1".
+        quote: export const ONE_TIME_RRULE = 'FREQ=DAILY;COUNT=1'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-3e450d4f0eb4a3ec10fe526a1069983d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-3e450d4f0eb4a3ec10fe526a1069983d
+      - code: WF-UI-F-002908
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/email/emailStepVariants.ts
+        symbol: CONTENT_KEYS
+        lines: 28-28
+        claim_type: schema
+        claim: >-
+          Email content fields preserved for sandbox email steps are 'subject', 'preheader', 'text', 'html', and
+          'design' (along with 'to').
+        quote: const CONTENT_KEYS = ['subject', 'preheader', 'text', 'html', 'design'] as const
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-efde695ff8be66ed4181152e36a30a77
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-efde695ff8be66ed4181152e36a30a77
+      - code: WF-UI-F-003059
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/StepWaitUntilTimeWindow.tsx
+        symbol: TimezoneConfiguration
+        lines: 258-320
+        claim_type: control
+        claim: >-
+          Provides a 'Use person's timezone' LemonSwitch (data-attr="use-person-timezone-switch", default false) with
+          tooltip noting GeoIP transformation in Data pipelines -> Transformations is required.
+        quote: '                tooltip="Requires the GeoIP transformation to be enabled in Data pipelines → Transformations."'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0907c79c8f1e3350d4a32cfc94a4bda0
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0907c79c8f1e3350d4a32cfc94a4bda0
+      - code: WF-UI-F-003144
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/import/StepImportNotesBadge.tsx
+        symbol: StepImportNotesBadge
+        lines: 9-37
+        claim_type: branch
+        claim: >-
+          StepImportNotesBadge renders an info badge on a workflow step only when notes exist for stepId, using warning
+          styling if any note has level 'needs_input' and secondary styling otherwise.
+        quote: '    const needsInput = notes.some((note) => note.level === ''needs_input'')'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-13ab9c162d0d113ec079aac237991f3d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-13ab9c162d0d113ec079aac237991f3d
+      - code: WF-UI-F-003337
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/suggestions/suggestionChanges.ts
+        symbol: describeFieldView
+        lines: 131-153
+        claim_type: branch
+        claim: >-
+          Renders field changes inline when both values fit inline, or as 'html', 'plaintext', or 'json' diff views
+          depending on value types and HTML detection.
+        quote: '    if (fitsInline(before) && fitsInline(after)) {'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-943ea86dc8746ce644ca3c1b7e41a80a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-943ea86dc8746ce644ca3c1b7e41a80a
+      - code: WF-UI-F-003338
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/suggestions/suggestionChanges.ts
+        symbol: describeSuggestedChanges
+        lines: 155-177
+        claim_type: fact
+        claim: >-
+          Compares suggested content.actions against live.actions by step id, marking missing live steps with isNew=true
+          and extracting per-step and top-level workflow leaf field changes.
+        quote: '                isNew: liveStep === undefined,'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4d1af9a5ad1bc440567d68acff9d09b1
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4d1af9a5ad1bc440567d68acff9d09b1
+      - code: WF-UI-F-003339
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/suggestions/suggestionChanges.ts
+        symbol: groupStepFields
+        lines: 200-214
+        claim_type: branch
+        claim: >-
+          For newly suggested steps (step.isNew), fields with empty after values are omitted, key fields in
+          NEW_STEP_KEY_PATHS are grouped into main, and other non-empty fields are grouped into other.
+        quote: '        } else if (!isEmpty(field.after)) {'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-07cff9c836bad6eb663623a3eeabeffc
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-07cff9c836bad6eb663623a3eeabeffc
+      - code: WF-UI-F-003340
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/suggestions/suggestionChanges.ts
+        symbol: groupStepFields
+        lines: 200-214
+        claim_type: branch
+        claim: >-
+          Workflow suggestion step fields matching email.value.html are grouped into email, fields matching
+          email.value.design are grouped into other, and all remaining fields on existing steps (!step.isNew) are
+          grouped into main.
+        quote: '        if (EMAIL_HTML_PATH.test(field.path)) {'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-07cff9c836bad6eb663623a3eeabeffc
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-07cff9c836bad6eb663623a3eeabeffc
+      - code: WF-UI-F-003341
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/suggestions/suggestionChanges.ts
+        symbol: INLINE_MAX_LENGTH
+        lines: 36-36
+        claim_type: limit
+        claim: Caps inline field change display at 80 characters without newlines.
+        quote: const INLINE_MAX_LENGTH = 80
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2153477b019e43142660c69faf246489
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2153477b019e43142660c69faf246489
+      - code: WF-UI-F-003342
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/suggestions/suggestionChanges.ts
+        symbol: NEW_STEP_KEY_PATHS
+        lines: 183-188
+        claim_type: schema
+        claim: >-
+          For newly suggested workflow steps, key fields surfaced in the main change group are name,
+          config.inputs.email.value.subject, config.inputs.email.value.preheader, and
+          config.inputs.email.value.to.email.
+        quote: '    ''config.inputs.email.value.subject'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ec939bb88d9fa5d19fb0df6ceb60fe11
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ec939bb88d9fa5d19fb0df6ceb60fe11
+      - code: WF-UI-F-003343
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/suggestions/suggestionChanges.ts
+        symbol: SILENT_SEGMENTS
+        lines: 33-33
+        claim_type: fact
+        claim: Omits 'config', 'inputs', and 'value' path segments from human-readable field change labels.
+        quote: const SILENT_SEGMENTS = new Set(['config', 'inputs', 'value'])
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-335d8837627076e1746a1e85e18184c5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-335d8837627076e1746a1e85e18184c5
+      - code: WF-UI-F-003358
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/suggestions/suggestionReadiness.ts
+        symbol: MIN_VERSION_AGE_HOURS
+        lines: 5-5
+        claim_type: limit
+        claim: MIN_VERSION_AGE_HOURS requires a workflow version to be live for 48 hours before suggestions can judge it.
+        quote: export const MIN_VERSION_AGE_HOURS = 48
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c77a9215a998d302ce495be00dad5199
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c77a9215a998d302ce495be00dad5199
+      - code: WF-UI-F-003359
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/suggestions/suggestionReadiness.ts
+        symbol: OVERDUE_GRACE_HOURS
+        lines: 7-7
+        claim_type: limit
+        claim: OVERDUE_GRACE_HOURS sets a 6-hour grace window for displaying an overdue scheduled check as 'soon'.
+        quote: const OVERDUE_GRACE_HOURS = 6
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-47d1a54b21125fd3dd64806e30df7419
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-47d1a54b21125fd3dd64806e30df7419
+      - code: WF-UI-F-003360
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/suggestions/suggestionReadiness.ts
+        symbol: showSuggestionReadiness
+        lines: 43-54
+        claim_type: guard
+        claim: >-
+          When optimization.enabled is true, showSuggestionReadiness returns true only when optimization.scout_status is
+          'running'.
+        quote: '    return optimization.scout_status === ''running'''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-45ce5cf836ed05ce1cc90a7cfeac4c28
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-45ce5cf836ed05ce1cc90a7cfeac4c28
+      - code: WF-UI-F-003361
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/suggestions/suggestionReadiness.ts
+        symbol: showSuggestionReadiness
+        lines: 43-54
+        claim_type: guard
+        claim: >-
+          When optimization.enabled is false, showSuggestionReadiness returns true only if turnOnDisabledReason is unset
+          and optimization.scout_status is 'running' or 'not_running'.
+        quote: '        return !turnOnDisabledReason && [''running'', ''not_running''].includes(optimization.scout_status)'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-45ce5cf836ed05ce1cc90a7cfeac4c28
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-45ce5cf836ed05ce1cc90a7cfeac4c28
+      - code: WF-UI-F-003362
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/suggestions/suggestionReadiness.ts
+        symbol: suggestionReadiness
+        lines: 56-168
+        claim_type: branch
+        claim: >-
+          suggestionReadiness always includes a 'check' step titled 'Scheduled check' that is 'blocked' when disabled,
+          'done' when enabled with a sample meeting both age and sends requirements, and 'waiting' otherwise.
+        quote: '        title: ''Scheduled check'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2b1622f66796c73528b918ac3587329b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2b1622f66796c73528b918ac3587329b
+  - key: sec-cross-surface-api-mcp
+    title: REST API, MCP tool surface & web app navigation
+    kind: api
+    status: stable
+    prereqs: []
+    summary: >-
+      Exposes workflow lifecycle, schedule, revision, template, category, sending-rule, and email log operations across
+      the PostHog REST API, MCP server tools, and unified web app scenes.
+    procedures:
+      - code: WF-UI-PR-37
+        id: ui-configure-workflow-and-broadcast-controls
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Configure workflow agent output mappings, verify schedule, category, and daily-limit constraints, and manage
+          broadcast archiving or Supabase Auth email status in the PostHog web app.
+        entry: PostHog Workflows web app (workflow editor panel, settings, broadcasts, and Supabase Auth emails)
+        steps:
+          - text: >-
+              In the workflow editor's agent output mapping panel, select a result path (auto-populates when 0 or 1
+              mappings exist, or queues in pendingPath for manual row assignment when 2 or more exist), set an agent
+              output field name to map its result_path to output.<name>, and assign each row a unique variable key.
+            facts:
+              - WF-UI-F-002514
+              - WF-UI-F-002518
+              - WF-UI-F-002521
+          - text: >-
+              When linking an email template or reviewing workflow schedules and daily limits, ensure the template does
+              not belong to a 'marketing' message category (otherwise the workflow opens without the email and warns you
+              to move it to a transactional category), check schedule timing formatted in timing.timezone (defaulting to
+              'UTC'), and note that self-serve daily limit ceilings are capped at 5x the default per-workflow and
+              per-project limits.
+            facts:
+              - WF-UI-F-003540
+              - WF-UI-F-003166
+              - WF-UI-F-001341
+          - text: >-
+              In Supabase Auth emails and broadcasts, confirm setup status reaches 'connected' once both
+              settings.supabase_url and settings.has_hook_secret are configured, and confirm the 'Archive broadcast?'
+              dialog when archiving a broadcast to stop its schedule and move it to the archived list (restorable later
+              as a draft).
+            facts:
+              - WF-UI-F-001623
+              - WF-UI-F-000061
+        facts:
+          - WF-UI-F-002514
+          - WF-UI-F-002518
+          - WF-UI-F-002521
+          - WF-UI-F-003540
+          - WF-UI-F-003166
+          - WF-UI-F-001341
+          - WF-UI-F-001623
+          - WF-UI-F-000061
+      - code: WF-API-PR-40
+        id: api-create-and-edit-workflow-graph
+        surface: api
+        surface_code: API
+        goal: Create, update, validate, and publish workflow definitions and graphs through the PostHog Workflows REST API.
+        entry: HogFlowViewSet workflow and graph edit endpoints
+        steps:
+          - text: >-
+              Define the workflow payload with status ('draft', 'active', or 'archived'), up to 10 tags, an actions
+              array containing exactly one type='trigger' node (with at least one event or property filter for event
+              triggers, or fixed webhook/manual trigger mappings), edges (requiring index on 'branch' edges), and valid
+              conversion.filters / conversion.events[].filters.
+            facts:
+              - WF-API-F-000941
+              - WF-API-F-000788
+              - WF-API-F-000942
+              - WF-API-F-000784
+              - WF-API-F-000785
+              - WF-API-F-000955
+          - text: >-
+              Configure step settings: for wait_until_condition, provide events entries (each with optional name and
+              HogFunctionFilters targeting an event or action) OR'd with condition (conditions without property filters
+              are ignored in favor of events and max_wait_duration); provide both count and period on
+              email_sending_rate_limit; and use email_patch to deep-merge email fields (null deletes keys, while
+              email_sandbox only accepts subject, preheader, text, and to).
+            facts:
+              - WF-API-F-000826
+              - WF-API-F-000828
+              - WF-API-F-000787
+              - WF-API-F-000888
+              - WF-API-F-000833
+          - text: >-
+              Apply incremental edits using ordered graph operations (update_action, add_action, remove_action,
+              add_edge, remove_edge, replace_action_edges) with each operation's required fields; operations run
+              atomically against a draft workflow with enforce_graph_structure=True and raise ValidationError without
+              saving if any action id or edge is invalid.
+            facts:
+              - WF-API-F-000735
+              - WF-API-F-000786
+              - WF-API-F-000894
+              - WF-API-F-001028
+              - WF-API-F-000733
+          - text: >-
+              Manage staged changes in the read-only draft snapshot by passing draft_updated_at as base_updated_at on
+              draft edits and publish calls (409 is returned on mismatch), and transition the workflow between active
+              (enabled=True, full validation) and draft (enabled=False) while leaving archived workflows unchanged.
+            facts:
+              - WF-API-F-000904
+              - WF-API-F-000931
+              - WF-API-F-001130
+        facts:
+          - WF-API-F-000941
+          - WF-API-F-000788
+          - WF-API-F-000942
+          - WF-API-F-000784
+          - WF-API-F-000785
+          - WF-API-F-000955
+          - WF-API-F-000826
+          - WF-API-F-000828
+          - WF-API-F-000787
+          - WF-API-F-000888
+          - WF-API-F-000833
+          - WF-API-F-000735
+          - WF-API-F-000786
+          - WF-API-F-000894
+          - WF-API-F-001028
+          - WF-API-F-000733
+          - WF-API-F-000904
+          - WF-API-F-000931
+          - WF-API-F-001130
+      - code: WF-API-PR-41
+        id: api-run-search-and-manage-invocations
+        surface: api
+        surface_code: API
+        goal: >-
+          Search workflows, inspect blast radius and warnings, trigger idempotent runs, cancel invocations, and query
+          metrics or email template designs via the REST API.
+        entry: HogFlowViewSet list, run, invocations, and HogQL metrics endpoints
+        steps:
+          - text: >-
+              List and filter workflows using the tags query parameter (JSON-encoded list of tag names) and search query
+              parameter (matching name, description, and tags first, then step names and email subject/preheader/body in
+              live and draft), and inspect warnings and blast radius fields (affected, total, limit, and dedupe_key).
+            facts:
+              - WF-API-F-000965
+              - WF-API-F-000970
+              - WF-API-F-000905
+              - WF-API-F-000808
+              - WF-API-F-000806
+          - text: >-
+              Trigger a workflow run with mock_async_functions (defaults to True; set False for real HTTP/email/SMS side
+              effects) and use_draft (defaults to False), keeping merged variables within 5KB
+              (HOG_FLOW_VARIABLES_MAX_BYTES) and passing an Idempotency-Key header (valid for 86400 seconds; returns
+              HTTP 409 while in-progress or cached results when completed).
+            facts:
+              - WF-API-F-000897
+              - WF-API-F-001085
+              - WF-API-F-001079
+              - WF-API-F-000829
+          - text: >-
+              Cancel specific invocation_ids or all in-flight runs via POST .../invocations/cancel (returning marked,
+              remaining, and done counts), and bulk-delete archived workflows when cleaning up.
+            facts:
+              - WF-API-F-001010
+              - WF-API-F-001000
+          - text: >-
+              Query the app_metrics2 HogQL table for time-bucketed success/failure counts, or apply
+              EmailTemplateDesignOperation mutations (update_content, update_column, update_row, update_body,
+              add_content, remove_content, move_content, add_row, remove_row) with op, optional id, column_id, patch,
+              content, row, and 0-based index.
+            facts:
+              - WF-API-F-000204
+              - WF-API-F-000553
+              - WF-API-F-000551
+        facts:
+          - WF-API-F-000965
+          - WF-API-F-000970
+          - WF-API-F-000905
+          - WF-API-F-000808
+          - WF-API-F-000806
+          - WF-API-F-000897
+          - WF-API-F-001085
+          - WF-API-F-001079
+          - WF-API-F-000829
+          - WF-API-F-001010
+          - WF-API-F-001000
+          - WF-API-F-000204
+          - WF-API-F-000553
+          - WF-API-F-000551
+      - code: WF-MCP-PR-15
+        id: mcp-create-update-and-inspect-workflows
+        surface: mcp
+        surface_code: MCP
+        goal: List, inspect, create, patch, enable, restore, and monitor workflows using PostHog MCP tools.
+        entry: >-
+          workflows-list, workflows-get, workflows-create, workflows-patch-graph, workflows-enable, workflows-logs,
+          workflows-stats
+        steps:
+          - text: >-
+              Discover and inspect workflows using workflows-list (with optional search and JSON-encoded tags filters,
+              requiring hog_flow:read), workflows-get (by UUID; omits bytecode, transpiled, and unless expanded
+              email.value.design), and workflows-get-revision (GET
+              /api/projects/{project_id}/hog_flows/{id}/revisions/{version}/).
+            facts:
+              - WF-MCP-F-000125
+              - WF-MCP-F-000124
+              - WF-MCP-F-000126
+              - WF-MCP-F-000101
+              - WF-MCP-F-000308
+              - WF-MCP-F-000311
+          - text: >-
+              Create a draft workflow with workflows-create (POST /api/projects/{project_id}/hog_flows/ requiring an
+              actions array with one type='trigger' node and connected actions), or modify an existing workflow
+              atomically with workflows-patch-graph (hog_flow:write scope) using ordered operations and
+              {filters:{properties:[...]}} on conditional_branch conditions.
+            facts:
+              - WF-MCP-F-000084
+              - WF-MCP-F-000283
+              - WF-MCP-F-000134
+              - WF-MCP-F-000133
+              - WF-MCP-F-000135
+          - text: >-
+              Activate a workflow with workflows-enable (sets status='active' via PATCH
+              /api/projects/{project_id}/hog_flows/{id}/) or roll back to a previous version with
+              workflows-restore-revision (hog_flow:write scope).
+            facts:
+              - WF-MCP-F-000302
+              - WF-MCP-F-000141
+          - text: >-
+              Monitor execution and health with workflows-logs, workflows-list-invocations (requires hog_flow:read and
+              person:read), workflows-list-batch-jobs, workflows-stats, and workflows-global-stats (returns per-workflow
+              succeeded/failed counts over after/before, defaulting to the last 7 days, sorted most-failing first).
+            facts:
+              - WF-MCP-F-000128
+              - WF-MCP-F-000116
+              - WF-MCP-F-000114
+              - WF-MCP-F-000150
+              - WF-MCP-F-000105
+              - WF-MCP-F-000104
+        facts:
+          - WF-MCP-F-000125
+          - WF-MCP-F-000124
+          - WF-MCP-F-000126
+          - WF-MCP-F-000101
+          - WF-MCP-F-000308
+          - WF-MCP-F-000311
+          - WF-MCP-F-000084
+          - WF-MCP-F-000283
+          - WF-MCP-F-000134
+          - WF-MCP-F-000133
+          - WF-MCP-F-000135
+          - WF-MCP-F-000302
+          - WF-MCP-F-000141
+          - WF-MCP-F-000128
+          - WF-MCP-F-000116
+          - WF-MCP-F-000114
+          - WF-MCP-F-000150
+          - WF-MCP-F-000105
+          - WF-MCP-F-000104
+      - code: WF-MCP-PR-16
+        id: mcp-manage-templates-categories-and-sending-rules
+        surface: mcp
+        surface_code: MCP
+        goal: >-
+          Manage email templates, message categories, opt-outs, suppressions, and Supabase Auth email settings through
+          PostHog MCP tools.
+        entry: >-
+          workflows-list-email-templates, message-categories-create, opt-outs-list, suppressions-list,
+          supabase-auth-emails-settings-get
+        steps:
+          - text: >-
+              Browse and manage email templates using workflows-list-email-templates, workflows-get-email-template,
+              workflows-show-email-template (attaches the 'email-template' UI app from GET
+              /api/projects/{project_id}/messaging_templates/{id}/), and workflows-create-email-template.
+            facts:
+              - WF-MCP-F-000180
+              - WF-MCP-F-000176
+              - WF-MCP-F-000210
+              - WF-MCP-F-000173
+          - text: >-
+              Create and inspect message categories using message-categories-create (POST
+              /api/projects/{project_id}/messaging_categories/; use the returned id as message_category_id on email
+              steps or category_id on opt-out steps), message-categories-list (supports limit and offset; returns key
+              for opt-out queries), and message-categories-get.
+            facts:
+              - WF-MCP-F-000217
+              - WF-MCP-F-000003
+              - WF-MCP-F-000221
+              - WF-MCP-F-000005
+              - WF-MCP-F-000219
+          - text: >-
+              Audit opted-out and suppressed recipients with opt-outs-list (supports category_key, page, page_size, and
+              search, ordered most recently updated first), suppressions-list (supports page, page_size, and search),
+              and suppressions-add (POST /api/projects/{project_id}/messaging_suppressions/bulk_add_suppressions/).
+            facts:
+              - WF-MCP-F-000009
+              - WF-MCP-F-000227
+              - WF-MCP-F-000250
+              - WF-MCP-F-000247
+          - text: >-
+              Configure Supabase Auth emails by reading settings, hook_url, and mappable email types with
+              supabase-auth-emails-settings-get, updating supabase_url, hook_secret, and templates (replaces the full
+              mapping) with supabase-auth-emails-settings-update, and generating starter templates with
+              supabase-auth-emails-starter-templates-create.
+            facts:
+              - WF-MCP-F-000017
+              - WF-MCP-F-000239
+              - WF-MCP-F-000018
+              - WF-MCP-F-000241
+              - WF-MCP-F-000019
+              - WF-MCP-F-000244
+        facts:
+          - WF-MCP-F-000180
+          - WF-MCP-F-000176
+          - WF-MCP-F-000210
+          - WF-MCP-F-000173
+          - WF-MCP-F-000217
+          - WF-MCP-F-000003
+          - WF-MCP-F-000221
+          - WF-MCP-F-000005
+          - WF-MCP-F-000219
+          - WF-MCP-F-000009
+          - WF-MCP-F-000227
+          - WF-MCP-F-000250
+          - WF-MCP-F-000247
+          - WF-MCP-F-000017
+          - WF-MCP-F-000239
+          - WF-MCP-F-000018
+          - WF-MCP-F-000241
+          - WF-MCP-F-000019
+          - WF-MCP-F-000244
+    unsupported_surfaces: []
+    refs:
+      - code: WF-API-F-000735
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/graph_operations.py
+        symbol: apply_graph_operations
+        lines: 28-94
+        claim_type: input
+        claim: >-
+          apply_graph_operations supports six ordered graph operations: update_action, add_action, remove_action,
+          add_edge, remove_edge, and replace_action_edges.
+        quote: '        if kind == "update_action":'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-a189d1a068f10f0aad8fd696fae4a89b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-a189d1a068f10f0aad8fd696fae4a89b
+      - code: WF-API-F-000796
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: AwsTenantFindingSerializer
+        lines: 3287-3313
+        claim_type: schema
+        claim: >-
+          AwsTenantFindingSerializer exposes read-only fields finding_type (DKIM, DMARC, SPF, BIMI, COMPLAINT, BOUNCE,
+          FEEDBACK_3P, or IP_LISTING), impact (LOW or HIGH), description (Char, allow_blank=True), and last_updated_at
+          (nullable DateTime).
+        quote: '        choices=["DKIM", "DMARC", "SPF", "BIMI", "COMPLAINT", "BOUNCE", "FEEDBACK_3P", "IP_LISTING"],'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-d7651c944c786670fa9a864c38c4f9e2
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-d7651c944c786670fa9a864c38c4f9e2
+      - code: WF-API-F-000806
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: BlastRadiusSerializer
+        lines: 1612-1658
+        claim_type: schema
+        claim: >-
+          BlastRadiusSerializer.dedupe_key reports the dedupe key applied to affected ('email' for unique email
+          addresses, null for persons).
+        quote: '        help_text="The dedupe key that was actually applied to ''affected''. ''email'' means it counts unique email addresses; null means it counts persons.",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-073fa8b0b52a1b6120c9204e3eefa9c5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-073fa8b0b52a1b6120c9204e3eefa9c5
+      - code: WF-API-F-000808
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: BlastRadiusSerializer
+        lines: 1612-1658
+        claim_type: schema
+        claim: >-
+          BlastRadiusSerializer returns affected (matching users), total (total users), and limit (max allowed batch
+          trigger audience size for the team).
+        quote: '    limit = serializers.IntegerField(help_text="Maximum allowed audience size for batch triggers for this team.")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-073fa8b0b52a1b6120c9204e3eefa9c5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-073fa8b0b52a1b6120c9204e3eefa9c5
+      - code: WF-API-F-000826
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HOG_FLOW_ACTION_CONFIG_SCHEMA
+        lines: 1813-1861
+        claim_type: branch
+        claim: >-
+          In wait_until_condition config, events is an array of event triggers that continues when any entry fires (OR'd
+          with condition).
+        quote: '                        "Events to wait for: continues when ANY entry fires (OR''d with ''condition''). "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-95677faca0e6e26e743e8dc1726af80a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-95677faca0e6e26e743e8dc1726af80a
+      - code: WF-API-F-000828
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HOG_FLOW_ACTION_CONFIG_SCHEMA
+        lines: 1813-1861
+        claim_type: schema
+        claim: >-
+          In wait_until_condition config, a condition object with no property filters is ignored and the wait relies on
+          events and max_wait_duration.
+        quote: '                        "with no property filters is ignored — the wait then relies on ''events'' and the "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-95677faca0e6e26e743e8dc1726af80a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-95677faca0e6e26e743e8dc1726af80a
+      - code: WF-API-F-000829
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HOG_FLOW_RUN_IDEMPOTENCY_TTL_SECONDS
+        lines: 3168-3168
+        claim_type: limit
+        claim: Workflow run idempotency keys expire after 86400 seconds (24 * 60 * 60).
+        quote: HOG_FLOW_RUN_IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-87dd2617123721d13940a49999b04c7a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-87dd2617123721d13940a49999b04c7a
+      - code: WF-API-F-000833
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowActionEmailUpdateSerializer
+        lines: 4809-4856
+        claim_type: input
+        claim: >-
+          email_patch deep-merges subject, preheader, text, to, from ({integrationId, email?, name?}), replyTo, cc, and
+          bcc (null leaves delete keys), while email_sandbox steps accept only subject, preheader, text, and to.
+        quote: '            "Partial email fields deep-merged into the step''s email (a null leaf deletes the key): subject, "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2de60d776bec5760ddfa632fc9174e6f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2de60d776bec5760ddfa632fc9174e6f
+      - code: WF-API-F-000872
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowConversionEventSerializer
+        lines: 2941-2948
+        claim_type: schema
+        claim: >-
+          HogFlowConversionEventSerializer accepts a filters object with trigger-filter shape ({events, actions?,
+          properties?}), with bytecode compiled server-side.
+        quote: '            "Event/action filters for this conversion event, same shape as trigger filters: "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0d8e7e395cecfe4bb6a4d006f3b97a1d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0d8e7e395cecfe4bb6a4d006f3b97a1d
+      - code: WF-API-F-000888
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowEmailSendingRateLimitSerializer.validate
+        lines: 1538-1545
+        claim_type: error
+        claim: >-
+          Omitting either count or period in email_sending_rate_limit raises a ValidationError listing the missing
+          fields.
+        quote: '            raise serializers.ValidationError(f"Both count and period are required, missing: {'', ''.join(missing)}.")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f7dca8860feefb65c1a6b4f477233450
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f7dca8860feefb65c1a6b4f477233450
+      - code: WF-API-F-000894
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowGraphUpdateSerializer
+        lines: 4784-4801
+        claim_type: control
+        claim: >-
+          Graph operations are applied atomically to a draft workflow and validated before saving, leaving the workflow
+          unchanged on error and returning the full updated workflow.
+        quote: '            "Ordered graph edits applied atomically to a draft workflow: the stored graph is read, the ops "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-05b94af2309af6307abc857b8e0d05be
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-05b94af2309af6307abc857b8e0d05be
+      - code: WF-API-F-000897
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowInvocationSerializer
+        lines: 5112-5146
+        claim_type: default
+        claim: >-
+          mock_async_functions defaults to True (mocking HTTP/email/SMS; False fires real side effects) and use_draft
+          defaults to False.
+        quote: '        help_text="True (default) mocks HTTP/email/SMS. False fires real side effects.",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-bfb4cbd11d1357ffc183d5593a9fb1bc
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-bfb4cbd11d1357ffc183d5593a9fb1bc
+      - code: WF-API-F-000904
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowMinimalSerializer
+        lines: 3763-3911
+        claim_type: schema
+        claim: >-
+          `draft` is a read-only JSON snapshot of staged content changes (actions, edges, settings) awaiting publish,
+          null when nothing is staged; it can be tested with a `use_draft` test run, promoted via `publish`, or
+          discarded via `discard_draft`.
+        quote: '            "Staged content changes awaiting publish — a full snapshot of the workflow''s actions, edges and "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7628fafa1ec215b460b3cb9fae0de08b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7628fafa1ec215b460b3cb9fae0de08b
+      - code: WF-API-F-000905
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowMinimalSerializer
+        lines: 3763-3911
+        claim_type: schema
+        claim: >-
+          `warnings` returns a list of `HogFlowWarningSerializer` objects for live workflow sending problems (empty when
+          none), and `tags` returns a read-only list of tag names sorted by name.
+        quote: '        help_text="Tags for organizing workflows, for example by team or use case. Sorted by name.",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7628fafa1ec215b460b3cb9fae0de08b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7628fafa1ec215b460b3cb9fae0de08b
+      - code: WF-API-F-000931
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowSerializer
+        lines: 3958-4404
+        claim_type: guard
+        claim: >-
+          `draft_updated_at` (read-only nullable datetime) is used for optimistic concurrency on `publish` and as
+          `base_updated_at` on draft edits, returning `409` on mismatch; `action_redirects` (read-only nullable map)
+          records `{deleted_action_id: next_surviving_action_id}` for live graph edits.
+        quote: '            "base_updated_at on further draft edits) so a concurrent editor''s changes aren''t clobbered — a "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8e276c4ecffbc69b5495cb41110ccd1e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8e276c4ecffbc69b5495cb41110ccd1e
+      - code: WF-API-F-000941
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowSerializer
+        lines: 3958-4404
+        claim_type: schema
+        claim: '`status` accepts `HogFlowState.choices`: `draft` (no execution), `active` (live), and `archived` (disabled).'
+        quote: '        help_text="draft (no execution), active (live), archived (disabled).",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8e276c4ecffbc69b5495cb41110ccd1e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8e276c4ecffbc69b5495cb41110ccd1e
+      - code: WF-API-F-000942
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowSerializer
+        lines: 3958-4404
+        claim_type: schema
+        claim: >-
+          `actions` is required and must contain exactly one `type='trigger'` node, while `edges` (`[{from, to, type:
+          'continue'|'branch', index?}]`) requires `index` for `branch` edges and a reachable next action for every
+          non-exit action.
+        quote: '        help_text="Ordered action nodes. Exactly one type=''trigger'' required. Typically one type=''exit'' too.",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8e276c4ecffbc69b5495cb41110ccd1e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8e276c4ecffbc69b5495cb41110ccd1e
+      - code: WF-API-F-000955
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowSerializer.validate
+        lines: 4406-4641
+        claim_type: guard
+        claim: >-
+          Non-draft saves and programmatic (API/MCP) calls enforce strict validation on conversion.filters and
+          conversion.events[].filters, whereas web-builder drafts skip failing filters and strip unvalidated bytecode.
+        quote: '        strict = _should_validate_strictly(self.context, self.context.get("is_draft"))'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ddeacbca7ea9ce264bb39e8356e28b6a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ddeacbca7ea9ce264bb39e8356e28b6a
+      - code: WF-API-F-000965
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet
+        lines: 5921-8364
+        claim_type: input
+        claim: >-
+          The list `tags` query parameter accepts a JSON-encoded list of tag names and returns workflows carrying at
+          least one of those tags.
+        quote: '                description=''JSON-encoded list of tag names, e.g. ["growth", "onboarding"]. Returns workflows that carry at least one of these tags.'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-63799e839b25c13e4fd8500233426962
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-63799e839b25c13e4fd8500233426962
+      - code: WF-API-F-000970
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet
+        lines: 5921-8364
+        claim_type: input
+        claim: >-
+          The list `search` query parameter matches workflow name, description, and tag names first (case-insensitive),
+          falling back to step names and email step subject, preheader, and body text in both the live workflow and
+          pending draft only when nothing matches the primary fields.
+        quote: '                description="Case-insensitive search. Matches workflow name, description and tag names first; only when nothing matches those, it matches step names and the subject line, preheader and body text of email steps, in both the live workflow and its pending draft.",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-63799e839b25c13e4fd8500233426962
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-63799e839b25c13e4fd8500233426962
+      - code: WF-API-F-001000
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.bulk_delete
+        lines: 8333-8357
+        claim_type: port
+        claim: 'Emits `hog_flow_deleted` usage events with `{"via": "bulk_delete"}` for each deleted archived workflow.'
+        quote: '"hog_flow_deleted", _DeletedWorkflow(id=flow_id, name=name), {"via": "bulk_delete"}'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c95751e20e639d65d6ee88fe85416655
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c95751e20e639d65d6ee88fe85416655
+      - code: WF-API-F-001010
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.cancel_invocations
+        lines: 6469-6537
+        claim_type: port
+        claim: >-
+          Exposes `POST .../invocations/cancel` accepting `HogInvocationCancelRequestSerializer` (`invocation_ids` or
+          all in-flight runs) and returning `HogInvocationCancelResponseSerializer` (`{"marked", "remaining", "done"}`)
+          for asynchronous cancellation that terminates parked runs promptly and active runs at the next step boundary
+          without undoing completed steps.
+        quote: '    @action(detail=True, methods=["POST"], url_path="invocations/cancel")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0998ae0a51ec45ea2431d621f9903929
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0998ae0a51ec45ea2431d621f9903929
+      - code: WF-API-F-001028
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.graph.edit
+        lines: 6867-6874
+        claim_type: guard
+        claim: >-
+          Graph edits apply id-addressed `operations` to `actions` and `edges` and validate the resulting graph with
+          `enforce_graph_structure=True`.
+        quote: new_actions, new_edges = apply_graph_operations(base_actions, base_edges, operations)
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-830b3203676929586d22c96a27861124
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-830b3203676929586d22c96a27861124
+      - code: WF-API-F-001079
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.run
+        lines: 8885-8999
+        claim_type: branch
+        claim: >-
+          Supplying an Idempotency-Key header deduplicates retries: concurrent/in-progress requests with the same key
+          return HTTP 409, while completed requests return the cached HogFlowRunResponseSerializer result.
+        quote: 'return Response({"detail": "A run with this Idempotency-Key is already in progress."}, status=409)'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c00b5aae5ef571de61baa339de39223d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c00b5aae5ef571de61baa339de39223d
+      - code: WF-API-F-001085
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: HogFlowViewSet.run
+        lines: 8885-8999
+        claim_type: limit
+        claim: >-
+          Workflow default variables merged with request overrides must serialize to at most
+          HOG_FLOW_VARIABLES_MAX_BYTES (5KB); exceeding this raises ValidationError.
+        quote: 'if len(json.dumps(variables)) > HOG_FLOW_VARIABLES_MAX_BYTES:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c00b5aae5ef571de61baa339de39223d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c00b5aae5ef571de61baa339de39223d
+      - code: WF-API-F-001130
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: set_workflow_enabled
+        lines: 4670-4709
+        claim_type: control
+        claim: >-
+          set_workflow_enabled transitions a workflow between active (enabled=True) and draft (enabled=False),
+          validating the full workflow on activation while leaving archived workflows unchanged.
+        quote: '    target = HogFlowState.ACTIVE if enabled else HogFlowState.DRAFT'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-37dbf0c16a714498dcd9752f21f51100
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-37dbf0c16a714498dcd9752f21f51100
+      - code: WF-MCP-F-000003
+        surface: MCP
+        repo: posthog
+        path: products/messaging/mcp/tools.yaml
+        symbol: message-categories-create
+        lines: 10-29
+        claim_type: schema
+        claim: >-
+          `message-categories-create` returns an `id` used as `message_category_id` on a workflow email step (matching
+          `message_category_type` to `category_type`) or `category_id` on the opt-out of messages step.
+        quote: Pass the returned id as message_category_id on a workflow email step, and set the step's
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f5eb8c07af98212f7e5d7af405466853
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f5eb8c07af98212f7e5d7af405466853
+      - code: WF-MCP-F-000005
+        surface: MCP
+        repo: posthog
+        path: products/messaging/mcp/tools.yaml
+        symbol: message-categories-list
+        lines: 43-57
+        claim_type: port
+        claim: >-
+          Exposes MCP list tool `message-categories-list` (`messaging_categories_list`) requiring `hog_flow:read` scope
+          (readOnly, idempotent) returning project message categories whose `key` is used as `category_key` in opt-out
+          tools.
+        quote: '    message-categories-list:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2790a708791c9d07a6279ba5ab04c0db
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2790a708791c9d07a6279ba5ab04c0db
+      - code: WF-MCP-F-000009
+        surface: MCP
+        repo: posthog
+        path: products/messaging/mcp/tools.yaml
+        symbol: opt-outs-list
+        lines: 90-102
+        claim_type: port
+        claim: >-
+          Exposes MCP tool `opt-outs-list` (`messaging_preferences_opt_outs_retrieve`) requiring `hog_flow:read` scope
+          (readOnly, idempotent) to list opted-out recipients most recently updated first, or all marketing opt-outs
+          when `category_key` is omitted.
+        quote: '    opt-outs-list:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-41eae137e8fa2058a81d08fd042519ac
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-41eae137e8fa2058a81d08fd042519ac
+      - code: WF-MCP-F-000017
+        surface: MCP
+        repo: posthog
+        path: products/messaging/mcp/tools.yaml
+        symbol: supabase-auth-emails-settings-get
+        lines: 185-194
+        claim_type: port
+        claim: >-
+          Exposes MCP tool `supabase-auth-emails-settings-get` (`messaging_supabase_auth_emails_settings_retrieve`)
+          requiring `hog_flow:read` scope to retrieve Supabase auth email settings, `hook_url`, and mappable email
+          types.
+        quote: '    supabase-auth-emails-settings-get:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-35490644f60e41743281fc7739c359a2
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-35490644f60e41743281fc7739c359a2
+      - code: WF-MCP-F-000018
+        surface: MCP
+        repo: posthog
+        path: products/messaging/mcp/tools.yaml
+        symbol: supabase-auth-emails-settings-update
+        lines: 195-214
+        claim_type: port
+        claim: >-
+          Exposes MCP tool `supabase-auth-emails-settings-update`
+          (`messaging_supabase_auth_emails_settings_partial_update`) requiring `hog_flow:write` scope (destructive,
+          idempotent) where `templates` replaces the full mapping and `email_types` and `hook_url` are excluded from the
+          response.
+        quote: '    supabase-auth-emails-settings-update:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-419f96941de794ea39de0c61a11e23d1
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-419f96941de794ea39de0c61a11e23d1
+      - code: WF-MCP-F-000019
+        surface: MCP
+        repo: posthog
+        path: products/messaging/mcp/tools.yaml
+        symbol: supabase-auth-emails-starter-templates-create
+        lines: 215-233
+        claim_type: port
+        claim: >-
+          Exposes MCP tool `supabase-auth-emails-starter-templates-create`
+          (`messaging_supabase_auth_emails_starter_templates_create`) requiring `hog_flow:write` scope (non-readOnly,
+          non-destructive, non-idempotent) to create and map starter templates for unmapped core Supabase auth emails
+          when a verified email sender exists, excluding `email_types` and `hook_url` from the response.
+        quote: '    supabase-auth-emails-starter-templates-create:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-36b87b7fd6e07a21cd628776a187cdee
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-36b87b7fd6e07a21cd628776a187cdee
+      - code: WF-MCP-F-000084
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-create
+        lines: 87-136
+        claim_type: schema
+        claim: >-
+          workflows-create creates a draft workflow requiring an actions array with exactly one type='trigger'
+          (config.type: event, webhook, manual, batch, schedule, or tracking_pixel) and connected action nodes.
+        quote: 'Provide an actions array with exactly one type=''trigger'' (config.type:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-71f9fb353d009f12d95fc8f51b975b71
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-71f9fb353d009f12d95fc8f51b975b71
+      - code: WF-MCP-F-000085
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-data-suggestions-create
+        lines: 137-167
+        claim_type: fact
+        claim: >-
+          workflows-data-suggestions-create builds a suggested workflow as a draft taking 10 to 60 seconds; polling with
+          the same suggestion_id while status is 'building' does not start a second build, and 'failed' can be retried
+          with retry: true.
+        quote: 'in the project. It never runs until enabled. Building takes 10 to 60 seconds: while status is ''building'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-991fae038125d358821825ad46a909cc
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-991fae038125d358821825ad46a909cc
+      - code: WF-MCP-F-000093
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-discard-draft
+        lines: 221-238
+        claim_type: fact
+        claim: >-
+          workflows-discard-draft discards a workflow's staged draft without modifying the live config (no-op when
+          nothing is staged) and returns the workflow excluding actions.*.config.inputs and
+          draft.actions.*.config.inputs.
+        quote: Throw away a workflow's staged draft without touching the live config. Idempotent — discarding when nothing
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-6f701b32f11d037da875d519753f8dc8
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-6f701b32f11d037da875d519753f8dc8
+      - code: WF-MCP-F-000101
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-get
+        lines: 298-329
+        claim_type: port
+        claim: >-
+          workflows-get is a read-only, idempotent MCP tool backed by hog_flows_retrieve requiring hog_flow:read scope
+          with ui_app: workflow.
+        quote: 'operation: hog_flows_retrieve'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-e7162505b8ab47d7e4147acb3f14749b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-e7162505b8ab47d7e4147acb3f14749b
+      - code: WF-MCP-F-000102
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-get
+        lines: 298-329
+        claim_type: schema
+        claim: >-
+          workflows-get retrieves a workflow by UUID including trigger, edges, actions, exit condition, variables,
+          read-only schedules, and draft, while excluding compiled bytecode and transpiled fields from step inputs.
+        quote: '- actions.*.config.inputs.*.bytecode'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-e7162505b8ab47d7e4147acb3f14749b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-e7162505b8ab47d7e4147acb3f14749b
+      - code: WF-MCP-F-000104
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-global-stats
+        lines: 359-375
+        claim_type: default
+        claim: >-
+          Returns per-workflow succeeded and failed counts over an `after`/`before` time window (defaulting to the last
+          7 days), sorted most-failing first.
+        quote: '            (after/before, default last 7 days), sorted most-failing first. Start here when debugging — find which'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-6468772984d4f5a8be3eb42894c68f60
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-6468772984d4f5a8be3eb42894c68f60
+      - code: WF-MCP-F-000105
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-global-stats
+        lines: 359-375
+        claim_type: port
+        claim: >-
+          Exposes the `workflows-global-stats` MCP tool (`hog_flows_metrics_global_retrieve`) as a read-only,
+          non-destructive, idempotent list tool requiring the `hog_flow:read` scope.
+        quote: '        operation: hog_flows_metrics_global_retrieve'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-6468772984d4f5a8be3eb42894c68f60
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-6468772984d4f5a8be3eb42894c68f60
+      - code: WF-MCP-F-000114
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-list-batch-jobs
+        lines: 439-460
+        claim_type: port
+        claim: >-
+          Exposes the `workflows-list-batch-jobs` MCP tool (`hog_flows_batch_jobs_list`) as a read-only,
+          non-destructive, idempotent list tool requiring the `hog_flow:read` scope.
+        quote: '        operation: hog_flows_batch_jobs_list'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-e4c8ccfee9b29c014793955974df7b25
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-e4c8ccfee9b29c014793955974df7b25
+      - code: WF-MCP-F-000116
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-list-invocations
+        lines: 461-478
+        claim_type: port
+        claim: >-
+          Exposes the `workflows-list-invocations` MCP tool (`hog_flows_invocation_results_retrieve`) as a read-only,
+          non-destructive, idempotent list tool requiring `hog_flow:read` and `person:read` scopes.
+        quote: '        operation: hog_flows_invocation_results_retrieve'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-63d5f13c0e87073866a471d224a77f3c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-63d5f13c0e87073866a471d224a77f3c
+      - code: WF-MCP-F-000124
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-list
+        lines: 419-438
+        claim_type: input
+        claim: >-
+          Supports `search=<text>` (matching name, description, tag, or fallback step name and live/pending draft email
+          subject, preheader, or body) and `tags` as a JSON-encoded list matching workflows with at least one listed
+          tag.
+        quote: '            preheader or body text of an email it sends (live or pending draft), and read its id. Most workflows-* tools'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-a4e47d0ae9b7e156a7d5ff5d5c1df385
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-a4e47d0ae9b7e156a7d5ff5d5c1df385
+      - code: WF-MCP-F-000125
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-list
+        lines: 419-438
+        claim_type: port
+        claim: >-
+          Exposes the `workflows-list` MCP tool (`hog_flows_list`) as a read-only, non-destructive, idempotent list tool
+          with `ui_app: workflow-list` requiring the `hog_flow:read` scope.
+        quote: '        operation: hog_flows_list'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-a4e47d0ae9b7e156a7d5ff5d5c1df385
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-a4e47d0ae9b7e156a7d5ff5d5c1df385
+      - code: WF-MCP-F-000126
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-list
+        lines: 419-438
+        claim_type: schema
+        claim: >-
+          Returns project workflows with `id`, `name`, `description`, `status` (`draft`/`active`/`archived`), `version`,
+          trigger configuration, `tags`, and timestamps.
+        quote: '            (draft/active/archived), version, trigger configuration, tags, and timestamps. Pass search=<text> to find a'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-a4e47d0ae9b7e156a7d5ff5d5c1df385
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-a4e47d0ae9b7e156a7d5ff5d5c1df385
+      - code: WF-MCP-F-000128
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-logs
+        lines: 527-540
+        claim_type: port
+        claim: >-
+          Exposes the `workflows-logs` MCP tool (`hog_flows_logs_retrieve`) as a read-only, non-destructive, idempotent
+          tool requiring the `hog_flow:read` scope.
+        quote: '        operation: hog_flows_logs_retrieve'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ee4fe210250f0254f0562dec58e0756c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ee4fe210250f0254f0562dec58e0756c
+      - code: WF-MCP-F-000133
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-patch-graph
+        lines: 572-600
+        claim_type: input
+        claim: >-
+          Applies an ordered list of graph operations (`update_action`, `add_action`, `remove_action`, `add_edge`,
+          `remove_edge`, `replace_action_edges`) atomically after validating dangling edges, branch indexes, and single
+          trigger.
+        quote: '            validated (dangling edges, branch indexes, single trigger), and saved only if valid — otherwise nothing'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-51ce97ca0b2cebe89596093dc42d44c8
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-51ce97ca0b2cebe89596093dc42d44c8
+      - code: WF-MCP-F-000134
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-patch-graph
+        lines: 572-600
+        claim_type: port
+        claim: >-
+          Exposes the `workflows-patch-graph` MCP tool (`hog_flows_graph_partial_update`) using
+          `WorkflowGraphPatchSchema` as a non-read-only, non-destructive, non-idempotent tool requiring the
+          `hog_flow:write` scope.
+        quote: '        operation: hog_flows_graph_partial_update'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-51ce97ca0b2cebe89596093dc42d44c8
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-51ce97ca0b2cebe89596093dc42d44c8
+      - code: WF-MCP-F-000135
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-patch-graph
+        lines: 572-600
+        claim_type: schema
+        claim: >-
+          Requires each `conditional_branch` condition to use a `filters` wrapper (`{filters:{properties:[...]}}`); on
+          active workflows or those disabled while active, patches stage a draft and responses exclude
+          `actions.*.config.inputs` and `draft.actions.*.config.inputs`.
+        quote: '            workflows-get. When adding or editing a conditional_branch, each condition needs a ''filters'' wrapper:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-51ce97ca0b2cebe89596093dc42d44c8
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-51ce97ca0b2cebe89596093dc42d44c8
+      - code: WF-MCP-F-000137
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-publish
+        lines: 601-635
+        claim_type: fact
+        claim: >-
+          Shortened delays apply to parked runs via a spread sweep where runs waking soon keep their original time and
+          earlier wakes trickle in starting a few minutes after publish; responses omit
+          `workflow.actions.*.config.inputs` and `workflow.draft.actions.*.config.inputs`.
+        quote: '                - workflow.actions.*.config.inputs'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-9ef78caa6a43d9b771aaa1d68adb4321
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-9ef78caa6a43d9b771aaa1d68adb4321
+      - code: WF-MCP-F-000141
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-restore-revision
+        lines: 668-688
+        claim_type: port
+        claim: >-
+          Exposes the `workflows-restore-revision` MCP tool (`hog_flows_revisions_restore_create`) as a non-read-only,
+          destructive, idempotent tool requiring the `hog_flow:write` scope.
+        quote: '        operation: hog_flows_revisions_restore_create'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-fd01b2d974ccbb9d827e067639fc9fca
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-fd01b2d974ccbb9d827e067639fc9fca
+      - code: WF-MCP-F-000150
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-stats
+        lines: 726-748
+        claim_type: port
+        claim: >-
+          Exposes the `workflows-stats` MCP tool (`hog_flows_metrics_retrieve`) as a read-only, non-destructive,
+          idempotent tool requiring the `hog_flow:read` scope.
+        quote: '        operation: hog_flows_metrics_retrieve'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8201ae967014c1451cf4802e82576392
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8201ae967014c1451cf4802e82576392
+      - code: WF-MCP-F-000158
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/tools.yaml
+        symbol: workflows-update
+        lines: 804-831
+        claim_type: fact
+        claim: >-
+          On active workflows or workflows disabled while active, content fields stage a draft until `workflows-publish`
+          while `name`, `description`, and `tags` apply immediately.
+        quote: '            disabled while active, content fields stage a draft (published with workflows-publish) while name,'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8dcb1cb51b314272fe8b830c9559aaf1
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8dcb1cb51b314272fe8b830c9559aaf1
+      - code: WF-MCP-F-000173
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/email_templates.ts
+        symbol: workflowsCreateEmailTemplate
+        lines: 22-66
+        claim_type: port
+        claim: Registers the workflows-create-email-template MCP tool.
+        quote: 'name: ''workflows-create-email-template'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0ac40b570828c118ebbcd173c505e340
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0ac40b570828c118ebbcd173c505e340
+      - code: WF-MCP-F-000176
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/email_templates.ts
+        symbol: workflowsGetEmailTemplate
+        lines: 73-92
+        claim_type: port
+        claim: Registers the workflows-get-email-template MCP tool.
+        quote: 'name: ''workflows-get-email-template'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-792224a08146c65cdad4cd3fe2a3b13e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-792224a08146c65cdad4cd3fe2a3b13e
+      - code: WF-MCP-F-000180
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/email_templates.ts
+        symbol: workflowsListEmailTemplates
+        lines: 101-140
+        claim_type: port
+        claim: Registers the workflows-list-email-templates MCP tool.
+        quote: 'name: ''workflows-list-email-templates'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-3af1e6bf025e170dd00fc4e511df292e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-3af1e6bf025e170dd00fc4e511df292e
+      - code: WF-MCP-F-000207
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/email_templates.ts
+        symbol: WorkflowsSendEmailTemplateSchema
+        lines: 365-392
+        claim_type: schema
+        claim: >-
+          WorkflowsSendEmailTemplateSchema omits template_key, subject, html, text, reply_to, cc, bcc, attachments,
+          capture_engagement, tracking, scheduled_at, sensitive, category, and from, and requires template_id
+          referencing a transactional email template.
+        quote: '''ID of the email template to send, from workflows-list-email-templates. The template must be transactional.'''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-9541f3a48fd7945abd9c51e30f89121f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-9541f3a48fd7945abd9c51e30f89121f
+      - code: WF-MCP-F-000209
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/email_templates.ts
+        symbol: workflowsShowEmailTemplate
+        lines: 472-492
+        claim_type: port
+        claim: Registers the workflows-show-email-template MCP tool.
+        quote: 'name: ''workflows-show-email-template'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-eb9c73488c3199a8eb614f8c268d932d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-eb9c73488c3199a8eb614f8c268d932d
+      - code: WF-MCP-F-000210
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/email_templates.ts
+        symbol: workflowsShowEmailTemplate
+        lines: 472-492
+        claim_type: schema
+        claim: >-
+          workflows-show-email-template attaches the 'email-template' UI app, fetches GET
+          /api/projects/{project_id}/messaging_templates/{id}/, omits content.email.design, created_by, and
+          draft_content, and attaches /workflows/library/templates/{id}.
+        quote: withUiApp('email-template', {
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-eb9c73488c3199a8eb614f8c268d932d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-eb9c73488c3199a8eb614f8c268d932d
+      - code: WF-MCP-F-000217
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/messaging.ts
+        symbol: messageCategoriesCreate
+        lines: 20-51
+        claim_type: port
+        claim: >-
+          Exposes the message-categories-create MCP tool, which sends a POST request to
+          /api/projects/{project_id}/messaging_categories/ with optional key, name, description, public_description, and
+          category_type fields and returns a MessageCategory.
+        quote: '    name: ''message-categories-create'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c4e1b5316c65bfaa0dbbc4b04e440814
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c4e1b5316c65bfaa0dbbc4b04e440814
+      - code: WF-MCP-F-000219
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/messaging.ts
+        symbol: messageCategoriesGet
+        lines: 58-69
+        claim_type: port
+        claim: >-
+          Exposes the message-categories-get MCP tool, which sends a GET request to
+          /api/projects/{project_id}/messaging_categories/{id}/ and returns a MessageCategory.
+        quote: '    name: ''message-categories-get'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4e8d89418bc27bf99a51da3707a8f012
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4e8d89418bc27bf99a51da3707a8f012
+      - code: WF-MCP-F-000221
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/messaging.ts
+        symbol: messageCategoriesList
+        lines: 76-94
+        claim_type: port
+        claim: >-
+          Exposes the message-categories-list MCP tool, which sends a GET request to
+          /api/projects/{project_id}/messaging_categories/ with limit and offset query parameters and returns
+          PaginatedMessageCategoryList with a PostHog URL to /workflows.
+        quote: '    name: ''message-categories-list'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8c80ff2e23143562872fe00757016e8c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8c80ff2e23143562872fe00757016e8c
+      - code: WF-MCP-F-000227
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/messaging.ts
+        symbol: optOutsList
+        lines: 165-182
+        claim_type: port
+        claim: >-
+          Exposes the opt-outs-list MCP tool, which sends a GET request to
+          /api/projects/{project_id}/messaging_preferences/opt_outs/ with category_key, page, page_size, and search
+          query parameters and returns PaginatedOptOuts.
+        quote: '    name: ''opt-outs-list'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-12dd651bc395f82e397a6475302cc72f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-12dd651bc395f82e397a6475302cc72f
+      - code: WF-MCP-F-000239
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/messaging.ts
+        symbol: supabaseAuthEmailsSettingsGet
+        lines: 301-315
+        claim_type: port
+        claim: >-
+          Exposes the supabase-auth-emails-settings-get MCP tool, which sends a GET request to
+          /api/projects/{project_id}/messaging_supabase_auth_emails/settings/ and returns SupabaseAuthEmailSettings.
+        quote: '    name: ''supabase-auth-emails-settings-get'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-887714721add8e095964bcdc5bdc5f0b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-887714721add8e095964bcdc5bdc5f0b
+      - code: WF-MCP-F-000241
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/messaging.ts
+        symbol: supabaseAuthEmailsSettingsUpdate
+        lines: 323-349
+        claim_type: port
+        claim: >-
+          Exposes the supabase-auth-emails-settings-update MCP tool, which sends a PATCH request to
+          /api/projects/{project_id}/messaging_supabase_auth_emails/settings/ with optional supabase_url, hook_secret,
+          and templates fields.
+        quote: '    name: ''supabase-auth-emails-settings-update'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4350a0fb604c474d015c193b83ba358f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4350a0fb604c474d015c193b83ba358f
+      - code: WF-MCP-F-000244
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/messaging.ts
+        symbol: supabaseAuthEmailsStarterTemplatesCreate
+        lines: 353-371
+        claim_type: port
+        claim: >-
+          Exposes the supabase-auth-emails-starter-templates-create MCP tool, which sends a POST request to
+          /api/projects/{project_id}/messaging_supabase_auth_emails/starter_templates/.
+        quote: '    name: ''supabase-auth-emails-starter-templates-create'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0db5f8b394736888077ac5f18532b6c2
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0db5f8b394736888077ac5f18532b6c2
+      - code: WF-MCP-F-000247
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/messaging.ts
+        symbol: suppressionsAdd
+        lines: 379-395
+        claim_type: port
+        claim: >-
+          Exposes the suppressions-add MCP tool, which sends a POST request to
+          /api/projects/{project_id}/messaging_suppressions/bulk_add_suppressions/ with an optional suppressions field
+          and returns BulkAddSuppressionsResult.
+        quote: '    name: ''suppressions-add'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-14a97d91e9a6d74e2c6a17f8c8320647
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-14a97d91e9a6d74e2c6a17f8c8320647
+      - code: WF-MCP-F-000250
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/messaging.ts
+        symbol: suppressionsList
+        lines: 403-426
+        claim_type: port
+        claim: >-
+          Exposes the suppressions-list MCP tool, which sends a GET request to
+          /api/projects/{project_id}/messaging_suppressions/suppressions/ with page, page_size, and search query
+          parameters and returns PaginatedMessageSuppression with a PostHog URL to /workflows.
+        quote: '    name: ''suppressions-list'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-65fdfaf2e034bd8fb9ea8c19d705375a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-65fdfaf2e034bd8fb9ea8c19d705375a
+      - code: WF-MCP-F-000283
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/workflows.ts
+        symbol: workflowsCreate
+        lines: 118-181
+        claim_type: input
+        claim: >-
+          The 'workflows-create' MCP tool posts optional workflow definition fields to POST
+          /api/projects/{project_id}/hog_flows/ after hook transformation.
+        quote: '                    path: `/api/projects/${encodeURIComponent(String(projectId))}/hog_flows/`,'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-b3dd264b1e42825f6075cf8fcdb21ffd
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-b3dd264b1e42825f6075cf8fcdb21ffd
+      - code: WF-MCP-F-000302
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/workflows.ts
+        symbol: workflowsEnable
+        lines: 358-386
+        claim_type: default
+        claim: >-
+          Sets status='active' on PATCH /api/projects/{project_id}/hog_flows/{id}/ and omits actions.*.config.inputs and
+          draft.actions.*.config.inputs from the response.
+        quote: '                body[''status''] = ''active'''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1a92d6d4a6daee2c92cbd2a010ac41ee
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1a92d6d4a6daee2c92cbd2a010ac41ee
+      - code: WF-MCP-F-000308
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/workflows.ts
+        symbol: workflowsGet
+        lines: 406-433
+        claim_type: schema
+        claim: >-
+          Calls GET /api/projects/{project_id}/hog_flows/{id}/ and omits bytecode, transpiled, and (unless requested in
+          expand) email.value.design fields under actions.*.config.inputs and draft.actions.*.config.inputs.
+        quote: '                    ''actions.*.config.inputs.*.bytecode'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-fa5b4b7464ab894696b9b692e4a0f97d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-fa5b4b7464ab894696b9b692e4a0f97d
+      - code: WF-MCP-F-000311
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/workflows.ts
+        symbol: workflowsGetRevision
+        lines: 461-472
+        claim_type: port
+        claim: >-
+          Exposes MCP tool 'workflows-get-revision' which GETs
+          /api/projects/{project_id}/hog_flows/{id}/revisions/{version}/ and returns Schemas.HogFlowRevision.
+        quote: '    name: ''workflows-get-revision'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ac21401aefd3266ad73121019feb1a8b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ac21401aefd3266ad73121019feb1a8b
+      - code: WF-MCP-F-000314
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/workflows.ts
+        symbol: workflowsGlobalStats
+        lines: 479-497
+        claim_type: port
+        claim: >-
+          Exposes MCP tool 'workflows-global-stats' which GETs /api/projects/{project_id}/hog_flows/metrics/global/ with
+          query params after and before, returning Schemas.WorkflowStatsRow[] with a /workflows PostHog URL.
+        quote: '    name: ''workflows-global-stats'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-d5cfc6f29f15152f61b9d6a1549ef36e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-d5cfc6f29f15152f61b9d6a1549ef36e
+      - code: WF-MCP-F-000320
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/workflows.ts
+        symbol: workflowsList
+        lines: 575-610
+        claim_type: input
+        claim: >-
+          workflows-list forwards query parameters broadcast_eligible, broadcast_status, created_at, created_by, id,
+          latest_send_first, limit, name, offset, optimization_enabled, origin_product, search, source_record, status,
+          tags, trigger, type, and updated_at.
+        quote: '                    broadcast_eligible: params.broadcast_eligible,'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-9239bacb73e228a29afcf9aa1243fb7d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-9239bacb73e228a29afcf9aa1243fb7d
+      - code: WF-MCP-F-000321
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/workflows.ts
+        symbol: workflowsList
+        lines: 575-610
+        claim_type: port
+        claim: >-
+          Exposes MCP tool 'workflows-list' with UI app 'workflow-list', GETting /api/projects/{project_id}/hog_flows/
+          and returning Schemas.PaginatedHogFlowMinimalList with a /workflows PostHog URL.
+        quote: '        name: ''workflows-list'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-9239bacb73e228a29afcf9aa1243fb7d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-9239bacb73e228a29afcf9aa1243fb7d
+      - code: WF-MCP-F-000322
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/workflows.ts
+        symbol: workflowsListBatchJobs
+        lines: 617-631
+        claim_type: port
+        claim: >-
+          Exposes MCP tool 'workflows-list-batch-jobs' which GETs /api/projects/{project_id}/hog_flows/{id}/batch_jobs/
+          and returns Schemas.HogFlowBatchJob[] with a /workflows PostHog URL.
+        quote: '    name: ''workflows-list-batch-jobs'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-113dfebbecdd4405d04fdaf3bf91a669
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-113dfebbecdd4405d04fdaf3bf91a669
+      - code: WF-MCP-F-000333
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/workflows.ts
+        symbol: workflowsLogs
+        lines: 750-770
+        claim_type: port
+        claim: >-
+          Exposes MCP tool 'workflows-logs' which GETs /api/projects/{project_id}/hog_flows/{id}/logs/ with query params
+          after, before, instance_id, level, limit, offset, and search.
+        quote: '    name: ''workflows-logs'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-fd56eef6e5ddd6215d250cf6291a3d31
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-fd56eef6e5ddd6215d250cf6291a3d31
+      - code: WF-MCP-F-000371
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/workflows.ts
+        symbol: workflowsUpdate
+        lines: 1145-1190
+        claim_type: port
+        claim: workflows-update sends a PATCH request to /api/projects/{project_id}/hog_flows/{id}/.
+        quote: >-
+          path:
+          `/api/projects/${encodeURIComponent(String(projectId))}/hog_flows/${encodeURIComponent(String(params.id))}/`,
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ed65b4677050df122e1926f479b3cfa
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ed65b4677050df122e1926f479b3cfa
+      - code: WF-UI-F-000061
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/broadcastLifecycle.tsx
+        symbol: confirmArchiveBroadcast
+        lines: 160-189
+        claim_type: control
+        claim: >-
+          Opens a 500px 'Archive broadcast?' confirmation dialog (data-attr='broadcast-archive-confirm') stating the
+          broadcast moves to the archived list, any schedule stops sending, and it can be restored later as a draft.
+        quote: 'title: ''Archive broadcast?'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ed3a7d681995cff60169ab5c90c8b1c7
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ed3a7d681995cff60169ab5c90c8b1c7
+      - code: WF-UI-F-001341
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/scenes/settings/WorkflowsDailyLimitsSettings.tsx
+        symbol: SELF_SERVE_MULTIPLIER
+        lines: 32-32
+        claim_type: limit
+        claim: >-
+          Self-serve daily limit ceilings are capped at 5x (SELF_SERVE_MULTIPLIER = 5) the default per-workflow and
+          per-project limits.
+        quote: const SELF_SERVE_MULTIPLIER = 5
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2b421ac9729aae4106583fccb74b4eb2
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2b421ac9729aae4106583fccb74b4eb2
+      - code: WF-UI-F-001623
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/SupabaseAuthEmails/supabaseAuthEmailsLogic.ts
+        symbol: supabaseAuthEmailsLogic
+        lines: 180-396
+        claim_type: branch
+        claim: >-
+          Computes setup status as 'connected' when both settings.supabase_url and settings.has_hook_secret are truthy,
+          'incomplete' if any of supabase_url, has_hook_secret, or a template mapping exists, and 'not-set-up'
+          otherwise.
+        quote: if (settings.supabase_url && settings.has_hook_secret) {
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-3f50fa7eaca253898284fc53e11a87a5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-3f50fa7eaca253898284fc53e11a87a5
+      - code: WF-UI-F-002514
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/panel/hogFlowOutputMappingLogic.ts
+        symbol: hogFlowOutputMappingLogic
+        lines: 206-560
+        claim_type: branch
+        claim: >-
+          Selecting a result path directly populates the single mapping row when 0 or 1 mappings exist, or stores it in
+          pendingPath for manual row assignment when 2 or more mappings exist.
+        quote: if (values.mappings.length <= 1) {
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7bd1dd1f64d0382b72e2ba807ff4ed46
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7bd1dd1f64d0382b72e2ba807ff4ed46
+      - code: WF-UI-F-002518
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/panel/hogFlowOutputMappingLogic.ts
+        symbol: hogFlowOutputMappingLogic
+        lines: 206-560
+        claim_type: fact
+        claim: Setting an agent output field name maps its result_path to `output.<name>` (or empty string when blank).
+        quote: 'const path = name ? `output.${name}` : '''''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7bd1dd1f64d0382b72e2ba807ff4ed46
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7bd1dd1f64d0382b72e2ba807ff4ed46
+      - code: WF-UI-F-002521
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/panel/hogFlowOutputMappingLogic.ts
+        symbol: hogFlowOutputMappingLogic
+        lines: 206-560
+        claim_type: guard
+        claim: >-
+          Selecting a variable key already assigned to another output mapping row is rejected so two rows cannot write
+          to the same variable.
+        quote: if (key && state.some((mapping, i) => i !== index && mapping.key === key)) {
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7bd1dd1f64d0382b72e2ba807ff4ed46
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7bd1dd1f64d0382b72e2ba807ff4ed46
+      - code: WF-UI-F-003166
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/misc/workflowActivityDescriber.tsx
+        symbol: describeScheduleTiming
+        lines: 117-124
+        claim_type: fact
+        claim: >-
+          Formats schedule timing in timing.timezone (defaulting to 'UTC') as 'MMM D, YYYY [at] h:mm A (<timezone>)' for
+          one-time schedules and '<repeat> at h:mm A (<timezone>)' for recurring schedules.
+        quote: '    const start = dayjs(timing.starts_at).tz(timing.timezone || ''UTC'')'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-39698870b379fd7002cf2689279118ae
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-39698870b379fd7002cf2689279118ae
+      - code: WF-UI-F-003540
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/workflowLogic.ts
+        symbol: readEmailTemplateCopy
+        lines: 265-292
+        claim_type: guard
+        claim: >-
+          If a linked email template belongs to a message category with category_type 'marketing', the workflow opens
+          without the email, warns the user to move the template to a transactional category, and returns outcome
+          'marketing_category'.
+        quote: '        if (category?.category_type === ''marketing'') {'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f1ad4faae0ab1d7731968a9232084d4b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f1ad4faae0ab1d7731968a9232084d4b
+      - code: WF-API-F-000040
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/native_webhook/webhook.template.ts
+        symbol: template.inputs_schema
+        lines: 23-90
+        claim_type: default
+        claim: >-
+          The Native HTTP Webhook destination's optional 'headers' dictionary input defaults to { 'Content-Type':
+          'application/json' }.
+        quote: 'default: { ''Content-Type'': ''application/json'' },'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2a2820be5c5957428ad121731a7bb833
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2a2820be5c5957428ad121731a7bb833
+      - code: WF-API-F-000042
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/native_webhook/webhook.template.ts
+        symbol: template.inputs_schema
+        lines: 23-90
+        claim_type: input
+        claim: >-
+          The Native HTTP Webhook destination's optional 'debug' boolean input defaults to false and logs HTTP responses
+          when enabled.
+        quote: 'description: ''Logs the response of http calls for debugging.'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2a2820be5c5957428ad121731a7bb833
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2a2820be5c5957428ad121731a7bb833
+      - code: WF-API-F-000116
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_surveys/posthog-show-survey.template.ts
+        symbol: template
+        lines: 3-55
+        claim_type: schema
+        claim: >-
+          Free destination template 'template-posthog-show-survey' ('Show survey', status 'hidden') marks a person to
+          see an in-app survey on their next web or mobile app open.
+        quote: '    id: ''template-posthog-show-survey'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-32c8390f0ebcd5658779865434b09302
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-32c8390f0ebcd5658779865434b09302
+      - code: WF-API-F-000173
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/webhook/webhook.template.ts
+        symbol: template
+        lines: 3-152
+        claim_type: fact
+        claim: >-
+          HTTP Webhook destination template has id 'template-webhook', status 'stable', free false, category ['Custom'],
+          and code_language 'hog'.
+        quote: '    id: ''template-webhook'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-9608b71ca40708675c4ced1229ea8233
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-9608b71ca40708675c4ced1229ea8233
+      - code: WF-API-F-000180
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/webhook/webhook.template.ts
+        symbol: template.inputs_schema
+        lines: 45-151
+        claim_type: default
+        claim: 'Webhook `headers` input is an optional dictionary defaulting to `{ ''Content-Type'': ''application/json'' }`.'
+        quote: 'default: { ''Content-Type'': ''application/json'' },'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4853c751257d1d517176f580947c9cc6
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4853c751257d1d517176f580947c9cc6
+      - code: WF-API-F-000181
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/webhook/webhook.template.ts
+        symbol: template.inputs_schema
+        lines: 45-151
+        claim_type: default
+        claim: Webhook `debug` boolean input (`Log responses`) defaults to `false`.
+        quote: 'default: false,'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4853c751257d1d517176f580947c9cc6
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4853c751257d1d517176f580947c9cc6
+      - code: WF-API-F-000184
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/webhook/webhook.template.ts
+        symbol: template.inputs_schema
+        lines: 45-151
+        claim_type: input
+        claim: >-
+          Webhook `secret_headers` is an optional secret dictionary with `templating: false` that is encrypted, hidden
+          after saving, excluded from logs, and overrides plaintext headers of the same name.
+        quote: 'key: ''secret_headers'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4853c751257d1d517176f580947c9cc6
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4853c751257d1d517176f580947c9cc6
+      - code: WF-API-F-000204
+        surface: API
+        repo: posthog
+        path: posthog/hogql/database/schema/app_metrics2.py
+        symbol: AppMetrics2Table
+        lines: 41-51
+        claim_type: port
+        claim: >-
+          Exposes the `app_metrics2` HogQL table containing time-bucketed aggregated success/failure counts emitted by
+          apps such as hog functions and plugins.
+        quote: return "app_metrics2"
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-d0525532f5af18d1ace1de7cadc2b2cd
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-d0525532f5af18d1ace1de7cadc2b2cd
+      - code: WF-API-F-000211
+        surface: API
+        repo: posthog
+        path: posthog/hogql/database/schema/log_entries.py
+        symbol: ReplayConsoleLogsLogEntriesTable
+        lines: 53-76
+        claim_type: port
+        claim: >-
+          Exposes the `console_logs_log_entries` HogQL table for browser console log lines captured during session
+          replay.
+        quote: return "console_logs_log_entries"
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-977df117442ffc33a116ee7ee069d9df
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-977df117442ffc33a116ee7ee069d9df
+      - code: WF-API-F-000551
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/serializers.py
+        symbol: DesignOperationSerializer
+        lines: 37-80
+        claim_type: schema
+        claim: >-
+          Accepts op, optional id, column_id, patch, content, row, and 0-based index (omitting index appends to the
+          end).
+        quote: index = serializers.IntegerField(
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ab114c1c5e5d05ef5d410223924062ac
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ab114c1c5e5d05ef5d410223924062ac
+      - code: WF-API-F-000553
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/serializers.py
+        symbol: EmailTemplateDesignOperation
+        lines: 8-17
+        claim_type: schema
+        claim: >-
+          Supports nine email template design operations: update_content, update_column, update_row, update_body,
+          add_content, remove_content, move_content, add_row, and remove_row.
+        quote: UPDATE_CONTENT = "update_content", "update_content"
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1d819ce4de639c81fef338ecc2078c23
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1d819ce4de639c81fef338ecc2078c23
+      - code: WF-API-F-000733
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/graph_operations.py
+        symbol: apply_graph_operations
+        lines: 28-94
+        claim_type: error
+        claim: >-
+          apply_graph_operations raises ValidationError when update_action, remove_action, or replace_action_edges
+          targets an unknown action id, when add_action omits or duplicates an id, or when remove_edge matches no edge.
+        quote: '                _fail(f"add_action: action id ''{new_id}'' already exists")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-a189d1a068f10f0aad8fd696fae4a89b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-a189d1a068f10f0aad8fd696fae4a89b
+      - code: WF-API-F-000784
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: _EVENT_TRIGGER_NEEDS_A_TARGET
+        lines: 1085-1085
+        claim_type: error
+        claim: >-
+          Event triggers require at least one event or property filter, otherwise returning: "Pick at least one event or
+          property filter, or the trigger will never fire."
+        quote: _EVENT_TRIGGER_NEEDS_A_TARGET = "Pick at least one event or property filter, or the trigger will never fire."
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-cf9b16183318fe29faa1f4b039fb65c9
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-cf9b16183318fe29faa1f4b039fb65c9
+      - code: WF-API-F-000785
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: _FIXED_TRIGGER_TEMPLATES
+        lines: 860-866
+        claim_type: schema
+        claim: >-
+          Fixed trigger types map to source templates: "webhook" uses template-source-webhook with event
+          "{request.body.event}" and distinct_id "{request.body.distinct_id}"; "manual" uses template-source-webhook
+          with event "$workflow_triggered" and distinct_id "{request.body.user_id}"; "tracking_pixel" uses
+          template-source-webhook-pixel with event "{request.query.ph_event}" and distinct_id
+          "{request.query.ph_distinct_id}".
+        quote: >-
+          "webhook": _TriggerSourceTemplate("template-source-webhook", "{request.body.event}",
+          "{request.body.distinct_id}"),
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-748bd751204ab25b4be589eaf0a7b061
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-748bd751204ab25b4be589eaf0a7b061
+      - code: WF-API-F-000786
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: _GRAPH_OPERATION_REQUIRED_FIELDS
+        lines: 4723-4730
+        claim_type: schema
+        claim: >-
+          Workflow graph operations require specific fields by operation type: update_action (id, patch), add_action
+          (action), remove_action (id), add_edge (edge), remove_edge (edge), and replace_action_edges (id, edges).
+        quote: '_GRAPH_OPERATION_REQUIRED_FIELDS: dict[str, list[str]] = {'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f3a9a44192bbeba5a0fca44464bf92ff
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f3a9a44192bbeba5a0fca44464bf92ff
+      - code: WF-API-F-000787
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: _HOG_FLOW_WAIT_UNTIL_EVENT_SCHEMA
+        lines: 1799-1811
+        claim_type: schema
+        claim: >-
+          Each wait_until_condition events entry accepts optional name and HogFunctionFilters; entries targeting neither
+          an event nor an action are dropped.
+        quote: '                "at least one event or action (entries targeting neither are dropped)."'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ec45e0375899a3b8b4ab351d88abd57e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ec45e0375899a3b8b4ab351d88abd57e
+      - code: WF-API-F-000788
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: _MAX_WORKFLOW_TAGS
+        lines: 3760-3760
+        claim_type: limit
+        claim: A workflow supports at most 10 tags (`_MAX_WORKFLOW_TAGS = 10`).
+        quote: _MAX_WORKFLOW_TAGS = 10
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-33eb5a86bb8bbbe6457f0cdbb4a22b0b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-33eb5a86bb8bbbe6457f0cdbb4a22b0b
+      - code: WF-API-F-000789
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: _SANDBOX_EMAIL_PATCH_KEYS
+        lines: 5020-5020
+        claim_type: schema
+        claim: Sandbox email patch operations accept the keys subject, preheader, text, and to.
+        quote: _SANDBOX_EMAIL_PATCH_KEYS = frozenset({"subject", "preheader", "text", "to"})
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-3860fd746926362534a9581ca443758b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-3860fd746926362534a9581ca443758b
+      - code: WF-API-F-000790
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: ApplyUtmDefaultsRequestSerializer
+        lines: 1499-1506
+        claim_type: default
+        claim: >-
+          ApplyUtmDefaultsRequestSerializer exposes a boolean enable_where_off field defaulting to False that, when
+          enabled, turns UTM tags on in email steps that currently have them off.
+        quote: '        help_text="Also turn UTM tags on in emails that have them off. Off by default, so those emails keep sending untagged links.",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-770f47dd7cae22a3a2380561dc7bbe43
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-770f47dd7cae22a3a2380561dc7bbe43
+      - code: WF-API-F-000791
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: ApplyUtmDefaultsRequestSerializer
+        lines: 1499-1506
+        claim_type: default
+        claim: >-
+          ApplyUtmDefaultsRequestSerializer exposes a boolean dry_run field defaulting to True that only counts affected
+          email steps without saving changes when true.
+        quote: '        default=True, help_text="When true, only count the emails the change would update. Nothing is saved."'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-770f47dd7cae22a3a2380561dc7bbe43
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-770f47dd7cae22a3a2380561dc7bbe43
+      - code: WF-API-F-000792
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: ApplyUtmDefaultsResponseSerializer
+        lines: 1509-1524
+        claim_type: schema
+        claim: >-
+          ApplyUtmDefaultsResponseSerializer returns integer counts workflows_without_access and workflows_failed for
+          workflows that could not be edited due to permissions or failed to save (such as validation failures) and kept
+          their old values.
+        quote: '    workflows_without_access = serializers.IntegerField('
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1278039cfe9dcab32270d3abafd1c318
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1278039cfe9dcab32270d3abafd1c318
+      - code: WF-API-F-000793
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: ApplyUtmDefaultsResponseSerializer
+        lines: 1509-1524
+        claim_type: schema
+        claim: >-
+          ApplyUtmDefaultsResponseSerializer returns integer counts emails_updated, workflows_updated, and
+          active_workflows_updated for affected email steps, containing workflows/broadcasts, and live workflows.
+        quote: '    emails_updated = serializers.IntegerField(help_text="Email steps that get (or would get) the team defaults.")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1278039cfe9dcab32270d3abafd1c318
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1278039cfe9dcab32270d3abafd1c318
+      - code: WF-API-F-000794
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: ApplyUtmDefaultsResponseSerializer
+        lines: 1509-1524
+        claim_type: schema
+        claim: >-
+          ApplyUtmDefaultsResponseSerializer returns integer counts emails_turned_on and emails_off for email steps
+          where UTM tags are turned on and email steps in scope with UTM tags off.
+        quote: '    emails_turned_on = serializers.IntegerField(help_text="Email steps where UTM tags get (or would get) turned on.")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1278039cfe9dcab32270d3abafd1c318
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1278039cfe9dcab32270d3abafd1c318
+      - code: WF-API-F-000795
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow.py
+        symbol: AUDIENCE_CONFIRM_TOKEN_MAX_AGE
+        lines: 5879-5879
+        claim_type: limit
+        claim: Batch audience confirmation tokens have a maximum age of 15 minutes (AUDIENCE_CONFIRM_TOKEN_MAX_AGE).
+        quote: AUDIENCE_CONFIRM_TOKEN_MAX_AGE = timedelta(minutes=15)
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-340fd45620740ebc0a0c54072aeb6480
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-340fd45620740ebc0a0c54072aeb6480

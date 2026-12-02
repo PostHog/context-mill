@@ -1,0 +1,942 @@
+key: ch-alerting-governance-agents
+title: Alerting, Retention & AI Agent Access
+status: stable
+prereqs: []
+intro: >-
+  Alert on error rate, latency, and traffic drops, manage audited trace retention policies, and investigate traces
+  through MCP tools and PostHog's AI agent.
+sections:
+  - key: sec-traces-alerting
+    title: Traces Alerting, Presets & Incident Lifecycle
+    kind: workflow
+    status: stable
+    prereqs: []
+    summary: >-
+      Creates, edits, snoozes, and inspects 1-minute traces alerts from error-rate, p95 latency, or traffic-stop presets
+      with Temporal evaluation, incident notifications, and event history charts.
+    refs:
+      - code: TR-API-F-000038
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/destinations.py
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: storage
+        claim: >-
+          Traces alert destinations are stored as `AlertDestination` rows, and delivery maps each transition event ID
+          back to the destination rows that receive it.
+        quote: A traces alert's destinations are `AlertDestination` rows. Delivery maps each event id back to the
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-2b6a4bcfa412f28391cf1123e9c2d64f
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-2b6a4bcfa412f28391cf1123e9c2d64f
+      - code: TR-API-F-000039
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/destinations.py
+        symbol: EVENT_IDS_BY_INCIDENT_ACTION
+        lines: undefined-undefined
+        claim_type: port
+        claim: Traces alert incident resolutions emit the `$traces_alert_incident_closed` event ID.
+        quote: 'IncidentAction.RESOLVE.value: "$traces_alert_incident_closed",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-2d3f9bdaa314802ba923bf9627983708
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-2d3f9bdaa314802ba923bf9627983708
+      - code: TR-API-F-000040
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/destinations.py
+        symbol: EVENT_IDS_BY_INCIDENT_ACTION
+        lines: undefined-undefined
+        claim_type: port
+        claim: Traces alert incident triggers emit the `$traces_alert_incident_opened` event ID.
+        quote: 'IncidentAction.TRIGGER.value: "$traces_alert_incident_opened",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-2d3f9bdaa314802ba923bf9627983708
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-2d3f9bdaa314802ba923bf9627983708
+      - code: TR-API-F-000041
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/destinations.py
+        symbol: EVENT_IDS_BY_KIND
+        lines: undefined-undefined
+        claim_type: port
+        claim: Traces alert broken transitions emit the `$traces_alert_broken` destination event ID.
+        quote: 'AlertEventKind.BROKEN.value: "$traces_alert_broken",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-15969f472d35fda2b2ca9114d6bfa527
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-15969f472d35fda2b2ca9114d6bfa527
+      - code: TR-API-F-000042
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/destinations.py
+        symbol: EVENT_IDS_BY_KIND
+        lines: undefined-undefined
+        claim_type: port
+        claim: Traces alert resolved transitions emit the `$traces_alert_resolved` destination event ID.
+        quote: 'AlertEventKind.RESOLVED.value: "$traces_alert_resolved",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-15969f472d35fda2b2ca9114d6bfa527
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-15969f472d35fda2b2ca9114d6bfa527
+      - code: TR-API-F-000043
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/destinations.py
+        symbol: EVENT_IDS_BY_KIND
+        lines: undefined-undefined
+        claim_type: port
+        claim: Traces alert errored transitions emit the `$traces_alert_errored` destination event ID.
+        quote: 'AlertEventKind.ERRORED.value: "$traces_alert_errored",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-15969f472d35fda2b2ca9114d6bfa527
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-15969f472d35fda2b2ca9114d6bfa527
+      - code: TR-API-F-000044
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/destinations.py
+        symbol: EVENT_IDS_BY_KIND
+        lines: undefined-undefined
+        claim_type: port
+        claim: Traces alert firing transitions emit the `$traces_alert_firing` destination event ID.
+        quote: 'AlertEventKind.FIRING.value: "$traces_alert_firing",'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-15969f472d35fda2b2ca9114d6bfa527
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-15969f472d35fda2b2ca9114d6bfa527
+      - code: TR-API-F-000045
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/evaluation.py
+        symbol: _INVALID_CONFIG
+        lines: undefined-undefined
+        claim_type: error
+        claim: >-
+          When a traces alert's configuration fails validation, the reported error message is `"The alert's
+          configuration is no longer valid. Edit the alert to fix it."`.
+        quote: '_INVALID_CONFIG: Final = "The alert''s configuration is no longer valid. Edit the alert to fix it."'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-a81ec1459099298cef01303cbc547718
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-a81ec1459099298cef01303cbc547718
+      - code: TR-API-F-000046
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/evaluation.py
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          When a grouped traces alert query does not return an open group because it had no requests in the lookback,
+          that group can resolve unless the query truncated results and the group's key is hashed.
+        quote: it is judged as such and can resolve, unless the query cut the result short and the group's
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-eae4f8078c6452a4d4b7ef2ba556b58c
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-eae4f8078c6452a4d4b7ef2ba556b58c
+      - code: TR-API-F-000047
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/evaluation.py
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          In traces alert evaluation, a window with no requests measures zero for count alerts and no data for error
+          rate or latency alerts, and no data never breaches.
+        quote: A window with no request measures zero for a count, and no data for an error rate or a latency.
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-eae4f8078c6452a4d4b7ef2ba556b58c
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-eae4f8078c6452a4d4b7ef2ba556b58c
+      - code: TR-API-F-000049
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/evaluation.py
+        symbol: BATCH_QUERY_BUDGET_SECONDS
+        lines: undefined-undefined
+        claim_type: limit
+        claim: Total query execution budget for a traces alert evaluation batch is 25 seconds.
+        quote: 'BATCH_QUERY_BUDGET_SECONDS: Final = 25'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-1c596facc86594f8e7e080d2bd982d94
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-1c596facc86594f8e7e080d2bd982d94
+      - code: TR-API-F-000050
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/evaluation.py
+        symbol: BATCH_SLOT_LEASE_SECONDS
+        lines: undefined-undefined
+        claim_type: limit
+        claim: In-flight traces alert batch evaluation slot leases expire after 90 seconds.
+        quote: 'BATCH_SLOT_LEASE_SECONDS: Final = 90'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-c044330d3f77086d57b5daedca56b4f2
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-c044330d3f77086d57b5daedca56b4f2
+      - code: TR-API-F-000051
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/evaluation.py
+        symbol: CHECKPOINT_QUERY_SECONDS
+        lines: undefined-undefined
+        claim_type: limit
+        claim: Traces ingestion checkpoint lookup query timeout is 5 seconds.
+        quote: 'CHECKPOINT_QUERY_SECONDS: Final = 5'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-714dd6bba8317b2e334048d2ca4b3224
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-714dd6bba8317b2e334048d2ca4b3224
+      - code: TR-API-F-000052
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/evaluation.py
+        symbol: evaluate_traces_alert_batch
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Traces alert batch evaluation is concurrency-limited by
+          `settings.ALERTS_PLATFORM_TRACES_MAX_INFLIGHT_BATCHES`; when the pool is full, checks are deferred
+          (`omitted=len(checks)`) without recording outcomes so a later tick retries them.
+        quote: limit=settings.ALERTS_PLATFORM_TRACES_MAX_INFLIGHT_BATCHES,
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6abb8430d4b0af582cc35c60cc31cd7f
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6abb8430d4b0af582cc35c60cc31cd7f
+      - code: TR-API-F-000053
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/evaluation.py
+        symbol: INFLIGHT_KEY
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          In-flight traces alert evaluation batches are tracked under the Redis key
+          `alerts:platform:traces:batches:inflight`.
+        quote: 'INFLIGHT_KEY: Final = "alerts:platform:traces:batches:inflight"'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-1b0f0b22ee641c1cd9f7099042a02fe8
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-1b0f0b22ee641c1cd9f7099042a02fe8
+      - code: TR-API-F-000054
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/evaluation.py
+        symbol: MAX_QUERY_SECONDS
+        lines: undefined-undefined
+        claim_type: limit
+        claim: Maximum ClickHouse execution time per traces alert check query is 20 seconds.
+        quote: 'MAX_QUERY_SECONDS: Final = 20'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-1ab44bb79f53ec6d602af53c935af9f6
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-1ab44bb79f53ec6d602af53c935af9f6
+      - code: TR-API-F-000055
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/evaluation.py
+        symbol: MIN_QUERY_SECONDS
+        lines: undefined-undefined
+        claim_type: limit
+        claim: Minimum ClickHouse execution time budget for a traces alert check query is 2 seconds.
+        quote: 'MIN_QUERY_SECONDS: Final = 2'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-5d06a914c31d9665cb62043d42902350
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-5d06a914c31d9665cb62043d42902350
+      - code: TR-API-F-000056
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/evaluation.py
+        symbol: POLICY
+        lines: undefined-undefined
+        claim_type: default
+        claim: Traces alerts use `PLATFORM_DEFAULT_ALERT_POLICY` as their alert evaluation policy.
+        quote: 'POLICY: Final = PLATFORM_DEFAULT_ALERT_POLICY'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-5eecb57ff51370c1d00df73bbca87320
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-5eecb57ff51370c1d00df73bbca87320
+      - code: TR-API-F-000057
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/evaluation.py
+        symbol: SOURCE
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: Traces alerts use `SourceKind.TRACES` as their alert source kind on the alerts platform.
+        quote: 'SOURCE: Final = SourceKind.TRACES'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-19ab3d1b626bbe18641738fa259c2c44
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-19ab3d1b626bbe18641738fa259c2c44
+      - code: TR-API-F-000062
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/source_config.py
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: storage
+        claim: >-
+          Traces alerts are created and deleted natively on the alerts platform with `AlertDestination` rows rather than
+          storing a separate alert row in the tracing product.
+        quote: A traces alert has no row of its own in this product. The platform creates and deletes it, and its
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-db3da79ea55910ec525508d2a09ebc53
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-db3da79ea55910ec525508d2a09ebc53
+      - code: TR-API-F-000063
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/source_config.py
+        symbol: CHECK_INTERVAL_MINUTES
+        lines: undefined-undefined
+        claim_type: schedule
+        claim: Traces alerts are evaluated on a 1-minute check interval.
+        quote: 'CHECK_INTERVAL_MINUTES: Final = 1'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-c63ad706f3ebdcbecb744e2cfd759bfa
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-c63ad706f3ebdcbecb744e2cfd759bfa
+      - code: TR-API-F-000064
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/source_config.py
+        symbol: MAX_ALERTS_PER_TEAM
+        lines: undefined-undefined
+        claim_type: limit
+        claim: Each team is limited to a maximum of 20 traces alerts.
+        quote: 'MAX_ALERTS_PER_TEAM: Final = 20'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-a1f728d43952c44c602e8ae154840786
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-a1f728d43952c44c602e8ae154840786
+      - code: TR-API-F-000065
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/source_config.py
+        symbol: Measure
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          Traces alerts support four condition measures: `"request_count"`, `"error_count"`, `"error_rate"`, and
+          `"latency"`.
+        quote: Measure = Literal["request_count", "error_count", "error_rate", "latency"]
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-3e4cd81be5607c094cb7666cc23d6a02
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-3e4cd81be5607c094cb7666cc23d6a02
+      - code: TR-API-F-000066
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/alerts/source_config.py
+        symbol: Percentile
+        lines: undefined-undefined
+        claim_type: schema
+        claim: Latency traces alerts support percentiles `50`, `90`, `95`, and `99`.
+        quote: Percentile = Literal[50, 90, 95, 99]
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-1aa578a30444c3b2c35b4433f4f9ffc5
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-1aa578a30444c3b2c35b4433f4f9ffc5
+  - key: sec-retention-governance
+    title: Retention Configuration, Rules & Audit Logging
+    kind: setting
+    status: stable
+    prereqs: []
+    summary: >-
+      Configures project-level trace retention periods and ordered retention rules with dedicated rule detail scenes and
+      automatic activity logging for every rule change.
+    refs:
+      - code: TR-API-F-000001
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/activity_logging.py
+        symbol: handle_traces_retention_rule_activity
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: >-
+          Changes to TracesRetentionRule models emit activity log entries containing organization_id, team_id, user,
+          was_impersonated, item_id, scope, activity, field diff, and rule name.
+        quote: '@mutable_receiver(model_activity_signal, sender=TracesRetentionRule)'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-79e8555a90be8d65398447f5bb1c6803
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-79e8555a90be8d65398447f5bb1c6803
+      - code: TR-API-F-000081
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/apps.py
+        symbol: TracingConfig.ready
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: >-
+          On Django app startup, `TracingConfig.ready` wires retention-rule activity logging and registers traces alerts
+          with the alerts platform.
+        quote: 'from products.tracing.backend.alerts.registration import register  # noqa: PLC0415'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-26c1b20fb557feb7640d57bb784b408d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-26c1b20fb557feb7640d57bb784b408d
+      - code: TR-API-F-000118
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/facade/retention.py
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: >-
+          Tracing exposes `TracesRetentionRule` through its retention facade for Logs retention entitlement resets in
+          core.
+        quote: '"""Facade re-export for span retention rules, for the Logs retention entitlement resets in core."""'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-7f02bdfb8611414a81ec0bdb566e2027
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-7f02bdfb8611414a81ec0bdb566e2027
+      - code: TR-UI-F-000309
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/tracingRetentionConfigLogic.ts
+        symbol: TRACES_RETENTION_DEFAULT_DAYS
+        lines: undefined-undefined
+        claim_type: default
+        claim: The default traces retention period in the frontend is 14 days (TRACES_RETENTION_DEFAULT_DAYS = 14).
+        quote: export const TRACES_RETENTION_DEFAULT_DAYS = 14
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-69f85aea68fd26a414eaa7080628dff4
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-69f85aea68fd26a414eaa7080628dff4
+      - code: TR-UI-F-000310
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/tracingRetentionConfigLogic.ts
+        symbol: tracingRetentionConfigLogic
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          `retentionDays` defaults to `TRACES_RETENTION_DEFAULT_DAYS` when `tracingConfig.retention_days` is null or
+          undefined.
+        quote: tracingConfig?.retention_days ?? TRACES_RETENTION_DEFAULT_DAYS,
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-61ff5dfb1343efa27d86755ae9e5f714
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-61ff5dfb1343efa27d86755ae9e5f714
+      - code: TR-UI-F-000311
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/tracingRetentionConfigLogic.ts
+        symbol: tracingRetentionConfigLogic
+        lines: undefined-undefined
+        claim_type: error
+        claim: >-
+          Failed retention updates show an error toast using `err.detail`, `err.message`, or the fallback `'Failed to
+          update retention'`.
+        quote: lemonToast.error(err?.detail ?? err?.message ?? 'Failed to update retention')
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-61ff5dfb1343efa27d86755ae9e5f714
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-61ff5dfb1343efa27d86755ae9e5f714
+      - code: TR-UI-F-000312
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/tracingRetentionConfigLogic.ts
+        symbol: tracingRetentionConfigLogic
+        lines: undefined-undefined
+        claim_type: port
+        claim: Tracing retention configuration is loaded on mount from `GET api/projects/:team_id/tracing_config/`.
+        quote: return await api.get(`api/projects/${teamLogic.values.currentTeamId}/tracing_config/`)
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-61ff5dfb1343efa27d86755ae9e5f714
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-61ff5dfb1343efa27d86755ae9e5f714
+      - code: TR-UI-F-000313
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/tracingRetentionConfigLogic.ts
+        symbol: tracingRetentionConfigLogic
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Updating tracing retention sends `{ retention_days }` to `api/projects/:team_id/tracing_config/` and shows a
+          `'Traces retention updated'` success toast.
+        quote: lemonToast.success('Traces retention updated')
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-61ff5dfb1343efa27d86755ae9e5f714
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-61ff5dfb1343efa27d86755ae9e5f714
+      - code: TR-UI-F-000314
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/tracingRetentionProduct.ts
+        symbol: TRACES_RETENTION_PRODUCT
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          Tracing retention rules target `source: 'spans'` (`span` / `spans`) with taxonomic filters for `Spans`,
+          `SpanResourceAttributes`, and `SpanAttributes`.
+        quote: 'source: ''spans'','
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6aafd10759cf01fe7bbbc9e1717677f5
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6aafd10759cf01fe7bbbc9e1717677f5
+      - code: TR-UI-F-000315
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/tracingRetentionProduct.ts
+        symbol: TRACES_RETENTION_PRODUCT
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          Tracing retention rules disable bytes-volume preview (`showVolumePreview: false`) because no bytes-volume
+          preview endpoint exists.
+        quote: 'showVolumePreview: false,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6aafd10759cf01fe7bbbc9e1717677f5
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6aafd10759cf01fe7bbbc9e1717677f5
+      - code: TR-UI-F-000316
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/tracingRetentionProduct.ts
+        symbol: TRACES_RETENTION_PRODUCT
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Tracing retention rule CRUD, reorder, and name-suggestion actions use `tracingRetentionRules*` endpoints and
+          navigate via `urls.tracingRetentionNew()`, `urls.tracingRetentionDetail(id)`, and
+          `tracingRetentionSettingsUrl()`.
+        quote: 'newRule: () => urls.tracingRetentionNew(),'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6aafd10759cf01fe7bbbc9e1717677f5
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6aafd10759cf01fe7bbbc9e1717677f5
+      - code: TR-UI-F-000317
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/TracingRetentionSettings.tsx
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          Tracing retention settings display the environment default retention period alongside span retention rules,
+          matching the Logs retention settings layout.
+        quote: /** Environment default plus the span retention rules, the same block shape as Logs. */
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-40412eae707231676bf6b53461ff6024
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-40412eae707231676bf6b53461ff6024
+      - code: TR-UI-F-000319
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/TracingRetentionSettings.tsx
+        symbol: TracingRetentionSettings
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          TracingRetentionSettings displays any backend-accepted retentionDays value (even if its feature flag is off)
+          and falls back to TRACES_RETENTION_DEFAULT_DAYS if invalid.
+        quote: const currentRetention = isValidLogsRetentionDays(retentionDays, true)
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-59b29579a0da39b56af72e2c1c15fc39
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-59b29579a0da39b56af72e2c1c15fc39
+      - code: TR-UI-F-000320
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/TracingRetentionSettings.tsx
+        symbol: TracingRetentionSettings
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Changing traces retention requires Project Admin membership (TeamMembershipLevel.Admin) and Editor access on
+          AccessControlResourceType.Tracing, and is disabled while loading or throttled.
+        quote: resourceType={AccessControlResourceType.Tracing}
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-59b29579a0da39b56af72e2c1c15fc39
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-59b29579a0da39b56af72e2c1c15fc39
+      - code: TR-UI-F-000321
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/TracingRetentionSettings.tsx
+        symbol: TracingRetentionSettings
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Custom traces retention period selection in LogsRetentionPeriodPicker is gated by the
+          TracingFeatureFlagKeys.customRetention feature flag.
+        quote: const allowCustomRetention = useFeatureFlag(TracingFeatureFlagKeys.customRetention)
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-59b29579a0da39b56af72e2c1c15fc39
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-59b29579a0da39b56af72e2c1c15fc39
+      - code: TR-UI-F-000322
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/components/TracingRetention/TracingRetentionSettings.tsx
+        symbol: TracingRetentionSettingsBlock
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          TracingRetentionSettingsBlock renders RetentionRulesSection for TRACES_RETENTION_PRODUCT only when the
+          TracingFeatureFlagKeys.retentionRules feature flag is enabled.
+        quote: '{rulesEnabled && <RetentionRulesSection product={TRACES_RETENTION_PRODUCT} />}'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-11ae6b4f07544df3e2dc551a811d017a
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-11ae6b4f07544df3e2dc551a811d017a
+      - code: TR-UI-F-000484
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionDetailScene/TracingRetentionDetailScene.tsx
+        symbol: scene
+        lines: undefined-undefined
+        claim_type: port
+        claim: TracingRetentionDetailScene scene export binds route parameter id to tracingRetentionDetailSceneLogic.
+        quote: '    paramsToProps: ({ params: { id } }) => ({ id }),'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-284e892ea3b3561931390682731617ad
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-284e892ea3b3561931390682731617ad
+      - code: TR-UI-F-000485
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionDetailScene/TracingRetentionDetailScene.tsx
+        symbol: TracingRetentionDetailFormBody
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          The Delete button on the tracing retention detail page uses the TODAY_RAIL_NAV feature flag to switch between
+          a destructive-outline Button and a secondary danger LemonButton.
+        quote: const todayRailNav = useFeatureFlag('TODAY_RAIL_NAV')
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-b119798fae14d3716a1886a19ae9b101
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-b119798fae14d3716a1886a19ae9b101
+      - code: TR-UI-F-000486
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionDetailScene/TracingRetentionDetailScene.tsx
+        symbol: TracingRetentionDetailFormBody
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          Clicking Delete opens a confirmation dialog titled 'Delete retention rule?' warning that 'In-flight ingestion
+          workers may briefly still use a cached copy of the rule.' with 'Delete' and 'Cancel' actions.
+        quote: 'title: ''Delete retention rule?'','
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-b119798fae14d3716a1886a19ae9b101
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-b119798fae14d3716a1886a19ae9b101
+      - code: TR-UI-F-000487
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionDetailScene/TracingRetentionDetailScene.tsx
+        symbol: TracingRetentionDetailFormBody
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          The 'Save changes' submit button is disabled with the reason returned by
+          retentionFormSaveDisabledReason(retentionForm), and the rule name is inline-editable with renameDebounceMs=0.
+        quote: disabledReason={saveDisabledReason ?? undefined}
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-b119798fae14d3716a1886a19ae9b101
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-b119798fae14d3716a1886a19ae9b101
+      - code: TR-UI-F-000488
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionDetailScene/TracingRetentionDetailScene.tsx
+        symbol: TracingRetentionDetailScene
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          TracingRetentionDetailScene renders 'Retention rule not found.' when rule is missing and not loading, and
+          'Loading…' while rule is loading.
+        quote: '                <div className="p-8 text-muted text-center">Retention rule not found.</div>'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-43e8263b852589463524972e640e0d1a
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-43e8263b852589463524972e640e0d1a
+      - code: TR-UI-F-000489
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionDetailScene/TracingRetentionDetailScene.tsx
+        symbol: TracingRetentionDetailScene
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: >-
+          When a retention rule is loaded, TracingRetentionDetailScene binds logsRetentionFormLogic with product
+          TRACES_RETENTION_PRODUCT.
+        quote: '        <BindLogic logic={logsRetentionFormLogic} props={{ rule, product: TRACES_RETENTION_PRODUCT }}>'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-43e8263b852589463524972e640e0d1a
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-43e8263b852589463524972e640e0d1a
+      - code: TR-UI-F-000490
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionDetailScene/tracingRetentionDetailSceneLogic.ts
+        symbol: tracingRetentionDetailSceneLogic
+        lines: undefined-undefined
+        claim_type: error
+        claim: >-
+          If deleting a tracing retention rule fails, an error toast displays e?.detail, e?.message, or the fallback
+          'Failed to delete'.
+        quote: lemonToast.error(e?.detail ?? e?.message ?? 'Failed to delete')
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-bb7fb3121ba47efac05777cca3d2cede
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-bb7fb3121ba47efac05777cca3d2cede
+      - code: TR-UI-F-000491
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/scenes/TracingRetentionDetailScene/tracingRetentionDetailSceneLogic.ts
+        symbol: tracingRetentionDetailSceneLogic
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Confirming deletion calls TRACES_RETENTION_PRODUCT.api.destroy for currentTeamId and props.id, shows a 'Rule
+          deleted' success toast, and navigates to tracingRetentionSettingsUrl().
+        quote: router.actions.push(tracingRetentionSettingsUrl())
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-bb7fb3121ba47efac05777cca3d2cede
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-bb7fb3121ba47efac05777cca3d2cede
+  - key: sec-mcp-agent-tools
+    title: MCP Tools & AI Agent Integration
+    kind: api
+    status: stable
+    prereqs: []
+    summary: >-
+      Connects the trace viewer and operation context to PostHog's AI agent and exposes read-only MCP tools for querying
+      spans, counting matches, summarizing traces, listing services, and breaking down attributes.
+    refs:
+      - code: TR-API-F-000305
+        surface: API
+        repo: posthog
+        path: products/tracing/backend/service_health_query_runner.py
+        symbol: ServiceHealthQueryRunner._next_calls
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: >-
+          When unhealthy (REGRESSED or DEGRADED) services exist and no environment filter is set, emits a follow-up
+          apm-spans-aggregate tool call (up to 5 services, limit 20) and, if errors exist, a query-apm-spans call for
+          the worst service (statusCodes [2], flatSpans true, rootSpans false, limit 10, excludeAttributes true).
+        quote: >-
+          calls = [{"tool": "apm-spans-aggregate", "why": _clip(f"operations behind {', '.join(names)}"), "query":
+          query}]
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-2ae856590a4405531cb2646fd46e14c4
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-2ae856590a4405531cb2646fd46e14c4
+      - code: TR-MCP-F-000006
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/apps/TraceSpanListView.tsx
+        symbol: TraceSpanListView
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          Shows 'Open the trace in PostHog to see every span' when results are empty with a summary present, or 'No
+          trace spans found' otherwise, and drills into TraceSpanView with an 'All spans' back button when a span is
+          clicked.
+        quote: '? ''Open the trace in PostHog to see every span'''
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-634957d0e746046fc80db7c40b77f572
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-634957d0e746046fc80db7c40b77f572
+      - code: TR-MCP-F-000010
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/apps/TraceSpanView.tsx
+        symbol: kindLabel
+        lines: undefined-undefined
+        claim_type: schema
+        claim: >-
+          MCP TraceSpanView maps OpenTelemetry span kind codes '0'–'5' to 'Unspecified', 'Internal', 'Server', 'Client',
+          'Producer', and 'Consumer'.
+        quote: '    ''2'': ''Server'','
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-1f4f912f7d08e891fd6c0ef0a7f0a970
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-1f4f912f7d08e891fd6c0ef0a7f0a970
+      - code: TR-MCP-F-000015
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: default
+        claim: >-
+          MCP tool apm-trace-get defaults summary to true (returning ~3 KB summary, omitting critical-path spans under
+          1% of root); setting summary to false returns raw span pages of up to 2000 spans via offset and supports
+          excludeAttributes: true.
+        quote: '                default: true'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+      - code: TR-MCP-F-000017
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          MCP tool apm-spans-tree (tracing_spans_tree_create) requires scope tracing:read and feature flag tracing, and
+          returns results and compare.
+        quote: '    apm-spans-tree:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+      - code: TR-MCP-F-000018
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          MCP tool apm-spans-duration-histogram (tracing_spans_duration_histogram_create) requires scope tracing:read
+          and feature flag tracing, and returns results.
+        quote: '    apm-spans-duration-histogram:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+      - code: TR-MCP-F-000019
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          MCP tool apm-spans-count (tracing_spans_count_create) requires scope tracing:read and feature flag tracing,
+          and returns count and traceCount.
+        quote: '    apm-spans-count:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+      - code: TR-MCP-F-000020
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          MCP tool apm-spans-aggregate (tracing_spans_aggregate_create) requires scope tracing:read and feature flag
+          tracing, and returns results, compare, has_more, and next_offset.
+        quote: '    apm-spans-aggregate:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+      - code: TR-MCP-F-000021
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          MCP tool query-apm-spans (tracing_spans_query_create) requires scope tracing:read and feature flag tracing,
+          uses UI app trace-span-list, and returns results.
+        quote: '    query-apm-spans:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+      - code: TR-MCP-F-000024
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          MCP tool apm-service-health (tracing_spans_service_health_create) is enabled, read-only, idempotent, and
+          requires scope tracing:read and feature flag tracing.
+        quote: '    apm-service-health:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+      - code: TR-MCP-F-000025
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          MCP tool apm-trace-get (tracing_spans_trace_create) requires scope tracing:read and feature flag tracing,
+          enriches URLs with ?trace={params.trace_id}, uses UI app trace-span-list, and returns results, summary,
+          hasMore, and nextOffset wrapped in an informational <trace-data> tag.
+        quote: '    apm-trace-get:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+      - code: TR-MCP-F-000026
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          MCP tool apm-services-list (tracing_spans_service_names_retrieve) casts dateRange as object-json-string,
+          requires scope tracing:read and feature flag tracing, and returns results.
+        quote: '    apm-services-list:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+      - code: TR-MCP-F-000028
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          MCP tool apm-spans-sparkline (tracing_spans_sparkline_create) requires scope tracing:read and feature flag
+          tracing, and returns results.
+        quote: '    apm-spans-sparkline:'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+      - code: TR-MCP-F-000029
+        surface: MCP
+        repo: posthog
+        path: products/tracing/mcp/tools.yaml
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: wiring
+        claim: >-
+          Tracing MCP UI apps define trace-span (detail view, prop data) and trace-span-list (list view clicking through
+          to apm-trace-get with { trace_id: item.trace_id, summary: false } via onSpanClick) under /tracing.
+        quote: '        detail_args: ''{ trace_id: item.trace_id, summary: false }'''
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-66d09bb53b70cfc2ca5a4ed1fe49fba2
+      - code: TR-MCP-F-000030
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/hono/guidance/rules/tracing.ts
+        symbol: NO_MATCH
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Defines empty-match guidance text for MCP tool apm-services-list when the project has spans but no service
+          matched in the date range.
+        quote: '    ''apm-services-list'': ''This project has spans, but no service matched in this date range.'','
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6a0def516071394a02930bd51844bbf5
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6a0def516071394a02930bd51844bbf5
+      - code: TR-MCP-F-000031
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/hono/guidance/rules/tracing.ts
+        symbol: NO_MATCH
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Defines empty-match guidance text for MCP tool query-apm-spans when the project has spans but none matched in
+          the date range.
+        quote: '    ''query-apm-spans'': ''This project has spans, but none matched this query in this date range.'','
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-6a0def516071394a02930bd51844bbf5
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-6a0def516071394a02930bd51844bbf5
+      - code: TR-MCP-F-000033
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/hono/guidance/rules/tracing.ts
+        symbol: rules
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Triggers empty-to-no-match guidance for query-apm-spans and apm-services-list when productState.hasSpans() is
+          true.
+        quote: '            when: async ({ productState }) => (await productState.hasSpans()) === true,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-bae8650255ea8e5e4b5b476edcf6128e
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-bae8650255ea8e5e4b5b476edcf6128e
+      - code: TR-MCP-F-000034
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/hono/guidance/rules/tracing.ts
+        symbol: rules
+        lines: undefined-undefined
+        claim_type: port
+        claim: >-
+          Triggers empty-to-no-spans guidance for query-apm-spans and apm-services-list when productState.hasSpans() is
+          false, requiring docs-search unless docs-search was already called.
+        quote: '            when: async ({ productState }) => (await productState.hasSpans()) === false,'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-bae8650255ea8e5e4b5b476edcf6128e
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-bae8650255ea8e5e4b5b476edcf6128e
+      - code: TR-UI-F-000015
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/alerting/confirmDeleteTracesAlert.ts
+        symbol: confirmDeleteTracesAlert
+        lines: undefined-undefined
+        claim_type: guard
+        claim: >-
+          Deleting a traces alert requires confirming a modal titled 'Delete "<name>"?' stating 'This permanently
+          deletes the alert and its destinations. You cannot undo it.'.
+        quote: '        description: ''This permanently deletes the alert and its destinations. You cannot undo it.'','
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-475e39f72cb056edc14374579acbc5e3
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-475e39f72cb056edc14374579acbc5e3
+      - code: TR-UI-F-000052
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/alerting/TracesAlertList.tsx
+        symbol: TracesAlertList
+        lines: undefined-undefined
+        claim_type: control
+        claim: >-
+          When alert.check_status is 'broken', the Enabled switch is disabled with 'Reset this alert to re-enable
+          checks' and the row menu exposes a 'Reset alert' action.
+        quote: '                        (alert.check_status === ''broken'' ? ''Reset this alert to re-enable checks'' : undefined)'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-00371d6beb312a3628e8ba16e0f3ba9d
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-00371d6beb312a3628e8ba16e0f3ba9d
+      - code: TR-UI-F-000067
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/alerting/tracesAlertPresets.ts
+        symbol: presetName
+        lines: undefined-undefined
+        claim_type: limit
+        claim: >-
+          Formats preset alert names as '<serviceName> <label|operation>: <preset label>' (or '<serviceName>: <preset
+          label>' when no operation/label) and truncates the scope with '…' on code-point boundaries to fit within 255
+          characters.
+        quote: '    return `${shortened}…${suffix}`'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-401f4cbf37cb632999597babf6ca976f
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-401f4cbf37cb632999597babf6ca976f
+      - code: TR-UI-F-000080
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/alerting/TracesAlertTriggerFields.tsx
+        symbol: TracesAlertTriggerFields
+        lines: undefined-undefined
+        claim_type: limit
+        claim: >-
+          Advanced options configure 'Reduce noise' (datapointsToAlarm from 1 up to evaluationPeriods, evaluationPeriods
+          from 1 up to MAX_EVALUATION_PERIODS) and 'Notification cooldown' (cooldownMinutes >= 0, 0 for no minimum).
+        quote: '                    help="Minimum time between notifications. Set to 0 for no minimum."'
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-e0e5c2ea57762c166419ca5906bbd3d8
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-e0e5c2ea57762c166419ca5906bbd3d8
+      - code: TR-UI-F-000617
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/tracingAgentContext.ts
+        symbol: <module>
+        lines: undefined-undefined
+        claim_type: fact
+        claim: >-
+          Agent context extraction reads the trace ID fetched by apm-trace-get, returning null when the raw agent input
+          carries none.
+        quote: /** The trace id an apm-trace-get call fetched, or null when the raw agent input carries none. */
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-45a48d2e11879129a06b8630aa63a185
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-45a48d2e11879129a06b8630aa63a185
+      - code: TR-UI-F-000618
+        surface: UI
+        repo: posthog
+        path: products/tracing/frontend/tracingAgentContext.ts
+        symbol: apmSpansQueryToViewerFilters
+        lines: undefined-undefined
+        claim_type: branch
+        claim: >-
+          query-apm-spans sets viewer viewMode to 'spans' when flatSpans is true, and 'traces' otherwise, with dateRange
+          defaulting to DEFAULT_DATE_RANGE.
+        quote: '        viewMode: query.flatSpans === true ? ''spans'' : ''traces'','
+        pin: a43c03f44f45e996613a5843775bd6ea22a22265-fed248c10d756694d00e9d7f274a0d1b
+        affirmed: a43c03f44f45e996613a5843775bd6ea22a22265-fed248c10d756694d00e9d7f274a0d1b

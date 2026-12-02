@@ -1,0 +1,161 @@
+tool:
+  code: RV
+  name: Replay Vision
+  preface: https://posthog.com/docs/replay-vision
+docs_path: /docs/replay-vision
+lifecycle:
+  - Enable Replay Vision
+  - Select sessions to analyze
+  - Run scanners and flow analysis
+  - Review detected problems and frustration
+  - Inspect evidence clips
+  - Automate via API or MCP
+chapters:
+  - ch-creating-scanners
+  - ch-running-scanners
+  - ch-observations-and-discovery
+  - ch-calibration-and-quality
+  - ch-alerts-scouts-and-automations
+  - ch-api-and-mcp
+  - ch-quotas-governance-and-troubleshooting
+use_cases:
+  - code: UC-1
+    key: uc-create-and-launch-scanner
+    goal: >-
+      Set up Replay Vision, draft a scanner from a goal or replay filters, configure its scanner type, prompt, and
+      targeting, and start watching incoming recordings continuously.
+    home: sec-setup-and-drafting
+    path:
+      - sec-setup-and-drafting
+      - sec-scanner-types-and-outputs
+      - sec-prompts-and-context
+      - sec-filters-and-experiment-targeting
+      - sec-continuous-sweeps
+      - sec-analytics-and-dashboards
+    source: live-docs
+    live_doc_pages:
+      - /docs/replay-vision
+      - /docs/replay-vision/start-here
+      - /docs/replay-vision/creating-scanners
+      - /docs/replay-vision/scanner-types
+      - /docs/replay-vision/scanner-prompts
+      - /docs/replay-vision/running-scanners
+    evidence: []
+  - code: UC-2
+    key: uc-triage-what-to-watch-and-search
+    goal: >-
+      Triage high-priority failure, struggle, and revenue sessions in What to Watch, inspect cited timestamps and notes
+      in the replay player, and find similar sessions across scanners with semantic search.
+    home: sec-what-to-watch
+    path:
+      - sec-what-to-watch
+      - sec-observation-review
+      - sec-semantic-search
+      - sec-on-demand-and-inline-scans
+    source: live-docs
+    live_doc_pages:
+      - /docs/replay-vision/what-to-watch
+      - /docs/replay-vision/observations
+    evidence: []
+  - code: UC-3
+    key: uc-backfill-and-manage-spend
+    goal: >-
+      Estimate scan volume, run a credit-capped backfill over recent historical recordings, and monitor organization and
+      per-scanner credit consumption against free and paid limits.
+    home: sec-backfills
+    path:
+      - sec-programmatic-estimation-and-previews
+      - sec-backfills
+      - sec-analysis-pipeline
+      - sec-quotas-and-billing
+    source: live-docs
+    live_doc_pages:
+      - /docs/replay-vision/running-scanners
+      - /docs/replay-vision/quota-and-limits
+    evidence: []
+  - code: UC-4
+    key: uc-calibrate-scanner-accuracy
+    goal: >-
+      Rate observation accuracy with team feedback, refresh learned rulesets to guide future evaluations, and benchmark
+      scanner reliability against labeled recordings.
+    home: sec-rating-and-feedback
+    path:
+      - sec-observation-review
+      - sec-rating-and-feedback
+      - sec-learned-rules
+      - sec-benchmarks
+      - sec-prompts-and-context
+    source: live-docs
+    live_doc_pages:
+      - /docs/replay-vision/calibration
+      - /docs/replay-vision/observations
+      - /docs/replay-vision/scanner-prompts
+    evidence: []
+  - code: UC-5
+    key: uc-compare-experiment-variants
+    goal: >-
+      Configure an experiment scanner with variant targeting and start-on-launch, compare qualitative user behavior
+      across variants, and run a variant-analysis scout.
+    home: sec-experiment-variant-analysis
+    path:
+      - sec-filters-and-experiment-targeting
+      - sec-scanner-types-and-outputs
+      - sec-continuous-sweeps
+      - sec-experiment-variant-analysis
+      - sec-scouts-and-reports
+    source: live-docs
+    live_doc_pages:
+      - /docs/replay-vision/scanner-types
+      - /docs/replay-vision/creating-scanners
+      - /docs/replay-vision/scouts
+    evidence: []
+  - code: UC-6
+    key: uc-alert-and-automate-findings
+    goal: >-
+      Configure match or metric alerts for scanner spikes, schedule autonomous trend or root-cause scouts, and trigger
+      Replay Vision scans from PostHog Workflow steps.
+    home: sec-vision-alerts
+    path:
+      - sec-vision-alerts
+      - sec-scouts-and-reports
+      - sec-workflow-integrations
+      - sec-analytics-and-dashboards
+    source: live-docs
+    live_doc_pages:
+      - /docs/replay-vision/alerts
+      - /docs/replay-vision/scouts
+    evidence: []
+  - code: UC-7
+    key: uc-operate-via-mcp-and-api
+    goal: >-
+      Create and update scanners, preview monthly costs, scan specific session IDs, search observations, and query stats
+      or user impact via MCP tools and the REST API.
+    home: sec-mcp-and-max-tools
+    path:
+      - sec-mcp-and-max-tools
+      - sec-rest-api
+      - sec-programmatic-estimation-and-previews
+      - sec-on-demand-and-inline-scans
+    source: live-docs
+    live_doc_pages:
+      - /docs/replay-vision/mcp
+      - /docs/replay-vision/api
+    evidence: []
+  - code: UC-8
+    key: uc-troubleshoot-blocked-or-failed-scans
+    goal: >-
+      Diagnose stopped scanners, quota exhaustion, missing permissions or AI consent, ineligible recordings, and failed
+      observations, then resolve blockers and retry scans.
+    home: sec-errors-and-troubleshooting
+    path:
+      - sec-errors-and-troubleshooting
+      - sec-access-and-governance
+      - sec-quotas-and-billing
+      - sec-analysis-pipeline
+      - sec-on-demand-and-inline-scans
+    source: live-docs
+    live_doc_pages:
+      - /docs/replay-vision/troubleshooting
+      - /docs/replay-vision/quota-and-limits
+      - /docs/replay-vision/running-scanners
+    evidence: []

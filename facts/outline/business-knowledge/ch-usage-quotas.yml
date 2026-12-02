@@ -1,0 +1,1657 @@
+key: ch-usage-quotas
+title: Usage, Citations, and System Limits
+status: stable
+prereqs:
+  - ch-setup-access
+  - ch-knowledge-sources
+intro: >-
+  Measure ingestion and search usage across product surfaces, inspect source citation impact, and understand quotas,
+  caps, and troubleshooting paths.
+sections:
+  - key: sec-usage-metering-surfaces
+    title: Usage Metering and Surface Breakdown
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-project-permissions-scopes
+    summary: >-
+      Tracks ingested chunks and search queries over up to 90 days bucketed by UTC day and surface (API and MCP, Support
+      agent, PostHog AI, and Learning from support tickets) alongside LLM telemetry.
+    procedures:
+      - code: BK-UI-PR-20
+        id: ui-inspect-usage-meters
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Inspect Business Knowledge chunk ingestion and search usage broken down by source type and search origin
+          surface in the PostHog web app.
+        entry: UsageMeters
+        steps:
+          - text: >-
+              Open the UsageMeters view to inspect the 'Chunks ingested' UsageMeterCard (using usage.chunks_ingested,
+              broken down 'By source type') and the 'Searches' UsageMeterCard (using usage.query_count, broken down 'By
+              where the search came from').
+            facts:
+              - BK-UI-F-000322
+          - text: >-
+              Review the search origin breakdown using the display labels: 'API and MCP' (api), 'Support agent'
+              (support), 'PostHog AI' (posthog_ai), and 'Learning from support tickets' (learning).
+            facts:
+              - BK-UI-F-000321
+          - text: >-
+              Note that running support ticket backfill in LearnFromPastTicketsSetting reads support tickets resolved in
+              the last 90 days in the background, skips already-read tickets, and counts learned knowledge toward
+              Business knowledge ingestion usage.
+            facts:
+              - BK-UI-F-000231
+        facts:
+          - BK-UI-F-000322
+          - BK-UI-F-000321
+          - BK-UI-F-000231
+      - code: BK-API-PR-40
+        id: api-query-usage-metrics
+        surface: api
+        surface_code: API
+        goal: >-
+          Query Business Knowledge chunk ingestion, search query counts, and surface breakdowns via the REST API and
+          billing usage records.
+        entry: GET usage (KnowledgeSourceViewSet.usage)
+        steps:
+          - text: >-
+              Send an unpaginated GET request to the `usage` endpoint (requiring the `business_knowledge:read` scope)
+              with an optional `days` parameter defaulting to `USAGE_DEFAULT_DAYS` and bounded between 1 and
+              `USAGE_MAX_DAYS`.
+            facts:
+              - BK-API-F-000238
+              - BK-API-F-000135
+          - text: >-
+              Read the `KnowledgeUsageSerializer` response (`days`, `cited_run_count`, `learned_cited_run_count`,
+              `source_count`, `cited_source_count`, `chunks_ingested`, `query_count`, `chunks_by_surface`, and
+              `queries_by_surface`), where `SurfaceUsageSerializer` breaks down chunks by `text`, `url`, `file`, or
+              `generated` and searches by `api`, `support`, `posthog_ai`, or `learning`.
+            facts:
+              - BK-API-F-000136
+              - BK-API-F-000151
+          - text: >-
+              Inspect how `KnowledgeUsageRecord` tracks the `business_knowledge_chunks` and `business_knowledge_queries`
+              keys in `KnowledgeUsageKey`: `record_chunks_ingested` writes chunk quantities inside a savepoint when
+              `quantity > 0`, while `record_query` idempotently writes `quantity=1` per `trace_id` and excludes
+              `docs_shadow` via `UNMETERED_SURFACES`.
+            facts:
+              - BK-API-F-000673
+              - BK-API-F-000240
+              - BK-API-F-000241
+              - BK-API-F-000242
+          - text: >-
+              Aggregate team usage over UTC days (`created_at >= since`) with `usage_for_team` returning
+              `MeterUsage(total, by_day, by_surface)`, or over a `[begin, end)` billing window with `usage_by_team` and
+              `get_usage_by_team(begin, end)`.
+            facts:
+              - BK-API-F-000243
+              - BK-API-F-000244
+              - BK-API-F-000345
+        facts:
+          - BK-API-F-000238
+          - BK-API-F-000135
+          - BK-API-F-000136
+          - BK-API-F-000151
+          - BK-API-F-000673
+          - BK-API-F-000240
+          - BK-API-F-000241
+          - BK-API-F-000242
+          - BK-API-F-000243
+          - BK-API-F-000244
+          - BK-API-F-000345
+      - code: BK-API-PR-41
+        id: api-inspect-llm-telemetry
+        surface: api
+        surface_code: API
+        goal: >-
+          Inspect and correlate Business Knowledge LLM and embedding telemetry events across ingestion and retrieval
+          surfaces.
+        entry: products/business_knowledge/backend/llm_telemetry.py (capture_embedding / ingest_properties)
+        steps:
+          - text: >-
+              Filter Business Knowledge LLM and embedding telemetry events by `ai_product="business_knowledge"` and
+              `ai_feature`, correlating retrieval events from a single search by their shared trace ID and restricting
+              `RetrievalSurface` to `api`, `support`, `posthog_ai`, `docs_shadow`, or `learning`.
+            facts:
+              - BK-API-F-000464
+              - BK-API-F-000465
+              - BK-API-F-000466
+              - BK-API-F-000481
+          - text: >-
+              Sum ingestion costs per resource using `ingest_properties` (`ai_product`, `ai_feature`, `team_id`,
+              `document_id`, `source_id`, `source_type`) across `bk_ingest_embedding`, `bk_ingest_embedding_refresh`,
+              `bk_ingest_safety`, and `bk_ingest_safety_shadow`.
+            facts:
+              - BK-API-F-000473
+              - BK-API-F-000474
+              - BK-API-F-000475
+              - BK-API-F-000476
+              - BK-API-F-000477
+          - text: >-
+              Track retrieval query embeddings with `ai_feature="bk_retrieval_embedding"` via `capture_embedding`, which
+              emits `$ai_embedding` events with `$ai_model="text-embedding-3-small"`, `$ai_provider="openai"`,
+              `$ai_trace_id`, `$process_person_profile=False`, and `$ai_input_tokens` estimated by `estimate_tokens`
+              using `CHARS_PER_TOKEN_ESTIMATE=4`.
+            facts:
+              - BK-API-F-000467
+              - BK-API-F-000468
+              - BK-API-F-000469
+              - BK-API-F-000470
+              - BK-API-F-000471
+              - BK-API-F-000478
+        facts:
+          - BK-API-F-000464
+          - BK-API-F-000465
+          - BK-API-F-000466
+          - BK-API-F-000481
+          - BK-API-F-000473
+          - BK-API-F-000474
+          - BK-API-F-000475
+          - BK-API-F-000476
+          - BK-API-F-000477
+          - BK-API-F-000467
+          - BK-API-F-000468
+          - BK-API-F-000469
+          - BK-API-F-000470
+          - BK-API-F-000471
+          - BK-API-F-000478
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000136
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeUsageSerializer
+        lines: 747-780
+        claim_type: schema
+        claim: >-
+          KnowledgeUsageSerializer returns days, cited_run_count, learned_cited_run_count, source_count,
+          cited_source_count, chunks_ingested (including re-chunks on changed refreshes), query_count,
+          chunks_by_surface, queries_by_surface, daily (oldest first), and top_sources (most cited first).
+        quote: '"Chunks written in the period. Content that a refresh finds changed is chunked again and counts again."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-956ab3941beb6ded6e7fd1c0fbbcaf68
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-956ab3941beb6ded6e7fd1c0fbbcaf68
+      - code: BK-API-F-000151
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: SurfaceUsageSerializer
+        lines: 722-730
+        claim_type: schema
+        claim: >-
+          SurfaceUsageSerializer returns surface (text, url, file, or generated for chunks; api, support, posthog_ai, or
+          learning for searches) and total.
+        quote: '"Where the usage came from. For chunks: text, url, file, or generated (learned from a support "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fcc3e6bfac601d5a0cc8e3450ef519c5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fcc3e6bfac601d5a0cc8e3450ef519c5
+      - code: BK-API-F-000238
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet.usage
+        lines: 516-540
+        claim_type: port
+        claim: >-
+          GET `usage` (unpaginated, requiring `business_knowledge:read` scope) accepts `KnowledgeUsageQuerySerializer`
+          (`days`) and returns `KnowledgeUsageSerializer` covering chunks ingested, searches, and support agent
+          citations.
+        quote: url_path="usage",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a5dc65ed25f6e45761d6a6a080bd419b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a5dc65ed25f6e45761d6a6a080bd419b
+      - code: BK-API-F-000481
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/llm_telemetry.py
+        symbol: RetrievalSurface
+        lines: 40-40
+        claim_type: schema
+        claim: >-
+          Retrieval telemetry restricts the surface property to "api", "support", "posthog_ai", "docs_shadow", or
+          "learning".
+        quote: RetrievalSurface = Literal["api", "support", "posthog_ai", "docs_shadow", "learning"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b8a14ec18a0b615a8f2e6b56dab84653
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b8a14ec18a0b615a8f2e6b56dab84653
+      - code: BK-API-F-000673
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_usage_record.py
+        symbol: KnowledgeUsageKey
+        lines: 7-11
+        claim_type: schema
+        claim: >-
+          KnowledgeUsageKey defines two billable usage meter keys: "business_knowledge_chunks" ("Chunks ingested") and
+          "business_knowledge_queries" ("Queries").
+        quote: CHUNKS = "business_knowledge_chunks", "Chunks ingested"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-274a166d455d1a8dff65fb09fab5f858
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-274a166d455d1a8dff65fb09fab5f858
+      - code: BK-UI-F-000231
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/LearnFromPastTicketsSetting.tsx
+        symbol: LearnFromPastTicketsSetting
+        lines: 17-129
+        claim_type: fact
+        claim: >-
+          Backfill reads support tickets resolved in the last 90 days in the background, skips already-read tickets, and
+          counts learned knowledge toward Business knowledge ingestion usage.
+        quote: Learn from support tickets resolved in the last 90 days, not only from new ones. Tickets that
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1f0585077f19f20613b419185831c2db
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1f0585077f19f20613b419185831c2db
+      - code: BK-UI-F-000321
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/usage/UsageMeters.tsx
+        symbol: SEARCH_ORIGIN_LABELS
+        lines: 15-20
+        claim_type: fact
+        claim: >-
+          Maps search origin surfaces to display labels: api -> 'API and MCP', support -> 'Support agent', posthog_ai ->
+          'PostHog AI', learning -> 'Learning from support tickets'.
+        quote: '    api: ''API and MCP'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d642c4ec031a751acf81bcc413b8a377
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d642c4ec031a751acf81bcc413b8a377
+      - code: BK-UI-F-000322
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/usage/UsageMeters.tsx
+        symbol: UsageMeters
+        lines: 26-55
+        claim_type: fact
+        claim: >-
+          Renders two UsageMeterCard panels: 'Chunks ingested' (usage.chunks_ingested, broken down 'By source type') and
+          'Searches' (usage.query_count, broken down 'By where the search came from').
+        quote: '                breakdown={breakdownRows(usage.chunks_by_surface, INGESTION_SOURCE_LABELS)}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5ee01c1e531d9151b6c5622eefbc6a6d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5ee01c1e531d9151b6c5622eefbc6a6d
+      - code: BK-API-F-000135
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeUsageQuerySerializer
+        lines: 703-710
+        claim_type: limit
+        claim: >-
+          KnowledgeUsageQuerySerializer accepts optional days defaulting to USAGE_DEFAULT_DAYS and bounded between 1 and
+          USAGE_MAX_DAYS.
+        quote: default=USAGE_DEFAULT_DAYS,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0e2124dfd12ae1894334f301ebfcc1c9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0e2124dfd12ae1894334f301ebfcc1c9
+      - code: BK-API-F-000240
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/billing.py
+        symbol: record_chunks_ingested
+        lines: 38-67
+        claim_type: port
+        claim: >-
+          Writes `KnowledgeUsageKey.CHUNKS` usage records into `KnowledgeUsageRecord` inside a savepoint when `quantity
+          > 0`, logging failures without rolling back the caller's chunks.
+        quote: '            KnowledgeUsageRecord.objects.unscoped().create('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7a1311e35bee64cee860ca0d6fb447e6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7a1311e35bee64cee860ca0d6fb447e6
+      - code: BK-API-F-000241
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/billing.py
+        symbol: record_query
+        lines: 70-88
+        claim_type: port
+        claim: >-
+          Idempotently writes one `KnowledgeUsageKey.QUERIES` row (`quantity=1`) per `trace_id` into
+          `KnowledgeUsageRecord` unless `surface` is in `UNMETERED_SURFACES`.
+        quote: '            KnowledgeUsageRecord.objects.unscoped().get_or_create('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8bc3e6e8661c5cb13fc6a4717bbe9d40
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8bc3e6e8661c5cb13fc6a4717bbe9d40
+      - code: BK-API-F-000242
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/billing.py
+        symbol: UNMETERED_SURFACES
+        lines: 35-35
+        claim_type: guard
+        claim: Searches on the `docs_shadow` surface are excluded from query usage metering.
+        quote: UNMETERED_SURFACES = frozenset({"docs_shadow"})
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6a8f85dfa487be286216843b7a1751dd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6a8f85dfa487be286216843b7a1751dd
+      - code: BK-API-F-000243
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/billing.py
+        symbol: usage_by_team
+        lines: 91-106
+        claim_type: port
+        claim: >-
+          Aggregates `KnowledgeUsageRecord` quantities per `(team_id, usage_key)` for `[begin, end)` by write time
+          (`created_at`).
+        quote: '        .filter(created_at__gte=begin, created_at__lt=end)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-15a6a89754c2d4f8616d1fb6afc71b0f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-15a6a89754c2d4f8616d1fb6afc71b0f
+      - code: BK-API-F-000244
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/billing.py
+        symbol: usage_for_team
+        lines: 119-146
+        claim_type: port
+        claim: >-
+          Queries `KnowledgeUsageRecord` for `team_id` from `created_at >= since` and returns `MeterUsage(total, by_day,
+          by_surface)` bucketed by UTC day and sorted by descending count then surface.
+        quote: '        .filter(team_id=team_id, usage_key__in=list(KnowledgeUsageKey), created_at__gte=since)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2968f4a72d9aada8b283a44f25ffe754
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2968f4a72d9aada8b283a44f25ffe754
+      - code: BK-API-F-000345
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/facade/api.py
+        symbol: get_usage_by_team
+        lines: 51-53
+        claim_type: fact
+        claim: >-
+          get_usage_by_team(begin, end) returns KnowledgeUsageByTeam with chunks ingested and queries per canonical team
+          in [begin, end) for billing usage reporting.
+        quote: '    """Chunks ingested and queries per canonical team in [begin, end), for the usage report."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5972ee645d9cc1da990f34175e7d2686
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5972ee645d9cc1da990f34175e7d2686
+      - code: BK-API-F-000348
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/facade/api.py
+        symbol: search_docs_library
+        lines: 71-77
+        claim_type: fact
+        claim: >-
+          Facade function search_docs_library(*, query: str, organization_id: str) -> list[DocsPage] returns PostHog
+          documentation pages from the docs library, or [] when disabled, unconfigured, failing, or empty.
+        quote: 'async def search_docs_library(*, query: str, organization_id: str) -> list[DocsPage]:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5a46b71adedea467ad14a895b0f191a1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5a46b71adedea467ad14a895b0f191a1
+      - code: BK-API-F-000349
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/facade/api.py
+        symbol: search_knowledge
+        lines: 56-68
+        claim_type: default
+        claim: >-
+          search_knowledge performs keyword search over a team's knowledge, returning up to limit (default 5)
+          KnowledgeHit items ordered best match first.
+        quote: 'def search_knowledge(*, team_id: int, query: str, limit: int = 5) -> list[KnowledgeHit]:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8cfbb7061dfe641b2f94d18cf891b34d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8cfbb7061dfe641b2f94d18cf891b34d
+      - code: BK-API-F-000464
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/llm_telemetry.py
+        symbol: <module>
+        lines: 1-20
+        claim_type: fact
+        claim: >-
+          Every Business Knowledge LLM and embedding telemetry event includes ai_product=business_knowledge and an
+          ai_feature property.
+        quote: Every event carries ``ai_product=business_knowledge`` and an ``ai_feature``.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a14aec083042b77c438eaad15594daf4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a14aec083042b77c438eaad15594daf4
+      - code: BK-API-F-000465
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/llm_telemetry.py
+        symbol: <module>
+        lines: 1-20
+        claim_type: fact
+        claim: >-
+          Business Knowledge ingestion telemetry events include the document and its source so cost can be summed per
+          resource, and retrieval events from one search share a single trace ID.
+        quote: Ingestion events also carry the document (the resource) and its source, so
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a14aec083042b77c438eaad15594daf4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a14aec083042b77c438eaad15594daf4
+      - code: BK-API-F-000466
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/llm_telemetry.py
+        symbol: BK_AI_PRODUCT
+        lines: 24-24
+        claim_type: schema
+        claim: Business Knowledge LLM and embedding telemetry events set ai_product to "business_knowledge".
+        quote: BK_AI_PRODUCT = "business_knowledge"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4784bea0c25a66868f8cf81c3e26c541
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4784bea0c25a66868f8cf81c3e26c541
+      - code: BK-API-F-000467
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/llm_telemetry.py
+        symbol: capture_embedding
+        lines: 87-104
+        claim_type: port
+        claim: >-
+          capture_embedding emits an "$ai_embedding" event via posthoganalytics.capture_ai with
+          $ai_model="text-embedding-3-small", $ai_provider="openai", $ai_input_tokens, $ai_trace_id,
+          $process_person_profile=False, and distinct_id=team_distinct_id(team_id), logging a warning on failure without
+          raising.
+        quote: '            "$ai_embedding",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-09ac0a9868b32e17405b1f6b3e53e121
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-09ac0a9868b32e17405b1f6b3e53e121
+      - code: BK-API-F-000468
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/llm_telemetry.py
+        symbol: CHARS_PER_TOKEN_ESTIMATE
+        lines: 38-38
+        claim_type: default
+        claim: Embedding token estimation uses 4 characters per token.
+        quote: CHARS_PER_TOKEN_ESTIMATE = 4
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cc210e0378bfd2b53b69f1b9cabb4921
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cc210e0378bfd2b53b69f1b9cabb4921
+      - code: BK-API-F-000469
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/llm_telemetry.py
+        symbol: EMBEDDING_COST_MODEL
+        lines: 35-35
+        claim_type: schema
+        claim: Business Knowledge embedding cost telemetry attributes embeddings to model "text-embedding-3-small".
+        quote: EMBEDDING_COST_MODEL = "text-embedding-3-small"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9f20be7a6c7e15504b4ff64fc4dcfbfb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9f20be7a6c7e15504b4ff64fc4dcfbfb
+      - code: BK-API-F-000470
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/llm_telemetry.py
+        symbol: EMBEDDING_COST_PROVIDER
+        lines: 36-36
+        claim_type: schema
+        claim: Business Knowledge embedding cost telemetry attributes embeddings to provider "openai".
+        quote: EMBEDDING_COST_PROVIDER = "openai"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f596a67fb02be9627e296973d734f1ce
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f596a67fb02be9627e296973d734f1ce
+      - code: BK-API-F-000471
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/llm_telemetry.py
+        symbol: estimate_tokens
+        lines: 83-84
+        claim_type: fact
+        claim: >-
+          estimate_tokens(texts: Iterable[str]) -> int returns math.ceil(sum(len(text) for text in texts) /
+          CHARS_PER_TOKEN_ESTIMATE).
+        quote: '    return math.ceil(sum(len(text) for text in texts) / CHARS_PER_TOKEN_ESTIMATE)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d0b290c419b88e51606127144b1959cb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d0b290c419b88e51606127144b1959cb
+      - code: BK-API-F-000472
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/llm_telemetry.py
+        symbol: EventProperties
+        lines: 41-41
+        claim_type: schema
+        claim: EventProperties is a type alias for dict[str, str | int].
+        quote: EventProperties = dict[str, str | int]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b0d33737f76395f5de75ffdaa05c8a8d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b0d33737f76395f5de75ffdaa05c8a8d
+      - code: BK-API-F-000473
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/llm_telemetry.py
+        symbol: INGEST_EMBEDDING_FEATURE
+        lines: 28-28
+        claim_type: schema
+        claim: Ingestion embedding telemetry uses ai_feature="bk_ingest_embedding".
+        quote: INGEST_EMBEDDING_FEATURE = "bk_ingest_embedding"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-684eba684572c658b5474536204f88e4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-684eba684572c658b5474536204f88e4
+      - code: BK-API-F-000474
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/llm_telemetry.py
+        symbol: INGEST_EMBEDDING_REFRESH_FEATURE
+        lines: 29-29
+        claim_type: schema
+        claim: Embedding TTL refresh telemetry uses ai_feature="bk_ingest_embedding_refresh".
+        quote: INGEST_EMBEDDING_REFRESH_FEATURE = "bk_ingest_embedding_refresh"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2bcb4ec320d4571813f5b4424c89e8df
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2bcb4ec320d4571813f5b4424c89e8df
+      - code: BK-API-F-000475
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/llm_telemetry.py
+        symbol: ingest_properties
+        lines: 61-71
+        claim_type: schema
+        claim: Ingestion telemetry events include ai_product, ai_feature, team_id, document_id, source_id, and source_type.
+        quote: '        "source_type": source_type,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3bb174319dcadcb68368e981515d7bb7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3bb174319dcadcb68368e981515d7bb7
+      - code: BK-API-F-000476
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/llm_telemetry.py
+        symbol: INGEST_SAFETY_FEATURE
+        lines: 26-26
+        claim_type: schema
+        claim: Ingestion safety classification telemetry uses ai_feature="bk_ingest_safety".
+        quote: INGEST_SAFETY_FEATURE = "bk_ingest_safety"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-14e70de4303d97fc4c777394ff22cd68
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-14e70de4303d97fc4c777394ff22cd68
+      - code: BK-API-F-000477
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/llm_telemetry.py
+        symbol: INGEST_SAFETY_SHADOW_FEATURE
+        lines: 27-27
+        claim_type: control
+        claim: INGEST_SAFETY_SHADOW_FEATURE is the feature flag key "bk_ingest_safety_shadow".
+        quote: INGEST_SAFETY_SHADOW_FEATURE = "bk_ingest_safety_shadow"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-87f431cbd1f2d14f1751ff47dfebe71c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-87f431cbd1f2d14f1751ff47dfebe71c
+      - code: BK-API-F-000478
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/llm_telemetry.py
+        symbol: RETRIEVAL_EMBEDDING_FEATURE
+        lines: 30-30
+        claim_type: schema
+        claim: Retrieval query embedding telemetry uses ai_feature="bk_retrieval_embedding".
+        quote: RETRIEVAL_EMBEDDING_FEATURE = "bk_retrieval_embedding"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-739f00f96e5942f77ea50d942e6f58a3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-739f00f96e5942f77ea50d942e6f58a3
+  - key: sec-citation-analytics
+    title: Citation Analytics and Top Sources
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-text-and-file-sources
+    summary: >-
+      Records chunk citations per agent run and ticket, computes cited source coverage and daily agent-run sparklines,
+      and ranks the most frequently cited knowledge sources.
+    procedures:
+      - code: BK-UI-PR-21
+        id: ui-inspect-citation-analytics
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Inspect citation coverage, ticket-learned run counts, and top cited knowledge sources in the Business
+          Knowledge usage view.
+        entry: BusinessKnowledgeUsageScene (Usage tab in Business Knowledge)
+        steps:
+          - text: >-
+              Open the Business Knowledge usage scene, which defaults to a 30-day period and loads usage statistics on
+              mount; if loading fails, use the 'Try again' button in the error banner.
+            facts:
+              - BK-UI-F-000310
+              - BK-UI-F-000312
+              - BK-UI-F-000314
+          - text: Switch the usage period selector between 7, 30, or 90 days to reload citation metrics for that window.
+            facts:
+              - BK-UI-F-000313
+              - BK-UI-F-000311
+          - text: >-
+              Review the Citations summary for the count of agent runs that cited knowledge, the count of cited sources
+              out of total sources, and the count of cited runs learned from tickets.
+            facts:
+              - BK-UI-F-000324
+              - BK-UI-F-000325
+              - BK-UI-F-000326
+          - text: >-
+              Inspect the top sources table (data-attr="business-knowledge-usage-top-sources") with Source, Agent runs,
+              and Last cited columns, and click a source name to open its detail page or check the 'Cited in' column in
+              the sources list.
+            facts:
+              - BK-UI-F-000328
+              - BK-UI-F-000309
+        facts:
+          - BK-UI-F-000310
+          - BK-UI-F-000312
+          - BK-UI-F-000314
+          - BK-UI-F-000313
+          - BK-UI-F-000311
+          - BK-UI-F-000324
+          - BK-UI-F-000325
+          - BK-UI-F-000326
+          - BK-UI-F-000328
+          - BK-UI-F-000309
+      - code: BK-API-PR-42
+        id: api-record-and-query-citations
+        surface: api
+        surface_code: API
+        goal: Record chunk citations for agent runs and read aggregated citation analytics and top sources via backend APIs.
+        entry: >-
+          products/business_knowledge/backend/facade/api.py#record_run_citations and KnowledgeUsage /
+          SourceUsageSerializer
+        steps:
+          - text: >-
+              Call record_run_citations with a run_id (max 128 chars via RUN_ID_MAX_LENGTH), ticket_id, and cited chunk
+              IDs; non-chunk citations such as docs URLs are skipped and 0 is returned if run_id is empty, exceeds the
+              limit, or no valid chunks match.
+            facts:
+              - BK-API-F-000245
+              - BK-API-F-000347
+              - BK-API-F-000663
+          - text: >-
+              Optionally provide persist_as ("reply" or "findings", max 16 chars via PERSIST_AS_MAX_LENGTH), confidence,
+              and created_at (defaults to timezone.now to support backfills) when persisting KnowledgeRunCitation rows.
+            facts:
+              - BK-API-F-000657
+              - BK-API-F-000660
+              - BK-API-F-000662
+          - text: >-
+              Read KnowledgeUsage and DailyUsageSerializer to inspect cited_run_count, learned_cited_run_count,
+              cited_source_count vs source_count, and UTC daily breakdown entries (date, cited_run_count,
+              chunks_ingested, query_count).
+            facts:
+              - BK-API-F-000920
+              - BK-API-F-000918
+              - BK-API-F-000112
+          - text: >-
+              Read top_sources (capped at USAGE_TOP_SOURCES = 10 entries via SourceUsageSerializer) or
+              KnowledgeSourceSerializer fields (cited_run_count, last_cited_at) computed by attach_source_citations.
+            facts:
+              - BK-API-F-000925
+              - BK-API-F-000150
+              - BK-API-F-000127
+              - BK-API-F-000917
+        facts:
+          - BK-API-F-000245
+          - BK-API-F-000347
+          - BK-API-F-000663
+          - BK-API-F-000657
+          - BK-API-F-000660
+          - BK-API-F-000662
+          - BK-API-F-000920
+          - BK-API-F-000918
+          - BK-API-F-000112
+          - BK-API-F-000925
+          - BK-API-F-000150
+          - BK-API-F-000127
+          - BK-API-F-000917
+      - code: BK-MCP-PR-09
+        id: mcp-list-sources-for-citations
+        surface: mcp
+        surface_code: MCP
+        goal: >-
+          List Business Knowledge sources via the MCP tool to inspect source metadata and identifiers alongside citation
+          analytics.
+        entry: 'MCP tool: business-knowledge-sources-list'
+        steps:
+          - text: Invoke the business-knowledge-sources-list MCP tool to retrieve knowledge sources for the project.
+            facts:
+              - BK-MCP-F-000062
+          - text: >-
+              Inspect the returned source fields (id, name, source_type, status, document_count, chunk_count,
+              next_refresh_at, created_at, and related metadata) across the 17 filtered fields.
+            facts:
+              - BK-MCP-F-000023
+              - BK-MCP-F-000062
+        facts:
+          - BK-MCP-F-000062
+          - BK-MCP-F-000023
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000150
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: SourceUsageSerializer
+        lines: 733-744
+        claim_type: schema
+        claim: SourceUsageSerializer returns read-only source_id, name, is_generated, cited_run_count, and last_cited_at.
+        quote: read_only=True, help_text="Support agent runs that cited this source in the period."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1920a9d6e2fbd0b17348c3322e5afe4d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1920a9d6e2fbd0b17348c3322e5afe4d
+      - code: BK-API-F-000239
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/billing.py
+        symbol: <module>
+        lines: 1-30
+        claim_type: storage
+        claim: >-
+          Meters `business_knowledge_chunks` (every chunk written on any ingest path, including changed-content
+          refreshes and ticket-learned sources) and `business_knowledge_queries` (customer-surface searches with a
+          `RetrievalTrace`) into `KnowledgeUsageRecord` without enforcing quotas or failing caller operations.
+        quote: '- `business_knowledge_chunks`: every chunk written, on any ingest path. A refresh that re-indexes changed'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-750d2dee0d3eb8fc23bb94282bcd54da
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-750d2dee0d3eb8fc23bb94282bcd54da
+      - code: BK-API-F-000925
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/usage.py
+        symbol: USAGE_TOP_SOURCES
+        lines: 20-20
+        claim_type: limit
+        claim: Business Knowledge usage reports cap the top cited sources list at 10 entries (USAGE_TOP_SOURCES = 10).
+        quote: USAGE_TOP_SOURCES = 10
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ebfdf8840a26844954aa204870386ac2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ebfdf8840a26844954aa204870386ac2
+      - code: BK-UI-F-000313
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/usage/businessKnowledgeUsageLogic.ts
+        symbol: USAGE_PERIOD_DAYS
+        lines: 11-11
+        claim_type: limit
+        claim: Restricts selectable usage period options to 7, 30, or 90 days.
+        quote: export const USAGE_PERIOD_DAYS = [7, 30, 90] as const
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c8ebcab1b64e6eae35e57a4985b2be44
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c8ebcab1b64e6eae35e57a4985b2be44
+      - code: BK-UI-F-000314
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/usage/BusinessKnowledgeUsageScene.tsx
+        symbol: BusinessKnowledgeUsageScene
+        lines: 28-114
+        claim_type: branch
+        claim: >-
+          Shows an error banner with a 'Try again' button on usageLoadFailed, UsageMeters when loaded, and a Citations
+          section displaying either an empty-state message when cited_run_count === 0 or UsageSummary, a daily 'Agent
+          runs' bar Sparkline, and UsageTopSourcesTable.
+        quote: '                    {usage.cited_run_count === 0 ? ('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bb2c520a8b126b8a8faa180beea7540f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bb2c520a8b126b8a8faa180beea7540f
+      - code: BK-UI-F-000324
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/usage/UsageSummary.tsx
+        symbol: UsageSummary
+        lines: 6-26
+        claim_type: fact
+        claim: >-
+          Displays the count of agent runs that cited knowledge along with a caption indicating the number of days in
+          the period.
+        quote: '                label="Agent runs that cited knowledge"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-85c356b07baee2c351830e00e48e2135
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-85c356b07baee2c351830e00e48e2135
+      - code: BK-UI-F-000325
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/usage/UsageSummary.tsx
+        symbol: UsageSummary
+        lines: 6-26
+        claim_type: fact
+        claim: Displays the count of cited sources out of the total source count.
+        quote: '                label="Sources cited"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-85c356b07baee2c351830e00e48e2135
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-85c356b07baee2c351830e00e48e2135
+      - code: BK-UI-F-000326
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/usage/UsageSummary.tsx
+        symbol: UsageSummary
+        lines: 6-26
+        claim_type: fact
+        claim: Displays the count of cited knowledge runs learned from tickets out of total cited agent runs.
+        quote: '                label="Cited knowledge learned from tickets"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-85c356b07baee2c351830e00e48e2135
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-85c356b07baee2c351830e00e48e2135
+      - code: BK-UI-F-000328
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/usage/UsageTopSourcesTable.tsx
+        symbol: UsageTopSourcesTable
+        lines: 8-41
+        claim_type: port
+        claim: >-
+          Renders the top sources usage table (data-attr="business-knowledge-usage-top-sources") with Source, Agent
+          runs, and Last cited columns, linking each source name to its detail page.
+        quote: '                            <Link to={urls.businessKnowledgeSource(row.source_id)} className="truncate">'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fe6f927e9ea25262250ecad68eef4498
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fe6f927e9ea25262250ecad68eef4498
+      - code: BK-API-F-000112
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: DailyUsageSerializer
+        lines: 713-719
+        claim_type: schema
+        claim: DailyUsageSerializer returns read-only date (UTC), cited_run_count, chunks_ingested, and query_count.
+        quote: date = serializers.DateField(read_only=True, help_text="Day, in UTC.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5e0f90eb8d75df49aea9554d111386c3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5e0f90eb8d75df49aea9554d111386c3
+      - code: BK-API-F-000127
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeSourceSerializer
+        lines: 88-193
+        claim_type: schema
+        claim: >-
+          KnowledgeSourceSerializer exposes next_refresh_at (null for manual or never-refreshed sources), library_ids,
+          cited_run_count (default 0), and last_cited_at (nullable, default null).
+        quote: >-
+          help_text="When the background coordinator will next auto-refresh this source. Null for manual sources or
+          sources never refreshed.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5c1ff6e04479ebe1429e8a0f5972e011
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5c1ff6e04479ebe1429e8a0f5972e011
+      - code: BK-API-F-000245
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/citations.py
+        symbol: record_run_citations
+        lines: 26-61
+        claim_type: port
+        claim: >-
+          Idempotently stores `KnowledgeRunCitation` rows for cited chunks belonging to the canonical team, returning 0
+          if `run_id` is empty, exceeds `RUN_ID_MAX_LENGTH`, or no valid chunks match.
+        quote: '    KnowledgeRunCitation.objects.for_team(canonical_team_id, canonical=True).bulk_create(rows, ignore_conflicts=True)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8afa48967caa00f53064ca1d33909ce8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8afa48967caa00f53064ca1d33909ce8
+      - code: BK-API-F-000347
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/facade/api.py
+        symbol: record_run_citations
+        lines: 28-48
+        claim_type: fact
+        claim: >-
+          record_run_citations records cited knowledge chunk IDs for a run_id and ticket_id (with optional persist_as
+          and confidence), skips non-chunk citations such as docs URLs, and returns the count recorded.
+        quote: '    """Record the knowledge chunks one support investigation run cited. Returns how many it cited.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8818d7ca9b1d670e29147a13696bbd79
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8818d7ca9b1d670e29147a13696bbd79
+      - code: BK-API-F-000557
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: KnowledgeSourceSupersession
+        lines: 246-253
+        claim_type: schema
+        claim: >-
+          KnowledgeSourceSupersession holds outcome (SupersessionOutcome) and optional previous_ticket_number (int |
+          None, default None), with an applied property returning True when outcome == 'applied'.
+        quote: '    previous_ticket_number: int | None = None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c91fe33e6315b2dc22f40d25ee9b39d2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c91fe33e6315b2dc22f40d25ee9b39d2
+      - code: BK-API-F-000657
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_run_citation.py
+        symbol: KnowledgeRunCitation
+        lines: 11-51
+        claim_type: default
+        claim: created_at defaults to timezone.now instead of auto_now_add so backfills can write the original run timestamp.
+        quote: created_at = models.DateTimeField(default=timezone.now)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5f457cc6d0c092c2db7b1d8f6d52aaac
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5f457cc6d0c092c2db7b1d8f6d52aaac
+      - code: BK-API-F-000660
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_run_citation.py
+        symbol: KnowledgeRunCitation
+        lines: 11-51
+        claim_type: schema
+        claim: >-
+          persist_as records what the run left on the ticket ("reply" or "findings", blank=True, default="") and
+          confidence is an optional nullable FloatField.
+        quote: persist_as = models.CharField(max_length=PERSIST_AS_MAX_LENGTH, blank=True, default="")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5f457cc6d0c092c2db7b1d8f6d52aaac
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5f457cc6d0c092c2db7b1d8f6d52aaac
+      - code: BK-API-F-000662
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_run_citation.py
+        symbol: PERSIST_AS_MAX_LENGTH
+        lines: 8-8
+        claim_type: limit
+        claim: Knowledge run citation persist_as values are limited to a maximum of 16 characters.
+        quote: PERSIST_AS_MAX_LENGTH = 16
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fd30c163268de1a6f1be9a2ebc8f52a3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fd30c163268de1a6f1be9a2ebc8f52a3
+      - code: BK-API-F-000663
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_run_citation.py
+        symbol: RUN_ID_MAX_LENGTH
+        lines: 7-7
+        claim_type: limit
+        claim: Knowledge run citation run_id values are limited to a maximum of 128 characters.
+        quote: RUN_ID_MAX_LENGTH = 128
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1fc8261ee9352e5832edcc79382c996f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1fc8261ee9352e5832edcc79382c996f
+      - code: BK-API-F-000786
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: _CLASSIFY_DRAIN_MAX_CHUNKS
+        lines: 69-69
+        claim_type: limit
+        claim: >-
+          The Temporal coordinator caps classification drain chunks per run at max(1, MAX_URLS_PER_SOURCE //
+          _CLASSIFY_CHUNK_SIZE).
+        quote: _CLASSIFY_DRAIN_MAX_CHUNKS = max(1, MAX_URLS_PER_SOURCE // _CLASSIFY_CHUNK_SIZE)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-23535bb9dd1687656ac51c3c69282247
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-23535bb9dd1687656ac51c3c69282247
+      - code: BK-API-F-000790
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: _EMBED_DRAIN_MAX_CHUNKS
+        lines: 70-70
+        claim_type: limit
+        claim: >-
+          The Temporal coordinator caps embedding drain chunks per run at max(1, MAX_URLS_PER_SOURCE //
+          _EMBED_CHUNK_SIZE).
+        quote: _EMBED_DRAIN_MAX_CHUNKS = max(1, MAX_URLS_PER_SOURCE // _EMBED_CHUNK_SIZE)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e68454e1b1c470b5626de4317478e559
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e68454e1b1c470b5626de4317478e559
+      - code: BK-API-F-000917
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/usage.py
+        symbol: attach_source_citations
+        lines: 137-158
+        claim_type: fact
+        claim: >-
+          Source citation metrics compute distinct run_id counts and max created_at timestamps from KnowledgeRunCitation
+          scoped to the parent canonical team ID.
+        quote: .annotate(runs=Count("run_id", distinct=True), last_cited_at=Max("created_at"))
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c9ca0fe62fd81de581eee82782da4085
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c9ca0fe62fd81de581eee82782da4085
+      - code: BK-API-F-000918
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/usage.py
+        symbol: DailyUsage
+        lines: 23-28
+        claim_type: schema
+        claim: >-
+          DailyUsage is a frozen dataclass with date (datetime.date), cited_run_count (int), chunks_ingested (int), and
+          query_count (int).
+        quote: 'class DailyUsage:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cbba283233e13df435f6c43b3b8c2138
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cbba283233e13df435f6c43b3b8c2138
+      - code: BK-API-F-000920
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/usage.py
+        symbol: KnowledgeUsage
+        lines: 46-58
+        claim_type: schema
+        claim: >-
+          KnowledgeUsage is a frozen dataclass with days, cited_run_count, learned_cited_run_count, source_count,
+          cited_source_count, chunks_ingested, query_count, chunks_by_surface, queries_by_surface, daily, and
+          top_sources.
+        quote: 'class KnowledgeUsage:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a461f010b661990951ff50cf8bee4025
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a461f010b661990951ff50cf8bee4025
+      - code: BK-API-F-000921
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/usage.py
+        symbol: SourceUsage
+        lines: 37-43
+        claim_type: schema
+        claim: >-
+          SourceUsage is a frozen dataclass with source_id (UUID), name (str), is_generated (bool), cited_run_count
+          (int), and last_cited_at (datetime.datetime).
+        quote: 'class SourceUsage:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4bc36cae7d18a5d64f13b971e851b546
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4bc36cae7d18a5d64f13b971e851b546
+      - code: BK-API-F-000922
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/usage.py
+        symbol: SurfaceUsage
+        lines: 31-34
+        claim_type: schema
+        claim: SurfaceUsage is a frozen dataclass with surface (str) and total (int).
+        quote: 'class SurfaceUsage:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e4461d482dafaf4aa8d966e13d1151bf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e4461d482dafaf4aa8d966e13d1151bf
+      - code: BK-MCP-F-000023
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-sources-list
+        lines: 160-194
+        claim_type: schema
+        claim: >-
+          Returns source fields `id`, `name`, `source_type`, `status`, `error_message`, `document_count`, `chunk_count`,
+          `source_url`, `has_unsafe_documents`, `always_include`, `refresh_interval`, `next_refresh_at`, `created_at`,
+          `updated_at`, `library_ids`, `cited_run_count`, and `last_cited_at`, and enriches each item's URL with `{id}`.
+        quote: 'enrich_url: ''{id}'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6bcb21907a7d69f0aefdb24e61241955
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6bcb21907a7d69f0aefdb24e61241955
+      - code: BK-MCP-F-000062
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/business_knowledge.ts
+        symbol: businessKnowledgeSourcesList
+        lines: 268-326
+        claim_type: port
+        claim: >-
+          Handles MCP tool `business-knowledge-sources-list`, filtering results to 17 fields (`id`, `name`,
+          `source_type`, `status`, `error_message`, `document_count`, `chunk_count`, `source_url`,
+          `has_unsafe_documents`, `always_include`, `refresh_interval`, `next_refresh_at`, `created_at`, `updated_at`,
+          `library_ids`, `cited_run_count`, `last_cited_at`) and enriching URLs with `/business-knowledge/${item.id}`
+          and `/business-knowledge`.
+        quote: 'name: ''business-knowledge-sources-list'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0580c4c86d5758e8ec502f82e2fee23a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0580c4c86d5758e8ec502f82e2fee23a
+      - code: BK-UI-F-000307
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/sources/SourceLibrariesCell.tsx
+        symbol: SourceLibrariesCell
+        lines: 11-30
+        claim_type: limit
+        claim: >-
+          The Libraries column displays at most 2 library tags (`VISIBLE_TAGS = 2`), collapsing any remaining libraries
+          into a `+<count>` tag with hidden names in its tooltip, or `None` when none are assigned.
+        quote: '            {hidden.length > 0 && <LemonTag title={hidden.join('', '')}>+{hidden.length}</LemonTag>}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5f8f0a1943c9475b3eaf30e4ddbb35d6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5f8f0a1943c9475b3eaf30e4ddbb35d6
+      - code: BK-UI-F-000308
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/sources/SourceLibrariesCell.tsx
+        symbol: VISIBLE_TAGS
+        lines: 9-9
+        claim_type: limit
+        claim: SourceLibrariesCell limits visible library tags per source row to 2 (VISIBLE_TAGS = 2).
+        quote: const VISIBLE_TAGS = 2
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c6b0332db6352cafb5e41f6fb740896d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c6b0332db6352cafb5e41f6fb740896d
+      - code: BK-UI-F-000309
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/sources/SourceUsageCell.tsx
+        symbol: SourceUsageCell
+        lines: 6-18
+        claim_type: fact
+        claim: >-
+          The 'Cited in' column displays 'Not cited yet' unless both `cited_run_count` and `last_cited_at` are present,
+          in which case it shows `<cited_run_count> agent run(s)` and `last <last_cited_at>`.
+        quote: '        return <span className="text-muted">Not cited yet</span>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0b2d5df3e4affe90f1657500d22374b0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0b2d5df3e4affe90f1657500d22374b0
+      - code: BK-UI-F-000310
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/usage/businessKnowledgeUsageLogic.ts
+        symbol: businessKnowledgeUsageLogic
+        lines: 65-132
+        claim_type: default
+        claim: Defaults the usage period to 30 days and loads usage statistics on mount.
+        quote: '        days: [30 as UsagePeriodDays, { setDays: (_, { days }) => days }],'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-928acdcd9c6127cbff9c3684c00b0fba
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-928acdcd9c6127cbff9c3684c00b0fba
+      - code: BK-UI-F-000311
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/usage/businessKnowledgeUsageLogic.ts
+        symbol: businessKnowledgeUsageLogic
+        lines: 65-132
+        claim_type: port
+        claim: >-
+          Emits the 'business knowledge usage period changed' analytics event with { days } and reloads usage when
+          setDays is called.
+        quote: '            posthog.capture(''business knowledge usage period changed'', { days })'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-928acdcd9c6127cbff9c3684c00b0fba
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-928acdcd9c6127cbff9c3684c00b0fba
+      - code: BK-UI-F-000312
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/usage/businessKnowledgeUsageLogic.ts
+        symbol: businessKnowledgeUsageLogic
+        lines: 65-132
+        claim_type: port
+        claim: >-
+          Fetches usage statistics for the current team and selected days period via
+          businessKnowledgeSourcesUsageRetrieve, dropping superseded responses or failures via breakpoint().
+        quote: '                        const usage = await api.businessKnowledgeSourcesUsageRetrieve('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-928acdcd9c6127cbff9c3684c00b0fba
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-928acdcd9c6127cbff9c3684c00b0fba
+  - key: sec-quotas-limits-troubleshooting
+    title: Quotas, Limits, and Troubleshooting
+    kind: limit
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-ai-data-processing
+      - sec-project-permissions-scopes
+    summary: >-
+      Documents team chunk, learned-source, trial, crawl, file, and search limits alongside common failure modes such as
+      concurrent processing conflicts, SSRF/URL errors, missing embeddings, and classification retries.
+    procedures:
+      - code: BK-UI-PR-22
+        id: ui-review-website-crawl-limit
+        surface: ui
+        surface_code: UI
+        goal: Verify website crawl page limits and prefilled URL origin in the Business Knowledge setup form.
+        entry: SetupWebsiteForm in BusinessKnowledgeSetupCard
+        steps:
+          - text: >-
+              Open the website setup form (`SetupWebsiteForm`) and confirm the entered URL (noting if prefilled from
+              recent pageviews) will index the page and pages under it up to `DEFAULT_MAX_PAGES` pages.
+            facts:
+              - BK-UI-F-000045
+        facts:
+          - BK-UI-F-000045
+      - code: BK-API-PR-43
+        id: api-manage-ingestion-and-team-quotas
+        surface: api
+        surface_code: API
+        goal: >-
+          Enforce team quotas, file and URL size limits, crawl bounds, and embedding TTL constraints when ingesting
+          Business Knowledge sources.
+        entry: CreateCrawlSourceSerializer and backend/constants.py ingestion limits
+        steps:
+          - text: >-
+              Keep team resources within quota: at most 100 libraries (`MAX_LIBRARIES_PER_TEAM`, with `"Learned"` as
+              `DEFAULT_LIBRARY_NAME`), 500 non-learned sources (`MAX_SOURCES_PER_TEAM`), 250,000 chunks
+              (`MAX_CHUNKS_PER_TEAM`), and 3 open runs per owner (`MAX_OPEN_RUNS_PER_OWNER`).
+            facts:
+              - BK-API-F-000292
+              - BK-API-F-000296
+              - BK-API-F-000288
+              - BK-API-F-000281
+              - BK-API-F-000293
+          - text: >-
+              Validate upload and fetch sizes before ingestion: keep uploaded files under 50 MiB (`MAX_FILE_SIZE_BYTES`)
+              and 100 MiB decompressed (`MAX_FILE_DECOMPRESSED_BYTES`), keep fetched URL responses under 10 MiB
+              (`URL_MAX_BYTES`), and allow the `PostHog-BusinessKnowledge` crawler bot (`URL_BOT_NAME`).
+            facts:
+              - BK-API-F-000290
+              - BK-API-F-000289
+              - BK-API-F-000309
+              - BK-API-F-000307
+          - text: >-
+              Configure `CreateCrawlSourceSerializer` parameters within bounds: `max_pages` defaults to 200
+              (`DEFAULT_MAX_PAGES`, range 1 to 5,000 `MAX_URLS_PER_SOURCE`) and `max_depth` defaults to 2
+              (`DEFAULT_CRAWL_MAX_DEPTH`, range 0 to 5 `CRAWL_HARD_MAX_DEPTH`, applied to `same_origin` and ignored by
+              `sitemap`), with crawl writes batched in groups of 50 (`CRAWL_WRITE_BATCH_SIZE`).
+            facts:
+              - BK-API-F-000102
+              - BK-API-F-000282
+              - BK-API-F-000280
+              - BK-API-F-000278
+              - BK-API-F-000298
+              - BK-API-F-000279
+          - text: >-
+              Account for processing and retention defaults: documents are chunked to a target of 1,200 characters
+              (`CHUNK_TARGET_CHARS`), classified in 100,000-character windows (`CLASSIFY_WINDOW_CHARS`), stored under
+              product `"business_knowledge"` with document type `"chunk"`, and expire on a 90-day table TTL refreshed
+              within a 60-day window (`EMBEDDING_TTL_REFRESH_WINDOW`).
+            facts:
+              - BK-API-F-000273
+              - BK-API-F-000276
+              - BK-API-F-000248
+              - BK-API-F-000250
+              - BK-API-F-000252
+              - BK-API-F-000285
+        facts:
+          - BK-API-F-000292
+          - BK-API-F-000296
+          - BK-API-F-000288
+          - BK-API-F-000281
+          - BK-API-F-000293
+          - BK-API-F-000290
+          - BK-API-F-000289
+          - BK-API-F-000309
+          - BK-API-F-000307
+          - BK-API-F-000102
+          - BK-API-F-000282
+          - BK-API-F-000280
+          - BK-API-F-000278
+          - BK-API-F-000298
+          - BK-API-F-000279
+          - BK-API-F-000273
+          - BK-API-F-000276
+          - BK-API-F-000248
+          - BK-API-F-000250
+          - BK-API-F-000252
+          - BK-API-F-000285
+      - code: BK-API-PR-44
+        id: api-apply-search-and-rerank-limits
+        surface: api
+        surface_code: API
+        goal: >-
+          Respect search query bounds, scoring cutoffs, rerank timeouts, and context/tool guards when querying Business
+          Knowledge.
+        entry: backend/constants.py search, rerank, and context limits
+        steps:
+          - text: >-
+              Keep search queries at or below 2,000 characters (`BK_SEARCH_MAX_QUERY_CHARS`) and limit results to the
+              10-result default (`BK_SEARCH_DEFAULT_LIMIT`) or at most 20 (`BK_SEARCH_MAX_LIMIT`), while unfiltered
+              library semantic search caps at 200 results (`BK_LIBRARY_SEMANTIC_UNFILTERED_LIMIT`).
+            facts:
+              - BK-API-F-000269
+              - BK-API-F-000267
+              - BK-API-F-000268
+              - BK-API-F-000255
+          - text: >-
+              Expect semantic matches with distance above 0.65 (`BK_SEMANTIC_DISTANCE_CUTOFF`) to be filtered out,
+              rankings to combine using Reciprocal Rank Fusion with `k=60` (`BK_RRF_K`), and results with an RRF score
+              below 0.015 (`BK_RRF_SCORE_FLOOR`) to be excluded.
+            facts:
+              - BK-API-F-000270
+              - BK-API-F-000265
+              - BK-API-F-000266
+          - text: >-
+              Handle reranking constraints: candidate snippets are truncated to 500 characters
+              (`BK_RERANK_SNIPPET_CHARS`), individual HTTP requests use a 10.0s total / 5.0s connect timeout
+              (`BK_RERANK_REQUEST_TIMEOUT`) with at most 1 retry (`BK_RERANK_REQUEST_MAX_RETRIES`), and client
+              operations use a 30.0s total / 5.0s connect timeout (`BK_RERANK_TIMEOUT`).
+            facts:
+              - BK-API-F-000263
+              - BK-API-F-000262
+              - BK-API-F-000261
+              - BK-API-F-000264
+          - text: >-
+              Keep always-on Business Knowledge context within the 20,000-character cap (`MAX_ALWAYS_ON_CONTEXT_CHARS`),
+              and note that 31 MCP tools (`BK_HIDDEN_TOOLS`, including `docs-search`, `user-get`, `project-get`,
+              `tasks-*`, `channel-*`, `inbox-*`, and `task-context-wiki-*`) are hidden from the Business Knowledge tool
+              list.
+            facts:
+              - BK-API-F-000287
+              - BK-API-F-000253
+        facts:
+          - BK-API-F-000269
+          - BK-API-F-000267
+          - BK-API-F-000268
+          - BK-API-F-000255
+          - BK-API-F-000270
+          - BK-API-F-000265
+          - BK-API-F-000266
+          - BK-API-F-000263
+          - BK-API-F-000262
+          - BK-API-F-000261
+          - BK-API-F-000264
+          - BK-API-F-000287
+          - BK-API-F-000253
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000102
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: CreateCrawlSourceSerializer
+        lines: 425-480
+        claim_type: limit
+        claim: >-
+          max_pages defaults to DEFAULT_MAX_PAGES (range 1 to MAX_URLS_PER_SOURCE) and max_depth defaults to
+          DEFAULT_CRAWL_MAX_DEPTH (range 0 to CRAWL_HARD_MAX_DEPTH, used for same_origin and ignored by sitemap).
+        quote: help_text="BFS depth for `same_origin`. Ignored by `sitemap`.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-986e81bde6b097d5c6a0bb0d0af48252
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-986e81bde6b097d5c6a0bb0d0af48252
+      - code: BK-API-F-000267
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_SEARCH_DEFAULT_LIMIT
+        lines: 211-211
+        claim_type: default
+        claim: Business Knowledge search returns 10 results by default.
+        quote: BK_SEARCH_DEFAULT_LIMIT = 10
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ee0dfb393238a97e1694d7a934077fd3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ee0dfb393238a97e1694d7a934077fd3
+      - code: BK-API-F-000280
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: DEFAULT_CRAWL_MAX_DEPTH
+        lines: 61-61
+        claim_type: default
+        claim: Default crawl max depth is 2.
+        quote: DEFAULT_CRAWL_MAX_DEPTH = 2
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-60c4cdffc5434a61b7c38594d1f3847b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-60c4cdffc5434a61b7c38594d1f3847b
+      - code: BK-API-F-000282
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: DEFAULT_MAX_PAGES
+        lines: 58-58
+        claim_type: default
+        claim: Default maximum pages crawled per source is 200.
+        quote: DEFAULT_MAX_PAGES = 200
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-607f55bcd695722476d5d24b84f3eeab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-607f55bcd695722476d5d24b84f3eeab
+      - code: BK-API-F-000287
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: MAX_ALWAYS_ON_CONTEXT_CHARS
+        lines: 227-227
+        claim_type: limit
+        claim: Always-on Business Knowledge context is capped at 20,000 characters.
+        quote: MAX_ALWAYS_ON_CONTEXT_CHARS = 20_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-434a87b10859f6d6d910df71ecae3156
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-434a87b10859f6d6d910df71ecae3156
+      - code: BK-API-F-000290
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: MAX_FILE_SIZE_BYTES
+        lines: 77-77
+        claim_type: limit
+        claim: Maximum uploaded file size is 50 MiB (50 * 1024 * 1024 bytes).
+        quote: MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9b9a1746791fc7f0724c15a785fe51d4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9b9a1746791fc7f0724c15a785fe51d4
+      - code: BK-API-F-000292
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: MAX_LIBRARIES_PER_TEAM
+        lines: 15-15
+        claim_type: limit
+        claim: Maximum libraries per team is 100.
+        quote: MAX_LIBRARIES_PER_TEAM = 100
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6fe0a2b44b9be335baca519f089c9c20
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6fe0a2b44b9be335baca519f089c9c20
+      - code: BK-API-F-000296
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: MAX_SOURCES_PER_TEAM
+        lines: 11-11
+        claim_type: limit
+        claim: Maximum non-learned knowledge sources per team is 500.
+        quote: MAX_SOURCES_PER_TEAM = 500
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-57a1fb2b8d3f1f357b96673f3e3cc33e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-57a1fb2b8d3f1f357b96673f3e3cc33e
+      - code: BK-API-F-000307
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: URL_BOT_NAME
+        lines: 43-43
+        claim_type: fact
+        claim: Crawler bot name is `PostHog-BusinessKnowledge`.
+        quote: URL_BOT_NAME = "PostHog-BusinessKnowledge"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a0072b899b72057224a5b2002da59dfe
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a0072b899b72057224a5b2002da59dfe
+      - code: BK-API-F-000309
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: URL_MAX_BYTES
+        lines: 31-31
+        claim_type: limit
+        claim: Maximum fetched URL response size is 10 MiB (10 * 1024 * 1024 bytes).
+        quote: URL_MAX_BYTES = 10 * 1024 * 1024
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1242edafe789db18b324d4e3859f9795
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1242edafe789db18b324d4e3859f9795
+      - code: BK-UI-F-000045
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/BusinessKnowledgeSetupCard/SetupWebsiteForm.tsx
+        symbol: SetupWebsiteForm
+        lines: 15-67
+        claim_type: limit
+        claim: >-
+          The website setup form informs users that PostHog indexes the entered page and pages under it up to
+          DEFAULT_MAX_PAGES pages, and notes when the prefilled address came from recent pageviews.
+        quote: '                <span>PostHog indexes this page and the pages under it, up to {DEFAULT_MAX_PAGES} pages. </span>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f3e3ebca40438a5b1e3fbc81afcdb79f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f3e3ebca40438a5b1e3fbc81afcdb79f
+      - code: BK-API-F-000248
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_EMBEDDING_DOCUMENT_TYPE
+        lines: 121-121
+        claim_type: storage
+        claim: Business Knowledge embeddings are stored with document type "chunk".
+        quote: BK_EMBEDDING_DOCUMENT_TYPE = "chunk"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-db58ee101541097b4daf51c34d465f17
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-db58ee101541097b4daf51c34d465f17
+      - code: BK-API-F-000250
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_EMBEDDING_PRODUCT
+        lines: 120-120
+        claim_type: storage
+        claim: Business Knowledge embeddings are stored under the "business_knowledge" product key.
+        quote: BK_EMBEDDING_PRODUCT = "business_knowledge"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7468c2508feb8a2493375fe6792e02fa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7468c2508feb8a2493375fe6792e02fa
+      - code: BK-API-F-000252
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_EMBEDDING_TABLE_TTL
+        lines: 156-156
+        claim_type: storage
+        claim: Business Knowledge embeddings have a 90-day table TTL.
+        quote: BK_EMBEDDING_TABLE_TTL = datetime.timedelta(days=90)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4d9e6894b33fafa6a2c38853f9c190b7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4d9e6894b33fafa6a2c38853f9c190b7
+      - code: BK-API-F-000253
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_HIDDEN_TOOLS
+        lines: 268-300
+        claim_type: guard
+        claim: >-
+          Business Knowledge hides 31 MCP tools (including docs-search, user-get, project-get, tasks-*, channel-*,
+          inbox-*, and task-context-wiki-*) from its tool list.
+        quote: BK_HIDDEN_TOOLS = (
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1c81768f326d60c4866146558b244e1b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1c81768f326d60c4866146558b244e1b
+      - code: BK-API-F-000255
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_LIBRARY_SEMANTIC_UNFILTERED_LIMIT
+        lines: 222-222
+        claim_type: limit
+        claim: Unfiltered library semantic search returns at most 200 results.
+        quote: BK_LIBRARY_SEMANTIC_UNFILTERED_LIMIT = 200
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fc5cc3d6320565be18776d701c27f0f0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fc5cc3d6320565be18776d701c27f0f0
+      - code: BK-API-F-000261
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_RERANK_REQUEST_MAX_RETRIES
+        lines: 202-202
+        claim_type: limit
+        claim: Individual rerank HTTP requests retry at most 1 time.
+        quote: BK_RERANK_REQUEST_MAX_RETRIES = 1
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c6af166df4aa8291fae2ce21d5d53946
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c6af166df4aa8291fae2ce21d5d53946
+      - code: BK-API-F-000262
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_RERANK_REQUEST_TIMEOUT
+        lines: 201-201
+        claim_type: limit
+        claim: Individual rerank HTTP requests use a 10.0s total timeout and 5.0s connect timeout.
+        quote: BK_RERANK_REQUEST_TIMEOUT = httpx.Timeout(10.0, connect=5.0)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c53006281f6162dcb33db5f72022628f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c53006281f6162dcb33db5f72022628f
+      - code: BK-API-F-000263
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_RERANK_SNIPPET_CHARS
+        lines: 195-195
+        claim_type: limit
+        claim: Reranking truncates candidate snippets to 500 characters.
+        quote: BK_RERANK_SNIPPET_CHARS = 500
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0ab6987e215ef08821c3971feeb00864
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0ab6987e215ef08821c3971feeb00864
+      - code: BK-API-F-000264
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_RERANK_TIMEOUT
+        lines: 196-196
+        claim_type: limit
+        claim: Reranking client operations use a 30.0s total timeout and 5.0s connect timeout.
+        quote: BK_RERANK_TIMEOUT = httpx.Timeout(30.0, connect=5.0)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-29d50f484cbdf91e436dd6356688778b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-29d50f484cbdf91e436dd6356688778b
+      - code: BK-API-F-000265
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_RRF_K
+        lines: 182-182
+        claim_type: default
+        claim: Reciprocal Rank Fusion (RRF) uses k=60 when combining search rankings.
+        quote: BK_RRF_K = 60
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d4d322059288ed195c46f774dd628469
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d4d322059288ed195c46f774dd628469
+      - code: BK-API-F-000266
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_RRF_SCORE_FLOOR
+        lines: 191-191
+        claim_type: limit
+        claim: Search results with an RRF score below 0.015 are excluded.
+        quote: BK_RRF_SCORE_FLOOR = 0.015
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c3d09d932932f87fbb60d2c729e896a2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c3d09d932932f87fbb60d2c729e896a2
+      - code: BK-API-F-000268
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_SEARCH_MAX_LIMIT
+        lines: 212-212
+        claim_type: limit
+        claim: Business Knowledge search limit is capped at 20 results.
+        quote: BK_SEARCH_MAX_LIMIT = 20
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b199d624ac577533c7610fd8a4159964
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b199d624ac577533c7610fd8a4159964
+      - code: BK-API-F-000269
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_SEARCH_MAX_QUERY_CHARS
+        lines: 215-215
+        claim_type: limit
+        claim: BK_SEARCH_MAX_QUERY_CHARS limits business knowledge search queries to 2000 characters.
+        quote: BK_SEARCH_MAX_QUERY_CHARS = 2000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2294afcef9a9fa4fea768948707c2897
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2294afcef9a9fa4fea768948707c2897
+      - code: BK-API-F-000270
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_SEMANTIC_DISTANCE_CUTOFF
+        lines: 174-174
+        claim_type: limit
+        claim: Semantic search filters out matches with distance above 0.65.
+        quote: BK_SEMANTIC_DISTANCE_CUTOFF = 0.65
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-342b372bb5f709e857980c85ec63c3bc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-342b372bb5f709e857980c85ec63c3bc
+      - code: BK-API-F-000273
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: CHUNK_TARGET_CHARS
+        lines: 24-24
+        claim_type: default
+        claim: Target chunk size is 1200 characters.
+        quote: CHUNK_TARGET_CHARS = 1200
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-65b1d22863fa705436c59f4ce32d5205
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-65b1d22863fa705436c59f4ce32d5205
+      - code: BK-API-F-000276
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: CLASSIFY_WINDOW_CHARS
+        lines: 96-96
+        claim_type: limit
+        claim: Document classification processes text in windows of 100,000 characters.
+        quote: CLASSIFY_WINDOW_CHARS = 100_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-deb73218dd743f881d2d93fac5e2ed47
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-deb73218dd743f881d2d93fac5e2ed47
+      - code: BK-API-F-000278
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: CRAWL_HARD_MAX_DEPTH
+        lines: 62-62
+        claim_type: limit
+        claim: Hard maximum crawl depth is 5.
+        quote: CRAWL_HARD_MAX_DEPTH = 5
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0f1084d38da2240db2342a088f8adfb7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0f1084d38da2240db2342a088f8adfb7
+      - code: BK-API-F-000279
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: CRAWL_WRITE_BATCH_SIZE
+        lines: 65-65
+        claim_type: limit
+        claim: Crawl writes are batched in groups of 50.
+        quote: CRAWL_WRITE_BATCH_SIZE = 50
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-de87671883e3b478744831cc79b69dcf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-de87671883e3b478744831cc79b69dcf
+      - code: BK-API-F-000281
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: DEFAULT_LIBRARY_NAME
+        lines: 16-16
+        claim_type: default
+        claim: Default library name is `"Learned"`.
+        quote: DEFAULT_LIBRARY_NAME = "Learned"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-81323960b0e5232abba9cd9a6742314d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-81323960b0e5232abba9cd9a6742314d
+      - code: BK-API-F-000285
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: EMBEDDING_TTL_REFRESH_WINDOW
+        lines: 152-152
+        claim_type: schedule
+        claim: Embedding TTL refresh runs within a 60-day window before expiration.
+        quote: EMBEDDING_TTL_REFRESH_WINDOW = datetime.timedelta(days=60)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-99b53a4d9fc6bbe329dab392c7ca1a50
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-99b53a4d9fc6bbe329dab392c7ca1a50
+      - code: BK-API-F-000288
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: MAX_CHUNKS_PER_TEAM
+        lines: 17-17
+        claim_type: limit
+        claim: Maximum knowledge chunks per team is 250000.
+        quote: MAX_CHUNKS_PER_TEAM = 250_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-72d43de2a4177d063839d0c3c15729ef
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-72d43de2a4177d063839d0c3c15729ef
+      - code: BK-API-F-000289
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: MAX_FILE_DECOMPRESSED_BYTES
+        lines: 85-85
+        claim_type: limit
+        claim: Decompressed uploaded file size is limited to 100 MiB (104,857,600 bytes).
+        quote: MAX_FILE_DECOMPRESSED_BYTES = 100 * 1024 * 1024
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d802ede148d7b5d18d5c1b1010b8bdcd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d802ede148d7b5d18d5c1b1010b8bdcd
+      - code: BK-API-F-000293
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: MAX_OPEN_RUNS_PER_OWNER
+        lines: 257-257
+        claim_type: limit
+        claim: At most 3 open runs are allowed per owner.
+        quote: MAX_OPEN_RUNS_PER_OWNER = 3
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d45da0641c6e48d7923b1c75a9c83c63
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d45da0641c6e48d7923b1c75a9c83c63
+      - code: BK-API-F-000298
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: MAX_URLS_PER_SOURCE
+        lines: 59-59
+        claim_type: limit
+        claim: Maximum URLs per source is 5000.
+        quote: MAX_URLS_PER_SOURCE = 5000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6b10fa5c3270b50d9749299859f05a92
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6b10fa5c3270b50d9749299859f05a92

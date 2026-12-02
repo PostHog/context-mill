@@ -1,0 +1,2800 @@
+key: ch-knowledge-sources
+title: Adding and Managing Knowledge Sources
+status: stable
+prereqs:
+  - ch-setup-access
+intro: >-
+  Ingest company knowledge from text notes, uploaded files, single URLs, and multi-page website crawls, then manage
+  source metadata, refreshes, and lifecycle state.
+sections:
+  - key: sec-text-and-file-sources
+    title: Text and File Sources
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-ai-data-processing
+      - sec-project-permissions-scopes
+    prereq_codes:
+      - BK-UI-P-04
+      - BK-API-P-04
+      - BK-MCP-P-02
+    summary: >-
+      Creates and updates text notes and uploaded files (up to 50 MB and 2,000 PDF pages) with filename sanitization,
+      library assignment, and always-include flags.
+    procedures:
+      - code: BK-UI-PR-04
+        id: ui-add-text-and-file-sources
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Add text notes or uploaded files as business knowledge sources with library assignments and always-include
+          settings.
+        entry: '''Add to business knowledge'' modal (or BusinessKnowledgeSetupCard non-website ''file'' / ''text'' options)'
+        steps:
+          - text: >-
+              Open the 'Add to business knowledge' modal (or choose 'text' or 'file' on the setup card) and select the
+              'Text' tab to paste policies, FAQs, or notes, or the 'File' tab to upload a PDF, DOCX, Markdown, CSV, or
+              plain text file up to 50 MB (parsed into text sections without storing the original file).
+            facts:
+              - BK-UI-F-000029
+              - BK-UI-F-000055
+              - BK-UI-F-000058
+          - text: >-
+              Optionally check 'Always include in replies' to inject the source's content into every reply as general
+              guidance (still gated by search safety checks), and select libraries in the 'Libraries' multi-select field
+              (placeholder 'No library') when one or more libraries exist.
+            facts:
+              - BK-UI-F-000025
+              - BK-UI-F-000057
+          - text: Click 'Add' on the 'Text' tab or 'Upload and index' on the 'File' tab to create and index the source.
+            facts:
+              - BK-UI-F-000055
+        facts:
+          - BK-UI-F-000029
+          - BK-UI-F-000055
+          - BK-UI-F-000058
+          - BK-UI-F-000025
+          - BK-UI-F-000057
+      - code: BK-API-PR-06
+        id: api-create-text-and-file-sources
+        surface: api
+        surface_code: API
+        goal: >-
+          Create text or file business knowledge sources via KnowledgeSourceViewSet with validation, magic-byte file
+          parsing, and optional always-include behavior.
+        entry: KnowledgeSourceViewSet (_create_text_source / _create_file_source)
+        steps:
+          - text: >-
+              To create a text source, send `name`, non-blank `text` (at most `MAX_TEXT_SIZE_BYTES` / 1,000,000 UTF-8
+              bytes; blank text fails with `"Text cannot be blank."` and oversized text raises `TextTooLargeError`), and
+              optional `always_include` (default `false`) to `CreateTextSourceSerializer`, returning HTTP 201 with
+              `KnowledgeSourceSerializer`.
+            facts:
+              - BK-API-F-000106
+              - BK-API-F-000109
+              - BK-API-F-000205
+              - BK-API-F-000297
+              - BK-API-F-000500
+          - text: >-
+              To create a file source, send a multipart request to `CreateFileSourceSerializer` with `name` (max 255
+              characters; `sanitize_filename` strips paths and null bytes and defaults empty names to `"unnamed"`),
+              `file`, and optional `always_include` (default `false`), returning HTTP 201 with
+              `KnowledgeSourceSerializer`.
+            facts:
+              - BK-API-F-000104
+              - BK-API-F-000203
+              - BK-API-F-000369
+          - text: >-
+              Ensure the uploaded file is one of the five allowed MIME types (`application/pdf`,
+              `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `text/markdown`, `text/plain`,
+              or `text/csv`); `detect_content_type` detects type from magic bytes (`%PDF-` or DOCX `PK` zip) and UTF-8
+              extensions rather than HTTP headers, raising `UnsupportedFileTypeError` for non-DOCX ZIPs or unrecognized
+              binaries.
+            facts:
+              - BK-API-F-000355
+              - BK-API-F-000357
+              - BK-API-F-000359
+              - BK-API-F-000360
+              - BK-API-F-000361
+              - BK-API-F-000370
+          - text: >-
+              Keep uploads within parsing limits and guards: files over `MAX_FILE_SIZE_BYTES` raise `FileTooLargeError`,
+              encrypted PDFs raise `EncryptedPDFError`, zip-bomb DOCX payloads raise `ZipBombError`, PDFs are capped at
+              2,000 pages (`MAX_PDF_PAGES`), CSVs at 10,000 rows (`MAX_CSV_ROWS`), and parsed text at
+              `MAX_PARSED_FILE_TEXT_BYTES`.
+            facts:
+              - BK-API-F-000294
+              - BK-API-F-000356
+              - BK-API-F-000358
+              - BK-API-F-000365
+              - BK-API-F-000366
+              - BK-API-F-000367
+          - text: >-
+              Set `always_include` to `true` only when all `SAFE`/`READY` chunks from the source should be injected into
+              every support reply prompt as general context (failing closed until classified).
+            facts:
+              - BK-API-F-000106
+              - BK-API-F-000667
+        facts:
+          - BK-API-F-000106
+          - BK-API-F-000109
+          - BK-API-F-000205
+          - BK-API-F-000297
+          - BK-API-F-000500
+          - BK-API-F-000104
+          - BK-API-F-000203
+          - BK-API-F-000369
+          - BK-API-F-000355
+          - BK-API-F-000357
+          - BK-API-F-000359
+          - BK-API-F-000360
+          - BK-API-F-000361
+          - BK-API-F-000370
+          - BK-API-F-000294
+          - BK-API-F-000356
+          - BK-API-F-000358
+          - BK-API-F-000365
+          - BK-API-F-000366
+          - BK-API-F-000367
+          - BK-API-F-000667
+      - code: BK-API-PR-07
+        id: api-update-text-and-file-sources
+        surface: api
+        surface_code: API
+        goal: >-
+          Partially update text or file knowledge sources, including name, text content, always-include flags, and
+          library memberships.
+        entry: KnowledgeSourceViewSet._dispatch_source_update (_update_text_or_file_source / _update_file_source)
+        steps:
+          - text: >-
+              Submit a partial update to `KnowledgeSourceViewSet._dispatch_source_update`, which routes `file` sources
+              to `_update_file_source` and `text` (or generated `text`) sources through `UpdateTextSourceSerializer`,
+              returning HTTP 200 with `KnowledgeSourceSerializer`.
+            facts:
+              - BK-API-F-000208
+              - BK-API-F-000219
+          - text: >-
+              For text sources, provide at least one of `name` (max 255), `text` (whitespace preserved, non-blank, max
+              `MAX_TEXT_SIZE_BYTES` UTF-8 bytes), `always_include`, or `library_ids` (UUID list replacing membership;
+              empty list removes from all libraries); updating `text` triggers re-chunking, whereas updating `name` or
+              `always_include` alone does not.
+            facts:
+              - BK-API-F-000152
+              - BK-API-F-000153
+              - BK-API-F-000154
+              - BK-API-F-000155
+          - text: >-
+              For file sources, update only `name` and `always_include`; supplying `text` raises `ValidationError`
+              (`"File sources cannot have their text replaced. Re-upload instead."`), quota violations or read-only
+              generated sources return HTTP 403 `PermissionDenied`, and missing sources return HTTP 404.
+            facts:
+              - BK-API-F-000216
+              - BK-API-F-000217
+        facts:
+          - BK-API-F-000208
+          - BK-API-F-000219
+          - BK-API-F-000152
+          - BK-API-F-000153
+          - BK-API-F-000154
+          - BK-API-F-000155
+          - BK-API-F-000216
+          - BK-API-F-000217
+      - code: BK-MCP-PR-02
+        id: mcp-update-knowledge-source
+        surface: mcp
+        surface_code: MCP
+        goal: Partially update a business knowledge source's name, text content, or always-include setting via MCP.
+        entry: business-knowledge-sources-partial-update
+        steps:
+          - text: >-
+              Call `business-knowledge-sources-partial-update` with only the fields to modify: `name`, `text` (text
+              sources only, which triggers a re-chunk), or `always_include` (`true` injects content into every support
+              reply as general guidance; `false` returns to retrieval-only).
+            facts:
+              - BK-MCP-F-000024
+        facts:
+          - BK-MCP-F-000024
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000104
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: CreateFileSourceSerializer
+        lines: 670-695
+        claim_type: input
+        claim: >-
+          CreateFileSourceSerializer accepts multipart name (max 255), file (PDF, DOCX, .md, CSV, or .txt), and optional
+          always_include (default false); content type is detected from magic bytes server-side and ignores client
+          Content-Type.
+        quote: detected from magic bytes server-side — the client-provided Content-Type
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-68a6459c1a1f05f9831f9f85f9a6c5c1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-68a6459c1a1f05f9831f9f85f9a6c5c1
+      - code: BK-API-F-000106
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: CreateTextSourceSerializer
+        lines: 242-272
+        claim_type: default
+        claim: >-
+          always_include is optional (default false); when true, the source's content is injected into every support
+          reply prompt as general context.
+        quote: >-
+          help_text="When true, this source's content is injected into every support reply prompt as general context
+          (tone, policies, direction).",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4c07cf9de0f24a5e2d110b05c06eee4a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4c07cf9de0f24a5e2d110b05c06eee4a
+      - code: BK-API-F-000153
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: UpdateTextSourceSerializer
+        lines: 275-299
+        claim_type: input
+        claim: >-
+          UpdateTextSourceSerializer accepts optional name (max 255), text (whitespace preserved), always_include, and
+          library_ids (UUID list that replaces membership; empty list removes from all libraries).
+        quote: >-
+          help_text="Replaces the libraries this source belongs to. Omit to leave membership unchanged. An empty list
+          removes it from every library.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-aa26e3aa16e2fd9d069908962de94a8c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-aa26e3aa16e2fd9d069908962de94a8c
+      - code: BK-API-F-000208
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._dispatch_source_update
+        lines: 397-406
+        claim_type: branch
+        claim: >-
+          Partial updates dispatch by source type: generated non-text sources check user-managed status, `url` sources
+          route to `_update_url_source`, `file` sources route to `_update_file_source`, and `text` (or generated `text`)
+          sources route to `_update_text_or_file_source`.
+        quote: 'if source.source_type == SourceType.URL.value:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-202e3e36009d42a93e33b3278a8caffa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-202e3e36009d42a93e33b3278a8caffa
+      - code: BK-API-F-000216
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._update_file_source
+        lines: 408-430
+        claim_type: error
+        claim: >-
+          Updating a file source only permits `name` and `always_include` changes; supplying `text` raises
+          `ValidationError` ("File sources cannot have their text replaced. Re-upload instead.").
+        quote: '{"text": "File sources cannot have their text replaced. Re-upload instead."}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6c40aac59048baa7fe5e40235184c4a2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6c40aac59048baa7fe5e40235184c4a2
+      - code: BK-API-F-000355
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/file_parse.py
+        symbol: _PARSERS
+        lines: 326-332
+        claim_type: input
+        claim: >-
+          Supported knowledge file MIME types are `application/pdf`,
+          `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (DOCX), `text/markdown`,
+          `text/plain`, and `text/csv`.
+        quote: '"application/vnd.openxmlformats-officedocument.wordprocessingml.document": _parse_docx,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7a42d0506c0f54f5b321eedfc7aa9b64
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7a42d0506c0f54f5b321eedfc7aa9b64
+      - code: BK-API-F-000356
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/file_parse.py
+        symbol: <module>
+        lines: 1-32
+        claim_type: error
+        claim: Encrypted PDFs are rejected with an error during file parsing.
+        quote: '- Encrypted PDFs are rejected with a clear error.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-496bb16ef37fef47a2b02e930e8be01c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-496bb16ef37fef47a2b02e930e8be01c
+      - code: BK-API-F-000358
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/file_parse.py
+        symbol: <module>
+        lines: 1-32
+        claim_type: guard
+        claim: >-
+          File parsing enforces compressed and decompressed size caps, checking ZIP-based DOCX decompressed size to
+          block zip bombs.
+        quote: '- ZIP-based formats (DOCX) are checked for decompressed size before parsing'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-496bb16ef37fef47a2b02e930e8be01c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-496bb16ef37fef47a2b02e930e8be01c
+      - code: BK-API-F-000359
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/file_parse.py
+        symbol: ALLOWED_TYPES
+        lines: 57-63
+        claim_type: schema
+        claim: >-
+          Business knowledge file ingestion allows five MIME types: application/pdf (PDF),
+          application/vnd.openxmlformats-officedocument.wordprocessingml.document (DOCX), text/markdown (Markdown),
+          text/plain (Plain text), and text/csv (CSV).
+        quote: 'ALLOWED_TYPES: dict[str, str] = {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-21ca50611d6a96cffcba7e5aa350beb2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-21ca50611d6a96cffcba7e5aa350beb2
+      - code: BK-API-F-000365
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/file_parse.py
+        symbol: MAX_CSV_ROWS
+        lines: 65-65
+        claim_type: limit
+        claim: CSV file parsing is capped at 10,000 rows (MAX_CSV_ROWS).
+        quote: MAX_CSV_ROWS = 10_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5a425ec5b8d81a0aeff6beb61c302a17
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5a425ec5b8d81a0aeff6beb61c302a17
+      - code: BK-API-F-000366
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/file_parse.py
+        symbol: MAX_PDF_PAGES
+        lines: 66-66
+        claim_type: limit
+        claim: PDF file parsing is capped at 2,000 pages (MAX_PDF_PAGES).
+        quote: MAX_PDF_PAGES = 2_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e005f9ad0a3d2fddddcef8c271c894e0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e005f9ad0a3d2fddddcef8c271c894e0
+      - code: BK-API-F-000667
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_source.py
+        symbol: KnowledgeSource
+        lines: 10-97
+        claim_type: default
+        claim: >-
+          always_include defaults to False; when True, all SAFE/READY chunks from the source are injected into every
+          support reply prompt without a query match, failing closed until classified.
+        quote: always_include = models.BooleanField(default=False)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1ddd2e49bfdf1c50db468dd6e92a9b97
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1ddd2e49bfdf1c50db468dd6e92a9b97
+      - code: BK-MCP-F-000024
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-sources-partial-update
+        lines: 195-212
+        claim_type: fact
+        claim: >-
+          Updates only passed fields on a source: `name`, `text` (text sources only, triggering a re-chunk),
+          `always_include` (`true` injects content into every support reply as general guidance; `false` returns to
+          retrieval-only), and `library_ids` (replaces library membership; empty list removes from all libraries;
+          omitting leaves membership unchanged).
+        quote: Update an existing business knowledge source by ID. Change its name, replace the text content (text sources
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7127802a39f31fcb249e5929332cdb76
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7127802a39f31fcb249e5929332cdb76
+      - code: BK-UI-F-000025
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/AlwaysIncludeField/AlwaysIncludeField.tsx
+        symbol: AlwaysIncludeField
+        lines: 5-22
+        claim_type: control
+        claim: >-
+          The always_include field renders a checkbox labeled 'Always include in replies' that injects the source's
+          content into every reply as general guidance while remaining gated by search safety checks.
+        quote: '            info="When on, this source''s content is injected into every reply as general guidance (tone, policies, company direction) — not just when it matches the question. Still gated by the same safety checks as search."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c3a7f8609bdbe480af9c18b1fdc1733e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c3a7f8609bdbe480af9c18b1fdc1733e
+      - code: BK-UI-F-000029
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/BusinessKnowledgeSetupCard/BusinessKnowledgeSetupCard.tsx
+        symbol: OTHER_SOURCES
+        lines: 23-48
+        claim_type: control
+        claim: >-
+          The setup card offers four non-website source options: 'file' (PDF, DOCX, Markdown, CSV, or plain text),
+          'text' (pasted policies/FAQs/notes), 'github' (README and files in chosen repositories), and 'support'
+          (replies on resolved support tickets).
+        quote: '        description: ''Upload a PDF, DOCX, Markdown, CSV, or plain text file.'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bdcdb41992fb60ec07622b4c8d754807
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bdcdb41992fb60ec07622b4c8d754807
+      - code: BK-UI-F-000054
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/CreateKnowledgeSourceModal/CrawlModeHelp.tsx
+        symbol: CrawlModeHelp
+        lines: 5-27
+        claim_type: fact
+        claim: >-
+          For same-origin crawl mode, CrawlModeHelp states it indexes the page and everything under its path on the same
+          site, bounded by depth and max pages, while honoring robots.txt.
+        quote: don't want; depth and max pages bound the crawl. Honors robots.txt.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5df585a5bb0c61a0a434a57c3c4c94c4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5df585a5bb0c61a0a434a57c3c4c94c4
+      - code: BK-UI-F-000055
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/CreateKnowledgeSourceModal/CreateKnowledgeSourceModal.tsx
+        symbol: CreateKnowledgeSourceModal
+        lines: 18-175
+        claim_type: fact
+        claim: >-
+          The 'Add to business knowledge' modal provides three tabs—'Text', 'URL', and 'File'—with primary submit
+          buttons labeled 'Add', 'Fetch and index', and 'Upload and index' respectively.
+        quote: '            title="Add to business knowledge"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-35a969b5d1e28e78e2557792b3161bfd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-35a969b5d1e28e78e2557792b3161bfd
+      - code: BK-UI-F-000057
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/CreateKnowledgeSourceModal/CreateKnowledgeSourceModal.tsx
+        symbol: CreateKnowledgeSourceModal
+        lines: 18-175
+        claim_type: input
+        claim: >-
+          When one or more libraries exist, a multi-select 'Libraries' field
+          (data-attr='business-knowledge-create-libraries', placeholder 'No library') lets users assign the new source
+          to libraries.
+        quote: '                        data-attr="business-knowledge-create-libraries"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-35a969b5d1e28e78e2557792b3161bfd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-35a969b5d1e28e78e2557792b3161bfd
+      - code: BK-UI-F-000058
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/CreateKnowledgeSourceModal/CreateKnowledgeSourceModal.tsx
+        symbol: CreateKnowledgeSourceModal
+        lines: 18-175
+        claim_type: limit
+        claim: >-
+          The File tab accepts PDF, DOCX, Markdown, CSV, or plain text files up to 50 MB, parses them into text
+          sections, and does not store the original file.
+        quote: '                                    PDF, DOCX, Markdown, CSV, or plain text. Max 50 MB. The file is parsed into text and'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-35a969b5d1e28e78e2557792b3161bfd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-35a969b5d1e28e78e2557792b3161bfd
+      - code: BK-UI-F-000331
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/sourceFormUtils.ts
+        symbol: validateUrl
+        lines: 60-86
+        claim_type: guard
+        claim: >-
+          Requires a non-empty URL using only the http: or https: protocol, returning 'Paste a public HTTPS URL', 'Only
+          http(s) URLs are allowed', or 'Not a valid URL' on failure.
+        quote: '            if (parsed.protocol !== ''http:'' && parsed.protocol !== ''https:'') {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1675b86a6110ecf295ac4461fdbaad87
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1675b86a6110ecf295ac4461fdbaad87
+      - code: BK-API-F-000109
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: CreateTextSourceSerializer.validate_text
+        lines: 260-267
+        claim_type: limit
+        claim: >-
+          Creating a text source rejects blank/whitespace-only `text` (`"Text cannot be blank."`) and `text` larger than
+          `MAX_TEXT_SIZE_BYTES` UTF-8 bytes.
+        quote: '        if len(value.encode("utf-8")) > MAX_TEXT_SIZE_BYTES:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8404ede912d55ec2e7587453a94a80c1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8404ede912d55ec2e7587453a94a80c1
+      - code: BK-API-F-000110
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: CreateUrlSourceSerializer
+        lines: 391-422
+        claim_type: default
+        claim: CreateUrlSourceSerializer defaults refresh_interval to RefreshInterval.MANUAL and always_include to false.
+        quote: default=RefreshInterval.MANUAL,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-68205495ea774d0704f87e9323d134c7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-68205495ea774d0704f87e9323d134c7
+      - code: BK-API-F-000152
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: UpdateTextSourceSerializer
+        lines: 275-299
+        claim_type: fact
+        claim: Updating text on a text source triggers a re-chunk, whereas updating name or always_include alone does not.
+        quote: required. `text` triggers a re-chunk; `name` or `always_include` alone does not.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-aa26e3aa16e2fd9d069908962de94a8c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-aa26e3aa16e2fd9d069908962de94a8c
+      - code: BK-API-F-000154
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: UpdateTextSourceSerializer.validate_text
+        lines: 301-308
+        claim_type: limit
+        claim: >-
+          Updating a text source rejects blank/whitespace-only `text` (`"Text cannot be blank."`) and `text` larger than
+          `MAX_TEXT_SIZE_BYTES` UTF-8 bytes.
+        quote: '        if len(value.encode("utf-8")) > MAX_TEXT_SIZE_BYTES:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8404ede912d55ec2e7587453a94a80c1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8404ede912d55ec2e7587453a94a80c1
+      - code: BK-API-F-000155
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: UpdateTextSourceSerializer.validate
+        lines: 310-315
+        claim_type: guard
+        claim: Updating a text source requires at least one of `name`, `text`, `always_include`, or `library_ids`.
+        quote: '        if "name" not in attrs and "text" not in attrs and "always_include" not in attrs and "library_ids" not in attrs:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e34df38df8b5765c898a50a748a800fe
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e34df38df8b5765c898a50a748a800fe
+      - code: BK-API-F-000203
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._create_file_source
+        lines: 313-334
+        claim_type: input
+        claim: >-
+          Creating a file source validates `CreateFileSourceSerializer` (`name`, `file`, optional `always_include`
+          defaulting to `False`), falls back to `"unnamed"` when the uploaded filename is empty, and returns HTTP 201
+          with `KnowledgeSourceSerializer`.
+        quote: original_filename=uploaded.name or "unnamed",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cad38f39ec50c30ea2f64aa4961dd1ac
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cad38f39ec50c30ea2f64aa4961dd1ac
+      - code: BK-API-F-000205
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._create_text_source
+        lines: 217-233
+        claim_type: schema
+        claim: >-
+          Creating a text source validates `CreateTextSourceSerializer` (`name`, `text`, optional `always_include`
+          defaulting to `False`) and returns HTTP 201 with `KnowledgeSourceSerializer`.
+        quote: return Response(KnowledgeSourceSerializer(instance=source).data, status=status.HTTP_201_CREATED)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d3458f82d998fc765401cd0a0ae368e0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d3458f82d998fc765401cd0a0ae368e0
+      - code: BK-API-F-000217
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._update_file_source
+        lines: 408-430
+        claim_type: error
+        claim: >-
+          Updating a file source raises `PermissionDenied` (HTTP 403) if quota is exceeded or the source is a read-only
+          generated source, and HTTP 404 Not Found if the source does not exist.
+        quote: raise exceptions.PermissionDenied(detail="Generated sources are read-only.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6c40aac59048baa7fe5e40235184c4a2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6c40aac59048baa7fe5e40235184c4a2
+      - code: BK-API-F-000219
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._update_text_or_file_source
+        lines: 432-455
+        claim_type: schema
+        claim: >-
+          Updating a text source validates `UpdateTextSourceSerializer` (`name`, `text`, `always_include`) and returns
+          HTTP 200 with `KnowledgeSourceSerializer`.
+        quote: return Response(KnowledgeSourceSerializer(instance=updated).data)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-29182e871604663f23ad38b394225ffa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-29182e871604663f23ad38b394225ffa
+      - code: BK-API-F-000275
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: CLASSIFY_MAX_TOTAL_CHARS
+        lines: 104-104
+        claim_type: limit
+        claim: Total characters inspected during classification are capped at MAX_PARSED_FILE_TEXT_BYTES.
+        quote: CLASSIFY_MAX_TOTAL_CHARS = MAX_PARSED_FILE_TEXT_BYTES
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-79bae78f3e75dfe9b019aaacd5d33128
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-79bae78f3e75dfe9b019aaacd5d33128
+      - code: BK-API-F-000294
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: MAX_PARSED_FILE_TEXT_BYTES
+        lines: 81-81
+        claim_type: limit
+        claim: Parsed file text size is capped at MAX_FILE_SIZE_BYTES.
+        quote: MAX_PARSED_FILE_TEXT_BYTES = MAX_FILE_SIZE_BYTES
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-55ebe68358365858d3209e042a94d2f3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-55ebe68358365858d3209e042a94d2f3
+      - code: BK-API-F-000297
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: MAX_TEXT_SIZE_BYTES
+        lines: 20-20
+        claim_type: limit
+        claim: Maximum text ingest size is 1000000 bytes.
+        quote: MAX_TEXT_SIZE_BYTES = 1_000_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e1f2ddeaec7536d0619c22fd33aebdc8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e1f2ddeaec7536d0619c22fd33aebdc8
+      - code: BK-API-F-000357
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/file_parse.py
+        symbol: <module>
+        lines: 1-32
+        claim_type: guard
+        claim: >-
+          Uploaded file parsing detects file types via content magic bytes rather than HTTP headers or file extensions
+          alone.
+        quote: Detects file types from content (magic bytes), not from HTTP headers or file
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-496bb16ef37fef47a2b02e930e8be01c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-496bb16ef37fef47a2b02e930e8be01c
+      - code: BK-API-F-000360
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/file_parse.py
+        symbol: detect_content_type
+        lines: 82-130
+        claim_type: branch
+        claim: >-
+          detect_content_type identifies PDF and DOCX from magic bytes (%PDF- and PK zip containing wordprocessingml in
+          [Content_Types].xml), falls back to .md/.markdown, .csv, and .txt extensions, and treats valid UTF-8 (first
+          8,192 bytes) as text/plain.
+        quote: '    if data[:5] == b"%PDF-":'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2c2341fcda007624c77f167f322a5db4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2c2341fcda007624c77f167f322a5db4
+      - code: BK-API-F-000361
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/file_parse.py
+        symbol: detect_content_type
+        lines: 82-130
+        claim_type: error
+        claim: >-
+          detect_content_type raises UnsupportedFileTypeError for non-DOCX ZIP archives and unrecognized binary
+          payloads.
+        quote: '                raise UnsupportedFileTypeError('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2c2341fcda007624c77f167f322a5db4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2c2341fcda007624c77f167f322a5db4
+      - code: BK-API-F-000362
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/file_parse.py
+        symbol: EncryptedPDFError
+        lines: 45-46
+        claim_type: error
+        claim: EncryptedPDFError is a FileParseError raised when attempting to parse an encrypted PDF.
+        quote: 'class EncryptedPDFError(FileParseError):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b5a74c5f2f609ca7c86ede6e0ee931d2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b5a74c5f2f609ca7c86ede6e0ee931d2
+      - code: BK-API-F-000363
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/file_parse.py
+        symbol: FileParseError
+        lines: 37-38
+        claim_type: error
+        claim: FileParseError is the base user-safe exception raised for file parsing failures.
+        quote: 'class FileParseError(Exception):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d7d672f4726f223c9631157bd7d05d14
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d7d672f4726f223c9631157bd7d05d14
+      - code: BK-API-F-000364
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/file_parse.py
+        symbol: FileTooLargeError
+        lines: 53-54
+        claim_type: error
+        claim: FileTooLargeError is a FileParseError raised when a file exceeds the maximum allowed size.
+        quote: 'class FileTooLargeError(FileParseError):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-688514c9794ccdb6327973c6efd5d74d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-688514c9794ccdb6327973c6efd5d74d
+      - code: BK-API-F-000367
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/file_parse.py
+        symbol: parse_file
+        lines: 340-360
+        claim_type: limit
+        claim: >-
+          parse_file rejects files exceeding MAX_FILE_SIZE_BYTES with FileTooLargeError and enforces ALLOWED_TYPES after
+          content-type detection.
+        quote: '    if len(data) > MAX_FILE_SIZE_BYTES:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5e06922f00e783c30ba1c5f70bfc9f20
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5e06922f00e783c30ba1c5f70bfc9f20
+      - code: BK-API-F-000368
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/file_parse.py
+        symbol: ParsedFile
+        lines: 69-74
+        claim_type: schema
+        claim: >-
+          ParsedFile is a frozen dataclass with fields title (str), content (str), content_type (str), and metadata
+          (dict, defaulting to an empty dict).
+        quote: '    metadata: dict = field(default_factory=dict)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e76c2438eb1c3d5452aa682dafdcf619
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e76c2438eb1c3d5452aa682dafdcf619
+      - code: BK-API-F-000369
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/file_parse.py
+        symbol: sanitize_filename
+        lines: 161-166
+        claim_type: guard
+        claim: >-
+          sanitize_filename strips directory paths and null bytes, truncates filenames to 255 characters, and defaults
+          empty names to "unnamed".
+        quote: '    return name[:255] if name else "unnamed"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3825090b85d5668e75faed1cd294da87
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3825090b85d5668e75faed1cd294da87
+      - code: BK-API-F-000370
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/file_parse.py
+        symbol: UnsupportedFileTypeError
+        lines: 41-42
+        claim_type: error
+        claim: UnsupportedFileTypeError is a FileParseError raised when a file type is not supported.
+        quote: 'class UnsupportedFileTypeError(FileParseError):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-928fba83db090411ae1afbed0af637a1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-928fba83db090411ae1afbed0af637a1
+      - code: BK-API-F-000371
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/file_parse.py
+        symbol: ZipBombError
+        lines: 49-50
+        claim_type: error
+        claim: ZipBombError is a FileParseError raised when a zip bomb is detected during parsing.
+        quote: 'class ZipBombError(FileParseError):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1900c0678a2229d0def6e9702bfb657f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1900c0678a2229d0def6e9702bfb657f
+      - code: BK-API-F-000500
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: check_text_source_quota
+        lines: 482-493
+        claim_type: limit
+        claim: check_text_source_quota raises TextTooLargeError if the UTF-8 encoded text exceeds MAX_TEXT_SIZE_BYTES.
+        quote: '    if len(text.encode("utf-8")) > MAX_TEXT_SIZE_BYTES:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-53767c75cfb5b4921e4ad6cbf7368b97
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-53767c75cfb5b4921e4ad6cbf7368b97
+  - key: sec-url-and-crawl-sources
+    title: URL Fetching and Website Crawling
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-ai-data-processing
+      - sec-project-permissions-scopes
+    prereq_codes:
+      - BK-UI-P-05
+      - BK-API-P-05
+    summary: >-
+      Fetches single web pages or crawls multi-page sites using sitemap or same-origin discovery with SSRF validation,
+      glob filters, depth and page caps, and per-host concurrency bounds.
+    procedures:
+      - code: BK-UI-PR-05
+        id: ui-add-and-inspect-url-source
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Add a single-page or multi-page URL knowledge source in the PostHog web app, configure its crawl and refresh
+          settings, and inspect indexed pages.
+        entry: CreateKnowledgeSourceModal (URL tab) and KnowledgeSourceScene
+        steps:
+          - text: >-
+              Open the URL tab in CreateKnowledgeSourceModal, enter Name and URL (for example
+              'https://docs.example.com'), and choose a Crawl mode: 'Single page' ('single'), 'Sitemap.xml' ('sitemap'),
+              or 'Same-origin crawl' ('same_origin').
+            facts:
+              - BK-UI-F-000056
+              - BK-UI-F-000262
+              - BK-UI-F-000052
+              - BK-UI-F-000053
+          - text: >-
+              For 'sitemap' or 'same_origin' crawl modes, configure 'Skip paths' (exclude_globs as newline- or
+              comma-separated fnmatch patterns) and 'Max pages' (max_pages, from 1 to MAX_PAGES_PER_SOURCE); for
+              'same_origin', also set 'Max depth' (max_depth, 0 to 5) and review the derived scope preview.
+            facts:
+              - BK-UI-F-000049
+              - BK-UI-F-000050
+              - BK-UI-F-000051
+          - text: >-
+              Select an 'Auto-refresh' (refresh_interval) option, submit the source, and monitor 'Pages', 'Last refresh'
+              (or 'Never' / 'refresh failed' if last_refresh_status === 'error'), and 'Next refresh' in
+              KnowledgeSourceDetails.
+            facts:
+              - BK-UI-F-000056
+              - BK-UI-F-000255
+          - text: >-
+              Open KnowledgeSourceScene to inspect the 'Indexed pages' table (20 rows per page with URL, Title, and
+              Content check columns), or trigger a re-fetch for a 'single' URL via the row refresh button.
+            facts:
+              - BK-UI-F-000274
+              - BK-UI-F-000053
+        facts:
+          - BK-UI-F-000056
+          - BK-UI-F-000262
+          - BK-UI-F-000052
+          - BK-UI-F-000053
+          - BK-UI-F-000049
+          - BK-UI-F-000050
+          - BK-UI-F-000051
+          - BK-UI-F-000255
+          - BK-UI-F-000274
+      - code: BK-API-PR-08
+        id: api-create-url-or-crawl-source
+        surface: api
+        surface_code: API
+        goal: >-
+          Create a single-page or multi-page URL knowledge source via KnowledgeSourceViewSet.create with SSRF validation
+          and crawl bounds.
+        entry: POST KnowledgeSourceViewSet.create (source_type='url')
+        steps:
+          - text: >-
+              Send a POST request to KnowledgeSourceViewSet.create with source_type='url', a non-blank name (max 255
+              characters), and url (max 2048 characters); omit crawl_mode or set it to 'single' for a single page, or
+              set crawl_mode to 'sitemap' or 'same_origin' for a crawl source (refresh_interval defaults to
+              RefreshInterval.MANUAL and always_include defaults to false).
+            facts:
+              - BK-API-F-000224
+              - BK-API-F-000092
+              - BK-API-F-000111
+              - BK-API-F-000101
+              - BK-API-F-000207
+              - BK-API-F-000201
+          - text: >-
+              For 'sitemap' or 'same_origin' crawl sources, optionally pass include_globs, exclude_globs (each up to 32
+              patterns of at most 256 characters), max_pages, and max_depth; when include_globs is omitted under
+              'same_origin', it is derived from url, and exclude_globs is applied after include_globs.
+            facts:
+              - BK-API-F-000103
+              - BK-API-F-000100
+              - BK-API-F-000091
+              - BK-API-F-000323
+          - text: >-
+              Handle synchronous validation and claim errors: invalid or SSRF-blocked private/internal URLs return HTTP
+              400 ('Invalid URL.' or 'URL is not reachable.'), an already-processing source returns HTTP 409 Conflict,
+              and exceeding the project quota returns HTTP 403 PermissionDenied.
+            facts:
+              - BK-API-F-000093
+              - BK-API-F-000111
+              - BK-API-F-000508
+              - BK-API-F-000206
+          - text: >-
+              During background ingestion, URL discovery runs sitemap parsing (up to 3 sitemap index levels and 200
+              sitemap fetches) or same-origin BFS honoring robots.txt, deduplicates URLs, applies include/exclude globs,
+              and caps discovered pages at min(max_pages, MAX_URLS_PER_SOURCE) with a hard discovery cap of 50000 URLs.
+            facts:
+              - BK-API-F-000321
+              - BK-API-F-000324
+              - BK-API-F-000325
+              - BK-API-F-000286
+              - BK-API-F-000295
+              - BK-API-F-000320
+          - text: >-
+              Background fetching runs with bounded concurrency (defaulting per_host to PER_HOST_CONCURRENCY,
+              max_workers to max(per_host * 4, 8), and total duration to CRAWL_TOTAL_TIMEOUT_SECONDS) and extracts
+              main-content markdown via trafilatura with BeautifulSoup fallback.
+            facts:
+              - BK-API-F-000316
+              - BK-API-F-000319
+              - BK-API-F-000317
+              - BK-API-F-000406
+        facts:
+          - BK-API-F-000224
+          - BK-API-F-000092
+          - BK-API-F-000111
+          - BK-API-F-000101
+          - BK-API-F-000207
+          - BK-API-F-000201
+          - BK-API-F-000103
+          - BK-API-F-000100
+          - BK-API-F-000091
+          - BK-API-F-000323
+          - BK-API-F-000093
+          - BK-API-F-000508
+          - BK-API-F-000206
+          - BK-API-F-000321
+          - BK-API-F-000324
+          - BK-API-F-000325
+          - BK-API-F-000286
+          - BK-API-F-000295
+          - BK-API-F-000320
+          - BK-API-F-000316
+          - BK-API-F-000319
+          - BK-API-F-000317
+          - BK-API-F-000406
+      - code: BK-API-PR-09
+        id: api-update-url-source
+        surface: api
+        surface_code: API
+        goal: >-
+          Update an existing URL knowledge source's configuration or refresh schedule and handle re-crawl or error
+          states.
+        entry: PATCH KnowledgeSourceViewSet._update_url_source
+        steps:
+          - text: >-
+              Send an update payload to KnowledgeSourceViewSet._update_url_source with at least one field among name
+              (max 255), url (max 2048), crawl_mode ('single', 'sitemap', or 'same_origin'), refresh_interval,
+              always_include, include_globs, exclude_globs, max_pages, or max_depth (empty payloads fail with 'Provide
+              at least one field to update.').
+            facts:
+              - BK-API-F-000156
+              - BK-API-F-000158
+              - BK-API-F-000220
+          - text: >-
+              Expect a background re-crawl when changing url, crawl_mode, or crawl settings (include_globs is re-derived
+              from url if url changes under 'same_origin' without an explicit include_globs), whereas changing
+              refresh_interval alone (such as 'manual' to disable auto-refresh) does not trigger a re-crawl.
+            facts:
+              - BK-API-F-000157
+              - BK-API-F-000159
+              - BK-API-F-000220
+          - text: >-
+              Check error_message when status is not READY, and check last_refresh_error separately for refresh
+              failures, which leave a READY source online so existing chunks continue serving.
+            facts:
+              - BK-API-F-000664
+              - BK-API-F-000315
+        facts:
+          - BK-API-F-000156
+          - BK-API-F-000158
+          - BK-API-F-000220
+          - BK-API-F-000157
+          - BK-API-F-000159
+          - BK-API-F-000664
+          - BK-API-F-000315
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000093
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: _UrlValidationMixin.validate_url
+        lines: 77-85
+        claim_type: guard
+        claim: >-
+          URL inputs are normalized via `url_fetch.normalize_url` (raising `"Invalid URL."` on error) and checked with
+          `is_url_allowed` (raising `"URL is not reachable."` if disallowed).
+        quote: '            raise serializers.ValidationError("URL is not reachable.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b7c4b27c5830a258ebb34d649e13a753
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b7c4b27c5830a258ebb34d649e13a753
+      - code: BK-API-F-000103
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: CreateCrawlSourceSerializer.to_internal_value
+        lines: 482-494
+        claim_type: input
+        claim: >-
+          Creating a crawl source sets `source_type` to `url` and builds `crawl_config` from `include_globs`,
+          `exclude_globs`, `max_pages`, and `max_depth`, deriving `include_globs` from `url` when omitted under
+          `same_origin` mode.
+        quote: '        attrs["source_type"] = SourceType.URL.value'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-03008dd01cd5ab4160adf9995eb2536c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-03008dd01cd5ab4160adf9995eb2536c
+      - code: BK-API-F-000105
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: CreateFileSourceSerializer
+        lines: 670-695
+        claim_type: limit
+        claim: CreateFileSourceSerializer rejects files exceeding MAX_FILE_SIZE_BYTES with a validation error.
+        quote: raise serializers.ValidationError(f"File exceeds the {MAX_FILE_SIZE_BYTES // (1024 * 1024)} MB cap.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-68a6459c1a1f05f9831f9f85f9a6c5c1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-68a6459c1a1f05f9831f9f85f9a6c5c1
+      - code: BK-API-F-000111
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: CreateUrlSourceSerializer
+        lines: 391-422
+        claim_type: guard
+        claim: >-
+          CreateUrlSourceSerializer requires name (max 255) and url (max 2048) and rejects private or internal hosts via
+          SSRF validation with a 400 error.
+        quote: help_text="Public HTTP(S) URL to fetch. Private or internal hosts are rejected.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-68205495ea774d0704f87e9323d134c7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-68205495ea774d0704f87e9323d134c7
+      - code: BK-API-F-000145
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: SandboxRunSerializer
+        lines: 919-944
+        claim_type: fact
+        claim: >-
+          In SandboxRunSerializer, status is running while working, completed carries reply and sources, and failed or
+          cancelled carry error; reply and error are null otherwise.
+        quote: >-
+          help_text="running while the agent works. completed carries reply and sources. failed and cancelled carry
+          error.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-957103d5293a9c50cebb4b8ce4e98da4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-957103d5293a9c50cebb4b8ce4e98da4
+      - code: BK-API-F-000149
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: SandboxSourceSerializer
+        lines: 906-908
+        claim_type: schema
+        claim: SandboxSourceSerializer returns string fields ref (source reference) and excerpt (supporting excerpt).
+        quote: ref = serializers.CharField(help_text="Source reference the reply relies on.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-da7e0f48a025ebd9223740ebfd2dcaae
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-da7e0f48a025ebd9223740ebfd2dcaae
+      - code: BK-API-F-000157
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: UpdateUrlSourceSerializer
+        lines: 318-372
+        claim_type: fact
+        claim: >-
+          Changing url, crawl_mode, or crawl settings triggers a re-crawl, while changing refresh_interval alone does
+          not ('manual' disables auto-refresh).
+        quote: >-
+          help_text="How often to auto-refresh this source in the background. `manual` disables auto-refresh. Changing
+          it alone does not trigger a re-crawl.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f068a82559172e5a8a17723c525581b2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f068a82559172e5a8a17723c525581b2
+      - code: BK-API-F-000159
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: UpdateUrlSourceSerializer.to_internal_value
+        lines: 374-388
+        claim_type: input
+        claim: >-
+          Updating a URL source nests `include_globs`, `exclude_globs`, `max_pages`, and `max_depth` under
+          `crawl_config`, and re-derives `include_globs` from `url` when `url` changes under `same_origin` mode without
+          an explicit `include_globs`.
+        quote: '        crawl_config_keys = {"include_globs", "exclude_globs", "max_pages", "max_depth"}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d39849e9feefa5eca125fdafd8bf3a27
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d39849e9feefa5eca125fdafd8bf3a27
+      - code: BK-API-F-000206
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._create_url_source
+        lines: 235-254
+        claim_type: error
+        claim: >-
+          URL source creation raises HTTP 409 Conflict if another source is already being processed, `ValidationError`
+          (HTTP 400) if the URL is not reachable, and `PermissionDenied` (HTTP 403) if the project's knowledge source
+          quota is exceeded.
+        quote: raise _ConflictError("Another source is already being processed. Please wait and try again.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a734de3207b2ec2a916396b2982b4b0d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a734de3207b2ec2a916396b2982b4b0d
+      - code: BK-API-F-000321
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/discover.py
+        symbol: <module>
+        lines: 1-41
+        claim_type: branch
+        claim: >-
+          URL discovery supports `sitemap` (parsing sitemap.xml and sitemap indexes from the entry URL) and
+          `same_origin` (BFS on the same scheme/host/port honoring robots.txt).
+        quote: '- `sitemap`: parse sitemap.xml (+ sitemap indexes) anchored at the entry URL.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5e2cdd8048b6653bae2e53de8bc03366
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5e2cdd8048b6653bae2e53de8bc03366
+      - code: BK-API-F-000325
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/discover.py
+        symbol: discover
+        lines: 396-418
+        claim_type: limit
+        claim: >-
+          discover deduplicates URLs in order, applies include/exclude globs from config, and truncates results to
+          config.max_pages (at most min(max_pages, MAX_URLS_PER_SOURCE)).
+        quote: '    return DiscoverResult(urls=filtered[: config.max_pages], prefetched=prefetched)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a08f1d6819eb641cd1d31793ed7ffbb7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a08f1d6819eb641cd1d31793ed7ffbb7
+      - code: BK-API-F-000406
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/html_parse.py
+        symbol: parse_html
+        lines: 88-161
+        claim_type: branch
+        claim: >-
+          parse_html extracts main-content markdown via trafilatura (excluding comments, including tables, favoring
+          precision) and falls back to BeautifulSoup text extraction if trafilatura yields nothing.
+        quote: output_format="markdown",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3383d0f4b533ec89007f24a2781e1e3f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3383d0f4b533ec89007f24a2781e1e3f
+      - code: BK-API-F-000508
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: claim_url_source
+        lines: 1525-1563
+        claim_type: guard
+        claim: >-
+          Validates and normalizes `url` synchronously (producing a 400 on invalid or SSRF-blocked URLs) before creating
+          a `PROCESSING` `KnowledgeSource` row with `source_type=SourceType.URL`.
+        quote: '    normalized = _validate_url(url)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-32279059428b78aede7e932a8ed70efa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-32279059428b78aede7e932a8ed70efa
+      - code: BK-API-F-000634
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/constants.py
+        symbol: SearchMatch
+        lines: 13-20
+        claim_type: schema
+        claim: >-
+          SearchMatch defines query-output choices KEYWORD ('keyword'), SEMANTIC ('semantic'), BOTH ('both'), and
+          CONTEXT ('context').
+        quote: '    BOTH = "both", "Keyword and semantic"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7c99501476a84a525c8bc65939c558e7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7c99501476a84a525c8bc65939c558e7
+      - code: BK-API-F-000636
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/constants.py
+        symbol: SourceType
+        lines: 23-28
+        claim_type: schema
+        claim: SourceType defines choices TEXT ('text', 'Text'), URL ('url', 'URL'), and FILE ('file', 'File').
+        quote: '    TEXT = "text", "Text"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-64813d7c5ae8dd92e58bd18bfde1bfbb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-64813d7c5ae8dd92e58bd18bfde1bfbb
+      - code: BK-API-F-000664
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_source.py
+        symbol: KnowledgeSource
+        lines: 10-97
+        claim_type: branch
+        claim: >-
+          error_message holds the failure reason when status != READY, while last_refresh_error is tracked separately so
+          refresh failures do not knock a READY source offline and old chunks keep serving.
+        quote: source out of READY — old chunks keep serving.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1ddd2e49bfdf1c50db468dd6e92a9b97
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1ddd2e49bfdf1c50db468dd6e92a9b97
+      - code: BK-UI-F-000049
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/CrawlConfigFields/CrawlConfigFields.tsx
+        symbol: CrawlConfigFields
+        lines: 21-80
+        claim_type: limit
+        claim: >-
+          When crawlMode is 'same_origin', CrawlConfigFields additionally exposes 'Max depth' (max_depth) bounded
+          between 0 and 5 and displays the derived scope preview when url is non-empty.
+        quote: <LemonInput type="number" min={0} max={5} />
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f6f44c57c0bcfcb7319baaefe4a11a28
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f6f44c57c0bcfcb7319baaefe4a11a28
+      - code: BK-UI-F-000050
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/CrawlConfigFields/CrawlConfigFields.tsx
+        symbol: CrawlConfigFields
+        lines: 21-80
+        claim_type: limit
+        claim: >-
+          For non-'single' crawl modes, CrawlConfigFields exposes 'Skip paths' (exclude_globs, fnmatch patterns
+          separated by newline or comma) and 'Max pages' (max_pages) bounded between 1 and MAX_PAGES_PER_SOURCE.
+        quote: <LemonInput type="number" min={1} max={MAX_PAGES_PER_SOURCE} />
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f6f44c57c0bcfcb7319baaefe4a11a28
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f6f44c57c0bcfcb7319baaefe4a11a28
+      - code: BK-UI-F-000051
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/CrawlConfigFields/CrawlConfigFields.tsx
+        symbol: derivedScopeLabel
+        lines: 8-19
+        claim_type: branch
+        claim: >-
+          derivedScopeLabel formats crawl scope previews as 'the whole site' for root paths ('/'), '<hostname><path> and
+          pages under it' (stripping trailing slashes) for subpath URLs, and 'pages at this URL' when URL parsing fails.
+        quote: return `${parsed.hostname}${path} and pages under it`
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7b84d51332d6f32a9c223c0b6ba9a9ad
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7b84d51332d6f32a9c223c0b6ba9a9ad
+      - code: BK-UI-F-000052
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/CreateKnowledgeSourceModal/CrawlModeHelp.tsx
+        symbol: CrawlModeHelp
+        lines: 5-27
+        claim_type: branch
+        claim: >-
+          When urlSource.crawl_mode is 'sitemap', CrawlModeHelp informs users it reads sitemap.xml at the URL or
+          /sitemap.xml on the same site and indexes each listed page.
+        quote: if (urlSource.crawl_mode === 'sitemap') {
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5df585a5bb0c61a0a434a57c3c4c94c4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5df585a5bb0c61a0a434a57c3c4c94c4
+      - code: BK-UI-F-000053
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/CreateKnowledgeSourceModal/CrawlModeHelp.tsx
+        symbol: CrawlModeHelp
+        lines: 5-27
+        claim_type: branch
+        claim: >-
+          When urlSource.crawl_mode is 'single', CrawlModeHelp informs users the URL is fetched once to index its main
+          text and re-fetched via the row refresh button.
+        quote: if (urlSource.crawl_mode === 'single') {
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5df585a5bb0c61a0a434a57c3c4c94c4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5df585a5bb0c61a0a434a57c3c4c94c4
+      - code: BK-UI-F-000056
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/CreateKnowledgeSourceModal/CreateKnowledgeSourceModal.tsx
+        symbol: CreateKnowledgeSourceModal
+        lines: 18-175
+        claim_type: input
+        claim: >-
+          The URL tab offers crawl_mode options 'Single page' ('single'), 'Sitemap.xml' ('sitemap'), and 'Same-origin
+          crawl' ('same_origin'), plus an 'Auto-refresh' (refresh_interval) selector.
+        quote: '                                                label: ''Same-origin crawl'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-35a969b5d1e28e78e2557792b3161bfd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-35a969b5d1e28e78e2557792b3161bfd
+      - code: BK-UI-F-000255
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/KnowledgeSourceDetails.tsx
+        symbol: KnowledgeSourceDetails
+        lines: 51-194
+        claim_type: fact
+        claim: >-
+          URL sources display 'Pages', 'Last refresh' (showing 'Never' if unset, or the timestamp with a 'refresh
+          failed' danger tag when `last_refresh_status === 'error'`), and an optional 'Next refresh' timestamp.
+        quote: '{source.last_refresh_status === ''error'' ? ('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-43541f45b07fa1df8d5fbb5664dea8bb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-43541f45b07fa1df8d5fbb5664dea8bb
+      - code: BK-UI-F-000262
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/KnowledgeSourceForm.tsx
+        symbol: KnowledgeSourceForm
+        lines: 16-95
+        claim_type: input
+        claim: >-
+          URL sources expose editable fields for Name, URL (placeholder 'https://docs.example.com'), Crawl mode
+          (`single` = 'Single page', `sitemap` = 'Sitemap', `same_origin` = 'Crawl same origin'), crawl config fields,
+          Auto-refresh (`refresh_interval`), and AlwaysIncludeField.
+        quote: '{ value: ''same_origin'', label: ''Crawl same origin'' },'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-30811a3163ae7b987ecf88c29605a88d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-30811a3163ae7b987ecf88c29605a88d
+      - code: BK-UI-F-000274
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/KnowledgeSourceScene.tsx
+        symbol: KnowledgeSourceScene
+        lines: 45-233
+        claim_type: limit
+        claim: >-
+          For URL sources, displays an 'Indexed pages' table paginated at 20 rows per page with columns URL, Title, and
+          Content check, showing 'Pages show up here after indexing finishes.' while `source.status === 'processing'` or
+          'No pages indexed.' otherwise.
+        quote: 'pagination={{ pageSize: 20 }}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5e5354e9130066ad562226978c6a6801
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5e5354e9130066ad562226978c6a6801
+      - code: BK-API-F-000091
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: _GlobListField
+        lines: 57-65
+        claim_type: limit
+        claim: _GlobListField limits glob pattern lists to at most 32 entries of up to 256 characters each.
+        quote: '    child = serializers.CharField(max_length=256)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9a7b11cf3e777f2f7eb63caf29f7d45b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9a7b11cf3e777f2f7eb63caf29f7d45b
+      - code: BK-API-F-000092
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: _NameValidationMixin
+        lines: 68-73
+        claim_type: error
+        claim: >-
+          _NameValidationMixin strips whitespace from name and raises a ValidationError with "Name cannot be blank." if
+          the result is empty.
+        quote: '            raise serializers.ValidationError("Name cannot be blank.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-04b75a169ac6bcad475fee666d02186b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-04b75a169ac6bcad475fee666d02186b
+      - code: BK-API-F-000100
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: CreateCrawlSourceSerializer
+        lines: 425-480
+        claim_type: default
+        claim: >-
+          include_globs and exclude_globs default to empty lists; empty include_globs includes everything and
+          exclude_globs is applied after include_globs.
+        quote: help_text="URL path globs to include (fnmatch, e.g. `/docs/*`). Empty means include everything.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-986e81bde6b097d5c6a0bb0d0af48252
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-986e81bde6b097d5c6a0bb0d0af48252
+      - code: BK-API-F-000101
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: CreateCrawlSourceSerializer
+        lines: 425-480
+        claim_type: input
+        claim: >-
+          CreateCrawlSourceSerializer requires name (max 255), url (max 2048), and crawl_mode ('sitemap' or
+          'same_origin'), with refresh_interval defaulting to RefreshInterval.MANUAL and always_include defaulting to
+          false.
+        quote: choices=[CrawlMode.SITEMAP.value, CrawlMode.SAME_ORIGIN.value],
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-986e81bde6b097d5c6a0bb0d0af48252
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-986e81bde6b097d5c6a0bb0d0af48252
+      - code: BK-API-F-000143
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: SandboxQuestionSerializer
+        lines: 892-898
+        claim_type: input
+        claim: >-
+          SandboxQuestionSerializer requires a non-blank string field question (whitespace trimmed) with a maximum
+          length of 4000 characters.
+        quote: max_length=4_000,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-35b3106bb8c1185d9218c809b3eb5a41
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-35b3106bb8c1185d9218c809b3eb5a41
+      - code: BK-API-F-000147
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: SandboxRunStartedSerializer
+        lines: 901-903
+        claim_type: schema
+        claim: SandboxRunStartedSerializer returns UUID fields task_id (poll until the run finishes) and run_id.
+        quote: task_id = serializers.UUIDField(help_text="Sandbox task id. Poll this id until the run finishes.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-68788a5822638240bd98f1e1f643d727
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-68788a5822638240bd98f1e1f643d727
+      - code: BK-API-F-000148
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: SandboxSearchSerializer
+        lines: 911-916
+        claim_type: schema
+        claim: SandboxSearchSerializer returns tool (ChoiceField from SandboxToolName.choices) and input (string).
+        quote: choices=SandboxToolName.choices,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d7202590a128ef4143f413940541c1ba
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d7202590a128ef4143f413940541c1ba
+      - code: BK-API-F-000156
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: UpdateUrlSourceSerializer
+        lines: 318-372
+        claim_type: error
+        claim: >-
+          UpdateUrlSourceSerializer requires at least one field and raises validation error 'Provide at least one field
+          to update.' when empty.
+        quote: raise serializers.ValidationError("Provide at least one field to update.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f068a82559172e5a8a17723c525581b2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f068a82559172e5a8a17723c525581b2
+      - code: BK-API-F-000158
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: UpdateUrlSourceSerializer
+        lines: 318-372
+        claim_type: input
+        claim: >-
+          UpdateUrlSourceSerializer accepts optional name (max 255), url (max 2048), crawl_mode ('single', 'sitemap', or
+          'same_origin'), refresh_interval, always_include, include_globs, exclude_globs, max_pages (1 to
+          MAX_URLS_PER_SOURCE), and max_depth (0 to CRAWL_HARD_MAX_DEPTH).
+        quote: choices=[CrawlMode.SINGLE.value, CrawlMode.SITEMAP.value, CrawlMode.SAME_ORIGIN.value],
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f068a82559172e5a8a17723c525581b2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f068a82559172e5a8a17723c525581b2
+      - code: BK-API-F-000201
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._create_crawl_source
+        lines: 256-277
+        claim_type: input
+        claim: >-
+          Creating a crawl URL source validates `CreateCrawlSourceSerializer` (`name`, `url`, `crawl_mode`,
+          `crawl_config`, optional `refresh_interval`, `always_include` defaulting to `False`), claims the source, and
+          triggers background ingestion.
+        quote: crawl_config=serializer.validated_data["crawl_config"],
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f9afc9443e26f54e014f3c9560ac67e2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f9afc9443e26f54e014f3c9560ac67e2
+      - code: BK-API-F-000207
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._create_url_source
+        lines: 235-254
+        claim_type: input
+        claim: >-
+          Creating a single URL source validates `CreateUrlSourceSerializer` (`name`, `url`, optional
+          `refresh_interval`, `always_include` defaulting to `False`), claims the source, and triggers background
+          ingestion.
+        quote: refresh_interval=serializer.validated_data.get("refresh_interval"),
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a734de3207b2ec2a916396b2982b4b0d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a734de3207b2ec2a916396b2982b4b0d
+      - code: BK-API-F-000220
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._update_url_source
+        lines: 457-486
+        claim_type: branch
+        claim: >-
+          Updating a URL source accepts `name`, `url`, `crawl_mode`, `crawl_config`, `refresh_interval`, and
+          `always_include` via `UpdateUrlSourceSerializer`, triggers a background refresh if a refresh claim was
+          acquired, and returns HTTP 200.
+        quote: 'if updated is not None and updated.is_refresh_claimed:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2accb78a3d212e6a6e6a9de8e195d352
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2accb78a3d212e6a6e6a9de8e195d352
+      - code: BK-API-F-000224
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet.create
+        lines: 200-215
+        claim_type: default
+        claim: >-
+          POST create defaults `source_type` to `text` (`SourceType.TEXT.value`) and dispatches to file creation for
+          `file`, crawl creation for `url` when `crawl_mode` is set and not `single`, single URL creation for `url`, and
+          text creation otherwise.
+        quote: source_type = request.data.get("source_type", SourceType.TEXT.value)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fc33b8617bce184c4b94d3684e5555e7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fc33b8617bce184c4b94d3684e5555e7
+      - code: BK-API-F-000286
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: HARD_DISCOVER_CAP
+        lines: 50-50
+        claim_type: limit
+        claim: Hard URL discovery cap is 50000 URLs.
+        quote: HARD_DISCOVER_CAP = 50_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7312ab50371711e53b06a0201309bf1f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7312ab50371711e53b06a0201309bf1f
+      - code: BK-API-F-000295
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: MAX_SITEMAP_FETCHES
+        lines: 54-54
+        claim_type: limit
+        claim: Maximum sitemap fetches per discovery is 200.
+        quote: MAX_SITEMAP_FETCHES = 200
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8d1eaffb63e93ae018e0d3403ff00a25
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8d1eaffb63e93ae018e0d3403ff00a25
+      - code: BK-API-F-000315
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/crawl.py
+        symbol: CrawlOutcome
+        lines: 41-60
+        claim_type: schema
+        claim: >-
+          CrawlOutcome represents a single URL crawl result with fields url, final_url, status ("ok", "not_modified", or
+          "error"), title, text, etag, content_hash, and user-safe error.
+        quote: '- "not_modified": conditional GET returned 304. No body re-parsed.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1e17775c191549884cc0968894cb0b1f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1e17775c191549884cc0968894cb0b1f
+      - code: BK-API-F-000316
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/crawl.py
+        symbol: iter_fetch
+        lines: 165-247
+        claim_type: default
+        claim: >-
+          iter_fetch defaults per_host to PER_HOST_CONCURRENCY, max_workers to max(per_host * 4, 8), and max_in_flight
+          to workers * 2.
+        quote: '    workers = max_workers if max_workers is not None else max(per_host * 4, 8)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-668a8302487465006505c7c69d690ac9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-668a8302487465006505c7c69d690ac9
+      - code: BK-API-F-000317
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/crawl.py
+        symbol: iter_fetch
+        lines: 165-247
+        claim_type: error
+        claim: >-
+          Unexpected exceptions raised while fetching a URL in iter_fetch yield a CrawlOutcome with status="error" and
+          error=str(exc) instead of aborting the crawl.
+        quote: '                    outcome = CrawlOutcome(url=url, final_url=url, status="error", error=str(exc))'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-668a8302487465006505c7c69d690ac9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-668a8302487465006505c7c69d690ac9
+      - code: BK-API-F-000318
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/crawl.py
+        symbol: iter_fetch
+        lines: 165-247
+        claim_type: input
+        claim: >-
+          iter_fetch accepts prefetched FetchResult bodies keyed by normalized URL to skip network fetches and an
+          optional etag_for(url) callback for conditional GETs.
+        quote: '    (keyed by normalized URL); matching URLs skip the network entirely.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-668a8302487465006505c7c69d690ac9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-668a8302487465006505c7c69d690ac9
+      - code: BK-API-F-000319
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/crawl.py
+        symbol: iter_fetch
+        lines: 165-247
+        claim_type: limit
+        claim: >-
+          iter_fetch caps total crawl duration at CRAWL_TOTAL_TIMEOUT_SECONDS and yields timeout outcomes for any
+          remaining in-flight or queued URLs once the deadline expires.
+        quote: '    deadline = time.monotonic() + CRAWL_TOTAL_TIMEOUT_SECONDS'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-668a8302487465006505c7c69d690ac9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-668a8302487465006505c7c69d690ac9
+      - code: BK-API-F-000320
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/discover.py
+        symbol: _SITEMAP_INDEX_DEPTH
+        lines: 84-84
+        claim_type: limit
+        claim: Sitemap index traversal depth is limited to 3 levels.
+        quote: _SITEMAP_INDEX_DEPTH = 3
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6bd56039a8b25ee28384b5334c36dfc7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6bd56039a8b25ee28384b5334c36dfc7
+      - code: BK-API-F-000322
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/discover.py
+        symbol: <module>
+        lines: 1-41
+        claim_type: error
+        claim: The `github_repo` URL discovery strategy is reserved and raises `NotImplementedError`.
+        quote: '- `github_repo`: Reserved — raises NotImplementedError so we fail cleanly if'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5e2cdd8048b6653bae2e53de8bc03366
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5e2cdd8048b6653bae2e53de8bc03366
+      - code: BK-API-F-000323
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/discover.py
+        symbol: CrawlConfig
+        lines: 64-74
+        claim_type: schema
+        claim: >-
+          CrawlConfig is a frozen dataclass with fields include_globs (tuple[str, ...], default ()), exclude_globs
+          (tuple[str, ...], default ()), max_depth (int, default DEFAULT_CRAWL_MAX_DEPTH), and max_pages (int, default
+          DEFAULT_MAX_PAGES).
+        quote: '    include_globs: tuple[str, ...] = ()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b0398b83176d905938a094012115b1f6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b0398b83176d905938a094012115b1f6
+      - code: BK-API-F-000324
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/discover.py
+        symbol: discover
+        lines: 396-418
+        claim_type: branch
+        claim: >-
+          discover supports mode="sitemap" and mode="same_origin"; mode="github_repo" raises NotImplementedError and any
+          other mode raises DiscoverError.
+        quote: '        raise NotImplementedError("github_repo crawl mode is not yet supported")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a08f1d6819eb641cd1d31793ed7ffbb7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a08f1d6819eb641cd1d31793ed7ffbb7
+  - key: sec-source-lifecycle-refresh
+    title: Ingestion Lifecycle and Refreshes
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-text-and-file-sources
+      - sec-url-and-crawl-sources
+    summary: >-
+      Coordinates background ingestion and scheduled or manual refreshes via Temporal, enforces the single-processing
+      lock, recovers stale or failed runs, and hard-deletes tombstoned documents after 7 days.
+    procedures:
+      - code: BK-UI-PR-06
+        id: ui-monitor-and-refresh-sources
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Monitor source ingestion, indexing, and refresh status, and trigger updates or re-crawls for existing
+          knowledge sources in the PostHog web app.
+        entry: KnowledgeSourceForm and sources table (StatusTag and RefreshStatusCell)
+        steps:
+          - text: >-
+              Check source ingestion and indexing progress via StatusTag: non-ready sources display source.status
+              ('error' with variant 'danger', 'processing' with 'warning', and 'muted' otherwise), while ready sources
+              with embedding_status 'pending' render an 'indexing' tag noting keyword search works immediately while
+              semantic embeddings can take up to an hour.
+            facts:
+              - BK-UI-F-000062
+              - BK-UI-F-000063
+          - text: >-
+              Inspect URL source refresh history in RefreshStatusCell, which renders '—' when last_refresh_at is unset,
+              or displays last_refresh_at along with a 'refresh failed' danger tag and last_refresh_error tooltip when
+              last_refresh_status is 'error'.
+            facts:
+              - BK-UI-F-000304
+          - text: >-
+              Update URL source crawl configuration in KnowledgeSourceForm: edit the URL or crawl settings to trigger an
+              immediate re-crawl, noting that changing refresh_interval alone does not trigger an immediate re-crawl.
+            facts:
+              - BK-UI-F-000260
+          - text: >-
+              Manage text and file source updates in KnowledgeSourceForm: if loading text fails (sourceTextFailed), use
+              the 'Try again' action or save the Name (saving text rewrites chunks); for file sources showing
+              original_filename, delete the source and upload a new file to replace its content.
+            facts:
+              - BK-UI-F-000259
+              - BK-UI-F-000261
+        facts:
+          - BK-UI-F-000062
+          - BK-UI-F-000063
+          - BK-UI-F-000304
+          - BK-UI-F-000260
+          - BK-UI-F-000259
+          - BK-UI-F-000261
+      - code: BK-API-PR-10
+        id: api-schedule-and-trigger-refresh
+        surface: api
+        surface_code: API
+        goal: >-
+          Configure refresh intervals and trigger manual or scheduled refreshes for URL knowledge sources while
+          enforcing the single-processing lock.
+        entry: KnowledgeSourceViewSet._start_background_refresh and KnowledgeSourceSerializer
+        steps:
+          - text: >-
+              Set refresh_interval on a URL source (defaults to RefreshInterval.MANUAL and is ignored by text and file
+              sources) using supported cadences in REFRESH_INTERVAL_TIMEDELTAS: HOURLY (1 hour), SIX_HOURLY (6 hours),
+              DAILY (1 day), or WEEKLY (7 days).
+            facts:
+              - BK-API-F-000666
+              - BK-API-F-000630
+          - text: >-
+              Read next_refresh_at from KnowledgeSourceSerializer, which returns null for manual or unknown
+              refresh_interval values, the current ISO timestamp when on a refresh cadence with last_refresh_at unset,
+              or last_refresh_at plus the interval delta.
+            facts:
+              - BK-API-F-000133
+          - text: >-
+              Claim a URL source for refresh via claim_refresh_source, which rejects generated or non-URL sources with
+              InvalidUrlError, acquires the per-team advisory lock, enforces the team source quota and single-PROCESSING
+              invariant, and raises SourceBusyError if already PROCESSING under a different claim_id.
+            facts:
+              - BK-API-F-000504
+              - BK-API-F-000505
+              - BK-API-F-000506
+          - text: >-
+              Execute the refresh via _start_background_refresh, which starts Temporal workflow
+              business-knowledge-refresh-source on settings.VIDEO_EXPORT_TASK_QUEUE with workflow ID
+              business-knowledge-refresh-{source.id}-{source.processing_claim_id} and RefreshSourceInputs, falling back
+              to synchronous logic.execute_refresh_source (or logic.refresh_source) if starting the workflow fails.
+            facts:
+              - BK-API-F-000214
+              - BK-API-F-000215
+              - BK-API-F-000527
+              - BK-API-F-000585
+              - BK-API-F-000799
+        facts:
+          - BK-API-F-000666
+          - BK-API-F-000630
+          - BK-API-F-000133
+          - BK-API-F-000504
+          - BK-API-F-000505
+          - BK-API-F-000506
+          - BK-API-F-000214
+          - BK-API-F-000215
+          - BK-API-F-000527
+          - BK-API-F-000585
+          - BK-API-F-000799
+      - code: BK-API-PR-11
+        id: api-coordinate-ingestion-and-recovery
+        surface: api
+        surface_code: API
+        goal: >-
+          Coordinate background ingestion and hourly scheduled refreshes via Temporal, recover stale or failed runs, and
+          sweep tombstoned documents.
+        entry: >-
+          Temporal workflows (business-knowledge-ingest-source, business-knowledge-refresh-coordinator) and backend
+          logic functions
+        steps:
+          - text: >-
+              Run background ingestion via BusinessKnowledgeIngestSourceWorkflow (business-knowledge-ingest-source),
+              which parses JSON inputs[0] into IngestSourceInputs and executes ingest_knowledge_source_activity with
+              RetryPolicy(maximum_attempts=2) and crawl timeouts of 60 minutes start-to-close and 5 minutes heartbeat.
+            facts:
+              - BK-API-F-000795
+              - BK-API-F-000796
+              - BK-API-F-000787
+              - BK-API-F-000788
+              - BK-API-F-000789
+          - text: >-
+              Drive scheduled cross-team refreshes with the global hourly Temporal coordinator
+              (BusinessKnowledgeRefreshCoordinatorWorkflow or BusinessKnowledgeRefreshCoordinatorWorkflowV2 with
+              drain_index_queues=True and SKIP overlap policy), using list_due_refresh_sources to find non-PROCESSING
+              URL sources whose last_refresh_at is null or past due.
+            facts:
+              - BK-API-F-000794
+              - BK-API-F-000797
+              - BK-API-F-000798
+              - BK-API-F-000565
+              - BK-API-F-000566
+          - text: >-
+              Recover failed or stale PROCESSING sources: processing sources are treated as stale after 10 minutes
+              (_PROCESSING_STALENESS_MINUTES = 10), and release_failed_source (gated by matching processing_claim_id)
+              transitions failed runs to SourceStatus.READY if non-tombstoned documents exist or SourceStatus.ERROR
+              otherwise while recording last_refresh_status and last_refresh_error.
+            facts:
+              - BK-API-F-000490
+              - BK-API-F-000586
+              - BK-API-F-000587
+              - BK-API-F-000791
+          - text: >-
+              Hard-delete expired tombstoned KnowledgeDocument rows across teams by running sweep_tombstoned_documents,
+              which removes rows tombstoned longer than older_than (default 7 days) and returns the deleted row count.
+            facts:
+              - BK-API-F-000609
+        facts:
+          - BK-API-F-000795
+          - BK-API-F-000796
+          - BK-API-F-000787
+          - BK-API-F-000788
+          - BK-API-F-000789
+          - BK-API-F-000794
+          - BK-API-F-000797
+          - BK-API-F-000798
+          - BK-API-F-000565
+          - BK-API-F-000566
+          - BK-API-F-000490
+          - BK-API-F-000586
+          - BK-API-F-000587
+          - BK-API-F-000791
+          - BK-API-F-000609
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000504
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: claim_refresh_source
+        lines: 1712-1743
+        claim_type: error
+        claim: >-
+          Rejects refresh claims on generated (non-user-managed) sources and raises `InvalidUrlError("Only URL sources
+          can be refreshed.")` for non-URL sources.
+        quote: '            raise InvalidUrlError("Only URL sources can be refreshed.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ea7c1444d639b461a247d088d7f4b868
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ea7c1444d639b461a247d088d7f4b868
+      - code: BK-API-F-000666
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_source.py
+        symbol: KnowledgeSource
+        lines: 10-97
+        claim_type: default
+        claim: >-
+          refresh_interval defaults to RefreshInterval.MANUAL (never auto-refreshed) and only applies to URL sources
+          (ignored by text and file sources).
+        quote: >-
+          refresh_interval = models.CharField(max_length=16, choices=RefreshInterval.choices,
+          default=RefreshInterval.MANUAL)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1ddd2e49bfdf1c50db468dd6e92a9b97
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1ddd2e49bfdf1c50db468dd6e92a9b97
+      - code: BK-UI-F-000062
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/StatusTag/StatusTag.tsx
+        symbol: StatusTag
+        lines: 5-37
+        claim_type: branch
+        claim: >-
+          Sources not in 'ready' status render source.status as the tag label with variant 'danger' for 'error',
+          'warning' for 'processing', and 'muted' otherwise.
+        quote: '    const variant = source.status === ''error'' ? ''danger'' : source.status === ''processing'' ? ''warning'' : ''muted'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d7b7859f63302cfb6c0f64c5e4014c57
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d7b7859f63302cfb6c0f64c5e4014c57
+      - code: BK-UI-F-000063
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/StatusTag/StatusTag.tsx
+        symbol: StatusTag
+        lines: 5-37
+        claim_type: fact
+        claim: >-
+          Ready sources with embedding_status 'pending' render an 'indexing' tag explaining that keyword search works
+          immediately while background semantic embeddings can take up to an hour.
+        quote: '                <Tooltip title="Keyword search works already. Semantic search embeddings are generated in the background — this can take up to an hour.">'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d7b7859f63302cfb6c0f64c5e4014c57
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d7b7859f63302cfb6c0f64c5e4014c57
+      - code: BK-UI-F-000259
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/KnowledgeSourceForm.tsx
+        symbol: KnowledgeSourceForm
+        lines: 16-95
+        claim_type: error
+        claim: >-
+          If loading a text source's content fails (`sourceTextFailed`), an error banner with a 'Try again' action is
+          shown and the user can still save the Name; saving text rewrites chunks and agents won't see changes
+          mid-conversation until they refresh their prompt.
+        quote: Couldn't load this source's content. You can still save the name.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-30811a3163ae7b987ecf88c29605a88d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-30811a3163ae7b987ecf88c29605a88d
+      - code: BK-UI-F-000260
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/KnowledgeSourceForm.tsx
+        symbol: KnowledgeSourceForm
+        lines: 16-95
+        claim_type: fact
+        claim: >-
+          Changing `refresh_interval` alone does not trigger an immediate re-crawl, whereas changing the URL or crawl
+          settings triggers a re-crawl.
+        quote: <p className="text-xs text-muted">Changing the URL or crawl settings will trigger a re-crawl.</p>
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-30811a3163ae7b987ecf88c29605a88d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-30811a3163ae7b987ecf88c29605a88d
+      - code: BK-UI-F-000261
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/KnowledgeSourceForm.tsx
+        symbol: KnowledgeSourceForm
+        lines: 16-95
+        claim_type: fact
+        claim: >-
+          File sources display `original_filename` with a notice that replacing the content requires deleting the source
+          and uploading a new file.
+        quote: 'Uploaded file: {source.original_filename}. To replace the content, delete this source and upload a'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-30811a3163ae7b987ecf88c29605a88d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-30811a3163ae7b987ecf88c29605a88d
+      - code: BK-UI-F-000304
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/sources/RefreshStatusCell.tsx
+        symbol: RefreshStatusCell
+        lines: 7-29
+        claim_type: branch
+        claim: >-
+          Last refresh status is only shown for `url` sources (`—` when `last_refresh_at` is unset), displaying
+          `last_refresh_at`, a `refresh failed` danger tag with `last_refresh_error` tooltip when `last_refresh_status
+          === 'error'`, and `next <next_refresh_at>` when scheduled.
+        quote: '            {source.last_refresh_status === ''error'' ? ('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ded1c5597ba789b7b53ede7d863adeaa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ded1c5597ba789b7b53ede7d863adeaa
+      - code: BK-API-F-000133
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeSourceSerializer.get_next_refresh_at
+        lines: 180-189
+        claim_type: branch
+        claim: >-
+          `next_refresh_at` is `null` for `manual` (or unknown) `refresh_interval`, the current ISO timestamp when on a
+          refresh cadence with `last_refresh_at` unset, or `last_refresh_at + delta` otherwise.
+        quote: '            # `manual` (or unknown) interval — no auto-refresh scheduled.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-38255721c39561ff5357fe3687bccd8e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-38255721c39561ff5357fe3687bccd8e
+      - code: BK-API-F-000214
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._start_background_refresh
+        lines: 609-629
+        claim_type: branch
+        claim: >-
+          If starting the Temporal refresh workflow fails, refresh falls back to synchronous inline
+          `logic.execute_refresh_source` execution.
+        quote: logic.execute_refresh_source(source_id=source.id, team_id=self.team_id)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-46c0caeb056b8568c8bf180c9d4b59dd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-46c0caeb056b8568c8bf180c9d4b59dd
+      - code: BK-API-F-000215
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._start_background_refresh
+        lines: 609-629
+        claim_type: port
+        claim: >-
+          Background refresh starts Temporal workflow `business-knowledge-refresh-source` on
+          `settings.VIDEO_EXPORT_TASK_QUEUE` with workflow ID
+          `business-knowledge-refresh-{source.id}-{source.processing_claim_id}` and `RefreshSourceInputs`.
+        quote: '"business-knowledge-refresh-source",  # type: ignore[arg-type]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-46c0caeb056b8568c8bf180c9d4b59dd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-46c0caeb056b8568c8bf180c9d4b59dd
+      - code: BK-API-F-000490
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: _PROCESSING_STALENESS_MINUTES
+        lines: 1405-1405
+        claim_type: limit
+        claim: Processing knowledge sources are treated as stale after 10 minutes (_PROCESSING_STALENESS_MINUTES = 10).
+        quote: _PROCESSING_STALENESS_MINUTES = 10
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-acdb8df6807a9304aa152adab77f9ef2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-acdb8df6807a9304aa152adab77f9ef2
+      - code: BK-API-F-000505
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: claim_refresh_source
+        lines: 1712-1743
+        claim_type: error
+        claim: >-
+          Raises `SourceBusyError("This source is already refreshing.")` if the source is already `PROCESSING`, unless
+          `claim_id` matches the row's existing `processing_claim_id`.
+        quote: '            raise SourceBusyError("This source is already refreshing.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ea7c1444d639b461a247d088d7f4b868
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ea7c1444d639b461a247d088d7f4b868
+      - code: BK-API-F-000506
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: claim_refresh_source
+        lines: 1712-1743
+        claim_type: limit
+        claim: >-
+          Acquires the per-team advisory lock and enforces the team source quota and single-`PROCESSING` invariant
+          before marking a source `PROCESSING`.
+        quote: '        _check_source_quota_locked(team_id, reject_if_processing=True)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ea7c1444d639b461a247d088d7f4b868
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ea7c1444d639b461a247d088d7f4b868
+      - code: BK-API-F-000527
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: execute_refresh_source
+        lines: 1773-1793
+        claim_type: guard
+        claim: >-
+          Re-fetches and rebuilds a claimed user-managed `PROCESSING` source, returning `None` if missing or returning
+          the existing row unchanged if claimed by another run.
+        quote: '    if _is_claimed_by_another_run(source, claim_id):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-57ceaa11ac06d9b68f90c2bc421f31c1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-57ceaa11ac06d9b68f90c2bc421f31c1
+      - code: BK-API-F-000565
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: list_due_refresh_sources
+        lines: 3287-3318
+        claim_type: fact
+        claim: >-
+          Returns (team_id, source_id, host) tuples where host is the parsed source_url hostname or empty string if
+          unparseable.
+        quote: '        due.extend((team_id, source_id, urlsplit(url or "").hostname or "") for team_id, source_id, url in rows)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f4c16065a40a1dda895bacf915121f2c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f4c16065a40a1dda895bacf915121f2c
+      - code: BK-API-F-000566
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: list_due_refresh_sources
+        lines: 3287-3318
+        claim_type: schedule
+        claim: >-
+          Finds cross-team URL sources (SourceType.URL) with non-manual refresh_interval whose last_refresh_at is null
+          or <= now - delta, excluding sources with status=SourceStatus.PROCESSING, up to limit (default
+          DUE_SOURCES_SCAN_CAP).
+        quote: '            .exclude(status=SourceStatus.PROCESSING)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f4c16065a40a1dda895bacf915121f2c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f4c16065a40a1dda895bacf915121f2c
+      - code: BK-API-F-000585
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: refresh_source
+        lines: 1832-1842
+        claim_type: fact
+        claim: >-
+          Synchronously claims and executes a refresh for a URL source, returning `None` if the source does not exist
+          for `team_id`.
+        quote: '    return execute_refresh_source(source_id=source_id, team_id=team_id)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ab8b6863fcdf9bcec9501600cd1b8fd0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ab8b6863fcdf9bcec9501600cd1b8fd0
+      - code: BK-API-F-000586
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: release_failed_source
+        lines: 1796-1829
+        claim_type: guard
+        claim: >-
+          Releases a `PROCESSING` source only when its `processing_claim_id` matches `claim_id`, optionally deleting
+          partial crawl documents when `discard_documents` is true.
+        quote: '        if source.processing_claim_id != claim_id:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d686d6ffebc8c97315209dafac6f2c53
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d686d6ffebc8c97315209dafac6f2c53
+      - code: BK-API-F-000587
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: release_failed_source
+        lines: 1796-1829
+        claim_type: storage
+        claim: >-
+          Transitions a failed `PROCESSING` source to `SourceStatus.READY` if non-tombstoned documents exist or
+          `SourceStatus.ERROR` otherwise, recording `last_refresh_status=RefreshStatus.ERROR` and `last_refresh_error`.
+        quote: '        source.status = SourceStatus.READY if has_live_documents else SourceStatus.ERROR'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d686d6ffebc8c97315209dafac6f2c53
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d686d6ffebc8c97315209dafac6f2c53
+      - code: BK-API-F-000609
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: sweep_tombstoned_documents
+        lines: 3492-3504
+        claim_type: default
+        claim: >-
+          Cross-team sweep that hard-deletes KnowledgeDocument rows tombstoned longer than older_than (default 7 days)
+          and returns the deleted row count.
+        quote: 'def sweep_tombstoned_documents(*, older_than: datetime.timedelta = datetime.timedelta(days=7)) -> int:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e7270a9c435d98c21f2b1c04805b4187
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e7270a9c435d98c21f2b1c04805b4187
+      - code: BK-API-F-000630
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/constants.py
+        symbol: REFRESH_INTERVAL_TIMEDELTAS
+        lines: 90-95
+        claim_type: schema
+        claim: >-
+          Supported knowledge refresh intervals map to timedeltas: HOURLY (1 hour), SIX_HOURLY (6 hours), DAILY (1 day),
+          and WEEKLY (7 days).
+        quote: '    RefreshInterval.HOURLY: datetime.timedelta(hours=1),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-07054d426307bfdeba59b699619042b6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-07054d426307bfdeba59b699619042b6
+      - code: BK-API-F-000787
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: _CRAWL_ACTIVITY_TIMEOUT
+        lines: 435-435
+        claim_type: limit
+        claim: Crawl activities have a 60-minute start-to-close timeout (_CRAWL_ACTIVITY_TIMEOUT = timedelta(minutes=60)).
+        quote: _CRAWL_ACTIVITY_TIMEOUT = timedelta(minutes=60)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6d2688a8f6e839b28071a3e2eabeb966
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6d2688a8f6e839b28071a3e2eabeb966
+      - code: BK-API-F-000788
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: _CRAWL_HEARTBEAT_TIMEOUT
+        lines: 436-436
+        claim_type: limit
+        claim: Crawl activities have a 5-minute heartbeat timeout (_CRAWL_HEARTBEAT_TIMEOUT = timedelta(minutes=5)).
+        quote: _CRAWL_HEARTBEAT_TIMEOUT = timedelta(minutes=5)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a567e4bf10cfd54fcd3af97bc32ffcb8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a567e4bf10cfd54fcd3af97bc32ffcb8
+      - code: BK-API-F-000789
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: _CRAWL_TIMEOUT_PATCH
+        lines: 440-440
+        claim_type: fact
+        claim: Temporal workflow patch identifier _CRAWL_TIMEOUT_PATCH is "bk-crawl-activity-timeout-60m".
+        quote: _CRAWL_TIMEOUT_PATCH = "bk-crawl-activity-timeout-60m"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4bd42498b5bd78da49eb31e59751e448
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4bd42498b5bd78da49eb31e59751e448
+      - code: BK-API-F-000791
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: _RELEASE_FAILED_SOURCE_PATCH
+        lines: 454-454
+        claim_type: fact
+        claim: Temporal workflow patch identifier _RELEASE_FAILED_SOURCE_PATCH is "bk-release-failed-source".
+        quote: _RELEASE_FAILED_SOURCE_PATCH = "bk-release-failed-source"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5bbf58a14aeeae04b5dd5196faaf958c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5bbf58a14aeeae04b5dd5196faaf958c
+      - code: BK-API-F-000794
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: <module>
+        lines: 1-59
+        claim_type: schedule
+        claim: >-
+          A single global hourly Temporal schedule drives the background-refresh coordinator workflow with a SKIP
+          overlap policy and a per-team advisory lock allowing one PROCESSING source per team.
+        quote: One global hourly Temporal schedule drives this single coordinator workflow
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5e7872cc8bb907c41e4d136436182211
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5e7872cc8bb907c41e4d136436182211
+      - code: BK-API-F-000795
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: BusinessKnowledgeIngestSourceWorkflow
+        lines: 625-652
+        claim_type: port
+        claim: Temporal workflow business-knowledge-ingest-source parses JSON inputs[0] into IngestSourceInputs.
+        quote: '@workflow.defn(name="business-knowledge-ingest-source")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-510c8936f2837fb54aaf2e4aeda4a35a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-510c8936f2837fb54aaf2e4aeda4a35a
+      - code: BK-API-F-000796
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: BusinessKnowledgeIngestSourceWorkflow.run
+        lines: 627-647
+        claim_type: port
+        claim: >-
+          BusinessKnowledgeIngestSourceWorkflow.run executes ingest_knowledge_source_activity with
+          RetryPolicy(maximum_attempts=2) and releases the source with discard_documents=True on ActivityError before
+          re-raising.
+        quote: '                retry_policy=RetryPolicy(maximum_attempts=2),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-24e7d7039790fe317fb34d4121193172
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-24e7d7039790fe317fb34d4121193172
+      - code: BK-API-F-000797
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: BusinessKnowledgeRefreshCoordinatorWorkflow
+        lines: 895-903
+        claim_type: port
+        claim: >-
+          Temporal workflow business-knowledge-refresh-coordinator executes _run_refresh_coordinator with
+          drain_index_queues=False.
+        quote: '@workflow.defn(name="business-knowledge-refresh-coordinator")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9460663cb1d685e66c3a6075795e2bbf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9460663cb1d685e66c3a6075795e2bbf
+      - code: BK-API-F-000798
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: BusinessKnowledgeRefreshCoordinatorWorkflowV2
+        lines: 906-914
+        claim_type: port
+        claim: >-
+          Temporal workflow BusinessKnowledgeRefreshCoordinatorWorkflowV2 (REFRESH_COORDINATOR_WORKFLOW_V2) executes
+          _run_refresh_coordinator with drain_index_queues=True.
+        quote: '        return await _run_refresh_coordinator(drain_index_queues=True)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1e671c76d80efb8d59fbf2f79bf12d20
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1e671c76d80efb8d59fbf2f79bf12d20
+      - code: BK-API-F-000799
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: BusinessKnowledgeRefreshSourceWorkflow
+        lines: 655-684
+        claim_type: port
+        claim: >-
+          Temporal workflow business-knowledge-refresh-source handles one-shot ad-hoc manual refreshes ("Re-fetch") and
+          parses JSON inputs[0] into RefreshSourceInputs.
+        quote: '@workflow.defn(name="business-knowledge-refresh-source")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-58b6b76c1949d9bff984b6ede067785e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-58b6b76c1949d9bff984b6ede067785e
+  - key: sec-source-filtering-crud
+    title: Source Listing, Inspection, and Management
+    kind: api
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-project-permissions-scopes
+    summary: >-
+      Lists, searches, and filters knowledge sources by type, author, library, or unfiled state, inspects raw text and
+      live documents, and edits or deletes editable sources.
+    procedures:
+      - code: BK-UI-PR-07
+        id: ui-manage-library-sources
+        surface: ui
+        surface_code: UI
+        goal: Filter business knowledge sources by library scope and add or remove sources within a library.
+        entry: Business Knowledge UI route (?library=<library-id>)
+        steps:
+          - text: >-
+              Navigate to the Business Knowledge UI route with the ?library= URL search parameter to filter the view to
+              a specific library scope (or append #new to open the create modal).
+            facts:
+              - BK-UI-F-000287
+          - text: >-
+              Use the 'Add an existing source' single-select picker (data-attr='business-knowledge-library-add-source')
+              to search project sources and add one to the library; if no other sources match, it displays 'No other
+              sources match.'.
+            facts:
+              - BK-UI-F-000115
+          - text: >-
+              Inspect sources in the Sources table (columns Name, Type, Status, Chunks) and click the remove button
+              (data-attr='business-knowledge-library-remove-source') to remove a source from the library while keeping
+              it in your business knowledge.
+            facts:
+              - BK-UI-F-000117
+        facts:
+          - BK-UI-F-000287
+          - BK-UI-F-000115
+          - BK-UI-F-000117
+      - code: BK-API-PR-12
+        id: api-list-and-inspect-sources
+        surface: api
+        surface_code: API
+        goal: List, filter, retrieve, and inspect the raw text of knowledge sources via the REST API.
+        entry: GET /sources/
+        steps:
+          - text: >-
+              Send a GET request to the sources endpoint (registered on the DRF router at sources) with optional query
+              parameters search, source_type (text, url, file), added_by (human, learned), library_id (UUID), or unfiled
+              (bool); results are ordered by created_at descending then id ascending.
+            facts:
+              - BK-API-F-000176
+              - BK-API-F-000229
+              - BK-API-F-000567
+          - text: >-
+              Avoid combining library_id with unfiled ('1', 'true', or 'yes') or passing a non-UUID library_id, invalid
+              source_type, or invalid added_by, as each raises ValidationError (HTTP 400).
+            facts:
+              - BK-API-F-000209
+              - BK-API-F-000228
+          - text: >-
+              Send GET {pk} to retrieve a single source's KnowledgeSourceSerializer payload (including read-only
+              document_count, chunk_count, and embedding_status of disabled, pending, or completed); invalid UUIDs or
+              missing sources return HTTP 404.
+            facts:
+              - BK-API-F-000234
+              - BK-API-F-000126
+              - BK-API-F-000130
+          - text: >-
+              Send GET {pk}/text to inspect raw text ({"text": <string>}) for editable sources; generated sources that
+              must be read through document windows raise HTTP 403, and multi-document or invalid generated sources
+              raise HTTP 400.
+            facts:
+              - BK-API-F-000236
+              - BK-API-F-000235
+        facts:
+          - BK-API-F-000176
+          - BK-API-F-000229
+          - BK-API-F-000567
+          - BK-API-F-000209
+          - BK-API-F-000228
+          - BK-API-F-000234
+          - BK-API-F-000126
+          - BK-API-F-000130
+          - BK-API-F-000236
+          - BK-API-F-000235
+      - code: BK-API-PR-13
+        id: api-update-and-delete-sources
+        surface: api
+        surface_code: API
+        goal: >-
+          Update knowledge source fields or library memberships, trigger URL refreshes, and delete editable sources via
+          the REST API.
+        entry: PATCH /sources/{pk}/
+        steps:
+          - text: >-
+              Send PATCH {pk} with library_ids to replace the source's library memberships (validated before field
+              updates, with skip_missing=True) and receive HTTP 200 with KnowledgeSourceSerializer.
+            facts:
+              - BK-API-F-000230
+          - text: >-
+              When updating text or URL source fields via PATCH {pk}, handle HTTP 400 ValidationError (oversized text,
+              invalid generated document, unreachable/empty URL), HTTP 409 Conflict (refresh already in progress), and
+              HTTP 403 PermissionDenied (quota exceeded).
+            facts:
+              - BK-API-F-000218
+              - BK-API-F-000221
+          - text: >-
+              Send POST {pk}/refresh to start a background refresh for a URL source (returns HTTP 200); non-URL sources
+              raise HTTP 400, active refreshes raise HTTP 409, and read-only generated sources or quota limits raise
+              HTTP 403.
+            facts:
+              - BK-API-F-000233
+              - BK-API-F-000232
+          - text: >-
+              Send DELETE {pk} to delete an editable source and receive HTTP 204 No Content (HTTP 403 for read-only
+              generated sources, HTTP 404 if missing); additions, updates, and deletions are logged as activity entries.
+            facts:
+              - BK-API-F-000226
+              - BK-API-F-000520
+              - BK-API-F-000777
+        facts:
+          - BK-API-F-000230
+          - BK-API-F-000218
+          - BK-API-F-000221
+          - BK-API-F-000233
+          - BK-API-F-000232
+          - BK-API-F-000226
+          - BK-API-F-000520
+          - BK-API-F-000777
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000108
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: CreateTextSourceSerializer
+        lines: 242-272
+        claim_type: limit
+        claim: CreateTextSourceSerializer caps the raw text payload at 1 MB.
+        quote: '"Raw text to index. Capped at 1 MB; larger payloads should be split into multiple sources "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4c07cf9de0f24a5e2d110b05c06eee4a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4c07cf9de0f24a5e2d110b05c06eee4a
+      - code: BK-API-F-000130
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeSourceSerializer.get_embedding_status
+        lines: 219-239
+        claim_type: branch
+        claim: >-
+          `embedding_status` returns `disabled` when organization AI data processing is not approved, `pending` when
+          embeddings are pending, and `completed` otherwise.
+        quote: '            return EmbeddingStatus.DISABLED'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e2b7749b64cb1d79f71521a4b80172a2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e2b7749b64cb1d79f71521a4b80172a2
+      - code: BK-API-F-000200
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._create_crawl_source
+        lines: 256-277
+        claim_type: error
+        claim: >-
+          Crawl source creation raises HTTP 409 Conflict if another source is already being processed, `ValidationError`
+          (HTTP 400) if the URL is not reachable, and `PermissionDenied` (HTTP 403) if the project's knowledge source
+          quota is exceeded.
+        quote: 'raise exceptions.ValidationError({"url": "URL is not reachable."})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f9afc9443e26f54e014f3c9560ac67e2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f9afc9443e26f54e014f3c9560ac67e2
+      - code: BK-API-F-000204
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._create_text_source
+        lines: 217-233
+        claim_type: error
+        claim: >-
+          Text source creation raises `ValidationError` (HTTP 400) if `text` exceeds the maximum allowed size and
+          `PermissionDenied` (HTTP 403) if the project's knowledge source quota is exceeded.
+        quote: raise exceptions.PermissionDenied(detail="Knowledge source quota exceeded for this project.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d3458f82d998fc765401cd0a0ae368e0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d3458f82d998fc765401cd0a0ae368e0
+      - code: BK-API-F-000221
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._update_url_source
+        lines: 457-486
+        claim_type: error
+        claim: >-
+          Updating a URL source raises `ValidationError` (HTTP 400) if the URL is unreachable or fails to fetch/has
+          empty content, HTTP 409 Conflict if a refresh is already in progress, and `PermissionDenied` (HTTP 403) on
+          quota exceeded or read-only generated source.
+        quote: raise _ConflictError("A refresh is already in progress for this source.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2accb78a3d212e6a6e6a9de8e195d352
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2accb78a3d212e6a6e6a9de8e195d352
+      - code: BK-API-F-000226
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet.destroy
+        lines: 631-643
+        claim_type: error
+        claim: >-
+          DELETE `{pk}` deletes the source and returns HTTP 204 No Content, raising `PermissionDenied` (HTTP 403) for
+          read-only generated sources and HTTP 404 Not Found if `pk` is invalid or the source does not exist.
+        quote: raise exceptions.PermissionDenied(detail="Generated sources are read-only.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cf6cf6a9cd6401596379584326c621af
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cf6cf6a9cd6401596379584326c621af
+      - code: BK-API-F-000229
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet.list
+        lines: 136-198
+        claim_type: input
+        claim: >-
+          GET list accepts optional query parameters `search` (case-insensitive substring match on name and URL),
+          `source_type` (`text`, `url`, `file`), `added_by` (`human`, `learned`), `library_id` (UUID), and `unfiled`
+          (bool), returning paginated or full `KnowledgeSourceSerializer` results with citations attached.
+        quote: description="Case-insensitive substring match against the source name and URL.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4a0970b008eda89998478e1541014f22
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4a0970b008eda89998478e1541014f22
+      - code: BK-API-F-000777
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/signals.py
+        symbol: handle_knowledge_source_change
+        lines: 31-74
+        claim_type: port
+        claim: >-
+          Logs activity entries ('Knowledge source <name> added|deleted|updated') with field changes, trigger, and
+          KnowledgeSourceContext (team_id, source_type, name) on KnowledgeSource model activity signals.
+        quote: '@mutable_receiver(model_activity_signal, sender=KnowledgeSource)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b1d2fc82ba1d9e686f2a1f9aebe9f00f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b1d2fc82ba1d9e686f2a1f9aebe9f00f
+      - code: BK-MCP-F-000030
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-sources-text-create
+        lines: 228-247
+        claim_type: limit
+        claim: >-
+          Accepts a short descriptive name and raw text capped at 1 MB; chunks, embeds, and indexes the text and returns
+          the created source with its processing status.
+        quote: whole team. Never store secrets or personal data. Provide a short descriptive name and the raw text (capped
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-abceadff092e3543ce10a16575a25caf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-abceadff092e3543ce10a16575a25caf
+      - code: BK-UI-F-000070
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/emptyState/BusinessKnowledgePreview.tsx
+        symbol: SOURCES
+        lines: 19-47
+        claim_type: fact
+        claim: >-
+          The empty-state preview includes three example sources: 'Pricing page' ('URL · refreshes daily', 14 chunks),
+          'Refund policy' ('Text · manual', 6 chunks), and 'API docs' ('URL · refreshes daily', 42 chunks).
+        quote: '        kind: ''URL · refreshes daily'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5255fa0b57430ead139f6613980ce14c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5255fa0b57430ead139f6613980ce14c
+      - code: BK-UI-F-000115
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/library/LibrarySourcesSection.tsx
+        symbol: LibrarySourcesSection
+        lines: 13-98
+        claim_type: control
+        claim: >-
+          The 'Add an existing source' single-select picker (data-attr='business-knowledge-library-add-source', empty
+          state 'No other sources match.') searches project sources on input and adds the selected source to the
+          library; it is disabled while any source change is in progress.
+        quote: data-attr="business-knowledge-library-add-source"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2a6eec462d0f9384b8589bb4c3087cf2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2a6eec462d0f9384b8589bb4c3087cf2
+      - code: BK-UI-F-000117
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/library/LibrarySourcesSection.tsx
+        symbol: LibrarySourcesSection
+        lines: 13-98
+        claim_type: fact
+        claim: >-
+          The Sources table displays columns Name, Type, Status, Chunks, and a remove button
+          (data-attr='business-knowledge-library-remove-source', tooltip 'Remove from this library. The source stays in
+          your business knowledge.') paginated at 20 rows per page.
+        quote: 'pagination={{ pageSize: 20 }}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2a6eec462d0f9384b8589bb4c3087cf2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2a6eec462d0f9384b8589bb4c3087cf2
+      - code: BK-UI-F-000227
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/LearnedLibrariesSetting.tsx
+        symbol: LearnedLibrariesSetting
+        lines: 11-59
+        claim_type: fact
+        claim: >-
+          Displays the section heading "Libraries for learned sources" and helper text "New sources learned from support
+          tickets join every library you select. Sources already in a library stay there.".
+        quote: '                <h4 className="m-0 font-semibold">Libraries for learned sources</h4>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7dacc6ad595dfdb10cf95e73ad6d9e8d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7dacc6ad595dfdb10cf95e73ad6d9e8d
+      - code: BK-UI-F-000285
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/sources/businessKnowledgeLogic.ts
+        symbol: businessKnowledgeLogic
+        lines: 373-730
+        claim_type: limit
+        claim: >-
+          File uploads in fileSource require a non-empty name ('Give the source a short name'), a selected file ('Select
+          a file to upload'), and a file size of at most 50 MB ('File exceeds the 50 MB cap').
+        quote: '                    : file.size > 50 * 1024 * 1024'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-20babac54acaf82b10af4dbd2ff0bb74
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-20babac54acaf82b10af4dbd2ff0bb74
+      - code: BK-UI-F-000287
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/sources/businessKnowledgeLogic.ts
+        symbol: businessKnowledgeLogic
+        lines: 373-730
+        claim_type: port
+        claim: >-
+          The Business Knowledge UI route synchronizes libraryScope with the ?library= URL search parameter and opens
+          the create modal when #new is present in the URL hash (then removes #new).
+        quote: '            if (hashParams.new) {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-20babac54acaf82b10af4dbd2ff0bb74
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-20babac54acaf82b10af4dbd2ff0bb74
+      - code: BK-API-F-000107
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: CreateTextSourceSerializer
+        lines: 242-272
+        claim_type: input
+        claim: >-
+          CreateTextSourceSerializer requires name (max 255 characters) and text (whitespace preserved, not trimmed) and
+          sets source_type to SourceType.TEXT.
+        quote: help_text="Short human label for the source. Shown in the settings list and in agent citations.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4c07cf9de0f24a5e2d110b05c06eee4a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4c07cf9de0f24a5e2d110b05c06eee4a
+      - code: BK-API-F-000126
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeSourceSerializer
+        lines: 88-193
+        claim_type: schema
+        claim: KnowledgeSourceSerializer exposes read-only document_count (default 0) and chunk_count (default 0) integers.
+        quote: help_text="Number of documents belonging to this source.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5c1ff6e04479ebe1429e8a0f5972e011
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5c1ff6e04479ebe1429e8a0f5972e011
+      - code: BK-API-F-000176
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/urls.py
+        symbol: <module>
+        lines: 1-8
+        claim_type: port
+        claim: Registers `KnowledgeSourceViewSet` on the DRF router at `sources` (`basename="knowledge_source"`).
+        quote: router.register(r"sources", KnowledgeSourceViewSet, basename="knowledge_source")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e1eb004b3dd5bab32d85d98b95153549
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e1eb004b3dd5bab32d85d98b95153549
+      - code: BK-API-F-000177
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: _ConflictError
+        lines: 115-121
+        claim_type: error
+        claim: _ConflictError returns HTTP 409 Conflict with default detail "Resource is busy." and code "conflict".
+        quote: status_code = status.HTTP_409_CONFLICT
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2495c7c96f4bc43869edab6c4c514078
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2495c7c96f4bc43869edab6c4c514078
+      - code: BK-API-F-000180
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeDocumentViewSet._parse_int_param
+        lines: 876-887
+        claim_type: error
+        claim: >-
+          Raises ValidationError (`This query parameter is required.` when missing and required, or `Must be an
+          integer.` when non-integer) for integer query parameters.
+        quote: '            raise exceptions.ValidationError({name: "Must be an integer."})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bbef9a7cda4fcc71c3494357df78f306
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bbef9a7cda4fcc71c3494357df78f306
+      - code: BK-API-F-000199
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet
+        lines: 124-134
+        claim_type: limit
+        claim: >-
+          KnowledgeSourceViewSet accepts JSONParser, MultiPartParser, and FormParser, and applies BurstRateThrottle and
+          SustainedRateThrottle.
+        quote: parser_classes = [JSONParser, MultiPartParser, FormParser]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7e7faf328cb597c726a0c9c1ae08ffe2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7e7faf328cb597c726a0c9c1ae08ffe2
+      - code: BK-API-F-000202
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._create_file_source
+        lines: 313-334
+        claim_type: error
+        claim: >-
+          File source creation raises `ValidationError` (HTTP 400) when parsing the uploaded file fails and
+          `PermissionDenied` (HTTP 403) when the project's knowledge source quota is exceeded.
+        quote: 'raise exceptions.ValidationError({"file": str(exc) or "Unable to parse the uploaded file."})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cad38f39ec50c30ea2f64aa4961dd1ac
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cad38f39ec50c30ea2f64aa4961dd1ac
+      - code: BK-API-F-000209
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._library_list_filter
+        lines: 380-395
+        claim_type: error
+        claim: >-
+          Combining `library_id` and `unfiled` (where `unfiled` is `"1"`, `"true"`, or `"yes"`, case-insensitive) or
+          passing a non-UUID `library_id` raises `ValidationError` (HTTP 400).
+        quote: 'raise exceptions.ValidationError({"unfiled": "Do not combine library_id and unfiled."})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-065550b9b2eec0c752c79e20aeb725fd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-065550b9b2eec0c752c79e20aeb725fd
+      - code: BK-API-F-000211
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._respond_claimed
+        lines: 279-286
+        claim_type: fact
+        claim: >-
+          Claimed URL/crawl sources kick off background ingestion and return HTTP 201 immediately with the `PROCESSING`
+          `KnowledgeSourceSerializer` payload so clients can poll for completion.
+        quote: return Response(KnowledgeSourceSerializer(instance=fresh).data, status=status.HTTP_201_CREATED)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bd44422a85355d01f30e95a0e44b0e2c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bd44422a85355d01f30e95a0e44b0e2c
+      - code: BK-API-F-000212
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._start_background_ingest
+        lines: 288-311
+        claim_type: branch
+        claim: >-
+          If starting the Temporal ingestion workflow fails, ingestion falls back to synchronous inline
+          `logic.ingest_source` execution.
+        quote: logic.ingest_source(source_id=source.id, team_id=self.team_id)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8fdb3b4878ff4f06e98c26dd0ad27219
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8fdb3b4878ff4f06e98c26dd0ad27219
+      - code: BK-API-F-000213
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._start_background_ingest
+        lines: 288-311
+        claim_type: port
+        claim: >-
+          Background ingestion starts Temporal workflow `business-knowledge-ingest-source` on
+          `settings.VIDEO_EXPORT_TASK_QUEUE` with workflow ID `business-knowledge-ingest-{source.id}` and
+          `IngestSourceInputs`.
+        quote: '"business-knowledge-ingest-source",  # type: ignore[arg-type]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8fdb3b4878ff4f06e98c26dd0ad27219
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8fdb3b4878ff4f06e98c26dd0ad27219
+      - code: BK-API-F-000218
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._update_text_or_file_source
+        lines: 432-455
+        claim_type: error
+        claim: >-
+          Updating a text source raises `ValidationError` (HTTP 400) if `text` exceeds max size, if a generated source
+          has multiple documents, or if a generated knowledge document is invalid, and `PermissionDenied` (HTTP 403) on
+          quota exceeded or read-only generated source.
+        quote: raise exceptions.ValidationError("Couldn't save this learned source. Refresh the page and try again.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-29182e871604663f23ad38b394225ffa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-29182e871604663f23ad38b394225ffa
+      - code: BK-API-F-000228
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet.list
+        lines: 136-198
+        claim_type: error
+        claim: >-
+          Supplying an invalid `source_type` (not in `text, url, file`) or `added_by` (not in `human, learned`) raises
+          `ValidationError` (HTTP 400).
+        quote: 'raise exceptions.ValidationError({"source_type": "Must be one of: text, url, file."})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4a0970b008eda89998478e1541014f22
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4a0970b008eda89998478e1541014f22
+      - code: BK-API-F-000230
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet.partial_update
+        lines: 347-378
+        claim_type: fact
+        claim: >-
+          When `library_ids` is provided in `PATCH`, it is validated before any source field update runs, replaces the
+          source's libraries with `skip_missing=True`, and returns HTTP 200 with `KnowledgeSourceSerializer`.
+        quote: libraries.replace_source_libraries(self.team_id, source, library_ids, skip_missing=True)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cb41674d5aca001cf0c46b221bc433cb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cb41674d5aca001cf0c46b221bc433cb
+      - code: BK-API-F-000232
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet.refresh
+        lines: 586-607
+        claim_type: error
+        claim: >-
+          POST `{pk}/refresh` raises HTTP 409 Conflict if a refresh is already in progress, `ValidationError` (HTTP 400)
+          for non-URL sources, `PermissionDenied` (HTTP 403) on quota exceeded or read-only generated sources, and HTTP
+          404 Not Found if missing.
+        quote: 'raise exceptions.ValidationError({"url": "Only URL sources can be refreshed."})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2ef512abac622bf2f182b6a4d78b36d0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2ef512abac622bf2f182b6a4d78b36d0
+      - code: BK-API-F-000233
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet.refresh
+        lines: 586-607
+        claim_type: port
+        claim: >-
+          POST `{pk}/refresh` claims a refresh for a URL source, starts background refresh, and returns HTTP 200 with
+          `KnowledgeSourceSerializer`.
+        quote: '@action(detail=True, methods=["post"], url_path="refresh")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2ef512abac622bf2f182b6a4d78b36d0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2ef512abac622bf2f182b6a4d78b36d0
+      - code: BK-API-F-000234
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet.retrieve
+        lines: 336-345
+        claim_type: error
+        claim: >-
+          Retrieving a knowledge source returns HTTP 200 with `KnowledgeSourceSerializer` or raises HTTP 404 Not Found
+          if `pk` is not a valid UUID or the source does not exist for the team.
+        quote: raise exceptions.NotFound()
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2fe30f29717c004849d0c485d80565ba
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2fe30f29717c004849d0c485d80565ba
+      - code: BK-API-F-000235
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet.text
+        lines: 567-584
+        claim_type: error
+        claim: >-
+          GET `{pk}/text` raises `PermissionDenied` (HTTP 403) for generated sources that must be read through document
+          windows, and `ValidationError` (HTTP 400) for multi-document or invalid generated sources.
+        quote: raise exceptions.PermissionDenied(detail="Generated sources must be read through document windows.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-da7c003cebe9a88e1d5691a0fa8e4632
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-da7c003cebe9a88e1d5691a0fa8e4632
+      - code: BK-API-F-000236
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet.text
+        lines: 567-584
+        claim_type: port
+        claim: >-
+          GET `{pk}/text` returns `{"text": <string>}` for the source, or HTTP 404 Not Found if `pk` is not a valid UUID
+          or the source does not exist.
+        quote: '@action(detail=True, methods=["get"], url_path="text")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-da7c003cebe9a88e1d5691a0fa8e4632
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-da7c003cebe9a88e1d5691a0fa8e4632
+      - code: BK-API-F-000440
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: delete_library
+        lines: 171-177
+        claim_type: fact
+        claim: >-
+          delete_library deletes the KnowledgeLibrary record and its membership links without deleting underlying
+          sources or repositories.
+        quote: library.delete()
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fde8fd26bdd76a9f153e298ae60b1583
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fde8fd26bdd76a9f153e298ae60b1583
+      - code: BK-API-F-000520
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: delete_source
+        lines: 1288-1297
+        claim_type: guard
+        claim: >-
+          Returns False if source_id does not exist for the team; otherwise enforces _ensure_editable_text_source,
+          deletes the KnowledgeSource, and returns True.
+        quote: _ensure_editable_text_source(source)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0278a9536b2052938ccb7cae9c105b7d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0278a9536b2052938ccb7cae9c105b7d
+      - code: BK-API-F-000567
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: list_for_team
+        lines: 657-684
+        claim_type: fact
+        claim: >-
+          Returns KnowledgeSource results annotated with list counts and ordered deterministically by created_at
+          descending then id ascending.
+        quote: return list(queryset.annotate(**_source_list_annotations()).order_by("-created_at", "id"))
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-21445c290323fcd659500e2628996591
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-21445c290323fcd659500e2628996591
+      - code: BK-API-F-000568
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: list_for_team
+        lines: 657-684
+        claim_type: input
+        claim: >-
+          Filters KnowledgeSource records within canonical team scope by optional library_id, unfiled=True (when
+          library_id is None), source_type, added_by ('human' -> is_generated=False, 'learned' -> is_generated=True),
+          and stripped search (case-insensitive substring match on name or source_url).
+        quote: queryset = queryset.filter(Q(name__icontains=term) | Q(source_url__icontains=term))
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-21445c290323fcd659500e2628996591
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-21445c290323fcd659500e2628996591
+      - code: BK-API-F-000668
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_source.py
+        symbol: KnowledgeSource
+        lines: 10-97
+        claim_type: schema
+        claim: >-
+          KnowledgeSource groups documents for a team with name (max 255 chars), source_type (SourceType.choices, max 16
+          chars), and status defaulting to SourceStatus.PENDING.
+        quote: status = models.CharField(max_length=16, choices=SourceStatus.choices, default=SourceStatus.PENDING)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1ddd2e49bfdf1c50db468dd6e92a9b97
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1ddd2e49bfdf1c50db468dd6e92a9b97

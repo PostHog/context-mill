@@ -1,0 +1,2899 @@
+key: ch-templates-email-editor
+title: Email Authoring & Template Library
+status: stable
+prereqs:
+  - ch-onboarding-channels
+intro: >-
+  Create responsive email content with the visual document editor or AI composer, organize reusable message and workflow
+  templates, and promote templates for transactional sending.
+sections:
+  - key: sec-email-document-editor
+    title: Visual email document editor, HTML & media library
+    kind: behavior
+    status: stable
+    prereqs: []
+    summary: >-
+      Authors emails using structured blocks, Outlook-compatible multi-column layouts, variable pickers, custom HTML and
+      plain-text preservation, undo/redo history, and the email media library.
+    procedures:
+      - code: WF-UI-PR-16
+        id: ui-author-email-document
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Author and style an email document using structured blocks, pasted HTML, and theme settings in the visual
+          editor.
+        entry: PostHog web app -> Workflows -> Email document editor
+        steps:
+          - text: >-
+              Open the visual email editor (which loads any saved EmailDocument or converts legacy Unlayer templates)
+              and insert blocks by clicking or dragging from the 2-column block palette or the 'Add to email' toolbar
+              for Text and Image blocks.
+            facts:
+              - WF-UI-F-000969
+              - WF-UI-F-000781
+              - WF-UI-F-000855
+          - text: >-
+              Use default block presets as needed—Button blocks start with text 'Button' and an empty href, Section
+              blocks default to background '#f5f5f5', and the unsubscribe block inserts centered 12px #666666 text
+              linking to '{{ unsubscribe_url }}'.
+            facts:
+              - WF-UI-F-000917
+              - WF-UI-F-000929
+          - text: >-
+              Select any block (Text, Heading, Bullet list, Numbered list, Quote, Divider, Image, Button, Columns,
+              Spacer, or Custom HTML) to configure its inspector fields, including Button Border color (shown when
+              borderWidth or borderSides is set), container settings for Columns and Sections, and Custom HTML code and
+              box fields (box fields are hidden when htmlSentAsWritten is active).
+            facts:
+              - WF-UI-F-000764
+              - WF-UI-F-000765
+              - WF-UI-F-000766
+              - WF-UI-F-000768
+              - WF-UI-F-000769
+              - WF-UI-F-000770
+          - text: >-
+              Paste external or Microsoft Word content directly into the editor; editor-originated HTML is preserved
+              verbatim, while external HTML unwraps tables/spans/href-less anchors, rebuilds Word lists into nested
+              ol/ul elements, strips unsafe elements (such as style, script, svg, iframe) and non-http(s) images, and
+              keeps only href on links and src/alt/width on images.
+            facts:
+              - WF-UI-F-000755
+              - WF-UI-F-000756
+              - WF-UI-F-000758
+              - WF-UI-F-000760
+              - WF-UI-F-000761
+              - WF-UI-F-000762
+          - text: >-
+              Adjust global styling in the collapsible Theme panel (Font selector, Font size, Line height %, Links
+              color, Heading 1-3 sizes, Button color, Button text color, Button radius) and Body section (alignment,
+              Text color, Background color, Width, Padding, Corner radius, Border).
+            facts:
+              - WF-UI-F-000861
+              - WF-UI-F-000862
+        facts:
+          - WF-UI-F-000969
+          - WF-UI-F-000781
+          - WF-UI-F-000855
+          - WF-UI-F-000917
+          - WF-UI-F-000929
+          - WF-UI-F-000764
+          - WF-UI-F-000765
+          - WF-UI-F-000766
+          - WF-UI-F-000768
+          - WF-UI-F-000769
+          - WF-UI-F-000770
+          - WF-UI-F-000755
+          - WF-UI-F-000756
+          - WF-UI-F-000758
+          - WF-UI-F-000760
+          - WF-UI-F-000761
+          - WF-UI-F-000762
+          - WF-UI-F-000861
+          - WF-UI-F-000862
+      - code: WF-UI-PR-17
+        id: ui-personalize-and-preview-email
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Personalize email content with Liquid variables and conditional visibility, preview across viewports, and
+          convert templates for transactional sending.
+        entry: PostHog web app -> Workflows -> Email document editor & Template Library
+        steps:
+          - text: >-
+              Insert Liquid variables using `{{ ... }}` tags in email content or UTM tag fields (which accept
+              expressions like `{{ person.properties.plan }}`); variables with a non-empty fallback, explicit `default:`
+              filter, or `unsubscribe_url` / `unsubscribe_url_one_click` avoid undefined-variable warnings.
+            facts:
+              - WF-UI-F-001008
+              - WF-UI-F-001009
+              - WF-UI-F-001016
+              - WF-UI-F-001019
+              - WF-UI-F-002888
+          - text: >-
+              Configure conditional block or container visibility in the inspector using the 'Only if' field (e.g.,
+              `person.properties.plan == 'paid'`) for simple `{% if ... %}...{% endif %}` conditions, or separate
+              'Before' and 'After' inputs for custom Liquid wrappers.
+            facts:
+              - WF-UI-F-000893
+              - WF-UI-F-000767
+          - text: >-
+              Switch between `desktop` (100%), `tablet` (600px), `phone` (375px), and `small` (320px) preview widths and
+              inspect Liquid rendering status (or sandboxed HTML/plain-text broadcast previews) before sending a test
+              email.
+            facts:
+              - WF-UI-F-000790
+              - WF-UI-F-000794
+              - WF-UI-F-000054
+          - text: >-
+              Click 'Make transactional' once changes are saved and both subject and body are present; transactional
+              templates fill `{{ variables.* }}` from API payloads rather than person properties and default
+              `distinct_id` to the recipient's email address when omitted.
+            facts:
+              - WF-UI-F-001662
+              - WF-UI-F-001808
+              - WF-UI-F-001812
+        facts:
+          - WF-UI-F-001008
+          - WF-UI-F-001009
+          - WF-UI-F-001016
+          - WF-UI-F-001019
+          - WF-UI-F-002888
+          - WF-UI-F-000893
+          - WF-UI-F-000767
+          - WF-UI-F-000790
+          - WF-UI-F-000794
+          - WF-UI-F-000054
+          - WF-UI-F-001662
+          - WF-UI-F-001808
+          - WF-UI-F-001812
+      - code: WF-API-PR-16
+        id: api-manage-and-send-email-template
+        surface: api
+        surface_code: API
+        goal: >-
+          Define email template content with Unlayer design JSON and send template-based or code-rendered emails via the
+          messaging API.
+        entry: Messaging templates & send API (`EmailTemplateSerializer` / `MessagingSendViewSet.email`)
+        steps:
+          - text: >-
+              Provide email template fields (`subject` required in published content with Liquid support, `preheader`
+              with Liquid support, `text`, `html`, and `design`) where `design` is an Unlayer JSON object containing
+              integer `schemaVersion`, `body` (with required `rows` array and optional `id`, `headers`, `footers`,
+              `values`), and optional `counters`.
+            facts:
+              - WF-API-F-000413
+              - WF-API-F-000499
+          - text: >-
+              Trigger an email send via `MessagingSendViewSet.email` using either `template_id` with `message_data` (to
+              populate `{{ variables.* }}` placeholders) or a code-rendered payload with `template_key`, `subject`, and
+              `html` or `text`.
+            facts:
+              - WF-API-F-000449
+          - text: >-
+              When using the Email workflow destination (`template-email`), configure the `email` input object, which
+              defaults `to.email` to `'{{ person.properties.email }}'`, `to.name` to `''`, `from` to `{}`, and
+              `replyTo`, `cc`, `bcc`, `subject`, `preheader`, `text`, and `html` to empty strings.
+            facts:
+              - WF-API-F-000033
+              - WF-API-F-000034
+        facts:
+          - WF-API-F-000413
+          - WF-API-F-000499
+          - WF-API-F-000449
+          - WF-API-F-000033
+          - WF-API-F-000034
+      - code: WF-MCP-PR-05
+        id: mcp-create-and-preview-email-template
+        surface: mcp
+        surface_code: MCP
+        goal: Create an email template with Liquid-personalized design JSON via MCP and preview or open it in PostHog.
+        entry: MCP tool `workflows-create-email-template`
+        steps:
+          - text: >-
+              Call `workflows-create-email-template` with `name` and `content.email` (`subject`, plain-text fallback,
+              and `design` JSON supporting Liquid personalization), omitting `content.email.html` and `draft_content`
+              which are excluded from the input schema.
+            facts:
+              - WF-MCP-F-000044
+          - text: >-
+              Inspect the returned template in `EmailTemplateView`, which renders `content.email.html` in a sandboxed
+              iframe (`sandbox="allow-same-origin"` without `allow-scripts`), falls back to preformatted
+              `content.email.text` or `'No preview available'`, and provides an 'Open in editor' link when
+              `template._posthogUrl` is present.
+            facts:
+              - WF-MCP-F-000022
+              - WF-MCP-F-000020
+        facts:
+          - WF-MCP-F-000044
+          - WF-MCP-F-000022
+          - WF-MCP-F-000020
+    unsupported_surfaces: []
+    refs:
+      - code: WF-API-F-000034
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/email/email.template.ts
+        symbol: template.inputs_schema
+        lines: 21-46
+        claim_type: default
+        claim: >-
+          The Email destination's 'email' input defaults to to.email '{{ person.properties.email }}', to.name '', from
+          {}, and empty strings for replyTo, cc, bcc, subject, preheader, text, and html.
+        quote: 'email: ''{{ person.properties.email }}'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-42dad914e1dd78c8095e4a840bb0c201
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-42dad914e1dd78c8095e4a840bb0c201
+      - code: WF-API-F-000096
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_replay_vision/posthog-replay-vision.template.ts
+        symbol: template.code
+        lines: 16-47
+        claim_type: limit
+        claim: >-
+          Replay Vision destination parks the step with max_wait '8h' and returns { request_id, await }, including
+          wait.result ({ state, output, warnings }) immediately if scan.status != 'running'.
+        quote: 'let wait := { ''max_wait'': ''8h'', ''label'': ''Replay Vision scan'' }'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-70ced88387f890449a5f9992d37c1231
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-70ced88387f890449a5f9992d37c1231
+      - code: WF-API-F-000413
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: EmailTemplateSerializer
+        lines: 254-288
+        claim_type: schema
+        claim: >-
+          EmailTemplateSerializer exposes optional fields subject (required in published content, supports Liquid),
+          text, preheader (supports Liquid), html, and design (UnlayerDesignField).
+        quote: '        help_text="Email subject line. Supports Liquid templating. Required in `content` for email-type templates. "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-d01082c7541b9e4bacb3b24c6836c28b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-d01082c7541b9e4bacb3b24c6836c28b
+      - code: WF-API-F-000449
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: MessagingSendViewSet.email
+        lines: 1925-1950
+        claim_type: branch
+        claim: >-
+          Supports template-based sends via template_id and message_data (filling {{ variables.* }} placeholders) or
+          code-rendered sends via template_key, subject, and html or text.
+        quote: '        if "template_key" in request.validated_data:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-64b4daed0216ce21918ace5d0bbb610a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-64b4daed0216ce21918ace5d0bbb610a
+      - code: WF-MCP-F-000020
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/apps/EmailTemplateView.tsx
+        symbol: EmailTemplateView
+        lines: 28-89
+        claim_type: branch
+        claim: >-
+          When template._posthogUrl is present, EmailTemplateView renders an 'Open in editor' link opening
+          template._posthogUrl in a new tab.
+        quote: '                {template._posthogUrl && ('
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1363a7003a1aba519dd55f1842922189
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1363a7003a1aba519dd55f1842922189
+      - code: WF-MCP-F-000043
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/apps/WorkflowView.tsx
+        symbol: WorkflowView
+        lines: 26-83
+        claim_type: fact
+        claim: >-
+          WorkflowView renders optional DescriptionList fields for Exit condition, Created, Updated, and Created by
+          (first_name, email, or 'Unknown'), plus the note 'View in PostHog for the full visual workflow editor'.
+        quote: '                        View in PostHog for the full visual workflow editor'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f00bf1337bf807aa5107a55d4c71f4e6
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f00bf1337bf807aa5107a55d4c71f4e6
+      - code: WF-MCP-F-000044
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/email_templates.yaml
+        symbol: workflows-create-email-template
+        lines: 20-45
+        claim_type: input
+        claim: >-
+          MCP tool 'workflows-create-email-template' accepts name and content.email (subject, plain-text fallback, and
+          design JSON supporting Liquid personalization) while excluding content.email.html and draft_content from input
+          parameters.
+        quote: '            - content.email.html'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ae60e55d9cddff238be373168d241127
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ae60e55d9cddff238be373168d241127
+      - code: WF-UI-F-000781
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/components/EmailBlockPalette.tsx
+        symbol: EmailBlockPalette
+        lines: 8-48
+        claim_type: control
+        claim: >-
+          EmailBlockPalette renders a 2-column grid of block options that users can either click to insert or drag into
+          the email.
+        quote: <div className="px-1 pb-1 text-xs text-secondary">Click to add, or drag into the email</div>
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-90107dda5f780cd22ffd6c306bb06921
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-90107dda5f780cd22ffd6c306bb06921
+      - code: WF-UI-F-000790
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/components/EmailDocumentPreview.tsx
+        symbol: EmailDocumentPreview
+        lines: 43-105
+        claim_type: branch
+        claim: >-
+          When Liquid preview is not rendered, the preview displays 'Variables and conditions show as written. Send a
+          test email to see them filled in.'; when rendered, it indicates whether a picked person's properties were
+          applied or conditions ran with no properties.
+        quote: '? ''Variables and conditions show as written. Send a test email to see them filled in.'''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-32c9c80f061bc56af1bcbb8e5afe6f3b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-32c9c80f061bc56af1bcbb8e5afe6f3b
+      - code: WF-UI-F-000794
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/components/EmailDocumentPreview.tsx
+        symbol: WIDTHS
+        lines: 12-12
+        claim_type: schema
+        claim: >-
+          EmailDocumentPreview defines four viewport width presets: `desktop` (`100%`), `tablet` (`600px`), `phone`
+          (`375px`), and `small` (`320px`).
+        quote: 'const WIDTHS = { desktop: ''100%'', tablet: ''600px'', phone: ''375px'', small: ''320px'' }'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c2244878efe2a748538015c3c96263ca
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c2244878efe2a748538015c3c96263ca
+      - code: WF-UI-F-000855
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/components/EmailInsertToolbar.tsx
+        symbol: EmailInsertToolbar
+        lines: 25-131
+        claim_type: control
+        claim: >-
+          EmailInsertToolbar renders a toolbar labeled "Add to email" with click-or-drag buttons for Text and Image
+          blocks.
+        quote: tooltip="Text, or drag into the email"
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8aa0749793b12a1a50d0d31e8cd84e8c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8aa0749793b12a1a50d0d31e8cd84e8c
+      - code: WF-UI-F-000861
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/components/EmailPageStyleFields.tsx
+        symbol: EmailPageStyleFields
+        lines: 17-229
+        claim_type: control
+        claim: >-
+          The collapsible Theme panel provides Font selector, Font size, Line height (%), Links color, Heading 1-3
+          sizes, Button color, Button text color, and Button radius controls.
+        quote: '                        header: ''Theme'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-aec5ce4269e022f4581ed3fe4de40b01
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-aec5ce4269e022f4581ed3fe4de40b01
+      - code: WF-UI-F-000862
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/components/EmailPageStyleFields.tsx
+        symbol: EmailPageStyleFields
+        lines: 17-229
+        claim_type: control
+        claim: >-
+          EmailPageStyleFields exposes Body section controls for alignment, Text color, Background color, Width,
+          Padding, Corner radius, and Border.
+        quote: '                attr="email-editor-body-width"'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-aec5ce4269e022f4581ed3fe4de40b01
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-aec5ce4269e022f4581ed3fe4de40b01
+      - code: WF-UI-F-000893
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/components/EmailVisibilityFields.tsx
+        symbol: EmailVisibilityFields
+        lines: 31-134
+        claim_type: branch
+        claim: >-
+          Shows a single 'Only if' input (placeholder "person.properties.plan == 'paid'") for simple {% if ... %}...{%
+          endif %} conditions, or separate 'Before' and 'After' inputs otherwise.
+        quote: placeholder="person.properties.plan == 'paid'"
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-619fc95b087a0de752f4d4495bb50c2e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-619fc95b087a0de752f4d4495bb50c2e
+      - code: WF-UI-F-000917
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/emailBlockCatalog.tsx
+        symbol: EMAIL_BLOCK_OPTIONS
+        lines: 33-158
+        claim_type: default
+        claim: >-
+          Inserting a Button block creates an emailButton with empty href and default text 'Button'; inserting a Section
+          block creates an emailSection with default backgroundColor '#f5f5f5'; inserting a Spacer block creates an
+          emailSpacer with default height 24.
+        quote: 'content: { type: ''emailButton'', attrs: { href: '''' }, content: [{ type: ''text'', text: ''Button'' }] },'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4034eed899205658735e5881dc8a7f80
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4034eed899205658735e5881dc8a7f80
+      - code: WF-UI-F-000929
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/emailCommands.ts
+        symbol: UNSUBSCRIBE_LINE
+        lines: 302-313
+        claim_type: default
+        claim: >-
+          The default unsubscribe block renders centered 12px #666666 text "Don't want to receive these emails?
+          Unsubscribe" with the Unsubscribe link pointing to '{{ unsubscribe_url }}'.
+        quote: '            marks: [{ type: ''link'', attrs: { href: ''{{ unsubscribe_url }}'' } }],'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c598ff5c089996a965b014e9116f88d4
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c598ff5c089996a965b014e9116f88d4
+      - code: WF-UI-F-000969
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/emailEditorAdapter.ts
+        symbol: createEmailEditorAdapter
+        lines: 52-130
+        claim_type: branch
+        claim: >-
+          loadDesign loads the saved EmailDocument when present and falls back to unlayerToEmailDocument for legacy
+          Unlayer templates before emitting 'design:loaded'.
+        quote: '            const doc = document?.doc ?? unlayerToEmailDocument(design, html ?? wrappedHtml, text).document?.doc'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-6fd5f215dcdb73208b478aa55c49f44f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-6fd5f215dcdb73208b478aa55c49f44f
+      - code: WF-UI-F-001008
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/emailVariables.ts
+        symbol: ALWAYS_KNOWN
+        lines: 38-38
+        claim_type: fact
+        claim: >-
+          `unsubscribe_url` and `unsubscribe_url_one_click` are always recognized as known email variables without
+          requiring a fallback.
+        quote: const ALWAYS_KNOWN = new Set(['unsubscribe_url', 'unsubscribe_url_one_click'])
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-726d49d2a18c37c35b353dce760df2e1
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-726d49d2a18c37c35b353dce760df2e1
+      - code: WF-UI-F-001009
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/emailVariables.ts
+        symbol: EMAIL_LIQUID_OUTPUT
+        lines: 1-1
+        claim_type: schema
+        claim: Email variable expressions are delimited by Liquid output tags matching `{{ ... }}`.
+        quote: export const EMAIL_LIQUID_OUTPUT = /\{\{([\s\S]*?)\}\}/
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-6f80a19257ed61488dc24e3f00056db2
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-6f80a19257ed61488dc24e3f00056db2
+      - code: WF-UI-F-001016
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/emailVariables.ts
+        symbol: undefinedVariableReason
+        lines: 42-69
+        claim_type: guard
+        claim: >-
+          Variables with a non-empty fallback, an explicit `default:` filter, or a path in `ALWAYS_KNOWN`
+          (`unsubscribe_url`, `unsubscribe_url_one_click`) never trigger an undefined-variable warning.
+        quote: '    if (fallback || ALWAYS_KNOWN.has(path) || expression.includes(''default:'')) {'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-fe93344910967e7413523b7ca47fb834
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-fe93344910967e7413523b7ca47fb834
+      - code: WF-UI-F-001019
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/emailVariables.ts
+        symbol: variablePath
+        lines: 18-23
+        claim_type: fact
+        claim: >-
+          Email variable paths strip any trailing Liquid filters after `|` and convert bracketed string keys (`['key']`
+          or `["key"]`) into dotted notation.
+        quote: '        .split(''|'')[0]'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-18d6e13df241af463860afc5bd2dcd0d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-18d6e13df241af463860afc5bd2dcd0d
+      - code: WF-UI-F-001662
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/MakeTransactionalPrompt.tsx
+        symbol: MakeTransactionalPrompt
+        lines: 8-57
+        claim_type: guard
+        claim: >-
+          The 'Make transactional' button is disabled with editDisabledReason if set, else 'Save your changes first'
+          when templateChanged is true, 'Add a subject first' when email.subject is missing, or 'Add a body first' when
+          neither email.html nor email.text is set.
+        quote: '? ''Save your changes first'''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-581b0f905130dc6ea28f23af8f4b817a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-581b0f905130dc6ea28f23af8f4b817a
+      - code: WF-UI-F-001792
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/templateAgentContext.ts
+        symbol: NEW_TEMPLATE_AGENT_HEADLINES
+        lines: 14-14
+        claim_type: fact
+        claim: The new email template AI composer displays the headline 'What email would you like to create today?'.
+        quote: 'export const NEW_TEMPLATE_AGENT_HEADLINES: string[] = [''What email would you like to create today?'']'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1470c4b47e55c7c359d1554e25538d51
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1470c4b47e55c7c359d1554e25538d51
+      - code: WF-UI-F-001808
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/TransactionalEmailApiExample.tsx
+        symbol: TransactionalEmailApiExample
+        lines: 25-152
+        claim_type: default
+        claim: >-
+          TransactionalEmailApiExample documents that omitting distinct_id defaults to recording the email send against
+          the recipient's email address.
+        quote: The distinct ID is the person the send is recorded against. Leave it out and the recipient's email
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4b33459fe791cfb877e218b4afce41d5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4b33459fe791cfb877e218b4afce41d5
+      - code: WF-UI-F-001812
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/TransactionalEmailApiExample.tsx
+        symbol: TransactionalEmailApiExample
+        lines: 25-152
+        claim_type: input
+        claim: >-
+          TransactionalEmailApiExample documents that template data fills {{ variables.* }} placeholders and that
+          templates cannot read person properties, falling back to sample keys first_name and reset_link when no
+          variables are provided.
+        quote: The template data fills the template's <code>{'{{ variables.* }}'}</code> placeholders. The template
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4b33459fe791cfb877e218b4afce41d5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4b33459fe791cfb877e218b4afce41d5
+      - code: WF-UI-F-002888
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/components/UtmTagFields.tsx
+        symbol: UtmTagFields
+        lines: 18-47
+        claim_type: fact
+        claim: >-
+          UtmTagFields states that empty fields fall back to the shown default and that fields accept template variables
+          such as {{ person.properties.plan }}.
+        quote: Leave a field empty to use the value shown. Fields accept variables like{' '}
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-f2e2063a7d207fce195968a573af84c7
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-f2e2063a7d207fce195968a573af84c7
+      - code: WF-API-F-000033
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/email/email.template.ts
+        symbol: template
+        lines: 3-47
+        claim_type: fact
+        claim: >-
+          The Email destination template has id 'template-email', type 'destination', status 'hidden', free: false,
+          category ['Custom'], and sends an email via sendEmail(inputs.email).
+        quote: 'id: ''template-email'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-b49c1495589cdbfe676587171530f3df
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-b49c1495589cdbfe676587171530f3df
+      - code: WF-API-F-000043
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_capture/posthog-capture.template.ts
+        symbol: template
+        lines: 3-47
+        claim_type: fact
+        claim: >-
+          The Capture a PostHog event template has id 'template-posthog-capture', free: true, status 'hidden', type
+          'destination', category ['Custom', 'Analytics'], and calls postHogCapture with event, distinct_id, and
+          properties.
+        quote: 'id: ''template-posthog-capture'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-20d4850d8518977cb0e0cc5aec550c02
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-20d4850d8518977cb0e0cc5aec550c02
+      - code: WF-API-F-000145
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_workflows/posthog-set-variable.template.ts
+        symbol: template
+        lines: 3-27
+        claim_type: input
+        claim: Requires string input variable_value (label 'Value') for the value assigned to the output variable.
+        quote: '            key: ''variable_value'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-a37d525e9becb04bea0efb39caeab46f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-a37d525e9becb04bea0efb39caeab46f
+      - code: WF-API-F-000146
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_workflows/posthog-set-variable.template.ts
+        symbol: template
+        lines: 3-27
+        claim_type: schema
+        claim: >-
+          Free destination template 'template-posthog-set-variable' ('Set workflow variable', status 'hidden') returns
+          inputs.variable_value to assign a workflow output variable.
+        quote: '    id: ''template-posthog-set-variable'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-a37d525e9becb04bea0efb39caeab46f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-a37d525e9becb04bea0efb39caeab46f
+      - code: WF-API-F-000499
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: UnlayerDesignField
+        lines: 168-202
+        claim_type: schema
+        claim: >-
+          UnlayerDesignField expects a JSON object requiring schemaVersion (integer) and body (object with required rows
+          array and optional id, headers, footers, values), plus optional counters.
+        quote: '        "required": ["body", "schemaVersion"],'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-48d1c2e994c64e97aae15f5b4e399f4d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-48d1c2e994c64e97aae15f5b4e399f4d
+      - code: WF-MCP-F-000022
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/apps/EmailTemplateView.tsx
+        symbol: EmailTemplateView
+        lines: 28-89
+        claim_type: guard
+        claim: >-
+          EmailTemplateView renders content.email.html inside a sandboxed iframe (sandbox="allow-same-origin", omitting
+          allow-scripts to neutralize scripts), falling back to preformatted content.email.text or 'No preview available
+          for this template.'.
+        quote: '                                sandbox="allow-same-origin"'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1363a7003a1aba519dd55f1842922189
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1363a7003a1aba519dd55f1842922189
+      - code: WF-UI-F-000054
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Broadcasts/BroadcastEmailPreview.tsx
+        symbol: BroadcastEmailPreview
+        lines: 27-155
+        claim_type: branch
+        claim: >-
+          BroadcastEmailPreview renders email.html in a sandboxed iframe (sandbox='', title='Email preview'), falls back
+          to plain-text previewText if only text is present, or shows 'No content yet' when neither exists.
+        quote: '                            sandbox=""'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-68a06fe665d4c4da334527bd72d7da94
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-68a06fe665d4c4da334527bd72d7da94
+      - code: WF-UI-F-000754
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/cleanPastedHtml.ts
+        symbol: BOLD_WEIGHT
+        lines: 3-3
+        claim_type: input
+        claim: Pasted inline font-weight values matching 'bold', 'bolder', or '600'-'900' are treated as bold formatting.
+        quote: const BOLD_WEIGHT = /^(bold|bolder|[6-9]00)$/i
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0adbece385c0d8d6b280c15f2ca3b041
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0adbece385c0d8d6b280c15f2ca3b041
+      - code: WF-UI-F-000755
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/cleanPastedHtml.ts
+        symbol: cleanPastedHtml
+        lines: 118-203
+        claim_type: branch
+        claim: >-
+          Preserves pasted HTML verbatim with droppedImages=0 when it contains data-pm-slice and a data-email-*
+          attribute from this editor.
+        quote: '        /data-email-(style|button|spacer|html|columns?|section|variable)\b/.test(html)'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-421143e48a00fc04d6452b57897c4094
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-421143e48a00fc04d6452b57897c4094
+      - code: WF-UI-F-000756
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/cleanPastedHtml.ts
+        symbol: cleanPastedHtml
+        lines: 118-203
+        claim_type: fact
+        claim: >-
+          Unwraps pasted table structures, span/font tags, and anchor tags without href, and removes top-level br tags
+          and blank p/div blocks.
+        quote: '    body.querySelectorAll(''table, thead, tbody, tfoot, tr, td, th, caption, colgroup'').forEach(unwrap)'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-421143e48a00fc04d6452b57897c4094
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-421143e48a00fc04d6452b57897c4094
+      - code: WF-UI-F-000757
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/cleanPastedHtml.ts
+        symbol: cleanPastedHtml
+        lines: 118-203
+        claim_type: fact
+        claim: Normalizes pasted .MsoTitle to h1, .MsoSubtitle to h2, and h4, h5, and h6 headings to h3.
+        quote: '    body.querySelectorAll<HTMLElement>(''h4, h5, h6'').forEach((element) => {'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-421143e48a00fc04d6452b57897c4094
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-421143e48a00fc04d6452b57897c4094
+      - code: WF-UI-F-000758
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/cleanPastedHtml.ts
+        symbol: cleanPastedHtml
+        lines: 118-203
+        claim_type: guard
+        claim: >-
+          Drops pasted img elements whose src does not use http: or https: and increments the returned droppedImages
+          count.
+        quote: '        if (!/^https?:/i.test(src)) {'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-421143e48a00fc04d6452b57897c4094
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-421143e48a00fc04d6452b57897c4094
+      - code: WF-UI-F-000759
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/cleanPastedHtml.ts
+        symbol: isBlankBlock
+        lines: 101-107
+        claim_type: guard
+        claim: >-
+          Treats P and DIV elements without an img child and with only whitespace or non-breaking spaces as blank blocks
+          to be removed on paste.
+        quote: '        [''P'', ''DIV''].includes(element.tagName) &&'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-13cf3dd99ab142f23eac0f23f624af03
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-13cf3dd99ab142f23eac0f23f624af03
+      - code: WF-UI-F-000760
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/cleanPastedHtml.ts
+        symbol: KEPT_ATTRIBUTES
+        lines: 2-2
+        claim_type: guard
+        claim: >-
+          Pasting HTML into the email editor preserves only href on <a> elements and src, alt, and width on <img>
+          elements.
+        quote: 'const KEPT_ATTRIBUTES: Record<string, string[]> = { A: [''href''], IMG: [''src'', ''alt'', ''width''] }'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-13a23a276967771da6af8fbbf64450be
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-13a23a276967771da6af8fbbf64450be
+      - code: WF-UI-F-000761
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/cleanPastedHtml.ts
+        symbol: rebuildWordLists
+        lines: 60-99
+        claim_type: fact
+        claim: >-
+          Reconstructs contiguous Microsoft Word mso-list paragraphs into nested ol or ul elements with li items based
+          on listId, level, and marker type.
+        quote: '            const list = paragraph.ownerDocument.createElement(item.ordered ? ''ol'' : ''ul'')'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-cf45f6ff18786e8cb99482326a7df13e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-cf45f6ff18786e8cb99482326a7df13e
+      - code: WF-UI-F-000762
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/cleanPastedHtml.ts
+        symbol: REMOVED_ELEMENTS
+        lines: 1-1
+        claim_type: guard
+        claim: >-
+          Pasting HTML into the email editor strips style, meta, link, script, title, head, xml, o:smarttagtype, svg,
+          noscript, iframe, and object elements.
+        quote: >-
+          const REMOVED_ELEMENTS = 'style, meta, link, script, title, head, xml, o\\:smarttagtype, svg, noscript,
+          iframe, object'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7612a2b44785297a344dd466e05638b6
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7612a2b44785297a344dd466e05638b6
+      - code: WF-UI-F-000763
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/cleanPastedHtml.ts
+        symbol: styleToTags
+        lines: 29-46
+        claim_type: fact
+        claim: >-
+          Converts inline fontWeight, fontStyle, and textDecoration/textDecorationLine styles on pasted SPAN and FONT
+          elements into strong, em, u, and s tags.
+        quote: '    if (element.tagName === ''SPAN'' || element.tagName === ''FONT'') {'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-809c3e0d163671a912731f9dfe5ce21b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-809c3e0d163671a912731f9dfe5ce21b
+      - code: WF-UI-F-000764
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/components/EmailBlockFields.tsx
+        symbol: BLOCK_LABELS
+        lines: 27-39
+        claim_type: fact
+        claim: >-
+          Maps email editor block types to user-facing inspector headings: Text, Heading, Bullet list, Numbered list,
+          Quote, Divider, Image, Button, Columns, Spacer, and Custom HTML.
+        quote: 'const BLOCK_LABELS: Record<string, string> = {'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-46a2ddbc6d568c84c3cdc3cb8b1673b4
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-46a2ddbc6d568c84c3cdc3cb8b1673b4
+      - code: WF-UI-F-000765
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/components/EmailBlockFields.tsx
+        symbol: EmailBlockFields
+        lines: 41-400
+        claim_type: branch
+        claim: >-
+          For emailButton blocks, the Border color field (placeholder '#111111') is only shown when borderWidth or
+          borderSides is set.
+        quote: '{style.borderWidth || style.borderSides ? ('
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-d590448319bb7dd96f4ff753360bd597
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-d590448319bb7dd96f4ff753360bd597
+      - code: WF-UI-F-000766
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/components/EmailBlockFields.tsx
+        symbol: EmailBlockFields
+        lines: 41-400
+        claim_type: branch
+        claim: >-
+          When an emailColumns or emailSection block is selected, EmailBlockFields omits own block fields at the top so
+          column and section settings appear below the inner block's settings.
+        quote: const ownFields = type !== 'emailColumns' && type !== 'emailSection'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-d590448319bb7dd96f4ff753360bd597
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-d590448319bb7dd96f4ff753360bd597
+      - code: WF-UI-F-000767
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/components/EmailBlockFields.tsx
+        symbol: EmailBlockFields
+        lines: 41-400
+        claim_type: branch
+        claim: >-
+          When ownFields is truthy, EmailBlockFields renders the block heading (BLOCK_LABELS[type] ?? type) and fields,
+          and renders EmailVisibilityFields unless sentAsWritten is true and node.attrs.emailVisibility is falsy.
+        quote: '            {ownFields && !(sentAsWritten && !node.attrs.emailVisibility) ? ('
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-d590448319bb7dd96f4ff753360bd597
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-d590448319bb7dd96f4ff753360bd597
+      - code: WF-UI-F-000768
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/components/EmailBlockFields.tsx
+        symbol: EmailBlockFields
+        lines: 41-400
+        claim_type: branch
+        claim: >-
+          For emailHtml blocks, EmailBlockFields renders EmailHtmlCodeField for node.attrs.html and renders
+          EmailBoxFields with showBorder=false and defaultPadding=NO_PADDING only when sentAsWritten is false.
+        quote: '                    <EmailHtmlCodeField'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-d590448319bb7dd96f4ff753360bd597
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-d590448319bb7dd96f4ff753360bd597
+      - code: WF-UI-F-000769
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/components/EmailBlockFields.tsx
+        symbol: EmailBlockFields
+        lines: 41-400
+        claim_type: branch
+        claim: For emailHtml blocks, box style fields (EmailBoxFields) are hidden when htmlSentAsWritten is active.
+        quote: '{sentAsWritten ? null : ('
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-d590448319bb7dd96f4ff753360bd597
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-d590448319bb7dd96f4ff753360bd597
+      - code: WF-UI-F-000770
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/EmailDocumentEditor/components/EmailBlockFields.tsx
+        symbol: EmailBlockFields
+        lines: 41-400
+        claim_type: branch
+        claim: >-
+          When columns or section context is present, EmailBlockFields renders EmailColumnsFields and EmailSectionFields
+          along with EmailVisibilityFields for those parent containers.
+        quote: '                    <EmailSectionFields editor={editor} pos={section.pos} />'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-d590448319bb7dd96f4ff753360bd597
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-d590448319bb7dd96f4ff753360bd597
+  - key: sec-message-template-library
+    title: Message template library, drafts & AI email generation
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-email-domain-setup
+    prereq_codes:
+      - WF-UI-P-07
+      - WF-API-P-07
+      - WF-MCP-P-04
+    summary: >-
+      Creates, tags, filters, and updates reusable email templates with Workflow Editor access controls, AI-assisted
+      email composition, and source-backed email drafts.
+    procedures:
+      - code: WF-UI-PR-18
+        id: ui-manage-email-templates
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Create, filter, update, and configure transactional settings for reusable email templates in the workflow
+          template library.
+        entry: /workflows/library/templates/new or /workflows/library/templates/:id
+        steps:
+          - text: >-
+              Filter existing templates using the "Search templates" input, "Created by" selector, and "Tags" selector
+              (defaulting to "Any tags"), or click "New template" (or navigate to /workflows/library/templates/new or
+              /workflows/library/templates/new?messageId=:messageId).
+            facts:
+              - WF-UI-F-001750
+              - WF-UI-F-001752
+              - WF-UI-F-003767
+          - text: >-
+              Start from the default template (named 'Untitled email' with Liquid templating and a single-column body
+              containing 'Hello from PostHog!' and a 'Learn more' button) or use AI-first email template creation, which
+              navigates to /workflows/library/templates/:id on completion.
+            facts:
+              - WF-UI-F-001658
+              - WF-UI-F-001660
+              - WF-UI-F-001781
+              - WF-UI-F-001722
+          - text: >-
+              Edit the template name and description in the template header when editing an existing template, and fix
+              any 'Liquid template error: <message>' validation errors if Liquid syntax is invalid.
+            facts:
+              - WF-UI-F-001677
+              - WF-UI-F-003077
+          - text: >-
+              Save the template ('Template created' for new templates, 'Published' when drafts are enabled, or 'Template
+              saved' otherwise); if another channel (AI agent, API, or another tab) saves while you have unsaved edits,
+              choose whether to sync the external edit or keep your local version.
+            facts:
+              - WF-UI-F-001696
+              - WF-UI-F-001697
+              - WF-UI-F-001717
+          - text: >-
+              For transactional templates, switch among the 'design', 'impact', 'metrics', 'sends', 'runs', 'versions',
+              and 'api' tabs; in the 'API' tab, convert the template to transactional if not yet converted, and toggle
+              'Protect sensitive data' (which reveals 'Track link clicks' when enabled).
+            facts:
+              - WF-UI-F-001723
+              - WF-UI-F-001665
+              - WF-UI-F-001678
+        facts:
+          - WF-UI-F-001750
+          - WF-UI-F-001752
+          - WF-UI-F-003767
+          - WF-UI-F-001658
+          - WF-UI-F-001660
+          - WF-UI-F-001781
+          - WF-UI-F-001722
+          - WF-UI-F-001677
+          - WF-UI-F-003077
+          - WF-UI-F-001696
+          - WF-UI-F-001697
+          - WF-UI-F-001717
+          - WF-UI-F-001723
+          - WF-UI-F-001665
+          - WF-UI-F-001678
+      - code: WF-API-PR-17
+        id: api-manage-message-templates
+        surface: api
+        surface_code: API
+        goal: >-
+          Create, update, and convert reusable message templates into transactional templates via the Messaging
+          Templates API.
+        entry: MessageTemplatesViewSet (template CRUD and POST make_transactional)
+        steps:
+          - text: >-
+              Create or update a template with a required name (max 400 characters) and optional description, tags (up
+              to 10 tags; omitting preserves existing tags while an empty list clears them), content, and type ('email'
+              default or 'push').
+            facts:
+              - WF-API-F-000427
+              - WF-API-F-000415
+          - text: >-
+              Set sensitive and click_tracking_enabled as needed; click_tracking_enabled defaults via null to off when
+              sensitive is true and on when sensitive is false, and changing sensitive resets click_tracking_enabled to
+              null unless sent in the same request.
+            facts:
+              - WF-API-F-000425
+          - text: >-
+              Convert an email or push template into a transactional template by calling POST make_transactional
+              (idempotent on repeat calls, validating expected_type against template.type).
+            facts:
+              - WF-API-F-000439
+              - WF-API-F-000415
+        facts:
+          - WF-API-F-000427
+          - WF-API-F-000415
+          - WF-API-F-000425
+          - WF-API-F-000439
+      - code: WF-API-PR-18
+        id: api-send-transactional-email
+        surface: api
+        surface_code: API
+        goal: Send or schedule transactional or code-rendered emails using the Messaging Send API.
+        entry: MessagingSendViewSet.email
+        steps:
+          - text: >-
+              Provide the recipient to address and optional distinct_id (max 400 characters), along with either
+              template_id (UUID of a transactional template, with optional message_data exposed in Liquid as variables)
+              or template_key (matching ^[a-zA-Z0-9_-]+$ with subject and html/text up to 5 MiB UTF-8 each; template_id
+              and template_key are mutually exclusive).
+            facts:
+              - WF-API-F-000494
+              - WF-API-F-000470
+              - WF-API-F-000471
+              - WF-API-F-000483
+              - WF-API-F-000480
+          - text: >-
+              Configure from_address (max 1024 characters), reply_to, tracking.engagement (mutually exclusive with
+              deprecated capture_engagement), sensitive, and for template_key sends optional category (max 64
+              characters), cc/bcc (up to 10 addresses each), and attachments (up to 10 files by SHA-256, all three
+              refused on template_id sends).
+            facts:
+              - WF-API-F-000406
+              - WF-API-F-000472
+              - WF-API-F-000475
+              - WF-API-F-000478
+              - WF-API-F-000479
+          - text: >-
+              Optionally set scheduled_at to schedule delivery up to 7 days ahead (past timestamps send immediately) and
+              pass an Idempotency-Key header (1–255 visible ASCII characters, valid for 24 hours on identical retries).
+            facts:
+              - WF-API-F-000417
+              - WF-API-F-000474
+          - text: >-
+              Handle transactional delivery behavior: sends bypass opt-outs and frequency caps, enforce a rate-limit
+              floor of 600 burst and 20,000 per hour, and return HTTP 503 (delivery_unavailable) if the email pipeline
+              is unavailable.
+            facts:
+              - WF-API-F-000450
+              - WF-API-F-000489
+              - WF-API-F-000497
+        facts:
+          - WF-API-F-000494
+          - WF-API-F-000470
+          - WF-API-F-000471
+          - WF-API-F-000483
+          - WF-API-F-000480
+          - WF-API-F-000406
+          - WF-API-F-000472
+          - WF-API-F-000475
+          - WF-API-F-000478
+          - WF-API-F-000479
+          - WF-API-F-000417
+          - WF-API-F-000474
+          - WF-API-F-000450
+          - WF-API-F-000489
+          - WF-API-F-000497
+      - code: WF-MCP-PR-06
+        id: mcp-manage-email-templates
+        surface: mcp
+        surface_code: MCP
+        goal: List, create, prepare, and update reusable email templates through PostHog MCP tools.
+        entry: workflows-list-email-templates / workflows-create-email-template / workflows-update-email-template
+        steps:
+          - text: >-
+              Invoke workflows-list-email-templates, workflows-get-email-template, workflows-create-email-template, or
+              workflows-make-email-template-transactional-prepare from the registered email template MCP tools to
+              inspect, create, or prepare templates.
+            facts:
+              - WF-MCP-F-000171
+          - text: >-
+              Update an existing template with workflows-update-email-template, omitting read-only fields (created_at,
+              updated_at, transactional_hog_flow_id, and _posthogUrl) since the tool refuses them and re-renders HTML
+              from the design on save.
+            facts:
+              - WF-MCP-F-000066
+              - WF-MCP-F-000213
+        facts:
+          - WF-MCP-F-000171
+          - WF-MCP-F-000066
+          - WF-MCP-F-000213
+    unsupported_surfaces: []
+    refs:
+      - code: WF-API-F-000051
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_capture/posthog-update-person-properties.template.ts
+        symbol: template
+        lines: 3-59
+        claim_type: port
+        claim: >-
+          The Update person properties template ('template-posthog-update-person-properties', free: true, status
+          'hidden') emits a '$set' event with distinct_id and properties '$set' and '$set_once'.
+        quote: '''event'': ''$set'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0dbad2e3656b8c5b77a43ebd60398728
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0dbad2e3656b8c5b77a43ebd60398728
+      - code: WF-API-F-000053
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_capture/posthog-update-person-properties.template.ts
+        symbol: template.inputs_schema
+        lines: 27-58
+        claim_type: input
+        claim: >-
+          The Update person properties template accepts optional 'set_properties' and 'set_once_properties' dictionary
+          inputs, each defaulting to {}.
+        quote: 'description: ''The properties to set if they do not already exist on the person.'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c57abb67b1b69c171b199730bea9238e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c57abb67b1b69c171b199730bea9238e
+      - code: WF-API-F-000057
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_conversations/posthog-get-ticket.template.ts
+        symbol: template.inputs_schema
+        lines: 34-62
+        claim_type: default
+        claim: >-
+          The Get conversation ticket template requires 'ticket_id' (string), defaulting to
+          '{event.properties.ticket_id}'.
+        quote: 'default: ''{event.properties.ticket_id}'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8ac33c26acd4eecd58392eeec8b28120
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8ac33c26acd4eecd58392eeec8b28120
+      - code: WF-API-F-000063
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_conversations/posthog-update-ticket.template.ts
+        symbol: template
+        lines: 5-176
+        claim_type: fact
+        claim: >-
+          The Update conversation ticket template ('template-posthog-update-ticket', free: true, status 'hidden', type
+          'destination') updates status, priority, SLA, assignee, or tags of a conversation ticket, with tags additive
+          by default.
+        quote: 'id: ''template-posthog-update-ticket'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7a816aa8db105e0b1c4dce7ef1045874
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7a816aa8db105e0b1c4dce7ef1045874
+      - code: WF-API-F-000071
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_conversations/posthog-update-ticket.template.ts
+        symbol: template.inputs_schema
+        lines: 73-175
+        claim_type: input
+        claim: >-
+          Update ticket destination accepts an optional status choice input with values 'new', 'open', 'pending',
+          'on_hold', and 'resolved', keeping current status when empty.
+        quote: 'description: ''New status for the ticket. Leave empty to keep current.'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-60e98e9b5b6146de4a0d052bd0389ad0
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-60e98e9b5b6146de4a0d052bd0389ad0
+      - code: WF-API-F-000072
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_conversations/posthog-update-ticket.template.ts
+        symbol: template.inputs_schema
+        lines: 73-175
+        claim_type: input
+        claim: >-
+          Update ticket destination accepts an optional priority choice input with values 'low', 'medium', 'high', and
+          'critical', keeping current priority when empty.
+        quote: 'description: ''New priority for the ticket. Leave empty to keep current.'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-60e98e9b5b6146de4a0d052bd0389ad0
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-60e98e9b5b6146de4a0d052bd0389ad0
+      - code: WF-API-F-000094
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_replay_vision/posthog-replay-vision.template.ts
+        symbol: template.code
+        lines: 16-47
+        claim_type: branch
+        claim: >-
+          Replay Vision destination treats HTTP 409 (daily scan limit) as a skipped run returning { state: 'skipped',
+          output: null, warnings: [...] }, while other status >= 400 responses throw an Error.
+        quote: 'return { ''state'': ''skipped'', ''output'': null, ''warnings'': [apiErrorMessage(response)] }'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-70ced88387f890449a5f9992d37c1231
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-70ced88387f890449a5f9992d37c1231
+      - code: WF-API-F-000095
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_replay_vision/posthog-replay-vision.template.ts
+        symbol: template.code
+        lines: 16-47
+        claim_type: error
+        claim: Replay Vision destination throws an Error if inputs.session_id is empty.
+        quote: throw Error('The triggering event has no session recording to analyze')
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-70ced88387f890449a5f9992d37c1231
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-70ced88387f890449a5f9992d37c1231
+      - code: WF-API-F-000097
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_replay_vision/posthog-replay-vision.template.ts
+        symbol: template.inputs_schema
+        lines: 48-89
+        claim_type: default
+        claim: >-
+          Replay Vision destination accepts optional boolean wait_for_session_end (default true, waiting until the
+          session has been quiet for 35 minutes) and required hidden non_failure_status_codes defaulting to [409].
+        quote: >-
+          'Scan the recording once the session has been quiet for 35 minutes, so the whole session is analyzed. Turn
+          this off only when the triggering event comes after the session is over.',
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-eb2306393205cac1a321544b066e249c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-eb2306393205cac1a321544b066e249c
+      - code: WF-API-F-000098
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_replay_vision/posthog-replay-vision.template.ts
+        symbol: template.inputs_schema
+        lines: 48-89
+        claim_type: input
+        claim: >-
+          Replay Vision destination requires analysis (type replay_vision_scan, default { type: 'monitor', prompt: '' })
+          and session_id (string, default '{event.properties.$session_id}').
+        quote: 'default: ''{event.properties.$session_id}'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-eb2306393205cac1a321544b066e249c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-eb2306393205cac1a321544b066e249c
+      - code: WF-API-F-000406
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: code_email
+        lines: 2020-2036
+        claim_type: schema
+        claim: >-
+          Code-rendered email requests accept template_key, subject, optional html (default ""), text (default ""),
+          from, reply_to, tracking or capture_engagement (default True), sensitive, cc, bcc, attachments, and category.
+        quote: '        else EmailTracking(engagement=data.get("capture_engagement", True)),'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-245413835d645ad9076e1cb98381baa0
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-245413835d645ad9076e1cb98381baa0
+      - code: WF-API-F-000415
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: ExpectedType
+        lines: 1006-1009
+        claim_type: schema
+        claim: '`ExpectedType` defines the allowed template type choices: `email` and `push`.'
+        quote: '    EMAIL = "email", "email"'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-403898f25522216428f70ecbeaf335b0
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-403898f25522216428f70ecbeaf335b0
+      - code: WF-API-F-000417
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: IDEMPOTENCY_KEY_PARAMETER
+        lines: 615-623
+        claim_type: input
+        claim: >-
+          Email send endpoints accept an optional `Idempotency-Key` header (1–255 visible ASCII characters); retrying
+          the same request within 24 hours returns the original `message_id`, while reusing a key for a different
+          request returns 422.
+        quote: name="Idempotency-Key",
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-002d2375355f3a1d2088cc8c08df47f5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-002d2375355f3a1d2088cc8c08df47f5
+      - code: WF-API-F-000425
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: MessageTemplateSerializer
+        lines: 425-503
+        claim_type: default
+        claim: >-
+          `click_tracking_enabled` defaults via `null` to off when `sensitive` is true and on when `sensitive` is false;
+          changing `sensitive` resets `click_tracking_enabled` to `null` unless sent in the same request.
+        quote: click_tracking_enabled = NullableOmittableBooleanField(
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-85ae18d77dcce8573f29250e9155a9d5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-85ae18d77dcce8573f29250e9155a9d5
+      - code: WF-API-F-000427
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: MessageTemplateSerializer
+        lines: 425-503
+        claim_type: input
+        claim: >-
+          MessageTemplateSerializer requires `name` (max_length=400) and accepts optional `description`, `tags` (max 10
+          tags, omitting keeps current tags, empty list clears them), `content`, `type` (`'email'` default or `'push'`),
+          `message_category`, and `deleted`.
+        quote: name = serializers.CharField(max_length=400, help_text="Human-readable template name shown in the library.")
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-85ae18d77dcce8573f29250e9155a9d5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-85ae18d77dcce8573f29250e9155a9d5
+      - code: WF-API-F-000439
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: MessageTemplatesViewSet.make_transactional
+        lines: 1824-1894
+        claim_type: port
+        claim: >-
+          `POST` `make_transactional` action permanently converts an email or push template into a transactional
+          template (idempotent on repeat calls), validates `expected_type` against `template.type`, requires
+          `transactional_email:write` (or `hog_flow:write`) and `hog_flow` editor access, and omits `content` and
+          `draft_content` from the response if the caller lacks `hog_flow:read`.
+        quote: '        required_scopes=[TRANSACTIONAL_EMAIL_SEND_SCOPE],'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-d88fc198fc16c84c666d588e8c121e04
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-d88fc198fc16c84c666d588e8c121e04
+      - code: WF-API-F-000450
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: MessagingSendViewSet.email
+        lines: 1925-1950
+        claim_type: fact
+        claim: Transactional emails sent through this endpoint bypass opt-outs and frequency caps.
+        quote: '            "history group under the key. Transactional emails skip opt-outs and frequency caps. Send an "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-64b4daed0216ce21918ace5d0bbb610a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-64b4daed0216ce21918ace5d0bbb610a
+      - code: WF-API-F-000470
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: SendEmailSerializer
+        lines: 777-926
+        claim_type: input
+        claim: >-
+          SendEmailSerializer accepts `distinct_id` (max_length=400), `subject`, `html` (max 5 MiB UTF-8), `text` (max 5
+          MiB UTF-8, derived from `html` when omitted), `from_address` (max_length=1024), and `reply_to` (non-empty list
+          of up to 10 email addresses).
+        quote: reply_to = serializers.ListField(
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ffcfbc7d0778ac042a841d90dc58718f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ffcfbc7d0778ac042a841d90dc58718f
+      - code: WF-API-F-000471
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: SendEmailSerializer
+        lines: 777-926
+        claim_type: input
+        claim: >-
+          SendEmailSerializer accepts either `template_id` (UUID of a transactional template) or `template_key`
+          (`^[a-zA-Z0-9_-]+$`, max_length=SES_TAG_VALUE_MAX_LENGTH) with `subject` and `html`/`text`.
+        quote: template_key = serializers.RegexField(
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ffcfbc7d0778ac042a841d90dc58718f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ffcfbc7d0778ac042a841d90dc58718f
+      - code: WF-API-F-000472
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: SendEmailSerializer
+        lines: 777-926
+        claim_type: input
+        claim: >-
+          `category` (max_length=64) sets a message category key for code-rendered emails (marketing categories skip
+          opted-out recipients, populate `{{ unsubscribe_url }}`, add `List-Unsubscribe` headers, disallow `cc`/`bcc`,
+          and return 400 if the project lacks code-send categories).
+        quote: category = serializers.CharField(
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ffcfbc7d0778ac042a841d90dc58718f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ffcfbc7d0778ac042a841d90dc58718f
+      - code: WF-API-F-000474
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: SendEmailSerializer
+        lines: 777-926
+        claim_type: input
+        claim: >-
+          `scheduled_at` schedules an email up to 7 days ahead (past times send immediately, projects without scheduling
+          return 400); `sensitive` defaults to the matched template's setting or `true` when no template matches and
+          cannot be `false` for a sensitive template.
+        quote: scheduled_at = ScheduledAtField(
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ffcfbc7d0778ac042a841d90dc58718f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ffcfbc7d0778ac042a841d90dc58718f
+      - code: WF-API-F-000475
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: SendEmailSerializer
+        lines: 777-926
+        claim_type: limit
+        claim: >-
+          `cc` and `bcc` accept one address or a list of up to 10 bare email addresses, and `attachments` accepts up to
+          10 files by SHA-256; all three are refused on `template_id` sends.
+        quote: '"types mailbox providers block, such as `.exe`, are refused. Doesn''t apply to a send with `template_id`, "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ffcfbc7d0778ac042a841d90dc58718f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ffcfbc7d0778ac042a841d90dc58718f
+      - code: WF-API-F-000478
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: SendEmailSerializer.validate_from
+        lines: 928-935
+        claim_type: guard
+        claim: >-
+          Validates the `from` field by parsing the email address and raising a ValidationError with an example address
+          format if invalid.
+        quote: '            raise serializers.ValidationError("Enter an address, such as `Example <security@example.com>`.")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2c086fdf33eecea5c8525427b121ffc6
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2c086fdf33eecea5c8525427b121ffc6
+      - code: WF-API-F-000479
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: SendEmailSerializer.validate
+        lines: 937-973
+        claim_type: guard
+        claim: >-
+          `tracking` and deprecated `capture_engagement` are mutually exclusive; callers should use
+          `tracking.engagement` instead.
+        quote: '                    "tracking": "Send either `tracking` or `capture_engagement`. `capture_engagement` is deprecated, "'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0542e6b0eea45079d5ccd4753284cafe
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0542e6b0eea45079d5ccd4753284cafe
+      - code: WF-API-F-000480
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: SendEmailSerializer.validate
+        lines: 937-973
+        claim_type: guard
+        claim: >-
+          Sends with `template_key` reject `message_data`, require a non-empty `category` if `category` is provided,
+          require `subject`, and require `html`, `text`, or both.
+        quote: '        if not (data.get("html") or data.get("text")):'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0542e6b0eea45079d5ccd4753284cafe
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0542e6b0eea45079d5ccd4753284cafe
+      - code: WF-API-F-000483
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: SendEmailSerializer.validate
+        lines: 937-973
+        claim_type: guard
+        claim: '`template_id` and `template_key` are mutually exclusive; callers must send exactly one of them.'
+        quote: '        if ("template_id" in data) == ("template_key" in data):'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0542e6b0eea45079d5ccd4753284cafe
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0542e6b0eea45079d5ccd4753284cafe
+      - code: WF-API-F-000489
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: TRANSACTIONAL_EMAIL_SEND_FLOOR
+        lines: 1121-1121
+        claim_type: limit
+        claim: Transactional email send rate limiting has a minimum floor of 600 burst and 20,000 per hour.
+        quote: TRANSACTIONAL_EMAIL_SEND_FLOOR = Budget(burst=600, per_hour=20_000)
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-637d36dc053e7c3c87392fbd5e4e9b39
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-637d36dc053e7c3c87392fbd5e4e9b39
+      - code: WF-API-F-000494
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: TransactionalEmailMessageSerializer
+        lines: 652-660
+        claim_type: input
+        claim: >-
+          TransactionalEmailMessageSerializer requires `to` (validated email address) and accepts optional
+          `message_data` (dict of JSON values, default `{}`) exposed in Liquid as `variables`.
+        quote: >-
+          to = serializers.EmailField(validators=[validate_pipeline_address], help_text="Email address of the
+          recipient.")
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-a48bb0f36cab10615a115a642732c29c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-a48bb0f36cab10615a115a642732c29c
+      - code: WF-API-F-000497
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: TransactionalEmailUnavailable
+        lines: 1102-1105
+        claim_type: error
+        claim: >-
+          `TransactionalEmailUnavailable` returns HTTP 503 with code `delivery_unavailable` and detail `"The email
+          pipeline is unavailable. Try again shortly."`.
+        quote: '    status_code = status.HTTP_503_SERVICE_UNAVAILABLE'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1568b497956b1c825b8e3c8e07a8bc8f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1568b497956b1c825b8e3c8e07a8bc8f
+      - code: WF-API-F-000560
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/supabase_auth_emails.py
+        symbol: SupabaseAuthEmailSettingsUpdateSerializer
+        lines: 111-135
+        claim_type: input
+        claim: >-
+          Accepts optional templates dict mapping SupabaseEmailActionType to transactional sensitive template UUIDs,
+          replacing the whole mapping.
+        quote: help_text="Supabase email action type to the id of the email template that sends it. Each template must be "
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7b9d17535e8119da5bc44ef936c15d36
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7b9d17535e8119da5bc44ef936c15d36
+      - code: WF-API-F-001276
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/workflow_setup.py
+        symbol: _STEP_COPY
+        lines: 28-61
+        claim_type: schema
+        claim: >-
+          The EMAIL_TEMPLATE setup step is titled 'Design your first email' and links to '/workflows/library' to save a
+          reusable email template.
+        quote: '        path="/workflows/library",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-41de1a11d37947b4f36c1c5e27b2e481
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-41de1a11d37947b4f36c1c5e27b2e481
+      - code: WF-MCP-F-000066
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/email_templates.yaml
+        symbol: workflows-update-email-template
+        lines: 293-321
+        claim_type: error
+        claim: >-
+          workflows-update-email-template refuses read-only fields created_at, updated_at, transactional_hog_flow_id,
+          and _posthogUrl in the request and re-renders HTML from design on save.
+        quote: 'refuses the read-only fields of a fetched template: created_at, updated_at, transactional_hog_flow_id and'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2062a1d1f64cb361b7419ee8042be9e5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2062a1d1f64cb361b7419ee8042be9e5
+      - code: WF-MCP-F-000171
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/email_templates.ts
+        symbol: GENERATED_TOOLS
+        lines: 548-561
+        claim_type: fact
+        claim: >-
+          GENERATED_TOOLS exports 12 email template and email sending MCP tools: workflows-create-email-template,
+          workflows-get-email-template, workflows-list-email-templates,
+          workflows-make-email-template-transactional-prepare, workflows-make-email-template-transactional-execute,
+          workflows-patch-email-template, workflows-send-email-prepare, workflows-send-email-execute,
+          workflows-send-email-template-prepare, workflows-send-email-template-execute, workflows-show-email-template,
+          and workflows-update-email-template.
+        quote: 'export const GENERATED_TOOLS: Record<string, () => ToolBase<ZodObjectAny>> = {'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-5e46eb15feaba7895009070720fd15a0
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-5e46eb15feaba7895009070720fd15a0
+      - code: WF-MCP-F-000213
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/email_templates.ts
+        symbol: workflowsUpdateEmailTemplate
+        lines: 502-546
+        claim_type: port
+        claim: Registers the workflows-update-email-template MCP tool.
+        quote: 'name: ''workflows-update-email-template'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-02e137327b88b368110a5384d583e2ed
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-02e137327b88b368110a5384d583e2ed
+      - code: WF-UI-F-001627
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/SupabaseAuthEmails/supabaseAuthEmailsLogic.ts
+        symbol: supabaseAuthEmailsLogic
+        lines: 180-396
+        claim_type: port
+        claim: >-
+          Loads Supabase auth email settings on mount via messagingSupabaseAuthEmailsSettingsRetrieve, updates via
+          messagingSupabaseAuthEmailsSettingsPartialUpdate, disconnects via messagingSupabaseAuthEmailsSettingsDestroy,
+          creates starter templates via messagingSupabaseAuthEmailsStarterTemplatesCreate, and fetches all template
+          pages via messagingTemplatesList.
+        quote: await messagingSupabaseAuthEmailsSettingsRetrieve(String(values.currentTeamIdStrict)),
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-3f50fa7eaca253898284fc53e11a87a5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-3f50fa7eaca253898284fc53e11a87a5
+      - code: WF-UI-F-001658
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/constants.ts
+        symbol: NEW_TEMPLATE
+        lines: 3-196
+        claim_type: default
+        claim: >-
+          New email templates created from NEW_TEMPLATE default to id 'new', name 'Untitled email', empty description
+          and tags, and liquid templating.
+        quote: 'name: ''Untitled email'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-e41afdaee8d42ca0d1f570a44772ad69
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-e41afdaee8d42ca0d1f570a44772ad69
+      - code: WF-UI-F-001660
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/constants.ts
+        symbol: NEW_TEMPLATE.content.email.design.body.rows
+        lines: 18-133
+        claim_type: default
+        claim: >-
+          New message templates default to a single-column email body containing a 'Hello from PostHog!' text block and
+          a 'Learn more' button linking to https://posthog.com/ in a new tab.
+        quote: 'values: { href: ''https://posthog.com/'', target: ''_blank'' },'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-822fbdd1783a7e2c5e1331f7f1f8b2cc
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-822fbdd1783a7e2c5e1331f7f1f8b2cc
+      - code: WF-UI-F-001665
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/MessageTemplate.tsx
+        symbol: MessageTemplate
+        lines: 70-655
+        claim_type: branch
+        claim: >-
+          In the 'API' tab, if transactionalHogFlowId is not set, MakeTransactionalPrompt is rendered; otherwise it
+          renders the 'Protect sensitive data' card, the 'Send this email when an event happens' card, and
+          TransactionalEmailApiExample.
+        quote: 'content: transactionalHogFlowId ? ('
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ee49a0c09a4522f17a71d7effc5b69c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ee49a0c09a4522f17a71d7effc5b69c
+      - code: WF-UI-F-001677
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/MessageTemplate.tsx
+        symbol: MessageTemplate
+        lines: 70-655
+        claim_type: control
+        claim: >-
+          The template header allows editing the template name and description when editing is enabled and the template
+          is not currently being created, with the description always visible for non-library templates.
+        quote: canEdit={!editDisabledReason && !isCreating}
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ee49a0c09a4522f17a71d7effc5b69c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ee49a0c09a4522f17a71d7effc5b69c
+      - code: WF-UI-F-001678
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/MessageTemplate.tsx
+        symbol: MessageTemplate
+        lines: 70-655
+        claim_type: control
+        claim: >-
+          The 'Protect sensitive data' switch (data-attr="message-template-sensitive-toggle") toggles template
+          sensitivity, and when originalTemplate.sensitive is true it reveals a 'Track link clicks' switch
+          (data-attr="message-template-click-tracking-toggle") and notes per-link opt-out via data-ph-no-track.
+        quote: data-attr="message-template-sensitive-toggle"
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ee49a0c09a4522f17a71d7effc5b69c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ee49a0c09a4522f17a71d7effc5b69c
+      - code: WF-UI-F-001696
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/messageTemplateLogic.ts
+        symbol: messageTemplateLogic
+        lines: 738-1694
+        claim_type: branch
+        claim: >-
+          Saving a template displays 'Template created' for new templates, 'Published' when draftsEnabled is true, and
+          'Template saved' otherwise.
+        quote: '                props.id === ''new'' ? ''Template created'' : values.draftsEnabled ? ''Published'' : ''Template saved'''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7c08084f309141fa9224f6513372bf98
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7c08084f309141fa9224f6513372bf98
+      - code: WF-UI-F-001697
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/messageTemplateLogic.ts
+        symbol: messageTemplateLogic
+        lines: 738-1694
+        claim_type: control
+        claim: >-
+          When another channel (PostHog AI agent, API, or another tab) saves the template while the form has unsaved
+          edits, externallyEdited is set so the user can choose which version wins via syncExternalEdit or
+          keepMyTemplateVersion.
+        quote: '        // Another channel (the PostHog AI agent, the API, another tab) saved this template while the form'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7c08084f309141fa9224f6513372bf98
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7c08084f309141fa9224f6513372bf98
+      - code: WF-UI-F-001717
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/messageTemplateLogic.ts
+        symbol: messageTemplateLogic
+        lines: 738-1694
+        claim_type: port
+        claim: >-
+          Creating a new template redirects to urls.workflows('library') on save, whereas saving an existing template
+          replaces the URL with templateUrlInSection(template.id, values.section).
+        quote: '                    router.actions.push(urls.workflows(''library''))'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7c08084f309141fa9224f6513372bf98
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7c08084f309141fa9224f6513372bf98
+      - code: WF-UI-F-001722
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/messageTemplateLogic.ts
+        symbol: TEMPLATE_PAGE_ROUTES
+        lines: 46-50
+        claim_type: port
+        claim: Message template pages are routed at /workflows/library/templates/:id in the UI.
+        quote: '    ''/workflows/library/templates/:id'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-2c2af3c880cc51ab81de6fd1a47ccf7e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-2c2af3c880cc51ab81de6fd1a47ccf7e
+      - code: WF-UI-F-001723
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/messageTemplateLogic.ts
+        symbol: TRANSACTIONAL_TEMPLATE_TABS
+        lines: 52-60
+        claim_type: fact
+        claim: >-
+          Transactional template pages expose the tabs 'design', 'impact', 'metrics', 'sends', 'runs', 'versions', and
+          'api'.
+        quote: 'const TRANSACTIONAL_TEMPLATE_TABS: TransactionalTemplateTab[] = ['
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-84b0ac6bde5203cf15bb3eb4e907c0b8
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-84b0ac6bde5203cf15bb3eb4e907c0b8
+      - code: WF-UI-F-001750
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/MessageTemplatesTable.tsx
+        symbol: MessageTemplatesTable
+        lines: 35-252
+        claim_type: control
+        claim: >-
+          Provides search input ("Search templates"), "Created by" MemberSelect filter, and "Tags" TagSelect filter
+          (defaultLabel "Any tags").
+        quote: '                    placeholder="Search templates"'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ce15f8e0944731aaec2c2046e905315e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ce15f8e0944731aaec2c2046e905315e
+      - code: WF-UI-F-001752
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/MessageTemplatesTable.tsx
+        symbol: MessageTemplatesTable
+        lines: 35-252
+        claim_type: control
+        claim: >-
+          Renders a "New template" card button when ProductIntroduction is not shown, disabled by
+          editTemplatesDisabledReason.
+        quote: '                            data-attr="message-templates-new-card"'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ce15f8e0944731aaec2c2046e905315e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ce15f8e0944731aaec2c2046e905315e
+      - code: WF-UI-F-001781
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/newTemplateHandoff.ts
+        symbol: NEW_TEMPLATE_HANDOFF
+        lines: 30-39
+        claim_type: port
+        claim: >-
+          Completing AI-first email template creation navigates to workflowsLibraryTemplate(id) and emits 'email
+          template ai composer created template' with template_id.
+        quote: 'createdEvent: ''email template ai composer created template'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-854a6971f06f54cc60599b8f1db08711
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-854a6971f06f54cc60599b8f1db08711
+      - code: WF-UI-F-002416
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/hogFlowEditorLogic.tsx
+        symbol: hogFlowEditorLogic
+        lines: 2358-3128
+        claim_type: default
+        claim: >-
+          Inserting a step with output_variable auto-creates string workflow variables; when spread is true, it creates
+          20 prefixed variables (status, priority, number, channel_source, last_message_at, last_message_text,
+          first_customer_message_text, unread_team_count, unread_customer_count, sla, assignee, url, tags,
+          slack_channel_id, slack_thread_ts, slack_team_id, email_subject, email_from, email_to, cc_participants) if not
+          already defined.
+        quote: if (outputVar.spread) {
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c28d6937a5e83f2a448e57be0e920c5f
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c28d6937a5e83f2a448e57be0e920c5f
+      - code: WF-UI-F-002502
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/panel/HogFlowEditorPanelMetrics.tsx
+        symbol: HogFlowEditorPanelMetrics
+        lines: 20-114
+        claim_type: branch
+        claim: >-
+          The Metrics panel filters metrics by selected node: trigger node shows ['triggered', 'rate_limited'], exit
+          node shows ['succeeded', 'failed'], and function_email or function_push actions show their respective email or
+          push metric keys.
+        quote: '? [''triggered'', ''rate_limited'']'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-dbd2db27b255e385477c87cc88602f0d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-dbd2db27b255e385477c87cc88602f0d
+      - code: WF-UI-F-003077
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/hogflows/steps/templatingError.ts
+        symbol: getTemplatingError
+        lines: 3-11
+        claim_type: error
+        claim: >-
+          When `templating` is `'liquid'` and `value` is a string, invalid Liquid syntax produces a `Liquid template
+          error: <message>` validation error.
+        quote: 'return `Liquid template error: ${e.message}`'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1b8900538f8da6e539e9b5741977ec54
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1b8900538f8da6e539e9b5741977ec54
+      - code: WF-UI-F-003753
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/WorkflowsScene.tsx
+        symbol: WorkflowsScene
+        lines: 205-321
+        claim_type: guard
+        claim: >-
+          On list tabs ('workflows', 'templates', 'calendar'), WorkflowsScene renders ImportFromAnotherToolButton
+          (data-attr='workflows-import-customerio') and a 'New workflow' button (data-attr='new-workflow') gated by
+          AccessControlResourceType.Workflow at AccessControlLevel.Editor.
+        quote: '                                resourceType={AccessControlResourceType.Workflow}'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-d8fe17b5646eaf6c7c8ad90d2ff1177e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-d8fe17b5646eaf6c7c8ad90d2ff1177e
+      - code: WF-UI-F-003767
+        surface: UI
+        repo: posthog
+        path: products/workflows/manifest.tsx
+        symbol: manifest
+        lines: 10-224
+        claim_type: port
+        claim: >-
+          Exposes workflow template library routes at /workflows/library/templates/:id,
+          /workflows/library/templates/new, and /workflows/library/templates/new?messageId=:messageId.
+        quote: '''/workflows/library/templates/new?messageId=:messageId'': ['
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-1a172904c1ce342b3e7fe6cd3c129f79
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-1a172904c1ce342b3e7fe6cd3c129f79
+      - code: WF-API-F-000032
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/email/email.template.ts
+        symbol: template
+        lines: 3-47
+        claim_type: error
+        claim: >-
+          The Email destination template throws Error('Email failed to send: {res.error}') when sendEmail returns a
+          falsy res.success.
+        quote: 'throw Error(f''Email failed to send: {res.error}'')'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-b49c1495589cdbfe676587171530f3df
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-b49c1495589cdbfe676587171530f3df
+      - code: WF-API-F-000035
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/email/email.template.ts
+        symbol: template.inputs_schema
+        lines: 21-46
+        claim_type: input
+        claim: >-
+          The Email destination requires an 'email' input of type 'native_email' with integration 'email' and liquid
+          templating.
+        quote: 'type: ''native_email'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-42dad914e1dd78c8095e4a840bb0c201
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-42dad914e1dd78c8095e4a840bb0c201
+      - code: WF-API-F-000036
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/native_webhook/webhook.template.ts
+        symbol: template
+        lines: 3-91
+        claim_type: error
+        claim: The Native HTTP Webhook destination template rethrows any request failure as an Error with error.message.
+        quote: throw new Error(error.message)
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-22c8cbc066debd2554b5d3ef860e7e12
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-22c8cbc066debd2554b5d3ef860e7e12
+      - code: WF-API-F-000044
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_capture/posthog-capture.template.ts
+        symbol: template.inputs_schema
+        lines: 20-46
+        claim_type: default
+        claim: >-
+          The Capture a PostHog event template requires 'event' (string) and 'distinct_id' (string), with 'distinct_id'
+          defaulting to '{event.distinct_id}'.
+        quote: 'default: ''{event.distinct_id}'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-6c02fd8ee57d0f3d08bda019887dd521
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-6c02fd8ee57d0f3d08bda019887dd521
+      - code: WF-API-F-000045
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_capture/posthog-capture.template.ts
+        symbol: template.inputs_schema
+        lines: 20-46
+        claim_type: input
+        claim: The Capture a PostHog event template accepts an optional 'properties' dictionary input for event properties.
+        quote: 'description: ''The properties to include in the event.'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-6c02fd8ee57d0f3d08bda019887dd521
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-6c02fd8ee57d0f3d08bda019887dd521
+      - code: WF-API-F-000046
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_capture/posthog-group-identify.template.ts
+        symbol: template
+        lines: 3-62
+        claim_type: guard
+        claim: >-
+          The Update group properties template throws 'Group key is required' if inputs.group_key is empty and 'Group
+          type is required' if inputs.group_type is empty.
+        quote: throw Error('Group key is required')
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-19e8fa1e82390ebbc354a955b3b5847a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-19e8fa1e82390ebbc354a955b3b5847a
+      - code: WF-API-F-000047
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_capture/posthog-group-identify.template.ts
+        symbol: template
+        lines: 3-62
+        claim_type: port
+        claim: >-
+          The Update group properties template ('template-posthog-group-identify', free: true, status 'hidden') emits a
+          '$groupidentify' event with distinct_id '{group_type}_{group_key}' and properties '$group_type', '$group_key',
+          and '$group_set'.
+        quote: '''event'': ''$groupidentify'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-19e8fa1e82390ebbc354a955b3b5847a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-19e8fa1e82390ebbc354a955b3b5847a
+      - code: WF-API-F-000048
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_capture/posthog-group-identify.template.ts
+        symbol: template.inputs_schema
+        lines: 32-61
+        claim_type: default
+        claim: >-
+          The Update group properties template's optional 'group_properties' dictionary input defaults to { id:
+          '{inputs.group_key}' }.
+        quote: 'default: { id: ''{inputs.group_key}'' },'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-b0820ee8e51cd06fb6cd0daa60c393f1
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-b0820ee8e51cd06fb6cd0daa60c393f1
+      - code: WF-API-F-000049
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_capture/posthog-group-identify.template.ts
+        symbol: template.inputs_schema
+        lines: 32-61
+        claim_type: input
+        claim: The Update group properties template requires 'group_type' (string) and 'group_key' (string) inputs.
+        quote: 'description: ''The key of the group (e.g organization, project)'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-b0820ee8e51cd06fb6cd0daa60c393f1
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-b0820ee8e51cd06fb6cd0daa60c393f1
+      - code: WF-API-F-000050
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_capture/posthog-update-person-properties.template.ts
+        symbol: template
+        lines: 3-59
+        claim_type: guard
+        claim: The Update person properties template throws 'Distinct ID is required' if inputs.distinct_id is empty.
+        quote: throw Error('Distinct ID is required')
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0dbad2e3656b8c5b77a43ebd60398728
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0dbad2e3656b8c5b77a43ebd60398728
+      - code: WF-API-F-000052
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_capture/posthog-update-person-properties.template.ts
+        symbol: template.inputs_schema
+        lines: 27-58
+        claim_type: default
+        claim: The Update person properties template requires 'distinct_id' (string), defaulting to '{event.distinct_id}'.
+        quote: 'default: ''{event.distinct_id}'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c57abb67b1b69c171b199730bea9238e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c57abb67b1b69c171b199730bea9238e
+      - code: WF-API-F-000054
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_conversations/posthog-get-ticket.template.ts
+        symbol: template
+        lines: 5-63
+        claim_type: error
+        claim: >-
+          The Get conversation ticket template throws 'Ticket ID is required' if inputs.ticket_id is empty and throws
+          'Failed to fetch ticket ({response.status}): {apiErrorMessage(response)}' when response.status != 200.
+        quote: 'throw Error(f''Failed to fetch ticket ({response.status}): {apiErrorMessage(response)}'')'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-b30e0619671e279bc432ecfe5c7ddb65
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-b30e0619671e279bc432ecfe5c7ddb65
+      - code: WF-API-F-000056
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_conversations/posthog-get-ticket.template.ts
+        symbol: template.inputs_schema
+        lines: 34-62
+        claim_type: default
+        claim: >-
+          The Get conversation ticket template's optional 'include_first_customer_message_text' boolean input defaults
+          to false.
+        quote: 'key: ''include_first_customer_message_text'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8ac33c26acd4eecd58392eeec8b28120
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8ac33c26acd4eecd58392eeec8b28120
+      - code: WF-API-F-000058
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_conversations/posthog-get-ticket.template.ts
+        symbol: template.inputs_schema
+        lines: 34-62
+        claim_type: limit
+        claim: >-
+          The Get conversation ticket template's optional 'first_customer_message_max_bytes' number input specifies the
+          first message length in bytes from 200 to 3,000 (empty for short preview).
+        quote: 'description: ''Bytes of the first message to include, from 200 to 3,000. Leave empty for the short preview.'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-8ac33c26acd4eecd58392eeec8b28120
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-8ac33c26acd4eecd58392eeec8b28120
+      - code: WF-API-F-000064
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_conversations/posthog-update-ticket.template.ts
+        symbol: template.code
+        lines: 16-72
+        claim_type: branch
+        claim: >-
+          Setting inputs.sla_amount to 'clear' clears sla_due_at (null); a positive numeric sla_amount with sla_unit
+          (default 'hour') computes an ISO UTC sla_due_at when sla_business_hours is empty, or passes sla_amount,
+          sla_unit, and sla_business_hours when set.
+        quote: if (inputs.sla_amount == 'clear') {
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0ae0d3b7b99b513a50255f4daa2827bd
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0ae0d3b7b99b513a50255f4daa2827bd
+      - code: WF-API-F-000065
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_conversations/posthog-update-ticket.template.ts
+        symbol: template.code
+        lines: 16-72
+        claim_type: default
+        claim: >-
+          When inputs.tags is non-empty, the Update conversation ticket template sets updates.tags_mode to
+          inputs.tags_mode or defaults to 'add'.
+        quote: 'updates.tags_mode := (not empty(inputs.tags_mode)) ? inputs.tags_mode : ''add'''
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0ae0d3b7b99b513a50255f4daa2827bd
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0ae0d3b7b99b513a50255f4daa2827bd
+      - code: WF-API-F-000066
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_conversations/posthog-update-ticket.template.ts
+        symbol: template.code
+        lines: 16-72
+        claim_type: error
+        claim: >-
+          The Update conversation ticket template throws 'Invalid SLA amount: {inputs.sla_amount}. Must be a positive
+          number or "clear".' when a non-empty sla_amount is neither 'clear' nor a positive number.
+        quote: 'throw Error(f''Invalid SLA amount: {inputs.sla_amount}. Must be a positive number or "clear".'')'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0ae0d3b7b99b513a50255f4daa2827bd
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0ae0d3b7b99b513a50255f4daa2827bd
+      - code: WF-API-F-000067
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_conversations/posthog-update-ticket.template.ts
+        symbol: template.code
+        lines: 16-72
+        claim_type: error
+        claim: >-
+          The Update conversation ticket template calls postHogUpdateTicket, throws 'Failed to update ticket
+          ({response.status}): {apiErrorMessage(response)}' if response.status >= 400, and returns response.body.
+        quote: 'throw Error(f''Failed to update ticket ({response.status}): {apiErrorMessage(response)}'')'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0ae0d3b7b99b513a50255f4daa2827bd
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0ae0d3b7b99b513a50255f4daa2827bd
+      - code: WF-API-F-000068
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_conversations/posthog-update-ticket.template.ts
+        symbol: template.code
+        lines: 16-72
+        claim_type: guard
+        claim: The Update conversation ticket template throws 'Ticket ID is required' if inputs.ticket_id is empty.
+        quote: throw Error('Ticket ID is required')
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0ae0d3b7b99b513a50255f4daa2827bd
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0ae0d3b7b99b513a50255f4daa2827bd
+      - code: WF-API-F-000069
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_conversations/posthog-update-ticket.template.ts
+        symbol: template.inputs_schema
+        lines: 73-175
+        claim_type: default
+        claim: >-
+          Update ticket destination sla_business_hours input (type posthog_business_hours) defaults to all days and any
+          time (calendar hours).
+        quote: >-
+          'Days, time of day, and timezone the SLA clock runs during. Defaults to all days / any time (calendar
+          hours).',
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-60e98e9b5b6146de4a0d052bd0389ad0
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-60e98e9b5b6146de4a0d052bd0389ad0
+      - code: WF-API-F-000070
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_conversations/posthog-update-ticket.template.ts
+        symbol: template.inputs_schema
+        lines: 73-175
+        claim_type: input
+        claim: >-
+          Update ticket destination accepts an optional assignee input (type posthog_assignee) to assign a user or role,
+          keeping current assignment when empty.
+        quote: 'description: ''Assign ticket to a user or role. Leave empty to keep current assignment.'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-60e98e9b5b6146de4a0d052bd0389ad0
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-60e98e9b5b6146de4a0d052bd0389ad0
+      - code: WF-API-F-000073
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_conversations/posthog-update-ticket.template.ts
+        symbol: template.inputs_schema
+        lines: 73-175
+        claim_type: input
+        claim: >-
+          Update ticket destination accepts optional sla_amount (string; set to "clear" to remove the SLA) and sla_unit
+          choice ('minute', 'hour', 'day', default 'hour').
+        quote: 'description: ''Duration from now until SLA expires. Set to "clear" to remove the SLA.'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-60e98e9b5b6146de4a0d052bd0389ad0
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-60e98e9b5b6146de4a0d052bd0389ad0
+      - code: WF-API-F-000074
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_conversations/posthog-update-ticket.template.ts
+        symbol: template.inputs_schema
+        lines: 73-175
+        claim_type: input
+        claim: >-
+          Update ticket destination accepts optional tags (type posthog_ticket_tags, supporting variable templating) and
+          tags_mode choice ('add' default, 'set', 'remove').
+        quote: '''How the tags above are applied. Add (default) is safe when multiple workflows tag the same ticket.'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-60e98e9b5b6146de4a0d052bd0389ad0
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-60e98e9b5b6146de4a0d052bd0389ad0
+      - code: WF-API-F-000075
+        surface: API
+        repo: posthog
+        path: nodejs/src/cdp/templates/_destinations/posthog_conversations/posthog-update-ticket.template.ts
+        symbol: template.inputs_schema
+        lines: 73-175
+        claim_type: input
+        claim: Update ticket destination requires a string ticket_id input defaulting to '{event.properties.ticket_id}'.
+        quote: 'default: ''{event.properties.ticket_id}'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-60e98e9b5b6146de4a0d052bd0389ad0
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-60e98e9b5b6146de4a0d052bd0389ad0
+  - key: sec-workflow-transactional-templates
+    title: Workflow blueprints & transactional template promotion
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-email-domain-setup
+      - sec-message-template-library
+    prereq_codes:
+      - WF-UI-P-08
+      - WF-API-P-08
+      - WF-MCP-P-05
+    summary: >-
+      Manages reusable global and project workflow templates and promotes email templates into versioned transactional
+      templates with two-step confirmation.
+    procedures:
+      - code: WF-UI-PR-19
+        id: ui-promote-and-manage-templates
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Promote an email template to transactional, copy integration snippets, enable click-impact replay tracking,
+          and manage deletable workflow templates in the PostHog UI.
+        entry: Message template scene (Transactional / New transactional email) and WorkflowTemplateChooser
+        steps:
+          - text: >-
+              Open a template in the Workflows or Transactional section (breadcrumbs display 'Transactional' and title
+              new templates 'New transactional email') and confirm the MakeTransactionalPrompt, noting that
+              transactional templates use draft-and-publish versioning, track per-send Metrics/Sends/person events,
+              ignore marketing opt-outs, and cannot be undone.
+            facts:
+              - WF-UI-F-001661
+              - WF-UI-F-001732
+              - WF-UI-F-001733
+          - text: >-
+              If using the template for Supabase auth emails in SupabaseAuthEmailsModal, mark the transactional template
+              as sensitive and use '{{ variables.confirmation_url }}' and '{{ variables.token }}' in the template.
+            facts:
+              - WF-UI-F-001633
+          - text: >-
+              In TransactionalEmailApiExample, configure authentication with a project secret API key having the
+              transactional_email:write scope stored in POSTHOG_PROJECT_SECRET_API_KEY and copy the Node.js
+              (posthog.emails.send with enableLocalEvaluation: false), Python (posthog.emails.send), or cURL (POST
+              /api/projects/<team_id>/messaging/send/email/ with Idempotency-Key) snippet.
+            facts:
+              - WF-UI-F-001809
+              - WF-UI-F-001810
+              - WF-UI-F-001811
+              - WF-UI-F-001815
+          - text: >-
+              On the transactional impact view, click 'Turn on session replay' in the 'Session replay is off' notice if
+              session replay is disabled, and use WorkflowTemplateChooser to delete non-global workflow templates via
+              the 'Delete template?' confirmation dialog (deletion is disabled for templates with scope === 'global').
+            facts:
+              - WF-UI-F-001865
+              - WF-UI-F-003456
+        facts:
+          - WF-UI-F-001661
+          - WF-UI-F-001732
+          - WF-UI-F-001733
+          - WF-UI-F-001633
+          - WF-UI-F-001809
+          - WF-UI-F-001810
+          - WF-UI-F-001811
+          - WF-UI-F-001815
+          - WF-UI-F-001865
+          - WF-UI-F-003456
+      - code: WF-API-PR-19
+        id: api-create-update-workflow-templates
+        surface: api
+        surface_code: API
+        goal: >-
+          Create and update project-scoped workflow templates with validated triggers, actions, and sender rules via the
+          REST API.
+        entry: POST / PATCH / PUT workflow template endpoints (HogFlowTemplateViewSet)
+        steps:
+          - text: >-
+              Build the template request payload with a non-empty name (max 400 chars), non-global scope, optional
+              abort_action (max 400 chars) and image_url (max 8201 chars), and an actions list containing exactly one
+              action with type 'trigger'; omit id, team_id, created_at, updated_at, created_by, status, and version as
+              they are stripped from input.
+            facts:
+              - WF-API-F-000766
+              - WF-API-F-000767
+              - WF-API-F-000769
+              - WF-API-F-000770
+              - WF-API-F-000771
+          - text: >-
+              Configure each action with type (SUPPORTED_ACTION_TYPES), name (max 400 chars), optional on_error
+              ('continue' or 'abort'), and valid config/filters: 'internal-event' triggers must use
+              WORKFLOW_SAFE_INTERNAL_EVENTS (forcing filters.source to 'internal-events'), 'function' actions or
+              'webhook'/'manual'/'tracking_pixel' triggers must reference an existing config.template_id, and email
+              steps must use a verified sender rather than the PostHog test sender.
+            facts:
+              - WF-API-F-000758
+              - WF-API-F-000760
+              - WF-API-F-000761
+              - WF-API-F-000763
+          - text: >-
+              Ensure template actions do not set both config.conditions and config.condition at the same time, and omit
+              any 'events' key from condition filters (conditional_branch actions validate condition filters with
+              HogFlowConditionFiltersSerializer).
+            facts:
+              - WF-API-F-000759
+              - WF-API-F-000762
+          - text: >-
+              Submit POST to create the template (returns HTTP 201 Created and emits hog_flow_template_created), or send
+              full/partial updates by UUID id (returns 404 NotFound if missing); POST or write operations targeting
+              scope 'global' are rejected.
+            facts:
+              - WF-API-F-000772
+              - WF-API-F-000773
+              - WF-API-F-000778
+              - WF-API-F-000780
+              - WF-API-F-000781
+        facts:
+          - WF-API-F-000766
+          - WF-API-F-000767
+          - WF-API-F-000769
+          - WF-API-F-000770
+          - WF-API-F-000771
+          - WF-API-F-000758
+          - WF-API-F-000760
+          - WF-API-F-000761
+          - WF-API-F-000763
+          - WF-API-F-000759
+          - WF-API-F-000762
+          - WF-API-F-000772
+          - WF-API-F-000773
+          - WF-API-F-000778
+          - WF-API-F-000780
+          - WF-API-F-000781
+      - code: WF-API-PR-20
+        id: api-list-delete-and-transactional-templates
+        surface: api
+        surface_code: API
+        goal: >-
+          List, retrieve, and delete workflow templates, and promote or send transactional message templates via the
+          REST API.
+        entry: >-
+          GET / DELETE workflow template endpoints (HogFlowTemplateViewSet, PublicHogFlowTemplateViewSet) and
+          transactional template endpoints
+        steps:
+          - text: >-
+              List workflow templates to receive file-based global templates followed by database team templates
+              (paginated when enabled), or retrieve a template by UUID id (checks global templates first, then
+              team_id/organization_id-scoped database templates, returning 404 NotFound if missing and nullable
+              created_by).
+            facts:
+              - WF-API-F-000757
+              - WF-API-F-000768
+              - WF-API-F-000774
+              - WF-API-F-000776
+              - WF-API-F-000777
+          - text: >-
+              To list global templates without authentication, call the public list-only endpoint (returns templates
+              sorted by updated_at descending or HTTP 500 on load failure); to delete a team template, send DELETE to
+              receive HTTP 204 No Content (global templates stored in code cannot be modified or deleted).
+            facts:
+              - WF-API-F-000775
+              - WF-API-F-000779
+              - WF-API-F-000782
+              - WF-API-F-000783
+          - text: >-
+              Promote a message template to transactional by providing optional nullable from_integration_id (defaults
+              to the project's default sender; ignored for push) and expected_type ('email' or 'push'), and send
+              transactional emails without scheduled_at (which raises a ValidationError).
+            facts:
+              - WF-API-F-000418
+              - WF-API-F-000485
+        facts:
+          - WF-API-F-000757
+          - WF-API-F-000768
+          - WF-API-F-000774
+          - WF-API-F-000776
+          - WF-API-F-000777
+          - WF-API-F-000775
+          - WF-API-F-000779
+          - WF-API-F-000782
+          - WF-API-F-000783
+          - WF-API-F-000418
+          - WF-API-F-000485
+      - code: WF-MCP-PR-07
+        id: mcp-manage-and-promote-email-templates
+        surface: mcp
+        surface_code: MCP
+        goal: Create, inspect, update, and promote email templates to transactional templates using PostHog MCP tools.
+        entry: >-
+          MCP tools workflows-list-email-templates, workflows-create-email-template, workflows-patch-email-template, and
+          workflows-make-email-template-transactional-prepare
+        steps:
+          - text: >-
+              List existing email templates with workflows-list-email-templates (requires hog_flow:read) or create a new
+              template with workflows-create-email-template (requires hog_flow:write; response excludes content,
+              draft_content, and created_by).
+            facts:
+              - WF-MCP-F-000045
+              - WF-MCP-F-000046
+              - WF-MCP-F-000050
+          - text: >-
+              Inspect a template's subject, text, and design with workflows-get-email-template (omits
+              content.email.html, created_by, and draft_content; attaches /workflows/library/templates/{id}), preview
+              rendered HTML with workflows-show-email-template (omits content.email.design), or update its design with
+              workflows-patch-email-template.
+            facts:
+              - WF-MCP-F-000048
+              - WF-MCP-F-000065
+              - WF-MCP-F-000177
+              - WF-MCP-F-000192
+          - text: >-
+              Perform the two-step transactional promotion: call workflows-make-email-template-transactional-prepare to
+              generate the project-scoped warning that conversion is irreversible and ignores marketing opt-outs, then
+              call workflows-make-email-template-transactional with typed 'confirm' confirmation.
+            facts:
+              - WF-MCP-F-000053
+              - WF-MCP-F-000187
+          - text: >-
+              Send the promoted transactional template via POST /api/messaging/send/email/ (with template.id in the
+              body) or posthog.emails.send in the Node.js or Python SDK, and check status via GET
+              /api/messaging/emails/{message_id}/.
+            facts:
+              - WF-MCP-F-000052
+        facts:
+          - WF-MCP-F-000045
+          - WF-MCP-F-000046
+          - WF-MCP-F-000050
+          - WF-MCP-F-000048
+          - WF-MCP-F-000065
+          - WF-MCP-F-000177
+          - WF-MCP-F-000192
+          - WF-MCP-F-000053
+          - WF-MCP-F-000187
+          - WF-MCP-F-000052
+    unsupported_surfaces: []
+    refs:
+      - code: WF-API-F-000757
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: _TEMPLATE_ID_PARAMETER
+        lines: 263-265
+        claim_type: input
+        claim: The template detail path parameter id is a UUID string.
+        quote: '    "id", OpenApiTypes.UUID, OpenApiParameter.PATH, description="A UUID string identifying this hog flow template."'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-35b3c4ca6836a8866182361e679b000c
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-35b3c4ca6836a8866182361e679b000c
+      - code: WF-API-F-000779
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: PreventGlobalTemplateDatabaseOperations
+        lines: 46-47
+        claim_type: guard
+        claim: Global workflow templates are stored in code and cannot be modified via database API endpoints.
+        quote: message = "Global workflow templates are stored in code and cannot be modified via the database."
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c4883ceb5be35f5e53ec7578a8e2d6ca
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c4883ceb5be35f5e53ec7578a8e2d6ca
+      - code: WF-API-F-000780
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: PreventGlobalTemplateDatabaseOperations.has_object_permission
+        lines: 61-70
+        claim_type: guard
+        claim: >-
+          Write operations on templates with scope "global", or attempts to update an existing template's scope to
+          "global", are rejected by object permissions.
+        quote: 'if obj.scope == HogFlowTemplateScope.GLOBAL or request.data.get("scope") == HogFlowTemplateScope.GLOBAL:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ffa8f0a36f68cc6c4a97d4f6db841366
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ffa8f0a36f68cc6c4a97d4f6db841366
+      - code: WF-API-F-000781
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: PreventGlobalTemplateDatabaseOperations.has_permission
+        lines: 49-59
+        claim_type: guard
+        claim: >-
+          POST requests attempting to create a workflow template with scope "global" are rejected by permissions, while
+          safe (read) HTTP methods are allowed.
+        quote: 'if scope == HogFlowTemplateScope.GLOBAL:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-e10cb9962e1eea625c9e8d68b92aec31
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-e10cb9962e1eea625c9e8d68b92aec31
+      - code: WF-MCP-F-000045
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/email_templates.yaml
+        symbol: workflows-create-email-template
+        lines: 20-45
+        claim_type: port
+        claim: >-
+          MCP tool 'workflows-create-email-template' (title 'Create email template', operation
+          messaging_templates_create) is enabled, requires scope 'hog_flow:write', is annotated readOnly: false,
+          destructive: false, idempotent: false, and enriches _posthogUrl with '{id}'.
+        quote: '    workflows-create-email-template:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ae60e55d9cddff238be373168d241127
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ae60e55d9cddff238be373168d241127
+      - code: WF-MCP-F-000048
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/email_templates.yaml
+        symbol: workflows-get-email-template
+        lines: 46-66
+        claim_type: schema
+        claim: >-
+          workflows-get-email-template returns an email template by ID including content.email (subject, text, design)
+          while excluding content.email.html, created_by, and draft_content from the response.
+        quote: '- content.email.html'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7371c221675e1b566dc5076129ee0781
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7371c221675e1b566dc5076129ee0781
+      - code: WF-MCP-F-000050
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/email_templates.yaml
+        symbol: workflows-list-email-templates
+        lines: 67-91
+        claim_type: port
+        claim: >-
+          workflows-list-email-templates is an enabled, read-only, idempotent MCP list tool backed by
+          messaging_templates_list requiring hog_flow:read scope.
+        quote: 'operation: messaging_templates_list'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4ef6cd8b53f87669ae8c72854da0dad5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4ef6cd8b53f87669ae8c72854da0dad5
+      - code: WF-MCP-F-000052
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/email_templates.yaml
+        symbol: workflows-make-email-template-transactional
+        lines: 92-128
+        claim_type: fact
+        claim: >-
+          Transactional templates can be sent via POST /api/messaging/send/email/ (with template.id in the body) or
+          posthog.emails.send in the Node.js or Python SDK, and checked via GET /api/messaging/emails/{message_id}/ or
+          posthog.emails.get using a project secret API key with Transactional email Write scope.
+        quote: Transactional email set to Write, and send from their backend with posthog.emails.send in the Node.js or
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-a622f11d11b0de8668e2f08de1f96c58
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-a622f11d11b0de8668e2f08de1f96c58
+      - code: WF-MCP-F-000053
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/email_templates.yaml
+        symbol: workflows-make-email-template-transactional
+        lines: 92-128
+        claim_type: guard
+        claim: >-
+          workflows-make-email-template-transactional requires typed 'confirm' confirmation; the conversion is
+          irreversible and transactional sends ignore marketing opt-outs.
+        quote: About to make email template '{id}' transactional. This can't be undone, and its sends will ignore
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-a622f11d11b0de8668e2f08de1f96c58
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-a622f11d11b0de8668e2f08de1f96c58
+      - code: WF-MCP-F-000065
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/email_templates.yaml
+        symbol: workflows-show-email-template
+        lines: 272-292
+        claim_type: schema
+        claim: >-
+          workflows-show-email-template returns the rendered HTML preview while excluding content.email.design,
+          created_by, and draft_content from the response.
+        quote: '- content.email.design'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-9378f24aedd83a42c4ff6bfa2bbc826d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-9378f24aedd83a42c4ff6bfa2bbc826d
+      - code: WF-MCP-F-000177
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/email_templates.ts
+        symbol: workflowsGetEmailTemplate
+        lines: 73-92
+        claim_type: schema
+        claim: >-
+          workflows-get-email-template fetches GET /api/projects/{project_id}/messaging_templates/{id}/, omits
+          content.email.html, created_by, and draft_content, and attaches /workflows/library/templates/{id}.
+        quote: '''content.email.html'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-792224a08146c65cdad4cd3fe2a3b13e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-792224a08146c65cdad4cd3fe2a3b13e
+      - code: WF-MCP-F-000187
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/email_templates.ts
+        symbol: workflowsMakeEmailTemplateTransactionalPrepare
+        lines: 158-182
+        claim_type: guard
+        claim: >-
+          workflows-make-email-template-transactional-prepare generates a project-scoped confirmation warning that
+          making the email template transactional cannot be undone and sends will ignore marketing opt-outs.
+        quote: >-
+          "About to make email template '{id}' transactional. This can't be undone, and its sends will ignore marketing
+          opt-outs. Reply 'confirm' to proceed.\n",
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-6dd7c8217b062e885193daa83f94d97b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-6dd7c8217b062e885193daa83f94d97b
+      - code: WF-MCP-F-000192
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/email_templates.ts
+        symbol: workflowsPatchEmailTemplate
+        lines: 228-246
+        claim_type: schema
+        claim: >-
+          workflows-patch-email-template sends PATCH /api/projects/{project_id}/messaging_templates/{id}/design/, omits
+          content, created_by, and draft_content from the response, and attaches /workflows/library/templates/{id}.
+        quote: >-
+          path:
+          `/api/projects/${encodeURIComponent(String(projectId))}/messaging_templates/${encodeURIComponent(String(id))}/design/`,
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0be87be35efd9ec2389eb29409a33606
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0be87be35efd9ec2389eb29409a33606
+      - code: WF-UI-F-001633
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/SupabaseAuthEmails/SupabaseAuthEmailsModal.tsx
+        symbol: SupabaseAuthEmailsModal
+        lines: 24-267
+        claim_type: fact
+        claim: >-
+          Explains that only transactional templates marked sensitive can send Supabase auth emails, templates can use
+          '{{ variables.confirmation_url }}' and '{{ variables.token }}', and an email with no template fails in
+          Supabase.
+        quote: Only transactional templates marked sensitive can send these, so sign-in codes and reset
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-de9d14f72c37b5633a0f5fd8ecb2a38b
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-de9d14f72c37b5633a0f5fd8ecb2a38b
+      - code: WF-UI-F-001661
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/MakeTransactionalPrompt.tsx
+        symbol: MakeTransactionalPrompt
+        lines: 8-57
+        claim_type: fact
+        claim: >-
+          MakeTransactionalPrompt informs users that transactional templates are sent via one API call, track per-send
+          Metrics/Sends/person events, use draft-and-publish versioning, ignore marketing opt-outs, and cannot be
+          undone.
+        quote: <li>Transactional emails ignore marketing opt-outs, so don't use them for marketing.</li>
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-581b0f905130dc6ea28f23af8f4b817a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-581b0f905130dc6ea28f23af8f4b817a
+      - code: WF-UI-F-001732
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/messageTemplateSceneLogic.ts
+        symbol: messageTemplateSceneLogic
+        lines: 39-114
+        claim_type: branch
+        claim: >-
+          Breadcrumbs include a 'Transactional' or 'Broadcasts' section crumb when applicable, and omit the
+          'Library'/'Templates' intermediate crumb for transactional emails in the workflows or transactional sections.
+        quote: // A transactional email is listed on the Transactional tab itself, so it skips the Templates crumb.
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-809ab7268982a9d3c6455015ee016c55
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-809ab7268982a9d3c6455015ee016c55
+      - code: WF-UI-F-001733
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/messageTemplateSceneLogic.ts
+        symbol: messageTemplateSceneLogic
+        lines: 39-114
+        claim_type: branch
+        claim: >-
+          The scene breadcrumb titles a new template 'New transactional email' when transactional or 'New template'
+          otherwise.
+        quote: 'name: isTransactional ? ''New transactional email'' : ''New template'','
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-809ab7268982a9d3c6455015ee016c55
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-809ab7268982a9d3c6455015ee016c55
+      - code: WF-UI-F-001809
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/TransactionalEmailApiExample.tsx
+        symbol: TransactionalEmailApiExample
+        lines: 25-152
+        claim_type: fact
+        claim: >-
+          TransactionalEmailApiExample shows a posthog-node snippet calling posthog.emails.send({ to, templateId,
+          templateData, distinctId, idempotencyKey }) with enableLocalEvaluation: false and destructuring { data, error
+          }.
+        quote: const { data, error } = await posthog.emails.send({
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4b33459fe791cfb877e218b4afce41d5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4b33459fe791cfb877e218b4afce41d5
+      - code: WF-UI-F-001810
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/TransactionalEmailApiExample.tsx
+        symbol: TransactionalEmailApiExample
+        lines: 25-152
+        claim_type: fact
+        claim: >-
+          TransactionalEmailApiExample shows a Python snippet calling posthog.emails.send(to=..., template_id=...,
+          template_data=..., distinct_id=..., idempotency_key=...) and reading result.id.
+        quote: result = posthog.emails.send(
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4b33459fe791cfb877e218b4afce41d5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4b33459fe791cfb877e218b4afce41d5
+      - code: WF-UI-F-001811
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/TransactionalEmailApiExample.tsx
+        symbol: TransactionalEmailApiExample
+        lines: 25-152
+        claim_type: guard
+        claim: >-
+          TransactionalEmailApiExample instructs users to authenticate with a project secret API key having the
+          transactional_email:write scope stored in POSTHOG_PROJECT_SECRET_API_KEY.
+        quote: <code>transactional_email:write</code> scope. Keep it on your server in{' '}
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4b33459fe791cfb877e218b4afce41d5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4b33459fe791cfb877e218b4afce41d5
+      - code: WF-UI-F-001815
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/TemplateLibrary/TransactionalEmailApiExample.tsx
+        symbol: TransactionalEmailApiExample
+        lines: 25-152
+        claim_type: port
+        claim: >-
+          TransactionalEmailApiExample displays a cURL example calling POST
+          /api/projects/<team_id>/messaging/send/email/ with Authorization Bearer secret key, Idempotency-Key header,
+          and JSON body containing template_id, to, distinct_id, and message_data.
+        quote: curl -X POST ${window.location.origin}/api/projects/${currentTeamIdStrict}/messaging/send/email/ \
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-4b33459fe791cfb877e218b4afce41d5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-4b33459fe791cfb877e218b4afce41d5
+      - code: WF-UI-F-001865
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Transactional/impact/AfterClickingCard.tsx
+        symbol: AfterClickingCard
+        lines: 16-59
+        claim_type: port
+        claim: >-
+          When session replay is off, AfterClickingCard displays a 'Session replay is off' notice with a 'Turn on
+          session replay' button (data-attr='email-impact-turn-on-replay') linking to project replay settings.
+        quote: '                        to={urls.settings(''project-replay'', ''replay'')}'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-87ecd97aefdb3d6a2980dac694baa3c5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-87ecd97aefdb3d6a2980dac694baa3c5
+      - code: WF-UI-F-003456
+        surface: UI
+        repo: posthog
+        path: products/workflows/frontend/Workflows/templates/WorkflowTemplateChooser.tsx
+        symbol: WorkflowTemplateChooser
+        lines: 27-117
+        claim_type: guard
+        claim: >-
+          Disables deletion for templates with scope === 'global' and opens a 'Delete template?' confirmation dialog
+          with toast feedback for deletable templates.
+        quote: return template.scope !== 'global'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-b713bf74722bc8feb3955900dba3e25a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-b713bf74722bc8feb3955900dba3e25a
+      - code: WF-API-F-000418
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: MakeTransactionalSerializer
+        lines: 1012-1024
+        claim_type: input
+        claim: >-
+          `MakeTransactionalSerializer` accepts optional nullable `from_integration_id` (defaulting to the project's
+          default sender and ignored for push templates) and optional `expected_type` (`email` or `push`).
+        quote: '    from_integration_id = serializers.IntegerField('
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-d5186f11c7a92357341555bd842a0316
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-d5186f11c7a92357341555bd842a0316
+      - code: WF-API-F-000485
+        surface: API
+        repo: posthog
+        path: products/messaging/backend/presentation/views/message_templates.py
+        symbol: SendTransactionalEmailSerializer.to_internal_value
+        lines: 668-690
+        claim_type: error
+        claim: >-
+          SendTransactionalEmailSerializer rejects `scheduled_at` with a ValidationError (and raises `code="repeated"`
+          if repeated in MultiValueDict), directing callers with scheduled sends enabled to
+          `/api/projects/{team.id}/messaging/send/email/` with `template_id`.
+        quote: route = f"/api/projects/{team.id}/messaging/send/email/"
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-bf86d37fb47e4df528a9852f262dc5b9
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-bf86d37fb47e4df528a9852f262dc5b9
+      - code: WF-API-F-000758
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateActionSerializer
+        lines: 73-100
+        claim_type: schema
+        claim: >-
+          HogFlowTemplateActionSerializer defines id, name (max 400 chars), description (default ""), optional on_error
+          ("continue" or "abort"), optional created_at/updated_at, optional filters, type (SUPPORTED_ACTION_TYPES),
+          config, and optional output_variable.
+        quote: choices=["continue", "abort"],
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-75e2616e67e3431b4d546edeb9bdf82a
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-75e2616e67e3431b4d546edeb9bdf82a
+      - code: WF-API-F-000759
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateActionSerializer.validate
+        lines: 102-173
+        claim_type: guard
+        claim: Template actions cannot specify both config.conditions and config.condition at the same time.
+        quote: 'raise serializers.ValidationError({"config": "Cannot specify both ''conditions'' and ''condition'' fields"})'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ea2e9db0b877297bf6f0c2f086c4b48
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ea2e9db0b877297bf6f0c2f086c4b48
+      - code: WF-API-F-000760
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateActionSerializer.validate
+        lines: 102-173
+        claim_type: guard
+        claim: >-
+          Template "internal-event" triggers force filters.source to "internal-events" and reject any event ID not in
+          WORKFLOW_SAFE_INTERNAL_EVENTS with ValidationError.
+        quote: '{"filters": f"These events cannot trigger a workflow: {'', ''.join(disallowed)}."}'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ea2e9db0b877297bf6f0c2f086c4b48
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ea2e9db0b877297bf6f0c2f086c4b48
+      - code: WF-API-F-000761
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateActionSerializer.validate
+        lines: 102-173
+        claim_type: guard
+        claim: >-
+          For template "function" actions or "webhook"/"manual"/"tracking_pixel" triggers, config.template_id must
+          reference an existing function template (otherwise ValidationError "Template not found" is raised), while
+          template inputs themselves are not validated.
+        quote: 'if "function" in data.get("type", "") or trigger_is_function:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ea2e9db0b877297bf6f0c2f086c4b48
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ea2e9db0b877297bf6f0c2f086c4b48
+      - code: WF-API-F-000762
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateActionSerializer.validate
+        lines: 102-173
+        claim_type: guard
+        claim: >-
+          Condition filters inside template actions must not contain an "events" key; "conditional_branch" actions
+          validate condition filters with HogFlowConditionFiltersSerializer.
+        quote: raise serializers.ValidationError("Event filters are not allowed in conditionals")
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ea2e9db0b877297bf6f0c2f086c4b48
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ea2e9db0b877297bf6f0c2f086c4b48
+      - code: WF-API-F-000763
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateActionSerializer.validate
+        lines: 102-173
+        claim_type: guard
+        claim: >-
+          Workflow templates cannot use the PostHog test sender (SANDBOX_EMAIL_ACTION_TYPE) and must use an email step
+          with a verified sender.
+        quote: '{"type": "Templates can''t use the PostHog test sender. Use an email step with a verified sender."}'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ea2e9db0b877297bf6f0c2f086c4b48
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-7ea2e9db0b877297bf6f0c2f086c4b48
+      - code: WF-API-F-000766
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateSerializer
+        lines: 176-219
+        claim_type: limit
+        claim: HogFlowTemplateSerializer caps name and abort_action at 400 characters and image_url at 8201 characters.
+        quote: '        max_length=8201,'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-5bba3fda7f21bb17ebc6afe57d28b91d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-5bba3fda7f21bb17ebc6afe57d28b91d
+      - code: WF-API-F-000767
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateSerializer
+        lines: 176-219
+        claim_type: schema
+        claim: >-
+          HogFlowTemplateSerializer exposes read-only id (UUID), created_at, created_by, and updated_at fields, and
+          requires name (max 400 chars), scope (HogFlowTemplateScope choices), and actions (list of
+          HogFlowTemplateActionSerializer).
+        quote: '    id = serializers.UUIDField(read_only=True, help_text="ID of the template.")'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-5bba3fda7f21bb17ebc6afe57d28b91d
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-5bba3fda7f21bb17ebc6afe57d28b91d
+      - code: WF-API-F-000768
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateSerializer.get_created_by
+        lines: 221-227
+        claim_type: schema
+        claim: The created_by field is a nullable object serialized with UserBasicSerializer when present and null otherwise.
+        quote: '    @extend_schema_field({"type": "object", "nullable": True})'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0929e58b1a3d087fb8332c29f511af0e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0929e58b1a3d087fb8332c29f511af0e
+      - code: WF-API-F-000769
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateSerializer.validate
+        lines: 229-259
+        claim_type: guard
+        claim: Template validation requires a non-empty name, raising a ValidationError if name is missing or blank.
+        quote: '                raise serializers.ValidationError({"name": "Name is required"})'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-e4f6c9dfc177f12009f6ed1490825ba5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-e4f6c9dfc177f12009f6ed1490825ba5
+      - code: WF-API-F-000770
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateSerializer.validate
+        lines: 229-259
+        claim_type: guard
+        claim: >-
+          Template validation requires actions to contain exactly one action with type 'trigger' and populates trigger
+          from that action's config.
+        quote: '            raise serializers.ValidationError({"actions": "Exactly one trigger action is required"})'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-e4f6c9dfc177f12009f6ed1490825ba5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-e4f6c9dfc177f12009f6ed1490825ba5
+      - code: WF-API-F-000771
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateSerializer.validate
+        lines: 229-259
+        claim_type: input
+        claim: >-
+          Template validation strips caller-supplied id, team_id, created_at, updated_at, created_by, status, and
+          version fields from input data.
+        quote: '        data.pop("team_id", None)'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-e4f6c9dfc177f12009f6ed1490825ba5
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-e4f6c9dfc177f12009f6ed1490825ba5
+      - code: WF-API-F-000772
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateViewSet.create
+        lines: 335-373
+        claim_type: fact
+        claim: >-
+          Creating a workflow template emits the hog_flow_template_created event with workflow_template_id,
+          workflow_template_name, edges_count, actions_count, team_id, organization_id, and scope.
+        quote: '                "hog_flow_template_created",'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-69c70b600a7015e270553cbd1390dae2
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-69c70b600a7015e270553cbd1390dae2
+      - code: WF-API-F-000773
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateViewSet.create
+        lines: 335-373
+        claim_type: fact
+        claim: Creating a workflow template returns HTTP 201 Created with the serialized template.
+        quote: '        return Response(self.get_serializer(template).data, status=status.HTTP_201_CREATED)'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-69c70b600a7015e270553cbd1390dae2
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-69c70b600a7015e270553cbd1390dae2
+      - code: WF-API-F-000774
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateViewSet.dangerously_get_object
+        lines: 284-292
+        claim_type: error
+        claim: >-
+          Template lookup is scoped to the caller's team_id and organization_id and returns 404 NotFound when no
+          matching template exists.
+        quote: '            raise NotFound()'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-fbfecfffcbb93514451dd8da690e2883
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-fbfecfffcbb93514451dd8da690e2883
+      - code: WF-API-F-000775
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateViewSet.destroy
+        lines: 405-421
+        claim_type: fact
+        claim: Deleting a template returns HTTP 204 No Content.
+        quote: '        return Response(status=status.HTTP_204_NO_CONTENT)'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-dcf0c6135961b997a8f8db3a5f7cbecc
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-dcf0c6135961b997a8f8db3a5f7cbecc
+      - code: WF-API-F-000776
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateViewSet.list
+        lines: 294-318
+        claim_type: fact
+        claim: >-
+          Listing templates returns file-based global templates followed by database team templates, paginated when
+          pagination is enabled.
+        quote: '        all_templates = list(file_templates) + list(db_templates)'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-9583d19d6af17f0088aa281a3d01dfeb
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-9583d19d6af17f0088aa281a3d01dfeb
+      - code: WF-API-F-000777
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateViewSet.retrieve
+        lines: 320-333
+        claim_type: branch
+        claim: >-
+          Retrieving a template by pk checks file-based global templates first and falls back to database team
+          templates.
+        quote: '        file_template = get_global_template(template_id)'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-c7a6b562f6b1aa24d0bd0a368a128734
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-c7a6b562f6b1aa24d0bd0a368a128734
+      - code: WF-API-F-000778
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: HogFlowTemplateViewSet.update
+        lines: 375-399
+        claim_type: error
+        claim: Updating a template supports full and partial updates and returns 404 NotFound if the template does not exist.
+        quote: '        except WorkflowTemplateNotFound:'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-41aed803dce28d11e7579e858419c322
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-41aed803dce28d11e7579e858419c322
+      - code: WF-API-F-000782
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: PublicHogFlowTemplateViewSet
+        lines: 424-434
+        claim_type: guard
+        claim: >-
+          PublicHogFlowTemplateViewSet exposes a list-only endpoint for global hogflow templates without requiring
+          authentication (AllowAny).
+        quote: '    permission_classes = [permissions.AllowAny]'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-0cc93b738e12bed0a9887782fe4fefcf
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-0cc93b738e12bed0a9887782fe4fefcf
+      - code: WF-API-F-000783
+        surface: API
+        repo: posthog
+        path: products/workflows/backend/presentation/views/hog_flow_template.py
+        symbol: PublicHogFlowTemplateViewSet.list
+        lines: 436-453
+        claim_type: error
+        claim: >-
+          PublicHogFlowTemplateViewSet.list returns global templates sorted by updated_at descending (paginated when
+          configured) or HTTP 500 with an error JSON body on load failure.
+        quote: '            return Response({"error": "Failed to load global templates"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-6fa08bc87153c758b70d901c56565d6e
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-6fa08bc87153c758b70d901c56565d6e
+      - code: WF-MCP-F-000046
+        surface: MCP
+        repo: posthog
+        path: products/workflows/mcp/email_templates.yaml
+        symbol: workflows-create-email-template
+        lines: 20-45
+        claim_type: schema
+        claim: >-
+          MCP tool 'workflows-create-email-template' excludes content, draft_content, and created_by from its response
+          payload.
+        quote: '                - created_by'
+        pin: 0f510dbf2f7ffe49209031cb9939f961802f4205-ae60e55d9cddff238be373168d241127
+        affirmed: 0f510dbf2f7ffe49209031cb9939f961802f4205-ae60e55d9cddff238be373168d241127

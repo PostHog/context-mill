@@ -1,0 +1,1748 @@
+key: ch-materialization
+title: Pre-compute queries with materialization
+status: stable
+prereqs:
+  - ch-create-manage
+intro: >-
+  Turn eligible endpoint queries into pre-computed Data Warehouse tables with range bucketing, live SQL previews, and
+  downstream dependency safeguards.
+sections:
+  - key: sec-materialization-eligibility-preview
+    title: Materialization eligibility, AST transforms, and preview
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-create-sql-insight
+    prereq_codes:
+      - EP-UI-P-04
+      - EP-API-P-04
+    summary: >-
+      Evaluate query eligibility (HogQL, Trends, Lifecycle, Retention), reject cohort breakdowns, HAVING-clause
+      variables, unsupported re-aggregations (avg, uniq), and alias conflicts; inject __series_index and preview
+      execution_query and display_execution_query before enabling.
+    procedures:
+      - code: EP-UI-PR-11
+        id: ui-inspect-materialization-preview-and-status
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Inspect re-aggregation behavior in the execution query preview and monitor saved materialization status in the
+          endpoint configuration tab.
+        entry: EndpointConfiguration tab (ExecutionQueryPanel and MaterializationContent)
+        steps:
+          - text: >-
+              Review ExecutionQueryPanel for an explanatory note when aggregates contain reaggregate_fn entries, which
+              states that aggregates such as count(*) are re-aggregated as sum(count(*)) over pre-grouped buckets.
+            facts:
+              - EP-UI-F-000026
+          - text: >-
+              After enabling and saving materialization, check MaterializationContent for the status tag (defaulting to
+              'Pending'), last_materialized_at, and any error banner, or use the 'Refresh status' and 'View
+              materialization runs' buttons.
+            facts:
+              - EP-UI-F-000032
+        facts:
+          - EP-UI-F-000026
+          - EP-UI-F-000032
+      - code: EP-API-PR-15
+        id: api-preview-materialization-eligibility
+        surface: api
+        surface_code: API
+        goal: >-
+          Preview materialization eligibility, transformed queries, and re-aggregation behavior before enabling
+          materialization on an endpoint.
+        entry: Materialization preview endpoint (EndpointMaterializationService.preview / MaterializationPreview)
+        steps:
+          - text: >-
+              Request a materialization preview; EndpointMaterializationService checks version.can_materialize() and
+              analyze_variables_for_materialization(version.query, bucket_overrides=bucket_overrides), returning
+              cant_materialize with a reason (or catching ExposedHogQLError and MaterializationNotSupportedError)
+              instead of failing the request.
+            facts:
+              - EP-API-F-000128
+              - EP-API-F-000141
+              - EP-API-F-000144
+              - EP-API-F-000146
+          - text: >-
+              Inspect the MaterializationPreview response fields: when variables are present, review transformed_query,
+              range_pairs grouped by column (column, variables, bucket_fn), and aggregates (expression and
+              reaggregate_fn, such as sum for count() while unsupported bases like avg or uniq return None), alongside
+              execution_query (targeting version.materialized_view_name) and display_execution_query (targeting
+              endpoint.name, falling back to print_prepared_ast when version.is_materialized is false).
+            facts:
+              - EP-API-F-000129
+              - EP-API-F-000130
+              - EP-API-F-000249
+              - EP-API-F-000259
+              - EP-API-F-000283
+          - text: >-
+              Verify query eligibility: HogQLQuery requires a non-empty query string and at least one variable in a
+              WHERE clause using a supported operator (multiple variables and single-bound range variables are
+              supported), while TrendsQuery, LifecycleQuery, and RetentionQuery are converted to HogQL with
+              __series_index injected and LimitContext.SAVED_QUERY applied.
+            facts:
+              - EP-API-F-000309
+              - EP-API-F-000250
+              - EP-API-F-000252
+              - EP-API-F-000260
+              - EP-API-F-000200
+          - text: >-
+              Eliminate unsupported variable placements flagged during preview: variables in a HAVING clause raise
+              VariableInHavingClauseError, variables inside OR conditions in a WHERE clause raise
+              MaterializationNotSupportedError("Variables in OR conditions not supported"), and unmaterializable insight
+              variable placeholders raise MaterializationNotSupportedError.
+            facts:
+              - EP-API-F-000285
+              - EP-API-F-000293
+              - EP-API-F-000272
+              - EP-API-F-000251
+              - EP-API-F-000296
+        facts:
+          - EP-API-F-000128
+          - EP-API-F-000141
+          - EP-API-F-000144
+          - EP-API-F-000146
+          - EP-API-F-000129
+          - EP-API-F-000130
+          - EP-API-F-000249
+          - EP-API-F-000259
+          - EP-API-F-000283
+          - EP-API-F-000309
+          - EP-API-F-000250
+          - EP-API-F-000252
+          - EP-API-F-000260
+          - EP-API-F-000200
+          - EP-API-F-000285
+          - EP-API-F-000293
+          - EP-API-F-000272
+          - EP-API-F-000251
+          - EP-API-F-000296
+      - code: EP-API-PR-16
+        id: api-enable-materialization-with-cte-guards
+        surface: api
+        surface_code: API
+        goal: >-
+          Enable materialization on an endpoint update while satisfying query eligibility, CTE propagation, and
+          downstream dependency guards.
+        entry: Endpoint update validation (validate_update_request / prepare_executable_query)
+        steps:
+          - text: >-
+              Submit an endpoint update with is_materialized=True; validate_update_request rejects the update with
+              ValidationError if can_materialize_query returns False for the effective query.
+            facts:
+              - EP-API-F-000232
+              - EP-API-F-000309
+          - text: >-
+              Ensure CTE variable propagation uses only unqualified JOIN, INNER JOIN, or CROSS JOIN and supported
+              DownstreamCTEShape forms ('projection', 'aggregation', 'distinct', 'multi_join', or 'union_all' with
+              per-leg leg_plans), without referencing propagating CTEs outside the top-level FROM chain.
+            facts:
+              - EP-API-F-000248
+              - EP-API-F-000253
+              - EP-API-F-000254
+              - EP-API-F-000255
+              - EP-API-F-000245
+          - text: >-
+              Handle downstream dependency errors when preparing executable queries: if an unmaterializable endpoint
+              version has downstream dependents, prepare_executable_query keeps materialization enabled and re-raises
+              MaterializationNotSupportedError instead of turning materialization off (whereas
+              EndpointMaterializationTurnedOffError indicates materialization was turned off).
+            facts:
+              - EP-API-F-000149
+              - EP-API-F-000142
+        facts:
+          - EP-API-F-000232
+          - EP-API-F-000309
+          - EP-API-F-000248
+          - EP-API-F-000253
+          - EP-API-F-000254
+          - EP-API-F-000255
+          - EP-API-F-000245
+          - EP-API-F-000149
+          - EP-API-F-000142
+    unsupported_surfaces: []
+    refs:
+      - code: EP-API-F-000200
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: InsightEndpointStrategy
+        lines: 677-820
+        claim_type: fact
+        claim: >-
+          InsightEndpointStrategy sets materialized_limit_context = LimitContext.SAVED_QUERY and supports
+          materialized-response transforms for TrendsQuery, LifecycleQuery, and RetentionQuery.
+        quote: '    INSIGHT_TRANSFORM_TYPES: ClassVar[set[str]] = {"TrendsQuery", "LifecycleQuery", "RetentionQuery"}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f744f7216310de8ab899e43779736f56
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f744f7216310de8ab899e43779736f56
+      - code: EP-API-F-000232
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: validate_update_request
+        lines: 317-360
+        claim_type: guard
+        claim: >-
+          Rejects updates setting is_materialized=True if can_materialize_query returns False for the effective query,
+          raising ValidationError with the reason.
+        quote: '                raise ValidationError(f"Cannot materialize endpoint. Reason: {reason}")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-12ae488d0037ab5546cb77b87509e6fa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-12ae488d0037ab5546cb77b87509e6fa
+      - code: EP-API-F-000248
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: _SAFE_PROPAGATION_JOIN_TYPES
+        lines: 662-662
+        claim_type: guard
+        claim: >-
+          Materialization variable propagation across joined CTEs is restricted to unqualified `JOIN`, `INNER JOIN`, and
+          `CROSS JOIN` join types.
+        quote: _SAFE_PROPAGATION_JOIN_TYPES = frozenset({None, "JOIN", "INNER JOIN", "CROSS JOIN"})
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-deb530399c23dbf1f8c0e2250291387f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-deb530399c23dbf1f8c0e2250291387f
+      - code: EP-API-F-000249
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: AggregateReaggregation
+        lines: 193-197
+        claim_type: schema
+        claim: >-
+          AggregateReaggregation specifies reaggregate_fn (e.g., 'sum' for count) to re-aggregate a base aggregate
+          function after bucketed materialization.
+        quote: '    reaggregate_fn: str  # function to apply at read time (e.g., "sum" for count)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6a67c7544c2aac478ca95387e98433b9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6a67c7544c2aac478ca95387e98433b9
+      - code: EP-API-F-000250
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: analyze_variables_for_materialization
+        lines: 282-334
+        claim_type: guard
+        claim: >-
+          Determines whether a HogQL query's variables can be materialized: requires a parseable query with at least one
+          variable in a WHERE clause using a supported operator, supports multiple variables and single-bound range
+          variables (with bucket_overrides), and rejects queries failing re-aggregation, CTE join, CTE propagation, or
+          alias-conflict checks.
+        quote: '        return False, "No variables found", []'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-919b2d25e9bff863a8056c27a4fd59ab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-919b2d25e9bff863a8056c27a4fd59ab
+      - code: EP-API-F-000251
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: build_endpoint_hogql
+        lines: 1758-1793
+        claim_type: error
+        claim: >-
+          Converting an insight query with variables to endpoint HogQL raises MaterializationNotSupportedError if the
+          query contains variable placeholders that cannot be materialized.
+        quote: '        if not can_materialize and _has_variable_placeholders(insight_query):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b1668caae9fa86b097441dc9e771a117
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b1668caae9fa86b097441dc9e771a117
+      - code: EP-API-F-000259
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: get_reaggregation
+        lines: 238-253
+        claim_type: fact
+        claim: >-
+          Strips ClickHouse combinator suffixes (such as If) to determine whether an aggregate function can be
+          re-aggregated; functions without a supported base (such as avg or uniq) return None.
+        quote: '    base = _strip_combinators(func_name)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-317aa9861eca5b3e69cc54aebfcf5a33
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-317aa9861eca5b3e69cc54aebfcf5a33
+      - code: EP-API-F-000272
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: MaterializationTransformer._remove_variable_from_where
+        lines: 1675-1697
+        claim_type: error
+        claim: >-
+          Variables used inside OR conditions in a WHERE clause are not supported for materialization and raise
+          MaterializationNotSupportedError("Variables in OR conditions not supported").
+        quote: '            raise MaterializationNotSupportedError("Variables in OR conditions not supported")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a85c0b3844412a39e0907fe49fcddba3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a85c0b3844412a39e0907fe49fcddba3
+      - code: EP-API-F-000283
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: transform_select_for_materialized_table
+        lines: 1367-1404
+        claim_type: fact
+        claim: >-
+          Materialized HogQL endpoints re-aggregate `count()` expressions using `sum` when querying the pre-computed
+          materialized table.
+        quote: '- count() -> reads "count()", name "count()", is_aggregate=True, reaggregate_fn="sum"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8752bccb82048a2a22d2f21e088d5d1f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8752bccb82048a2a22d2f21e088d5d1f
+      - code: EP-API-F-000285
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: VariableInHavingClauseError
+        lines: 38-39
+        claim_type: error
+        claim: >-
+          VariableInHavingClauseError is raised when a variable is used in a HAVING clause, which is not supported for
+          materialization.
+        quote: 'class VariableInHavingClauseError(MaterializationNotSupportedError):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d815ed5ec700c79d98fd0aa8a543f17
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d815ed5ec700c79d98fd0aa8a543f17
+      - code: EP-API-F-000293
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: VariableInWhereFinder.visit_select_query
+        lines: 1140-1163
+        claim_type: error
+        claim: >-
+          Materializing a query that uses a variable placeholder inside a HAVING clause is rejected with
+          VariableInHavingClauseError.
+        quote: '                raise VariableInHavingClauseError()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6a107224d8c89446f7b938e04273591f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6a107224d8c89446f7b938e04273591f
+      - code: EP-API-F-000296
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: VariableWhereUsages
+        lines: 175-180
+        claim_type: schema
+        claim: >-
+          VariableWhereUsages records supported WHERE usages of a variable along with seen_unmatched (bool) indicating
+          whether an unsupported WHERE usage also appeared.
+        quote: '    seen_unmatched: bool'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b412943a6495c5e06f8c6433768202de
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b412943a6495c5e06f8c6433768202de
+      - code: EP-API-F-000309
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: can_materialize_query
+        lines: 87-136
+        claim_type: guard
+        claim: >-
+          Materializing a `HogQLQuery` requires a non-empty string `query` field, otherwise returning `"Query is empty
+          or invalid."`; queries with `variables` are checked via `analyze_variables_for_materialization`.
+        quote: return False, "Query is empty or invalid."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f00a9103d4e66943c92a2f208e39bd6a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f00a9103d4e66943c92a2f208e39bd6a
+      - code: EP-UI-F-000026
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointConfiguration.tsx
+        symbol: ExecutionQueryPanel
+        lines: 313-339
+        claim_type: branch
+        claim: >-
+          ExecutionQueryPanel shows an explanatory note when aggregates contain reaggregate_fn entries, stating that
+          aggregates like count(*) are re-aggregated as sum(count(*)) over pre-grouped buckets.
+        quote: '                    Aggregates like <code className="text-xs">count(*)</code> are re-aggregated as{'' ''}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c8cdc15be748c4b18707c16c84b1ca08
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c8cdc15be748c4b18707c16c84b1ca08
+      - code: EP-UI-F-000032
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointConfiguration.tsx
+        symbol: MaterializationContent
+        lines: 341-535
+        claim_type: fact
+        claim: >-
+          When materialization is enabled and saved, MaterializationContent shows the status tag (defaulting to
+          'Pending'), last_materialized_at, any error banner, a 'Refresh status' button, and a 'View materialization
+          runs' button opening MaterializationStatusModal (kind='endpoint') when saved_query_id exists.
+        quote: '                                            tooltip="View materialization runs"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-62360707f6f8ec8d8d791b298289b8ed
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-62360707f6f8ec8d8d791b298289b8ed
+      - code: EP-API-F-000128
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: EndpointMaterializationService._build_preview
+        lines: 467-634
+        claim_type: guard
+        claim: >-
+          Materialization preview checks version.can_materialize() and
+          analyze_variables_for_materialization(version.query, bucket_overrides=bucket_overrides), returning
+          cant_materialize with the reason if either fails.
+        quote: can_materialize_vars, var_reason, variable_infos = analyze_variables_for_materialization(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ae81a2625d1ecafe6a9085e5bcc7e281
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ae81a2625d1ecafe6a9085e5bcc7e281
+      - code: EP-API-F-000129
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: EndpointMaterializationService._build_preview
+        lines: 467-634
+        claim_type: schema
+        claim: >-
+          When variables are present, MaterializationPreview returns transformed_query, range_pairs grouped by column
+          (with column, variables, and bucket_fn), and aggregates (expression and reaggregate_fn, or empty if HogQL
+          parsing fails).
+        quote: '"bucket_fn": v.bucket_fn,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ae81a2625d1ecafe6a9085e5bcc7e281
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ae81a2625d1ecafe6a9085e5bcc7e281
+      - code: EP-API-F-000130
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: EndpointMaterializationService._build_preview
+        lines: 467-634
+        claim_type: schema
+        claim: >-
+          MaterializationPreview returns both execution_query (targeting version.materialized_view_name) and
+          display_execution_query (targeting endpoint.name), falling back to print_prepared_ast when
+          version.is_materialized is false.
+        quote: return MaterializationPreview(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ae81a2625d1ecafe6a9085e5bcc7e281
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ae81a2625d1ecafe6a9085e5bcc7e281
+      - code: EP-API-F-000141
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: EndpointMaterializationService.preview
+        lines: 454-465
+        claim_type: error
+        claim: >-
+          Materialization preview catches ExposedHogQLError and MaterializationNotSupportedError and returns
+          MaterializationPreview.cant_materialize(str(e)) instead of failing the request.
+        quote: 'except (ExposedHogQLError, MaterializationNotSupportedError) as e:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dad88d7fcddc1f366f5802727b8a708d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dad88d7fcddc1f366f5802727b8a708d
+      - code: EP-API-F-000142
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: EndpointMaterializationTurnedOffError
+        lines: 67-68
+        claim_type: error
+        claim: >-
+          EndpointMaterializationTurnedOffError subclasses MaterializationNotSupportedError when materialization is
+          turned off for an endpoint.
+        quote: 'class EndpointMaterializationTurnedOffError(MaterializationNotSupportedError):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-124bb79e95e4aa7ae51bcc4203acc125
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-124bb79e95e4aa7ae51bcc4203acc125
+      - code: EP-API-F-000144
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: MaterializationPreview
+        lines: 201-215
+        claim_type: default
+        claim: >-
+          MaterializationPreview defaults reason, transformed_query, execution_query, and display_execution_query to
+          None, and range_pairs and aggregates to empty lists.
+        quote: '    range_pairs: list[dict] = dataclasses.field(default_factory=list)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2ea7e3a5f711d4a2eafcf2bd87faa763
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2ea7e3a5f711d4a2eafcf2bd87faa763
+      - code: EP-API-F-000146
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: MaterializationPreview
+        lines: 201-215
+        claim_type: schema
+        claim: >-
+          MaterializationPreview defines the materialization-preview endpoint payload with fields can_materialize,
+          reason, transformed_query, execution_query, display_execution_query, range_pairs, and aggregates.
+        quote: '    """Payload of the materialization-preview endpoint."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2ea7e3a5f711d4a2eafcf2bd87faa763
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2ea7e3a5f711d4a2eafcf2bd87faa763
+      - code: EP-API-F-000149
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: prepare_executable_query
+        lines: 101-146
+        claim_type: guard
+        claim: >-
+          If an unmaterializable endpoint version has downstream dependents, materialization is kept enabled and
+          `MaterializationNotSupportedError` is re-raised instead of turning materialization off.
+        quote: 'except HasDependentsError:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e4dcb6748ce300eb92e7b0660ee49619
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e4dcb6748ce300eb92e7b0660ee49619
+      - code: EP-API-F-000239
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: _AggregateFinder
+        lines: 1055-1064
+        claim_type: fact
+        claim: >-
+          _AggregateFinder sets self.found to True when visiting any ast.Call whose name satisfies
+          _is_aggregate(n.name).
+        quote: '        if _is_aggregate(n.name):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e2be7f50b6a12a6792749d3664b31fe8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e2be7f50b6a12a6792749d3664b31fe8
+      - code: EP-API-F-000240
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: _CTEReferenceCollector
+        lines: 698-708
+        claim_type: fact
+        claim: >-
+          _CTEReferenceCollector(known_ctes: set[str]) collects sibling CTE names referenced in an expression subtree
+          into self.referenced, excluding references shadowed by nested WITH scopes.
+        quote: '    def __init__(self, known_ctes: set[str]):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-239d5f7ab9660af9b7a19d33f51d1245
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-239d5f7ab9660af9b7a19d33f51d1245
+      - code: EP-API-F-000241
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: _CTEReferenceCollector.visit_join_expr
+        lines: 721-726
+        claim_type: fact
+        claim: >-
+          _CTEReferenceCollector.visit_join_expr records single-part ast.Field table references whose name is in the
+          active known-CTE set into self.referenced.
+        quote: '        if isinstance(node.table, ast.Field) and len(node.table.chain) == 1:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3c38c408eeb9f20ce2862319a60c508c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3c38c408eeb9f20ce2862319a60c508c
+      - code: EP-API-F-000242
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: _CTEReferenceCollector.visit_select_query
+        lines: 710-719
+        claim_type: guard
+        claim: >-
+          _CTEReferenceCollector.visit_select_query removes CTE names redefined in node.ctes from the active known-CTE
+          scope while visiting that SelectQuery.
+        quote: '        shadowed = (set(node.ctes.keys()) & self._known_stack[-1]) if node.ctes else set()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3a97c4c9da2e51ef6974147c2083b13e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3a97c4c9da2e51ef6974147c2083b13e
+      - code: EP-API-F-000243
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: _NestedPropagatingReferenceFinder
+        lines: 816-835
+        claim_type: guard
+        claim: >-
+          _NestedPropagatingReferenceFinder(propagating: set[str]) follows only select_from chains and SelectSetQuery
+          legs and ignores nested WITH shadowing to over-reject rather than allow unpropagated queries.
+        quote: '    Unlike the other finders here, this one ignores nested ``WITH`` shadowing, so a local'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3e7c1796a9bb69f074f07405718bc111
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3e7c1796a9bb69f074f07405718bc111
+      - code: EP-API-F-000244
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: _NestedPropagatingReferenceFinder.visit_join_expr
+        lines: 837-845
+        claim_type: branch
+        claim: >-
+          _NestedPropagatingReferenceFinder.visit_join_expr sets found to True on a single-part ast.Field table in
+          self.propagating and recurses into SelectQuery/SelectSetQuery tables and next_join.
+        quote: '        if isinstance(n.table, ast.SelectQuery | ast.SelectSetQuery):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-adeaedc771bbe573d716c8f68e6b8f92
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-adeaedc771bbe573d716c8f68e6b8f92
+      - code: EP-API-F-000245
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: _NonTopPropagatingReferenceFinder
+        lines: 871-890
+        claim_type: guard
+        claim: >-
+          _NonTopPropagatingReferenceFinder(propagating, top_chain_join_ids) sets found to True when a propagating CTE
+          is referenced outside the top-level FROM chain while honoring nested WITH shadowing.
+        quote: '    """Flag a propagating-CTE reference outside the top-level FROM chain.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f31d66d1bea093b995bc205857a091a7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f31d66d1bea093b995bc205857a091a7
+      - code: EP-API-F-000246
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: _NonTopPropagatingReferenceFinder.visit_join_expr
+        lines: 903-914
+        claim_type: guard
+        claim: >-
+          _NonTopPropagatingReferenceFinder.visit_join_expr sets found to True when a JoinExpr not in top_chain_join_ids
+          references a single-part ast.Field table in the active propagating set.
+        quote: '        if id(n) not in self.top_chain_join_ids:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-45a99aae7575d63dff273bf70f030a19
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-45a99aae7575d63dff273bf70f030a19
+      - code: EP-API-F-000247
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: _NonTopPropagatingReferenceFinder.visit_select_query
+        lines: 892-901
+        claim_type: guard
+        claim: >-
+          _NonTopPropagatingReferenceFinder.visit_select_query excludes CTE names shadowed by node.ctes from the active
+          propagating set during traversal.
+        quote: '        shadowed = (set(node.ctes.keys()) & self._propagating_stack[-1]) if node.ctes else set()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b4eb2e496edf267378c2ca93fd6df0b5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b4eb2e496edf267378c2ca93fd6df0b5
+      - code: EP-API-F-000252
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: convert_insight_query_to_hogql
+        lines: 99-140
+        claim_type: fact
+        claim: >-
+          Converts non-HogQL insight queries into a HogQLQuery by upgrading the schema, generating the query AST, and
+          injecting __series_index for TrendsQuery, LifecycleQuery, and RetentionQuery, while preserving variables if
+          present.
+        quote: '    SERIES_INDEX_QUERY_TYPES = {"TrendsQuery", "LifecycleQuery", "RetentionQuery"}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-95037c4ebf18086e55895ec569e4ec0e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-95037c4ebf18086e55895ec569e4ec0e
+      - code: EP-API-F-000253
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: DownstreamCTEPlan
+        lines: 685-695
+        claim_type: branch
+        claim: >-
+          For UNION_ALL DownstreamCTEPlan shapes, propagating_sources is left empty and each leg carries its own nested
+          plan in leg_plans.
+        quote: '    # For UNION_ALL, this is left empty; each leg carries its own nested plan.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d0633e3efcfbe35690e5db04f51cee8b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d0633e3efcfbe35690e5db04f51cee8b
+      - code: EP-API-F-000254
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: DownstreamCTEPlan
+        lines: 685-695
+        claim_type: schema
+        claim: >-
+          DownstreamCTEPlan is a frozen class with fields cte_name, shape (DownstreamCTEShape), propagating_sources
+          (default empty list), leg_plans (default empty list), and reject_reason (default None).
+        quote: '    propagating_sources: list[PropagatingSource] = field(default_factory=list)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d0633e3efcfbe35690e5db04f51cee8b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d0633e3efcfbe35690e5db04f51cee8b
+      - code: EP-API-F-000255
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: DownstreamCTEShape
+        lines: 665-670
+        claim_type: schema
+        claim: >-
+          DownstreamCTEShape defines supported downstream CTE shapes: 'projection', 'aggregation', 'distinct',
+          'multi_join', and 'union_all'.
+        quote: 'class DownstreamCTEShape(Enum):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d2e7e2ae74b7ee1fbae2ed8a7be7ea0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d2e7e2ae74b7ee1fbae2ed8a7be7ea0
+      - code: EP-API-F-000257
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: find_all_variable_usages
+        lines: 1108-1119
+        claim_type: branch
+        claim: >-
+          find_all_variable_usages(ast_node, placeholder) returns VariableWhereUsages with (cte_name, usage) tuples and
+          seen_unmatched, or VariableWhereUsages(usages=[], seen_unmatched=False) if ast_node is not an ast.SelectQuery.
+        quote: '        return VariableWhereUsages(usages=[], seen_unmatched=False)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-084f3d3cef3fb7159ad387fda5bc3407
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-084f3d3cef3fb7159ad387fda5bc3407
+      - code: EP-API-F-000258
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: find_variable_in_where
+        lines: 1094-1105
+        claim_type: branch
+        claim: >-
+          find_variable_in_where(ast_node, placeholder) returns the first VariableUsageInWhere found in WHERE for an
+          ast.SelectQuery, or None if ast_node is not an ast.SelectQuery.
+        quote: '    if not isinstance(ast_node, ast.SelectQuery):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ce34a9b18c648f015d3118bff4430331
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ce34a9b18c648f015d3118bff4430331
+      - code: EP-API-F-000260
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: inject_series_index
+        lines: 50-63
+        claim_type: fact
+        claim: >-
+          Adds a __series_index literal column (0 for single SelectQuery, or N for each sub-query in a SelectSetQuery
+          UNION ALL) so materialized tables can distinguish series.
+        quote: 'def inject_series_index(query_ast: ast.SelectQuery | ast.SelectSetQuery) -> None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-52d3f937ad62e93e4bd56e2223e016ce
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-52d3f937ad62e93e4bd56e2223e016ce
+  - key: sec-materialized-bucketing-filtering
+    title: Range-variable bucketing and materialized serving
+    kind: setting
+    status: stable
+    prereqs:
+      - sec-create-sql-insight
+      - sec-materialization-eligibility-preview
+    summary: >-
+      Bucket range-filtered variables across six granularities (minute, fifteen_minutes, hour, day, week, month) via
+      bucket_overrides and RANGE_OPS, require non-optional variables on materialized runs, cache
+      MaterializedServingState, and recover from MaterializedSeriesMismatchError.
+    procedures:
+      - code: EP-UI-PR-12
+        id: ui-configure-materialized-bucketing
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Configure range-variable bucket granularities and review materialization status and sensitive breakdown
+          warnings in the endpoint configuration tab.
+        entry: EndpointConfiguration tab
+        steps:
+          - text: >-
+              Select a bucketing granularity from BUCKET_OPTIONS ('Hour', 'Day', 'Week', or 'Month'), which maps SQL
+              functions toStartOfHour, toStartOfDay, toStartOfWeek, and toStartOfMonth to 'hour', 'day', 'week', and
+              'month'.
+            facts:
+              - EP-UI-F-000020
+              - EP-UI-F-000021
+          - text: >-
+              Review any sensitive breakdown warning flagged when a breakdown property name contains 'team', 'account',
+              'customer', 'tenant', 'user_id', or 'org'.
+            facts:
+              - EP-UI-F-000034
+          - text: >-
+              Check the materialization status tag in the configuration view ('completed' maps to 'success', 'running'
+              or empty to 'warning', 'failed' to 'danger', and any other value to 'default').
+            facts:
+              - EP-UI-F-000028
+        facts:
+          - EP-UI-F-000020
+          - EP-UI-F-000021
+          - EP-UI-F-000034
+          - EP-UI-F-000028
+      - code: EP-API-PR-17
+        id: api-configure-bucketed-materialization-and-serving
+        surface: api
+        surface_code: API
+        goal: >-
+          Configure range-variable bucket overrides for materialized endpoints and run filtered queries within
+          materialized serving and rate-limit rules.
+        entry: Endpoints CRUD, materialization preview, and query execution API endpoints
+        steps:
+          - text: >-
+              Specify bucket_overrides (mapping column names to one of the six SUPPORTED_BUCKET_FUNCTIONS: minute,
+              fifteen_minutes, hour, day, week, or month) for range-filtered variables using >=, >, <, or <= operators;
+              invalid values are rejected by validate_bucket_overrides with a ValidationError.
+            facts:
+              - EP-API-F-000425
+              - EP-API-F-000280
+              - EP-API-F-000277
+              - EP-API-F-000221
+          - text: >-
+              Enable materialization on creation (is_materialized=True) or update bucket_overrides on an
+              already-materialized EndpointVersion to link saved_query and bucket_overrides and schedule an immediate
+              materialization refresh on transaction commit.
+            facts:
+              - EP-API-F-000064
+              - EP-API-F-000060
+              - EP-API-F-000132
+              - EP-API-F-000325
+              - EP-API-F-000327
+          - text: >-
+              Ensure the version serves as ready (serving_state_for_version exposes servable_variables only when
+              version.can_materialize()[0] is true) and supply variables on materialized insight endpoints to filter
+              breakdown_value at each property's array index, checking for HTTP deprecation headers when variable or
+              filter conditions are applied.
+            facts:
+              - EP-API-F-000157
+              - EP-API-F-000206
+              - EP-API-F-000179
+          - text: >-
+              Re-materialize the endpoint if a trends query raises MaterializedSeriesMismatchError, indicating the
+              stored table's series count differs from the current query definition.
+            facts:
+              - EP-API-F-000047
+          - text: >-
+              Keep materialized endpoint traffic within the materialized rate limits of 1200/minute burst
+              (materialized_endpoint_burst / endpoint_psak_team_burst) and 12000/hour sustained
+              (materialized_endpoint_sustained / endpoint_psak_team_sustained).
+            facts:
+              - EP-API-F-000365
+              - EP-API-F-000366
+              - EP-API-F-000367
+              - EP-API-F-000368
+        facts:
+          - EP-API-F-000425
+          - EP-API-F-000280
+          - EP-API-F-000277
+          - EP-API-F-000221
+          - EP-API-F-000064
+          - EP-API-F-000060
+          - EP-API-F-000132
+          - EP-API-F-000325
+          - EP-API-F-000327
+          - EP-API-F-000157
+          - EP-API-F-000206
+          - EP-API-F-000179
+          - EP-API-F-000047
+          - EP-API-F-000365
+          - EP-API-F-000366
+          - EP-API-F-000367
+          - EP-API-F-000368
+      - code: EP-MCP-PR-04
+        id: mcp-preview-materialization-bucketing
+        surface: mcp
+        surface_code: MCP
+        goal: >-
+          Preview range-variable bucketing and materialization eligibility for an endpoint version without enabling
+          materialization.
+        entry: endpoints-materialization-preview
+        steps:
+          - text: >-
+              Call endpoints-materialization-preview with optional version and bucket_overrides parameters to inspect
+              transformed HogQL, detected range pairs, aggregate re-aggregation info, or a rejection reason if
+              ineligible without enabling materialization.
+            facts:
+              - EP-MCP-F-000027
+        facts:
+          - EP-MCP-F-000027
+    unsupported_surfaces: []
+    refs:
+      - code: EP-API-F-000047
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/insight_transformers.py
+        symbol: MaterializedSeriesMismatchError
+        lines: 34-39
+        claim_type: error
+        claim: >-
+          MaterializedSeriesMismatchError is raised when a materialized trends table's series count differs from the
+          current query definition, indicating the stored table is stale and needs re-materialization.
+        quote: 'class MaterializedSeriesMismatchError(Exception):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e7d3057ad7731df5d5fe5aa9279e64b3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e7d3057ad7731df5d5fe5aa9279e64b3
+      - code: EP-API-F-000132
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: EndpointMaterializationService._configure_saved_query
+        lines: 393-408
+        claim_type: storage
+        claim: >-
+          Configuring a materialized endpoint saved query builds its HogQL with `bucket_overrides`, copies `s3_tables`
+          to `external_tables`, and sets `is_materialized = True`.
+        quote: saved_query.external_tables = saved_query.s3_tables
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e4a0b4358a93383bd70157a5edf9e49c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e4a0b4358a93383bd70157a5edf9e49c
+      - code: EP-API-F-000206
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: InsightEndpointStrategy.apply_materialized_filters
+        lines: 756-787
+        claim_type: input
+        claim: >-
+          When `variables` is supplied on materialized insight endpoints, each breakdown property present in
+          `data.variables` filters `breakdown_value` at its corresponding array index.
+        quote: 'if breakdown_prop in data.variables:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7051a2fd25e26221c692013c6d64748d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7051a2fd25e26221c692013c6d64748d
+      - code: EP-API-F-000277
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: RANGE_OPS
+        lines: 183-190
+        claim_type: fact
+        claim: Supports >=, >, <, and <= comparison operators for range-bucketed materialization variables.
+        quote: '        ast.CompareOperationOp.GtEq,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b261687497e2064dc425329d6e86404f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b261687497e2064dc425329d6e86404f
+      - code: EP-API-F-000280
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/materialization_transforms.py
+        symbol: SUPPORTED_BUCKET_FUNCTIONS
+        lines: 1277-1284
+        claim_type: schema
+        claim: >-
+          Materialized range-variable bucketing supports six granularity keys: minute (toStartOfMinute), fifteen_minutes
+          (toStartOfFifteenMinutes), hour (toStartOfHour), day (toStartOfDay), week (toStartOfWeek), and month
+          (toStartOfMonth).
+        quote: '    "fifteen_minutes": "toStartOfFifteenMinutes",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-da8e6c1c8647136d3a3f92151ccc45ef
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-da8e6c1c8647136d3a3f92151ccc45ef
+      - code: EP-API-F-000327
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: EndpointVersion
+        lines: 184-373
+        claim_type: schema
+        claim: >-
+          EndpointVersion.columns stores SELECT column names and types (null if uncomputed, [] if none) and
+          bucket_overrides stores per-column bucket function overrides for range variable materialization.
+        quote: '        help_text="Per-column bucket function overrides for range variable materialization. E.g. {''timestamp'': ''toStartOfHour''}",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-eaccf57a5f1e270d623ffa5a8fc35605
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-eaccf57a5f1e270d623ffa5a8fc35605
+      - code: EP-API-F-000365
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/throttles.py
+        symbol: EndpointBurstThrottle
+        lines: 96-104
+        claim_type: limit
+        claim: >-
+          EndpointBurstThrottle limits materialized endpoints to 1200/minute per credential (personal API key or PSAK)
+          under scope 'materialized_endpoint_burst', while non-materialized endpoints share the 'api_queries_burst'
+          bucket.
+        quote: '    materialized_rate = "1200/minute"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d993a12425926ae974ae4f68fa450b76
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d993a12425926ae974ae4f68fa450b76
+      - code: EP-API-F-000366
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/throttles.py
+        symbol: EndpointProjectSecretApiKeyTeamBurstThrottle
+        lines: 120-128
+        claim_type: limit
+        claim: >-
+          EndpointProjectSecretApiKeyTeamBurstThrottle enforces a per-team aggregate burst budget across all project
+          PSAKs using APIQueriesBurstThrottle.rate (scope 'endpoint_psak_team_burst') or 1200/minute for materialized
+          endpoints (scope 'materialized_endpoint_psak_team_burst').
+        quote: '    scope = "endpoint_psak_team_burst"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5a2b4733696a00741b8aa87cfbdddb38
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5a2b4733696a00741b8aa87cfbdddb38
+      - code: EP-API-F-000367
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/throttles.py
+        symbol: EndpointProjectSecretApiKeyTeamSustainedThrottle
+        lines: 131-137
+        claim_type: limit
+        claim: >-
+          EndpointProjectSecretApiKeyTeamSustainedThrottle enforces a per-team aggregate sustained budget across all
+          project PSAKs using APIQueriesSustainedThrottle.rate (scope 'endpoint_psak_team_sustained') or 12000/hour for
+          materialized endpoints (scope 'materialized_endpoint_psak_team_sustained').
+        quote: '    scope = "endpoint_psak_team_sustained"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-50510ab94640ab2bc3b519eef7b2da1f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-50510ab94640ab2bc3b519eef7b2da1f
+      - code: EP-API-F-000368
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/throttles.py
+        symbol: EndpointSustainedThrottle
+        lines: 107-117
+        claim_type: limit
+        claim: >-
+          EndpointSustainedThrottle limits materialized endpoints to 12000/hour per credential (personal API key or
+          PSAK) under scope 'materialized_endpoint_sustained', while non-materialized endpoints share the
+          'api_queries_sustained' bucket.
+        quote: '    materialized_rate = "12000/hour"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-467c72427743f732a49e0d455a318714
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-467c72427743f732a49e0d455a318714
+      - code: EP-MCP-F-000027
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoints-materialization-preview
+        lines: 214-232
+        claim_type: fact
+        claim: >-
+          endpoints-materialization-preview accepts optional version and bucket_overrides params and returns transformed
+          HogQL, detected range pairs, aggregate re-aggregation info, or a rejection reason if ineligible, without
+          enabling materialization.
+        quote: '            Preview the materialization transform for an endpoint before enabling it. Returns the transformed HogQL,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ccc38e8d18655791b805f1258dff7eb8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ccc38e8d18655791b805f1258dff7eb8
+      - code: EP-UI-F-000020
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointConfiguration.tsx
+        symbol: BUCKET_FN_TO_KEY
+        lines: 52-57
+        claim_type: fact
+        claim: >-
+          Maps SQL bucketing functions toStartOfHour, toStartOfDay, toStartOfWeek, and toStartOfMonth to 'hour', 'day',
+          'week', and 'month'.
+        quote: '    toStartOfHour: ''hour'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-63ce8b2bd2d7a69bdd54296034cdfffa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-63ce8b2bd2d7a69bdd54296034cdfffa
+      - code: EP-UI-F-000021
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointConfiguration.tsx
+        symbol: BUCKET_OPTIONS
+        lines: 45-50
+        claim_type: input
+        claim: Exposes bucket options 'hour' ('Hour'), 'day' ('Day'), 'week' ('Week'), and 'month' ('Month').
+        quote: 'const BUCKET_OPTIONS: { value: string; label: string }[] = ['
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-efa13b126cb2dfbe99924d804e95943d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-efa13b126cb2dfbe99924d804e95943d
+      - code: EP-UI-F-000028
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointConfiguration.tsx
+        symbol: getStatusTagType
+        lines: 59-73
+        claim_type: branch
+        claim: >-
+          getStatusTagType maps materialization status strings case-insensitively to tag styles: 'failed' to 'danger',
+          'running' to 'warning', 'completed' to 'success', undefined/empty to 'warning', and any other value to
+          'default'.
+        quote: '    switch (status.toLowerCase()) {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2e029ab4e66659f383c9c467de83d7f4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2e029ab4e66659f383c9c467de83d7f4
+      - code: EP-API-F-000060
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService._reconcile_materialization
+        lines: 389-492
+        claim_type: schedule
+        claim: >-
+          Changing bucket_overrides on an already-materialized version schedules an immediate materialization refresh on
+          transaction commit.
+        quote: '                transaction.on_commit(refresh_materialization)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-45c73a9ba4ffb58a41fcd017377007d4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-45c73a9ba4ffb58a41fcd017377007d4
+      - code: EP-API-F-000064
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService.create
+        lines: 91-177
+        claim_type: branch
+        claim: >-
+          When is_materialized is True on creation, materialization is enabled on version 1 using
+          version.data_freshness_seconds and bucket_overrides.
+        quote: '                if data.is_materialized is True:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3da2f07977eebe05c0ffe462e90bbd29
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3da2f07977eebe05c0ffe462e90bbd29
+      - code: EP-API-F-000157
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialized_serving.py
+        symbol: serving_state_for_version
+        lines: 104-119
+        claim_type: guard
+        claim: >-
+          A materialized endpoint version only serves as ready if version.can_materialize()[0] is still true, exposing
+          servable_variables only when ready.
+        quote: ready = ready and version.can_materialize()[0]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c1fb724b235823d9a5feb6fc14c23636
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c1fb724b235823d9a5feb6fc14c23636
+      - code: EP-API-F-000179
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: EndpointQueryStrategy.apply_materialized_filters
+        lines: 432-439
+        claim_type: fact
+        claim: >-
+          Materialized endpoint queries can return HTTP deprecation headers when variable or filter conditions are
+          applied.
+        quote: Returns deprecation headers to attach to the response, if any.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c9228604a62a0d4d3bbccde1d54e5359
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c9228604a62a0d4d3bbccde1d54e5359
+      - code: EP-API-F-000221
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: validate_bucket_overrides
+        lines: 69-77
+        claim_type: guard
+        claim: >-
+          Rejects any bucket_overrides entry whose value is not in SUPPORTED_BUCKET_FUNCTIONS, raising ValidationError
+          with the invalid entries and valid options.
+        quote: '        raise ValidationError(f"Invalid bucket override values: {invalid}. Valid options: {valid_options}")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fb94d01e9ab948021f0e83b8c2c52bf7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fb94d01e9ab948021f0e83b8c2c52bf7
+      - code: EP-API-F-000325
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: EndpointVersion
+        lines: 184-373
+        claim_type: fact
+        claim: >-
+          EndpointVersion.enable_materialization(saved_query, bucket_overrides=None) links saved_query and
+          bucket_overrides and saves saved_query, bucket_overrides, and updated_at.
+        quote: '        self.save(update_fields=["saved_query", "bucket_overrides", "updated_at"])'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-eaccf57a5f1e270d623ffa5a8fc35605
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-eaccf57a5f1e270d623ffa5a8fc35605
+      - code: EP-API-F-000425
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: MaterializationPreviewRequestSerializer
+        lines: 106-115
+        claim_type: input
+        claim: >-
+          MaterializationPreviewRequestSerializer accepts optional 'version' (int, defaults to current version) and
+          optional nullable 'bucket_overrides' (dict mapping column names to bucket function strings).
+        quote: '        help_text=''Per-column bucket function overrides, e.g. {"timestamp": "hour"}'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-80feaff5ebd8655a6eeae9a7266b3703
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-80feaff5ebd8655a6eeae9a7266b3703
+      - code: EP-UI-F-000034
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointConfiguration.tsx
+        symbol: SENSITIVE_BREAKDOWN_NAME_PATTERNS
+        lines: 38-38
+        claim_type: fact
+        claim: >-
+          Flags breakdown property names containing 'team', 'account', 'customer', 'tenant', 'user_id', or 'org' as
+          sensitive.
+        quote: const SENSITIVE_BREAKDOWN_NAME_PATTERNS = ['team', 'account', 'customer', 'tenant', 'user_id', 'org']
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3f364b23e7686a9a34a95ecd480fa230
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3f364b23e7686a9a34a95ecd480fa230
+  - key: sec-materialization-lifecycle-dependencies
+    title: Materialization lifecycle, lineage, and dependency protection
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-create-sql-insight
+      - sec-materialization-eligibility-preview
+    summary: >-
+      Enable, schedule, monitor (materialization_status), and disable DataWarehouseSavedQuery materializations; block
+      disable or delete when DAG or endpoint dependents exist (HasDependentsError), visualize lineage, and
+      auto-deactivate stale or unmaterializable views.
+    procedures:
+      - code: EP-API-PR-18
+        id: api-enable-monitor-materialization
+        surface: api
+        surface_code: API
+        goal: >-
+          Enable materialization for an endpoint version and monitor its readiness and sync status via the Endpoints
+          REST API.
+        entry: EndpointViewSet partial_update (lookup_field="name", optional integer query parameter "version")
+        steps:
+          - text: >-
+              Address the endpoint by name (EndpointViewSet lookup_field = "name") and optionally pass the integer
+              "version" query parameter to select a specific version (defaults to the current version; unparseable or
+              below-minimum integers return HTTP 400 "Invalid <name> parameter: <value>" and nonexistent versions return
+              HTTP 404 "Version <N> not found").
+            facts:
+              - EP-API-F-000376
+              - EP-API-F-000369
+              - EP-API-F-000385
+              - EP-API-F-000391
+          - text: >-
+              Send a partial_update request (EndpointRequestSerializer) to enable materialization via
+              EndpointMaterializationService. Before writing, the service checks version.can_materialize() and refuses
+              to adopt an existing {endpoint}_v{n} DataWarehouseSavedQuery if its origin is not ENDPOINT or it is linked
+              to another version, raising ValidationError on ineligibility, ExposedHogQLError,
+              MaterializationNotSupportedError, or unsupported freshness targets, and rolling back with APIException on
+              scheduling failures.
+            facts:
+              - EP-API-F-000378
+              - EP-API-F-000127
+              - EP-API-F-000134
+              - EP-API-F-000136
+              - EP-API-F-000133
+              - EP-API-F-000139
+          - text: >-
+              On success, EndpointMaterializationService creates or links the backing DataWarehouseSavedQuery, schedules
+              materialization at timedelta(seconds=data_freshness_seconds) (triggering an immediate run only when
+              creating a new DataWarehouseSavedQuery), clears the endpoint materialization cache on commit, and logs a
+              materialization_enabled activity with saved_query_id, saved_query_name, acting user, and is_impersonated.
+            facts:
+              - EP-API-F-000121
+              - EP-API-F-000135
+              - EP-API-F-000140
+              - EP-API-F-000137
+          - text: >-
+              Inspect the EndpointResponseSerializer materialization info: when a saved query exists, it reports
+              enabled, ready (true only when saved_query.table_id is set and the latest materialization timestamp is
+              within version.data_freshness_seconds), status (defaulting to "Unknown"), can_materialize,
+              last_materialized_at, error (empty when COMPLETED), and saved_query_id; when no saved query exists, it
+              returns enabled: false, ready: false, can_materialize, and reason (null if eligible, or a fallback message
+              if eligibility checking fails).
+            facts:
+              - EP-API-F-000125
+              - EP-API-F-000122
+              - EP-API-F-000124
+              - EP-API-F-000126
+        facts:
+          - EP-API-F-000376
+          - EP-API-F-000369
+          - EP-API-F-000385
+          - EP-API-F-000391
+          - EP-API-F-000378
+          - EP-API-F-000127
+          - EP-API-F-000134
+          - EP-API-F-000136
+          - EP-API-F-000133
+          - EP-API-F-000139
+          - EP-API-F-000121
+          - EP-API-F-000135
+          - EP-API-F-000140
+          - EP-API-F-000137
+          - EP-API-F-000125
+          - EP-API-F-000122
+          - EP-API-F-000124
+          - EP-API-F-000126
+      - code: EP-API-PR-19
+        id: api-disable-materialization-handle-dependents
+        surface: api
+        surface_code: API
+        goal: >-
+          Disable endpoint materialization or deactivate an endpoint version while handling dependency protection and
+          automatic stale cleanup.
+        entry: >-
+          EndpointViewSet partial_update / EndpointCrudService.update with is_materialized=False or endpoint/version
+          deactivation
+        steps:
+          - text: >-
+              To disable materialization (is_materialized=False) or deactivate an endpoint or targeted version, submit a
+              partial_update through EndpointCrudService.update. Before any writes, _check_disable_breaks_no_reader and
+              EndpointMaterializationDependencyService.check_deletable inspect both data modeling DAG dependents and
+              recursive query-reference dependents (HogQLQuery strings and *DataWarehouseNode table_name matches),
+              deduplicated by (kind, saved_query_id or name).
+            facts:
+              - EP-API-F-000054
+              - EP-API-F-000120
+              - EP-API-F-000119
+              - EP-API-F-000116
+          - text: >-
+              If any dependent readers exist, HasDependentsError is raised and surfaced as
+              EndpointDependentsValidationError (DRF ValidationError with code 'has_dependents'), filtering dependents
+              to those visible to the caller and including extra = {'node_id': node_id} only when the caller has viewer
+              access to "warehouse_view".
+            facts:
+              - EP-API-F-000071
+              - EP-API-F-000370
+              - EP-API-F-000381
+          - text: >-
+              When no dependents block the change, EndpointMaterializationService.disable_materialization unlinks or
+              disables the version's DataWarehouseSavedQuery (honoring optional cache_ttl_seconds), clears the
+              materialization cache for that version, and logs a materialization_disabled activity.
+            facts:
+              - EP-API-F-000138
+              - EP-API-F-000121
+              - EP-API-F-000137
+          - text: >-
+              Account for automated deactivation: the beat-scheduled Celery task
+              products.endpoints.backend.tasks.deactivate_stale_materializations reverts materialization for active
+              versions materialized >=30 days ago that ran in the last 24h but were not executed in >30 days (skipping
+              any with HasDependentsError), and prepare_executable_query automatically disables materialization, clears
+              cache, and raises EndpointMaterializationTurnedOffError if a version becomes unmaterializable during a
+              Temporal rebuild with no dependents.
+            facts:
+              - EP-API-F-000446
+              - EP-API-F-000445
+              - EP-API-F-000043
+              - EP-API-F-000148
+        facts:
+          - EP-API-F-000054
+          - EP-API-F-000120
+          - EP-API-F-000119
+          - EP-API-F-000116
+          - EP-API-F-000071
+          - EP-API-F-000370
+          - EP-API-F-000381
+          - EP-API-F-000138
+          - EP-API-F-000121
+          - EP-API-F-000137
+          - EP-API-F-000446
+          - EP-API-F-000445
+          - EP-API-F-000043
+          - EP-API-F-000148
+    unsupported_surfaces: []
+    refs:
+      - code: EP-API-F-000054
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService._check_disable_breaks_no_reader
+        lines: 303-327
+        claim_type: guard
+        claim: >-
+          Deactivating an endpoint, deactivating a targeted version, or setting is_materialized=False raises
+          HasDependentsError before any writes if an affected materialized saved query has dependent readers.
+        quote: '            self.materialization_dependencies.check_deletable(version)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-12ca44804d16711cd838bc7215a8d225
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-12ca44804d16711cd838bc7215a8d225
+      - code: EP-API-F-000119
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization_dependencies.py
+        symbol: EndpointMaterializationDependencyService._query_references
+        lines: 85-96
+        claim_type: fact
+        claim: >-
+          Endpoint dependency detection recursively checks HogQLQuery query strings for the table name and
+          *DataWarehouseNode nodes with table_name matching the saved query name.
+        quote: 'if str(value.get("kind", "")).endswith("DataWarehouseNode") and value.get("table_name") == table_name:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9c6199305342af7ff0861f7382691c75
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9c6199305342af7ff0861f7382691c75
+      - code: EP-API-F-000121
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: <module>
+        lines: 1-58
+        claim_type: fact
+        claim: >-
+          Enabling or disabling endpoint materialization creates or reverts a backing DataWarehouseSavedQuery for that
+          endpoint version.
+        quote: (creating and reverting the backing ``DataWarehouseSavedQuery``), the
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-287ebd6f723729540b989c4c277e83c1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-287ebd6f723729540b989c4c277e83c1
+      - code: EP-API-F-000122
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: build_materialization_info
+        lines: 154-198
+        claim_type: guard
+        claim: >-
+          A materialized endpoint version reports `ready: true` only when `saved_query.table_id` is set and its latest
+          materialization timestamp is within `version.data_freshness_seconds`.
+        quote: version.saved_query.table_id
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f21266b48877a0109b64011e9326a1b3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f21266b48877a0109b64011e9326a1b3
+      - code: EP-API-F-000125
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: build_materialization_info
+        lines: 154-198
+        claim_type: schema
+        claim: >-
+          When a saved query exists, materialization info includes `enabled`, `ready`, `status` (defaulting to
+          `"Unknown"`), `can_materialize` (`true`), `last_materialized_at`, `error` (empty when `COMPLETED`), and
+          `saved_query_id`.
+        quote: '"status": materialization_status or "Unknown",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f21266b48877a0109b64011e9326a1b3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f21266b48877a0109b64011e9326a1b3
+      - code: EP-API-F-000127
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: EndpointMaterializationService
+        lines: 218-224
+        claim_type: fact
+        claim: >-
+          EndpointMaterializationService(team, request) manages enabling, disabling, and previewing materialization for
+          endpoint versions using request.user.
+        quote: '    """Enable, disable, and preview materialization for endpoint versions."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4db7da75d5498a6655a7031f05bc51f0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4db7da75d5498a6655a7031f05bc51f0
+      - code: EP-API-F-000134
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: EndpointMaterializationService._enable_materialization_inner
+        lines: 283-364
+        claim_type: guard
+        claim: >-
+          Enabling materialization checks `version.can_materialize()` up front and raises `ValidationError` with the
+          reason if ineligible.
+        quote: 'raise ValidationError(f"Cannot materialize endpoint. Reason: {reason}")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a5c9fee2bec73bf80cefce56b3c42ad7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a5c9fee2bec73bf80cefce56b3c42ad7
+      - code: EP-API-F-000135
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: EndpointMaterializationService._enable_materialization_inner
+        lines: 283-364
+        claim_type: schedule
+        claim: >-
+          Materialization is scheduled at `timedelta(seconds=data_freshness_seconds)` and triggers an immediate run only
+          when creating a new `DataWarehouseSavedQuery`.
+        quote: frequency_target=timedelta(seconds=data_freshness_seconds),
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a5c9fee2bec73bf80cefce56b3c42ad7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a5c9fee2bec73bf80cefce56b3c42ad7
+      - code: EP-API-F-000140
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: EndpointMaterializationService.enable_materialization
+        lines: 226-281
+        claim_type: wiring
+        claim: >-
+          Enabling materialization clears the endpoint materialization cache on commit and logs a
+          `materialization_enabled` activity.
+        quote: 'lambda: clear_endpoint_materialization_cache(self.team.pk, endpoint.name, versions=[version.version]),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a965a55b2da464938b4360c1e1eb0b0a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a965a55b2da464938b4360c1e1eb0b0a
+      - code: EP-API-F-000369
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: ENDPOINT_VERSION_PARAMETER
+        lines: 163-169
+        claim_type: input
+        claim: >-
+          The optional "version" integer query parameter selects which endpoint version to act on and defaults to the
+          current version when omitted.
+        quote: '    description="Endpoint version to act on. Defaults to the current version.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3c3c0c206b0722b00a537a9014f617f7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3c3c0c206b0722b00a537a9014f617f7
+      - code: EP-API-F-000376
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet
+        lines: 172-924
+        claim_type: input
+        claim: EndpointViewSet looks up individual endpoint resources by name (lookup_field = "name") rather than numeric ID.
+        quote: lookup_field = "name"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+      - code: EP-API-F-000391
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet._resolve_version_param
+        lines: 322-330
+        claim_type: error
+        claim: 'Requesting a nonexistent endpoint version returns HTTP 404 with {"error": "Version <N> not found"}.'
+        quote: '            return Response({"error": f"Version {version_number} not found"}, status=status.HTTP_404_NOT_FOUND)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8e811a42c126f962a7389a2b1636dec5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8e811a42c126f962a7389a2b1636dec5
+      - code: EP-API-F-000400
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet.create
+        lines: 533-549
+        claim_type: port
+        claim: >-
+          Creating an endpoint upgrades the request payload, validates EndpointRequest strictly, creates the endpoint,
+          and returns HTTP 201 with the serialized endpoint.
+        quote: '    def create(self, request: Request, *args, **kwargs) -> Response:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-21971ca02b98a22ed58aed11a5490471
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-21971ca02b98a22ed58aed11a5490471
+      - code: EP-API-F-000445
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/tasks/tasks.py
+        symbol: deactivate_stale_materializations
+        lines: 57-156
+        claim_type: guard
+        claim: >-
+          Skips deactivating stale materializations when other views, endpoints, or metrics depend on the saved query
+          (HasDependentsError).
+        quote: '            ENDPOINT_MATERIALIZATION_EVENT_TOTAL.labels(action="deactivate_stale", status="skipped_dependents").inc()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b6d71f8060a545263cfb5e119ab9d5e9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b6d71f8060a545263cfb5e119ab9d5e9
+      - code: EP-API-F-000446
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/tasks/tasks.py
+        symbol: deactivate_stale_materializations
+        lines: 57-156
+        claim_type: port
+        claim: >-
+          Celery task products.endpoints.backend.tasks.deactivate_stale_materializations reverts materialization for
+          active endpoint versions materialized >=30 days ago that ran in the last 24h but have not been executed in >30
+          days (or were never executed and are superseded or on a never-executed endpoint).
+        quote: '@shared_task(ignore_result=True, name="products.endpoints.backend.tasks.deactivate_stale_materializations")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b6d71f8060a545263cfb5e119ab9d5e9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b6d71f8060a545263cfb5e119ab9d5e9
+      - code: EP-API-F-000042
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/facade/tasks.py
+        symbol: __all__
+        lines: 10-10
+        claim_type: wiring
+        claim: facade.tasks exports the deactivate_stale_materializations Celery task.
+        quote: __all__ = ["deactivate_stale_materializations"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8b35c79a28863785c0f4354232fbf81e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8b35c79a28863785c0f4354232fbf81e
+      - code: EP-API-F-000043
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/facade/tasks.py
+        symbol: <module>
+        lines: 1-8
+        claim_type: wiring
+        claim: Endpoints register the beat-scheduled Celery task `deactivate_stale_materializations` through `facade.tasks`.
+        quote: from products.endpoints.backend.tasks import deactivate_stale_materializations
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7415cce072539e4f27711b47c285f5cf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7415cce072539e4f27711b47c285f5cf
+      - code: EP-API-F-000071
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService.update
+        lines: 183-286
+        claim_type: error
+        claim: >-
+          Update propagates APIException, ValidationError, and HasDependentsError directly, and wraps unexpected
+          failures as ValidationError('Failed to update endpoint.').
+        quote: '        except (APIException, ValidationError, HasDependentsError):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-df9cd6a196bcde4b8181e36fbe91fc06
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-df9cd6a196bcde4b8181e36fbe91fc06
+      - code: EP-API-F-000115
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization_dependencies.py
+        symbol: EndpointMaterializationDependencyService
+        lines: 15-69
+        claim_type: fact
+        claim: >-
+          EndpointMaterializationDependencyService(team_id) lazily loads and caches saved_query_definitions(team_id) for
+          dependency checks.
+        quote: '            self._saved_query_readers = saved_query_definitions(self.team_id)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0008b3dae4b62fe30f8258b1ae00a2dd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0008b3dae4b62fe30f8258b1ae00a2dd
+      - code: EP-API-F-000116
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization_dependencies.py
+        symbol: EndpointMaterializationDependencyService._deduplicate
+        lines: 98-104
+        claim_type: fact
+        claim: Materialization dependents are deduplicated by (kind, saved_query_id or name).
+        quote: key = (dependent.kind, dependent.saved_query_id or dependent.name)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cad06ea2e802d0f3425040384a8c1ed2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cad06ea2e802d0f3425040384a8c1ed2
+      - code: EP-API-F-000120
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization_dependencies.py
+        symbol: EndpointMaterializationDependencyService.check_deletable
+        lines: 21-38
+        claim_type: guard
+        claim: >-
+          Deleting or disabling a materialized endpoint version checks both data modeling DAG dependents and fallback
+          query-reference dependents, raising HasDependentsError if any deduplicated dependents exist.
+        quote: raise HasDependentsError(saved_query.name, dependents, fallback_node_id=fallback_node_id)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4db3b6028115cb3bebedabbe42800cb4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4db3b6028115cb3bebedabbe42800cb4
+      - code: EP-API-F-000123
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: build_materialization_info
+        lines: 154-198
+        claim_type: schema
+        claim: >-
+          If `endpoint_name` is provided to `build_materialization_info`, the returned dict includes `"name":
+          endpoint_name`.
+        quote: 'if endpoint_name is not None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f21266b48877a0109b64011e9326a1b3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f21266b48877a0109b64011e9326a1b3
+      - code: EP-API-F-000124
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: build_materialization_info
+        lines: 154-198
+        claim_type: schema
+        claim: >-
+          When no saved query exists, materialization info returns `enabled: false`, `ready: false`, `can_materialize`,
+          and `reason` (`null` if eligible).
+        quote: '"reason": reason if not can_mat else None,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f21266b48877a0109b64011e9326a1b3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f21266b48877a0109b64011e9326a1b3
+      - code: EP-API-F-000126
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: ELIGIBILITY_CHECK_FAILED_REASON
+        lines: 149-151
+        claim_type: error
+        claim: >-
+          When materialization eligibility cannot be checked due to an error, the status reason falls back to `Couldn't
+          check whether this query can be materialized. Try again, and if it keeps happening contact support.`
+        quote: '"Couldn''t check whether this query can be materialized. Try again, and if it keeps happening contact support."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bb2bcbf8279ab959d635daad7fcd3b81
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bb2bcbf8279ab959d635daad7fcd3b81
+      - code: EP-API-F-000133
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: EndpointMaterializationService._enable_materialization_inner
+        lines: 283-364
+        claim_type: error
+        claim: >-
+          Unsupported or unsatisfiable freshness targets raise 400 `ValidationError`, while scheduling failures or
+          `is_materialized` reverting to `False` roll back the transaction and raise `APIException`.
+        quote: raise APIException(f"Failed to schedule materialization for endpoint {endpoint.name}.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a5c9fee2bec73bf80cefce56b3c42ad7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a5c9fee2bec73bf80cefce56b3c42ad7
+      - code: EP-API-F-000136
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: EndpointMaterializationService._get_or_build_saved_query
+        lines: 366-391
+        claim_type: guard
+        claim: >-
+          Enabling materialization refuses to adopt an existing `DataWarehouseSavedQuery` matching `{endpoint}_v{n}` if
+          its origin is not `ENDPOINT` or it is linked to another version, raising `ValidationError`.
+        quote: '"Rename or delete it before enabling materialization."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4db0d74aa9be891bd76ba0e409b62c46
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4db0d74aa9be891bd76ba0e409b62c46
+      - code: EP-API-F-000137
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: EndpointMaterializationService._log_materialization_activity
+        lines: 434-452
+        claim_type: wiring
+        claim: >-
+          Materialization activity logs record saved_query_id, saved_query_name, the acting user, and whether the
+          request was impersonated via is_impersonated(self.request).
+        quote: was_impersonated=is_impersonated(self.request),
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-18a5bee5ef4843386f5683f673073fb6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-18a5bee5ef4843386f5683f673073fb6
+      - code: EP-API-F-000138
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: EndpointMaterializationService.disable_materialization
+        lines: 410-432
+        claim_type: wiring
+        claim: >-
+          Disabling materialization unlinks/disables the version's saved query (honoring optional `cache_ttl_seconds`),
+          logs `materialization_disabled`, and clears the materialization cache for that version.
+        quote: version.disable_materialization(cache_ttl_seconds=cache_ttl_seconds)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-89a3ea1e8e1619130226d6c8d04778c6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-89a3ea1e8e1619130226d6c8d04778c6
+      - code: EP-API-F-000139
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: EndpointMaterializationService.enable_materialization
+        lines: 226-281
+        claim_type: error
+        claim: >-
+          Enabling materialization converts `ExposedHogQLError` and `MaterializationNotSupportedError` into a 400
+          `ValidationError` and unexpected errors into a 500 `APIException` (`"Failed to enable materialization."`).
+        quote: raise APIException("Failed to enable materialization.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a965a55b2da464938b4360c1e1eb0b0a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a965a55b2da464938b4360c1e1eb0b0a
+      - code: EP-API-F-000145
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: MaterializationPreview
+        lines: 201-215
+        claim_type: fact
+        claim: >-
+          MaterializationPreview.cant_materialize(reason) constructs a MaterializationPreview with can_materialize=False
+          and the given reason.
+        quote: '    def cant_materialize(cls, reason: str) -> "MaterializationPreview":'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2ea7e3a5f711d4a2eafcf2bd87faa763
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2ea7e3a5f711d4a2eafcf2bd87faa763
+      - code: EP-API-F-000147
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: OrphanedEndpointSavedQueryError
+        lines: 63-64
+        claim_type: error
+        claim: OrphanedEndpointSavedQueryError is raised when an endpoint's saved query is orphaned.
+        quote: 'class OrphanedEndpointSavedQueryError(Exception):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3194315947b2a2a24622673e51af1c47
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3194315947b2a2a24622673e51af1c47
+      - code: EP-API-F-000148
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: prepare_executable_query
+        lines: 101-146
+        claim_type: error
+        claim: >-
+          If an endpoint version becomes unmaterializable during a Temporal rebuild and has no dependents,
+          materialization is automatically disabled, cache is cleared, and `EndpointMaterializationTurnedOffError` is
+          raised stating the endpoint now runs its query directly.
+        quote: '"The endpoint now runs its query directly."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e4dcb6748ce300eb92e7b0660ee49619
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e4dcb6748ce300eb92e7b0660ee49619
+      - code: EP-API-F-000370
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointDependentsValidationError
+        lines: 99-103
+        claim_type: error
+        claim: >-
+          EndpointDependentsValidationError raises a DRF ValidationError with code 'has_dependents' and optionally sets
+          extra = {'node_id': node_id}.
+        quote: '        super().__init__(detail, code="has_dependents")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b24b2f0484161db634dbde54291356da
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b24b2f0484161db634dbde54291356da
+      - code: EP-API-F-000371
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet
+        lines: 172-924
+        claim_type: fact
+        claim: >-
+          _plan_refresh_floor_seconds returns the team's minimum refresh interval in integer seconds from
+          read_plan_refresh_floor(self.team_id), or None if unset.
+        quote: return int(floor.total_seconds()) if floor is not None else None
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+      - code: EP-API-F-000372
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet
+        lines: 172-924
+        claim_type: fact
+        claim: _get_tag_names returns sorted unique tag names for an endpoint from prefetched_tags or tagged_items.
+        quote: return sorted(endpoint.tagged_items.values_list("tag__name", flat=True))
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+      - code: EP-API-F-000378
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet
+        lines: 172-924
+        claim_type: schema
+        claim: >-
+          The partial_update action on EndpointViewSet accepts EndpointRequestSerializer and returns HTTP 200 with
+          EndpointResponseSerializer.
+        quote: 'responses={200: EndpointResponseSerializer},'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+      - code: EP-API-F-000380
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet._current_version
+        lines: 379-389
+        claim_type: fact
+        claim: >-
+          _current_version returns the first entry of prefetched_current_versions when present, falling back to
+          endpoint.get_version() if empty.
+        quote: return endpoint.get_version()
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-241d5f97aa14831b78846aa1011f2c8c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-241d5f97aa14831b78846aa1011f2c8c
+      - code: EP-API-F-000381
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet._dependents_error
+        lines: 605-624
+        claim_type: guard
+        claim: >-
+          EndpointDependentsValidationError filters dependents to those visible to the caller and only exposes node_id
+          when the user has viewer access to "warehouse_view".
+        quote: '        can_read_lineage = self.user_access_control.check_access_level_for_resource('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-152c9b22c4947319f9c5166756055873
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-152c9b22c4947319f9c5166756055873
+      - code: EP-API-F-000385
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet._parse_int_param
+        lines: 299-320
+        claim_type: error
+        claim: >-
+          Integer parameters that cannot be parsed as ints or are below min_value return HTTP 400 with {"error":
+          "Invalid <name> parameter: <value>"}.
+        quote: '                    {"error": f"Invalid {name} parameter: {query_param}"},'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-799f8f4618b1800dafd16d2227552e67
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-799f8f4618b1800dafd16d2227552e67
