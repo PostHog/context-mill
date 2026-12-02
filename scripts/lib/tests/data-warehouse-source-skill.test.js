@@ -203,7 +203,9 @@ describe('data-warehouse-source catalog hints step', () => {
             '## Catalog hints\nORM and SQL signals:\n- Django\n- Prisma\n- SQL: db/structure.sql',
         );
         expect(CATALOG_HINTS).toContain('No ORM models or SQL files found. Skip the catalog hints step.');
-        expect(CATALOG_HINTS).toMatch(/No `## Catalog hints` section\.\*\* An older setup agent/);
+        // The setup agent asks the user before login, and sends this line when the answer is no.
+        expect(CATALOG_HINTS).toContain('The user did not choose this step. Skip the catalog hints step.');
+        expect(CATALOG_HINTS).toMatch(/skip it, unless the user asked you for descriptions or joins from the code/);
     });
 
     it('treats a missing tool as a skip that never changes the task status', () => {

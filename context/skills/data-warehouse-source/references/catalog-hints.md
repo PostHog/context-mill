@@ -22,6 +22,7 @@ Skip every other source. A SaaS source such as `Stripe` has canonical descriptio
 Skip the step for all sources in these cases:
 
 - You created no database source.
+- The user did not choose the step. Step 1 tells you how to check.
 - Your prompt has a `## Catalog hints` section that says `No ORM models or SQL files found. Skip the catalog hints step.`
 - The tool is not available. Step 2 tells you how to check.
 
@@ -41,7 +42,8 @@ ORM and SQL signals:
 
 - **Each signal line** names an ORM that the setup agent found, such as `- Django`. Read the recipe for that ORM from the table below. The subagents in step 5 search the whole project for the models. A `- SQL:` line also names a current SQL schema file.
 - **`No ORM models or SQL files found. Skip the catalog hints step.`** Skip the step. Write this line in the report: `Found no ORM models in the project, so no code descriptions were sent.`
-- **No `## Catalog hints` section.** An older setup agent wrote the prompt. Find the ORMs yourself with the markers in the table below.
+- **`The user did not choose this step. Skip the catalog hints step.`** Skip the step. Do not read the models, and write nothing about the step in the report.
+- **No `## Catalog hints` section.** Nobody asked the user. The step saves text about the user's code in PostHog, so skip it, unless the user asked you for descriptions or joins from the code. When the user asked, find the ORMs yourself with the markers in the table below.
 
 ## 2. Check that the tool exists
 
