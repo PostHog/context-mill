@@ -1,0 +1,55 @@
+# Data warehouse sources for an agent outside the Wizard. Based on context/skills/data-warehouse-source,
+# which the Wizard's warehouse program loads (data-warehouse-source-setup) and which collects credentials
+# with the Wizard's own tools. This one collects them through PostHog's connect link page.
+type: skill
+template: description.md
+category: data-warehouse
+description: Connect the tools a project already uses - databases such as Postgres, MySQL, and Supabase, and services such as Stripe, Hubspot, Salesforce, and Zendesk - to PostHog as data warehouse sources, so their data can be queried next to product analytics. Finds the sources in the codebase, sends the user PostHog's connect link for each one so no secret passes through the conversation, then creates the source from the stored credential through the PostHog MCP server or `hog api call`. Falls back to credentials the user already gave, with their agreement, and never prints a secret.
+tags: [data-warehouse, sources]
+audience: customer
+shared_docs:
+  - https://posthog.com/docs/data-pipelines/sources.md
+  - https://posthog.com/docs/data-warehouse/start-here.md
+variants:
+  - id: all
+    display_name: all supported sources
+    tags: []
+    docs_urls:
+      # Databases
+      - https://posthog.com/docs/data-pipelines/sources/postgres.md
+      - https://posthog.com/docs/data-pipelines/sources/mysql.md
+      - https://posthog.com/docs/data-pipelines/sources/supabase.md
+      - https://posthog.com/docs/data-pipelines/sources/neon.md
+      - https://posthog.com/docs/data-pipelines/sources/snowflake.md
+      - https://posthog.com/docs/data-pipelines/sources/bigquery.md
+      - https://posthog.com/docs/data-pipelines/sources/redshift.md
+      - https://posthog.com/docs/data-pipelines/sources/mongodb.md
+      - https://posthog.com/docs/data-pipelines/sources/clickhouse.md
+      - https://posthog.com/docs/data-pipelines/sources/convex.md
+      - https://posthog.com/docs/data-pipelines/sources/s3.md
+      # Payments and revenue
+      - https://posthog.com/docs/data-pipelines/sources/stripe.md
+      - https://posthog.com/docs/data-pipelines/sources/chargebee.md
+      - https://posthog.com/docs/data-pipelines/sources/paddle.md
+      - https://posthog.com/docs/data-pipelines/sources/polar.md
+      - https://posthog.com/docs/data-pipelines/sources/revenuecat.md
+      # CRM and support
+      - https://posthog.com/docs/data-pipelines/sources/hubspot.md
+      - https://posthog.com/docs/data-pipelines/sources/salesforce.md
+      - https://posthog.com/docs/data-pipelines/sources/attio.md
+      - https://posthog.com/docs/data-pipelines/sources/zendesk.md
+      - https://posthog.com/docs/data-pipelines/sources/intercom.md
+      # Commerce
+      - https://posthog.com/docs/data-pipelines/sources/shopify.md
+      - https://posthog.com/docs/data-pipelines/sources/woocommerce.md
+      # Engineering
+      - https://posthog.com/docs/data-pipelines/sources/github.md
+      - https://posthog.com/docs/data-pipelines/sources/linear.md
+      - https://posthog.com/docs/data-pipelines/sources/sentry.md
+      # Marketing and messaging
+      - https://posthog.com/docs/data-pipelines/sources/google-ads.md
+      - https://posthog.com/docs/data-pipelines/sources/meta-ads.md
+      - https://posthog.com/docs/data-pipelines/sources/klaviyo.md
+      - https://posthog.com/docs/data-pipelines/sources/mailchimp.md
+      - https://posthog.com/docs/data-pipelines/sources/resend.md
+      - https://posthog.com/docs/data-pipelines/sources/twilio.md
