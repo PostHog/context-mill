@@ -17,7 +17,7 @@ Consult the documentation for API details and framework-specific patterns.
 
 ## PostHog tools
 
-Check whether this session reaches PostHog through the PostHog MCP server or the hog CLI. If it does, look for tools related to feature flag management (creating, listing, updating, deleting flags) with `search feature-flag` on the MCP server, or `hog api search feature-flag`. Use these tools to manage flags directly in PostHog rather than requiring the user to do it manually in the dashboard.
+Look for tools related to feature flag management (creating, listing, updating, deleting flags) with `search feature-flag` on the PostHog MCP server's `exec` tool, or `hog api search feature-flag` with the hog CLI. Use these tools to manage flags directly in PostHog rather than requiring the user to do it manually in the dashboard.
 
 ## Framework guidelines
 

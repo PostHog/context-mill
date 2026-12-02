@@ -17,7 +17,7 @@ Read the batch export docs above for the permissions and the table layout of eac
 
 ## Tools you will use
 
-You have the wizard's local tools. You reach the PostHog tools below through the PostHog MCP server or the hog CLI:
+You have the wizard's local tools, and the PostHog tools below:
 
 {{> mcp-tool-calling}}
 

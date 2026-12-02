@@ -17,7 +17,7 @@ Consult the PostHog data warehouse source docs above for source-specific field r
 
 ## Tools you will use
 
-You have the wizard's local tools available. The PostHog tools below are reached through the PostHog MCP server or the hog CLI:
+You have the wizard's local tools available, and the PostHog tools below:
 
 {{> mcp-tool-calling}}
 

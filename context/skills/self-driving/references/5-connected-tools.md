@@ -35,7 +35,7 @@ Emit:
 
 ## Tools
 
-Load `wizard_ask` via `ToolSearch select:mcp__wizard-tools__wizard_ask`. Reach `external-data-sources-list` through the PostHog `exec` tool or `hog api` (`info` then `call`); the source-config tools from step 4 are reached the same way, plus `inbox-source-configs-retrieve` — step 4's list response omits `config`, and the Linear team-ids write below needs the stored keys. The credential connector (`5c-credentials.md`) additionally uses `data-warehouse-source-connect-link`, `data-warehouse-stored-credentials-list`, and `external-data-sources-create`, and the Google Search Console connector (`5d-google-search-console.md`) uses `data-warehouse-source-connect-link` and `external-data-sources-list`, all through the same `exec` tool.
+Load `wizard_ask` via `ToolSearch select:mcp__wizard-tools__wizard_ask`. Reach `external-data-sources-list` through the PostHog `exec` tool or `hog api` (`info` then `call`); the source-config tools from step 4 are reached the same way, plus `inbox-source-configs-retrieve` — step 4's list response omits `config`, and the Linear team-ids write below needs the stored keys. The credential connector (`5c-credentials.md`) additionally uses `data-warehouse-source-connect-link`, `data-warehouse-stored-credentials-list`, and `external-data-sources-create`, and the Google Search Console connector (`5d-google-search-console.md`) uses `data-warehouse-source-connect-link` and `external-data-sources-list`, all reached the same way.
 
 ## Do
 
