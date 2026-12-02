@@ -245,6 +245,8 @@ describe('data-warehouse-source catalog hints step', () => {
         // A column name alone does not show that the column holds the vendor ID.
         expect(CATALOG_HINTS).toMatch(/A column name such as `stripe_customer_id` alone is not sufficient/);
         expect(CATALOG_HINTS).toMatch(/Other sources in this project/);
+        // Stripe is often connected before the app database, so a run that lists only its own sources misses the join.
+        expect(CATALOG_HINTS).toMatch(/also a source that existed before this run\. Call `external-data-sources-list`/);
         // With 289 items from the subagents, the main agent sent one item for each table, so subagents send their own.
         expect(CATALOG_HINTS).toMatch(/Use `call_posthog_tool` with the tool `external-data-sources-catalog-hints-create`/);
         expect(CATALOG_HINTS).toMatch(/Source id: <the source id from the create response>/);

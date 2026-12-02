@@ -25,6 +25,8 @@ You have the PostHog MCP server and the wizard's local tools available. The Post
 - **`external-data-sources-db-schema`** — validates credentials and lists the tables available for sync. Use this for database sources before creating.
 - **`external-data-sources-create`** — creates the source. Follow its input schema exactly for the `payload` and `schemas` shape; the tool definition is the source of truth.
 - **`external-data-sources-catalog-hints-create`** — sends table and column descriptions from the project's code for a created database source. Only the catalog hints step uses it. `references/catalog-hints.md` tells you how. Most projects do not have this tool yet.
+- **`data-catalog-join-candidates-create`** — sends the joins that the project's code states. Only the catalog hints step uses it. Most projects do not have this tool yet.
+- **`external-data-sources-list`** and **`external-data-schemas-list`** — list the project's sources and their tables. The catalog hints step uses them to find joins to other sources.
 - **`mcp__wizard-tools__check_env_keys`** — tells you which `.env` keys EXIST, and in which file. Call it with `keys` and **no `filePath`**. It then scans every `.env` file in the project, including `.env.local` and nested files such as `apps/api/.env`. Pass `filePath` only to limit the check to one file. It answers `{ "status": "present" | "missing", "foundIn": [file paths] }` for each key. It never returns values.
 - **`mcp__wizard-tools__wizard_ask`** — the ONLY way to obtain credential values from the user. It takes up to 8 `questions` and an optional `subject` tag. Always set `subject` to the source kind you are collecting for.
 

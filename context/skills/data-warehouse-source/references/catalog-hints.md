@@ -89,7 +89,7 @@ Do not read the models yourself. Subagents find, read, and describe the model of
 
 1. Split the tables that you chose into batches of about 10 tables, in the order of step 4.
 2. Your next tool calls are the subagent calls: one `dispatch_agent` call for each batch, all in one message, so that they run at the same time. When your subagent tool is named `Agent`, use it.
-3. Write each subagent prompt from the template below. A subagent cannot see your prompt or the listing, so its prompt must hold every fact that it needs. List every other source that you created in this run, with its id and the tables that it lists.
+3. Write each subagent prompt from the template below. A subagent cannot see your prompt or the listing, so its prompt must hold every fact that it needs. List every other source of the project in each prompt, also a source that existed before this run. Call `external-data-sources-list` for the kind and the id of each source. Call `external-data-schemas-list` for its table names. Copy each table name exactly, because `Customer` and `customer` are different names.
 4. Wait for all the subagents. Collect the saved counts and the table lines from their answers.
 5. When a subagent fails or returns no table lines, dispatch its batch one more time.
 6. When a subagent had no tool to send with, it returns a JSON array. Send that array yourself under step 7. Send every item, and do not choose a subset.
@@ -121,8 +121,8 @@ Read these files first:
 
 Source id: <the source id from the create response>
 
-Other sources in this project, one on each line: kind | source id | its tables and their ID columns. Write "none" when there is no other source.
-- Stripe | <source id> | customer (id), invoice (id)
+Other sources in this project, one on each line: kind | source id | its table names, exactly as PostHog lists them. Write "none" when there is no other source.
+- Stripe | <source id> | Customer, Invoice, Subscription
 
 Tables, one on each line: the name exactly as the source lists it | its column names.
 - public.shop_order | id, status, amount_cents, customer_id, created_at
