@@ -184,8 +184,8 @@ skill. The check is `scripts/lib/skill-resolvability.js`.
 
 The manifest describes the built skills — one resource per skill, with `id`,
 `name`, `description`, `tags`, `uri`, and a `downloadUrl` pointing at the
-GitHub release asset. A renamed skill also lists its former names under
-`aliases`; see [Renaming a skill](#renaming-a-skill). Each bundled skill contains a `SKILL.md`, `references/`
+GitHub release asset. A renamed skill also gets one resource per former id,
+with `aliasOf` naming the skill; see [Renaming a skill](#renaming-a-skill). Each bundled skill contains a `SKILL.md`, `references/`
 step files, and any shared docs pulled from posthog.com at build time.
 
 ### Adding a new skill
@@ -197,25 +197,28 @@ file. The build script discovers, orders, and bundles them automatically.
 ### Renaming a skill
 
 Clients ask for a skill by name, and a released client keeps asking for the
-name it was built with. To rename a skill group without breaking them, rename
-its folder and list the old group name under `aliases` in `config.yaml`:
+name it was built with. To rename a skill group without breaking them, move
+its folder and list the old group key under `aliases` in `config.yaml`:
 
 ```yaml
 # context/skills/instrument-mcp-analytics/config.yaml
 aliases: [mcp-analytics]
+# context/skills/instrument-session-replay/config.yaml
+aliases: [integration/session-replay]
 ```
 
-Each variant answers to the old name the way it got its id: the `all` variant
-to `mcp-analytics`, the `python` variant to `mcp-analytics-python`. An alias
-can also give a skill a second name it never had, such as
-`instrument-session-replay` for `integration-session-replay`. The build:
+Each variant answers to the old id it had: the `all` variant of
+`instrument-mcp-analytics` to `mcp-analytics`, the `python` variant to
+`mcp-analytics-python`, and `instrument-session-replay` to
+`integration-session-replay`. The build:
 
-- Writes the aliases into the skill's `SKILL.md` as `metadata.aliases`, and
-  onto its manifest resource as `aliases`. The PostHog MCP server and `hog`
-  resolve an alias to the skill on read and install, and never list or search
-  it.
-- Gives each alias a menu entry in `skill-menu.json`, under a category named
-  after the old group, and a zip of its own. The zip holds the skill with its
+- Writes the aliases into the skill's `SKILL.md` as `metadata.aliases`.
+- Adds a manifest resource for each alias, with the old id, URI and zip, and
+  `aliasOf` naming the skill. The PostHog MCP server and `hog` resolve an alias
+  to the skill on read and install, and never list or search it. A consumer
+  that predates `aliasOf` still finds the old id.
+- Gives each alias a menu entry in `skill-menu.json`, under the old group key
+  as its category, and a zip of its own. The zip holds the skill with its
   `SKILL.md` named after the alias. The wizard resolves a menu id exactly and
   installs the skill into a folder named after that id, so a wizard that pins
   the old name installs the same files it did before the rename.

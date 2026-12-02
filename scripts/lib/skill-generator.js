@@ -158,10 +158,12 @@ function parseAudience(group, context) {
     return { audience, featureFlag };
 }
 
-const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const GROUP_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
 
 /**
- * Validate a group's `aliases:` list: the names the group had before a rename.
+ * Validate a group's `aliases:` list: the keys the group had before a rename, such as
+ * `mcp-analytics` or `integration/session-replay`.
  * Returns [] when the group sets none, throws on malformed input.
  *
  * @param {unknown} raw
@@ -172,11 +174,11 @@ function parseAliases(raw, key) {
     if (raw == null) return [];
     const context = `Skill group "${key}"`;
     if (!Array.isArray(raw) || raw.length === 0) {
-        throw new Error(`${context}: aliases must be a non-empty list of former skill names`);
+        throw new Error(`${context}: aliases must be a non-empty list of former group keys`);
     }
     for (const alias of raw) {
-        if (typeof alias !== 'string' || !SKILL_NAME.test(alias)) {
-            throw new Error(`${context}: alias "${alias}" must be a kebab-case skill name`);
+        if (typeof alias !== 'string' || !GROUP_KEY.test(alias)) {
+            throw new Error(`${context}: alias "${alias}" must be a group key: kebab-case names joined by "/"`);
         }
     }
     if (new Set(raw).size !== raw.length) {
@@ -186,18 +188,18 @@ function parseAliases(raw, key) {
 }
 
 /**
- * The name each variant of a group answers to under each alias, built the way
- * the skill id is: `<alias>` for the `all` variant, `<alias>-<variant>` for the others.
+ * The id each variant of a group had under each former key, built the way the
+ * skill id is: the key with `/` as `-`, then `-<variant>` for a variant other than `all`.
  *
  * @param {string[]} groupAliases
  * @param {{ id: string }} variant
  * @returns {{ id: string, group: string }[]}
  */
 function variantAliases(groupAliases, variant) {
-    return groupAliases.map(alias => ({
-        id: variant.id === 'all' ? alias : `${alias}-${variant.id}`,
-        group: alias,
-    }));
+    return groupAliases.map(alias => {
+        const dashed = alias.replace(/\//g, '-');
+        return { id: variant.id === 'all' ? dashed : `${dashed}-${variant.id}`, group: alias };
+    });
 }
 
 /**
@@ -342,8 +344,6 @@ function normalizeExamplePaths(value) {
     if (!value) return [];
     return Array.isArray(value) ? value : [value];
 }
-
-const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** A match key is a trait name as the wizard spells it, such as `framework` or `frameworkVariant`. */
 const TRAIT_NAME = /^[a-z][A-Za-z0-9]*$/;
@@ -1479,7 +1479,6 @@ export {
     extractMigrationChecklist,
     parseCliBlock,
     parseAudience,
-    parseAliases,
     resolveVariantCli,
     expandPartials,
 };

@@ -17,6 +17,7 @@ import {
     loadDocsConfig,
     zipSkillToBuffer,
     createBundledArchive,
+    bundleIds,
     writeAliasSkills,
     writeManifestAndMenu,
 } from './lib/build-phases.js';
@@ -69,8 +70,8 @@ async function main() {
 
         console.log('\nCreating skill ZIPs...');
         const skillZips = {};
-        const zipIds = [...skills.map(skill => skill.id), ...writeAliasSkills({ skills, skillsDir: tempDir })];
-        for (const id of zipIds) {
+        writeAliasSkills({ skills, skillsDir: tempDir });
+        for (const id of bundleIds(skills)) {
             const skillDir = path.join(tempDir, id);
             const buffer = await zipSkillToBuffer(skillDir);
             const filename = `${id}.zip`;

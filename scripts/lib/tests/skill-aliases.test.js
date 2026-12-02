@@ -32,16 +32,28 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 describe('skill aliases', () => {
     it('gives every variant its former id, in the former group', () => {
-        const skills = expandSkillGroups({ 'instrument-example': group({ aliases: ['example'] }) }, dir);
+        const skills = expandSkillGroups({ 'instrument-example': group({ aliases: ['example', 'steps/example'] }) }, dir);
 
         expect(skills.map(skill => [skill.id, skill._aliases])).toEqual([
-            ['instrument-example', [{ id: 'example', group: 'example' }]],
-            ['instrument-example-python', [{ id: 'example-python', group: 'example' }]],
+            [
+                'instrument-example',
+                [
+                    { id: 'example', group: 'example' },
+                    { id: 'steps-example', group: 'steps/example' },
+                ],
+            ],
+            [
+                'instrument-example-python',
+                [
+                    { id: 'example-python', group: 'example' },
+                    { id: 'steps-example-python', group: 'steps/example' },
+                ],
+            ],
         ]);
     });
 
     it.each([
-        ['a name that is not kebab-case', { 'instrument-example': group({ aliases: ['Example'] }) }, /kebab-case/],
+        ['a name that is not a group key', { 'instrument-example': group({ aliases: ['Example'] }) }, /must be a group key/],
         ['an empty list', { 'instrument-example': group({ aliases: [] }) }, /non-empty list/],
         [
             "another skill's id",
@@ -95,11 +107,11 @@ describe('skill aliases', () => {
             sharedDocs: [],
         });
 
-        const written = writeAliasSkills({ skills: [serializeSkill(skill)], skillsDir: outputDir });
+        writeAliasSkills({ skills: [serializeSkill(skill)], skillsDir: outputDir });
 
         const real = matter(fs.readFileSync(path.join(outputDir, 'instrument-example', 'SKILL.md'), 'utf8'));
         const alias = matter(fs.readFileSync(path.join(outputDir, 'example', 'SKILL.md'), 'utf8'));
-        expect(written).toEqual(['example', 'older-example']);
+        expect(fs.existsSync(path.join(outputDir, 'older-example', 'SKILL.md'))).toBe(true);
         expect(real.data).toMatchObject({ name: 'instrument-example', metadata: { aliases: 'example, older-example' } });
         expect(alias.data).toEqual({ ...real.data, name: 'example', metadata: { author: 'PostHog', version: 'test' } });
         expect(alias.content).toBe(real.content);
@@ -116,7 +128,7 @@ describe('aliases in the manifest and on the menu', () => {
         description: 'Instrument an example.',
         tags: ['example'],
         cli: { role: 'command', command: 'example' },
-        aliases: [{ id: 'example', group: 'example' }],
+        aliases: [{ id: 'steps-example', group: 'steps/example' }],
     };
     const distDir = () => path.join(dir, 'dist');
     const read = name => JSON.parse(fs.readFileSync(path.join(distDir(), 'skills', name), 'utf8'));
@@ -133,9 +145,11 @@ describe('aliases in the manifest and on the menu', () => {
         });
     });
 
-    it('lists the skill once in the manifest, naming its aliases', () => {
-        expect(read('manifest.json').resources.map(({ id, aliases }) => ({ id, aliases }))).toEqual([
-            { id: 'instrument-example', aliases: ['example'] },
+    // A consumer that predates `aliasOf`, such as a released hog, reads the alias as the skill it used to be.
+    it('lists each alias in the manifest under its former id and URI, naming the skill it stands for', () => {
+        expect(read('manifest.json').resources.map(({ id, uri, file, aliasOf }) => ({ id, uri, file, aliasOf }))).toEqual([
+            { id: 'instrument-example', uri: 'posthog://skills/instrument-example/all', file: 'instrument-example.zip', aliasOf: undefined },
+            { id: 'steps-example', uri: 'posthog://skills/steps/example/all', file: 'steps-example.zip', aliasOf: 'instrument-example' },
         ]);
     });
 
@@ -145,21 +159,21 @@ describe('aliases in the manifest and on the menu', () => {
 
         expect(Object.fromEntries(Object.entries(categories).map(([key, entries]) => [key, entries.map(e => e.id)]))).toEqual({
             'instrument-example': ['instrument-example'],
-            example: ['example'],
+            'steps/example': ['steps-example'],
         });
-        expect(categories.example[0]).toEqual({
-            id: 'example',
+        expect(categories['steps/example'][0]).toEqual({
+            id: 'steps-example',
             name: 'Instrument an example.',
-            downloadUrl: 'https://github.com/PostHog/context-mill/releases/download/v1.2.3/example.zip',
+            downloadUrl: 'https://github.com/PostHog/context-mill/releases/download/v1.2.3/steps-example.zip',
             title: 'any project',
             description: 'Instrument an example.',
-            tags: ['example'],
+            tags: ['example', 'steps-example'],
         });
         expect(cliEntries.map(entry => entry.skillId)).toEqual(['instrument-example']);
     });
 
     it('keeps the alias zips when it removes orphans', () => {
-        for (const id of ['instrument-example', 'example', 'removed']) {
+        for (const id of ['instrument-example', 'steps-example', 'removed']) {
             fs.writeFileSync(path.join(distDir(), 'skills', `${id}.zip`), '');
         }
 

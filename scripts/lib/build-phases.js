@@ -8,6 +8,7 @@
 import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
+import matter from 'gray-matter';
 import archiver from 'archiver';
 import { generateSkillsByIds } from './skill-generator.js';
 import { REPO_URL } from './constants.js';
@@ -71,40 +72,35 @@ async function zipSkillToBuffer(skillDir) {
     });
 }
 
-const FRONTMATTER = /^---\n([\s\S]*?)\n---\n/;
-
 /**
  * Write a copy of each aliased skill's generated folder under each of its alias
  * names, so a client that installs an alias by id, such as a released wizard that
  * pins a skill's former name, gets the folder it always got. The copy's SKILL.md
  * names the alias, since a skill's name matches its folder, and lists no aliases.
- * Returns the alias ids written.
  */
 function writeAliasSkills({ skills, skillsDir }) {
-    const written = [];
     for (const skill of skills) {
+        const source = path.join(skillsDir, skill.id);
         for (const alias of skill.aliases ?? []) {
-            const source = path.join(skillsDir, skill.id);
             const target = path.join(skillsDir, alias.id);
             fs.rmSync(target, { recursive: true, force: true });
             fs.cpSync(source, target, { recursive: true });
 
             const skillFile = path.join(target, 'SKILL.md');
-            const text = fs.readFileSync(skillFile, 'utf8');
-            const match = FRONTMATTER.exec(text);
-            if (!match) throw new Error(`Skill "${skill.id}": SKILL.md has no frontmatter to give alias "${alias.id}"`);
-            const frontmatter = yaml.load(match[1]);
-            frontmatter.name = alias.id;
-            delete frontmatter.metadata?.aliases;
-            fs.writeFileSync(skillFile, '---\n' + yaml.dump(frontmatter) + '---\n' + text.slice(match[0].length));
-            written.push(alias.id);
+            // gray-matter caches what it parses by text, so the parsed frontmatter is copied, never changed.
+            const { data, content } = matter(fs.readFileSync(skillFile, 'utf8'));
+            const { aliases, ...metadata } = data.metadata ?? {};
+            const frontmatter = { ...data, name: alias.id, ...(data.metadata ? { metadata } : {}) };
+            fs.writeFileSync(skillFile, '---\n' + yaml.dump(frontmatter) + '---\n' + content);
         }
     }
-    return written;
 }
 
-/** Every alias id the skills declare. */
-const aliasIds = skills => skills.flatMap(skill => (skill.aliases ?? []).map(alias => alias.id));
+/** The id of every zip the skills publish: each skill's own, then each alias's. */
+const bundleIds = skills => [
+    ...skills.map(skill => skill.id),
+    ...skills.flatMap(skill => (skill.aliases ?? []).map(alias => alias.id)),
+];
 
 /**
  * Stream a bundled archive (manifest.json plus the per-skill ZIP buffers) to disk.
@@ -186,20 +182,35 @@ function generateManifest({ resources, uriSchema, version, docContents = {} }) {
                 };
             }
 
-            const downloadUrl = `${baseDownloadUrl}/${skill.id}.zip`;
-            return {
-                ...base,
-                // A consumer resolves these names to this skill, and lists only the skill's own id.
-                ...(skill.aliases?.length ? { aliases: skill.aliases.map(alias => alias.id) } : {}),
-                file: `${skill.id}.zip`,
-                downloadUrl,
-                resource: {
-                    mimeType: 'text/plain',
-                    description: skill.description,
-                    text: downloadUrl,
-                },
-            };
-        }),
+            return zipResource(base, skill.id, skill.description, baseDownloadUrl);
+        }).concat(
+            // A consumer that knows `aliasOf` resolves an alias to its skill and never lists it. One that
+            // doesn't, such as a released `hog`, still finds the former id, its URI and its zip.
+            resources.flatMap(skill =>
+                (skill.aliases ?? []).map(alias => {
+                    const uri = `${scheme}${skillPattern.replace('{group}', alias.group).replace('{id}', skill.shortId)}`;
+                    const base = {
+                        id: alias.id,
+                        name: skill.displayName ?? skill.name,
+                        description: skill.description,
+                        tags: skill.tags,
+                        uri,
+                        aliasOf: skill.id,
+                    };
+                    return zipResource(base, alias.id, skill.description, baseDownloadUrl);
+                }),
+            ),
+        ),
+    };
+}
+
+function zipResource(base, id, description, baseDownloadUrl) {
+    const downloadUrl = `${baseDownloadUrl}/${id}.zip`;
+    return {
+        ...base,
+        file: `${id}.zip`,
+        downloadUrl,
+        resource: { mimeType: 'text/plain', description, text: downloadUrl },
     };
 }
 
@@ -255,29 +266,26 @@ function writeManifestAndMenu({ allSkills, docContents, distDir, configDir, vers
 
     fs.writeFileSync(path.join(skillsDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
 
+    const baseDownloadUrl = resolveBaseDownloadUrl(version);
+    const menuEntry = (skill, id, group) => ({
+        id,
+        name: skill.name,
+        downloadUrl: `${baseDownloadUrl}/${id}.zip`,
+        // A skill written once for every framework says which pack pages complete it.
+        ...(skill.frameworkReferences ? { frameworkReferences: skill.frameworkReferences } : {}),
+        ...menuMetadata(skill, group),
+    });
+
     const skillsByCategory = {};
     for (const skill of allSkills) {
-        const cat = skill.group;
-        if (!skillsByCategory[cat]) skillsByCategory[cat] = [];
-        const group = skill.group.replace(/\//g, '-');
-        const url = manifest.resources.find(r => r.id === skill.id)?.downloadUrl;
-        const entry = { id: skill.id, name: skill.name, downloadUrl: url };
-        // A skill written once for every framework says which pack pages complete it.
-        if (skill.frameworkReferences) entry.frameworkReferences = skill.frameworkReferences;
-        Object.assign(entry, menuMetadata(skill, group));
-        skillsByCategory[cat].push(entry);
+        (skillsByCategory[skill.group] ??= []).push(menuEntry(skill, skill.id, skill.group.replace(/\//g, '-')));
     }
 
     // The wizard resolves a menu id exactly, and loads a category by name, so each alias gets an entry of
     // its own under the category the skill had before its rename. It installs the alias's own zip.
-    const baseDownloadUrl = resolveBaseDownloadUrl(version);
     for (const skill of allSkills) {
         for (const alias of skill.aliases ?? []) {
-            skillsByCategory[alias.group] ??= [];
-            const entry = { id: alias.id, name: skill.name, downloadUrl: `${baseDownloadUrl}/${alias.id}.zip` };
-            if (skill.frameworkReferences) entry.frameworkReferences = skill.frameworkReferences;
-            Object.assign(entry, menuMetadata(skill, alias.group));
-            skillsByCategory[alias.group].push(entry);
+            (skillsByCategory[alias.group] ??= []).push(menuEntry(skill, alias.id, alias.group.replace(/\//g, '-')));
         }
     }
 
@@ -378,7 +386,7 @@ function reconcileOrphans({ allSkills, distDir, log = () => {} }) {
     const skillsDir = path.join(distDir, 'skills');
     if (!fs.existsSync(skillsDir)) return [];
 
-    const validIds = new Set([...allSkills.map(s => s.id), ...aliasIds(allSkills)]);
+    const validIds = new Set(bundleIds(allSkills));
     const removed = [];
 
     for (const entry of fs.readdirSync(skillsDir, { withFileTypes: true })) {
@@ -430,11 +438,8 @@ async function partialRebuild({
             version,
         });
 
-        const rebuiltIds = [
-            ...rebuiltSkills.map(skill => skill.id),
-            ...writeAliasSkills({ skills: rebuiltSkills, skillsDir: tempDir }),
-        ];
-        for (const id of rebuiltIds) {
+        writeAliasSkills({ skills: rebuiltSkills, skillsDir: tempDir });
+        for (const id of bundleIds(rebuiltSkills)) {
             const skillTempDir = path.join(tempDir, id);
             const buffer = await zipSkillToBuffer(skillTempDir);
             const filename = `${id}.zip`;
@@ -458,6 +463,7 @@ export {
     createBundledArchive,
     generateManifest,
     generateCliEntries,
+    bundleIds,
     writeAliasSkills,
     writeManifestAndMenu,
     reconcileOrphans,
