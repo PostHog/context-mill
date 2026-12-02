@@ -10,6 +10,8 @@ An experiment runs on a multivariate feature flag. Reading the flag's value make
 
 Before you edit anything, read `references/COMMANDMENTS.md`. It lists the rules every PostHog install follows: how to install the SDK, where to create the client, how to identify users, Content Security Policy and multi-platform apps, plus the rules for this framework.
 
+{{> skills-and-tools}}
+
 Follow these steps IN ORDER. STEPS 1 to 4 make sure the install is right, STEP 5 creates the experiment in PostHog, and STEPS 6 to 8 use it in code.
 
 STEP 1: Analyze the codebase and detect the platform.
@@ -35,7 +37,7 @@ STEP 4: Make sure the metric events are captured.
   - Capture it for the same distinct ID that reads the flag. Metric events need no variant property: PostHog attributes them through the person's exposure.
 
 STEP 5: Create the experiment in PostHog.
-  - Load the `creating-experiments` skill with `learn posthog:creating-experiments` and follow it. It covers the hypothesis, the flag key and variants, rollout, exposure, metrics, and running time.
+  - Load the `creating-experiments` skill and follow it. It covers the hypothesis, the flag key and variants, rollout, exposure, metrics, and running time.
   - Give it what STEPS 1 to 4 found: the surface under test, where the flag will be read, whether people log in before they reach it, and the metric event. An event you added in STEP 4 isn't in PostHog until the code ships, so say so instead of picking another event.
   - If the flag has to be read before the person sees the change, such as on another page or before a redirect, say so too: the experiment then needs a custom exposure event, as the "Custom exposure events" section of `exposures.md` describes.
   - If no PostHog MCP server is available, instruct the user to create the experiment in the PostHog dashboard, with the flag key and variant keys you chose.

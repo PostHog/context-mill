@@ -8,6 +8,8 @@ Supported platforms: React, Next.js, React Native, Web (JavaScript), Node.js, Py
 
 Before you edit anything, read `references/COMMANDMENTS.md`. It lists the rules every PostHog install follows: how to install the SDK, where to create the client, how to identify users, Content Security Policy and multi-platform apps, plus the rules for this framework.
 
+{{> skills-and-tools}}
+
 Follow these steps IN ORDER. STEPS 1 to 3 make sure the install is right, STEP 4 creates the flag in PostHog, and STEPS 5 to 8 use it in code.
 
 STEP 1: Analyze the codebase and detect the platform.
@@ -55,7 +57,7 @@ STEP 7: Set up environment variables.
 STEP 8: Verify and clean up.
   - Check the project for errors. Look for type checking or build scripts in package.json.
   - Run any linter or prettier-like scripts found in the package.json, but ONLY on the files you have edited or created during this session. Never run formatting or linting across the entire project's codebase.
-  - In your final message, give the flag key, the flag's link (`_posthogUrl` in the MCP response), and its release conditions. Say that once the flag is fully rolled out, the `cleaning-up-stale-feature-flags` skill (`learn posthog:cleaning-up-stale-feature-flags`) removes the check, and the flag can then be archived.
+  - In your final message, give the flag key, the flag's link (`_posthogUrl` in the MCP response), and its release conditions. Say that once the flag is fully rolled out, the `cleaning-up-stale-feature-flags` skill removes the check, and the flag can then be archived.
 
 ## Reference files
 

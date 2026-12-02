@@ -8,6 +8,8 @@ Supported platforms: JavaScript, the HTML snippet, React, Next.js, React Router,
 
 Before you edit anything, read `references/COMMANDMENTS.md`. It lists the rules every PostHog install follows: how to install the SDK, where to create the client, how to identify users, Content Security Policy and multi-platform apps, plus the rules for this framework.
 
+{{> skills-and-tools}}
+
 Follow these steps IN ORDER. STEPS 1 to 3 make sure the install is right, STEP 4 creates the survey in PostHog, and STEPS 5 to 7 use it in code.
 
 STEP 1: Analyze the codebase and detect the platform.
@@ -36,7 +38,7 @@ STEP 3: Make sure the app and the project can show surveys.
   - A survey that targets person properties or cohorts needs identified users. If the app doesn't identify them, add `identify()` as `references/COMMANDMENTS.md` describes.
 
 STEP 4: Create the survey in PostHog.
-  - Load the `creating-surveys` skill with `learn posthog:creating-surveys` and follow it. It covers the survey type, questions, audience, and launch.
+  - Load the `creating-surveys` skill and follow it. It covers the survey type, questions, audience, and launch.
   - Give it what STEPS 1 to 3 found: the platform, the events the app captures that could trigger the survey, and whether users are identified.
   - If no PostHog MCP server is available, instruct the user to create the survey in the PostHog dashboard.
 
@@ -44,7 +46,7 @@ STEP 5: Add the code the survey's type needs.
   - **`popover`**: the SDK draws it. Add no rendering code. If the survey triggers on an event, make sure the browser or app SDK captures that event at the right moment, and add a `capture` call if it doesn't. Events sent from a server don't trigger surveys.
   - **`widget`**: a feedback button the SDK draws, on the web only. Add no rendering code. For a widget that opens from the app's own button, give that button the CSS selector the survey uses, such as an `id`.
   - **`external_survey`**: a hosted form. Add no code, and give the user the form's public link.
-  - **`api`**: the app renders the questions itself. Load the `implementing-api-surveys` skill with `learn posthog:implementing-api-surveys` and follow it. It builds the survey from the app's own components, captures the events PostHog expects, and checks the first response.
+  - **`api`**: the app renders the questions itself. Load the `implementing-api-surveys` skill and follow it. It builds the survey from the app's own components, captures the events PostHog expects, and checks the first response.
   - Do not alter the fundamental architecture of existing files. Make additions minimal and targeted.
   - You must read a file immediately before attempting to write it.
 
