@@ -2,6 +2,8 @@
 
 Use this skill to connect the databases and services a project already uses to PostHog's data warehouse, so their data can be queried next to product analytics. Use it when the user wants data from Stripe, Hubspot, their own database, or another tool in PostHog. Credentials go through PostHog's connect link page, never through the conversation. This skill changes PostHog, not the project's code.
 
+Connected tables sit next to the project's events. The user can query them with SQL and join them to events and persons, build revenue analytics from Stripe and other billing tools, sync their columns onto person properties, and chart them on dashboards.
+
 Supported sources: Postgres, MySQL, Supabase, Neon, Snowflake, BigQuery, Redshift, MongoDB, ClickHouse, Convex, Amazon S3, Stripe, Chargebee, Paddle, Polar, RevenueCat, Hubspot, Salesforce, Attio, Zendesk, Intercom, Shopify, WooCommerce, GitHub, Linear, Sentry, Google Ads, Meta Ads, Klaviyo, Mailchimp, Resend, Twilio, and more.
 
 ## Reference files
@@ -28,6 +30,8 @@ The hog CLI takes the same tool names: `hog api info <tool>`, then `hog api call
 A stored credential works for one setup, expires 24 hours after the user stores it, and is visible only to the PostHog user who filled in the page, so that must be the user this session is logged in as. A failed call doesn't use it up. `source_type` is the exact kind `external-data-sources-wizard` returns, such as `Hubspot`, and the link, the credential, and the setup call must use the same one.
 
 ## Instructions
+
+{{> skills-and-tools}}
 
 Follow these steps IN ORDER:
 
@@ -64,6 +68,7 @@ STEP 6: Report.
   - Start with one line that counts what you created: `Connected N of M sources in PostHog.` Count a source only when a setup or create call succeeded. When you connected none, give the reason, and don't describe the run as complete.
   - List the connected sources and their tables, then each source still waiting on the user with its link, then any source you skipped and why.
   - Tell the user the first sync can take a while, and that the tables then appear in the data warehouse, where they can query them with SQL.
+  - Offer the next step for what the user wants, and load its skill once a source is connected: `querying-posthog-data` to query the tables, `modeling-revenue-metrics` for revenue from a billing source, `adding-warehouse-person-properties` for person properties, or `building-a-dashboard` for a dashboard.
 
 ## Key principles
 
