@@ -74,8 +74,10 @@ coverage/
 # TanStack Router generated files
 routeTree.gen.ts
 
-# Build artifacts
-dist/
+# Build artifacts (keep standalone facts CLI bundle tracked)
+dist/*
+!dist/facts-cli/
+!dist/facts-cli/facts.cjs
 # Mirror staging dir (scripts/mirror-dist.js) — rebuilt from dist/ on every release
 dist-s3-flat/
 

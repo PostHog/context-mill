@@ -3,18 +3,24 @@
   "version": "1.70.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "facts": "./scripts/facts-cli/cli.mjs"
+  },
   "description": "PostHog Context Mill: assembling and packaging context for AI agents and LLMs",
   "scripts": {
     "build": "node scripts/build.js",
     "dev": "node scripts/dev-server.js",
+    "facts": "node scripts/facts-cli/cli.mjs",
+    "build:facts-bundle": "node scripts/facts-cli/build-bundle.mjs",
+    "check:facts-bundle": "node scripts/facts-cli/check-facts-bundle.mjs",
     "generate:browser-snippets": "node scripts/generate-browser-snippets.js",
     "check:browser-snippets": "node scripts/generate-browser-snippets.js --check",
-    "test:facts": "vitest run scripts/docs-ia/models/__tests__ scripts/docs-ia/tools/__tests__",
+    "test:facts": "vitest run scripts/docs-ia/models/__tests__ scripts/docs-ia/tools/__tests__ scripts/facts-cli/__tests__",
     "test:plugins": "vitest run scripts/plugins/tests",
     "test:plugins:watch": "vitest scripts/plugins/tests",
     "test:skills": "vitest run scripts/lib/tests",
     "test:skills:watch": "vitest scripts/lib/tests",
-    "test": "vitest run scripts/plugins/tests scripts/lib/tests scripts/docs-ia/models/__tests__ scripts/docs-ia/tools/__tests__",
+    "test": "vitest run scripts/plugins/tests scripts/lib/tests scripts/docs-ia/models/__tests__ scripts/docs-ia/tools/__tests__ scripts/facts-cli/__tests__",
     "check:bundle-diff": "node scripts/check-bundle-diff.js",
     "security-scan": "node scripts/scan-warlock.js",
     "security-scan:skills": "node scripts/scan-warlock.js dist/skills"
