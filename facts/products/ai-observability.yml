@@ -1,0 +1,84 @@
+slug: ai-observability
+name: AI Observability
+code: AIO
+docs_prefix: contents/docs/ai-observability
+docs_roots:
+  - contents/docs/ai-observability
+  - contents/docs/ai-evals
+  - contents/docs/prompt-management
+surfaces:
+  - UI
+  - API
+  - MCP
+  - TS
+  - PY
+  - GO
+  - CS
+t0_commits:
+  posthog-com: d4844714961cc08796ca820f16e66e8898751137
+  posthog: d52a6ee908128b05fc387cbf03df68f4f4998b9f
+  posthog-js: 0996f0381626ca8847181ff4c7d1d649dd84d4ef
+  posthog-python: ad033e1311638a1cd95175b111ddb3740326c05d
+  posthog-go: 109b91454bb0664d1051c85acfbdfc5828b7335b
+  posthog-dotnet: 20f7fbb0c6ad5ea5af5d1c06757cf5d4575b8913
+repo_prefixes:
+  posthog:
+    - products/ai_observability/
+    - products/llm_analytics/
+    - rust/capture/src/ai_event_
+    - nodejs/src/ingestion/pipelines/ai/
+    - posthog/temporal/ai_observability/
+    - services/mcp/
+  posthog-js:
+    - packages/ai/
+  posthog-python:
+    - posthog/ai/
+  posthog-go:
+    - ai/evaluations/
+  posthog-dotnet:
+    - src/PostHog.AI/
+required_seams:
+  - surveys
+  - tracing
+  - posthog-ai
+  - self-driving
+  - session-replay
+  - error-tracking
+  - signals
+  - platform-core
+surface_rules:
+  - repo: posthog
+    pattern: (/mcp/|tools\.yaml$)
+    surface: MCP
+  - repo: posthog
+    pattern: (/frontend/|manifest\.tsx$)
+    surface: UI
+  - repo: posthog
+    surface: API
+  - repo: posthog-js
+    surface: TS
+  - repo: posthog-python
+    surface: PY
+  - repo: posthog-go
+    surface: GO
+  - repo: posthog-dotnet
+    surface: CS
+doc_surface_hints:
+  - scope: path
+    pattern: /surfaces/web-app\.mdx$
+    surface: UI
+  - scope: path
+    pattern: /surfaces/api\.mdx$
+    surface: API
+  - scope: path
+    pattern: /surfaces/mcp\.mdx$
+    surface: MCP
+  - scope: path
+    pattern: /python\.mdx$|\bpython\b
+    surface: PY
+  - scope: path
+    pattern: /typescript\.mdx$|/node\.mdx$
+    surface: TS
+  - scope: path
+    pattern: /go\.mdx$
+    surface: GO

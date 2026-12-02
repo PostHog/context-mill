@@ -1,0 +1,18 @@
+posthog:
+  repo: PostHog/posthog
+  commit: d52a6ee908128b05fc387cbf03df68f4f4998b9f
+posthog-com:
+  repo: PostHog/posthog.com
+  commit: d4844714961cc08796ca820f16e66e8898751137
+posthog-js:
+  repo: PostHog/posthog-js
+  commit: 0996f0381626ca8847181ff4c7d1d649dd84d4ef
+posthog-python:
+  repo: PostHog/posthog-python
+  commit: ad033e1311638a1cd95175b111ddb3740326c05d
+posthog-go:
+  repo: PostHog/posthog-go
+  commit: 109b91454bb0664d1051c85acfbdfc5828b7335b
+posthog-dotnet:
+  repo: PostHog/posthog-dotnet
+  commit: 20f7fbb0c6ad5ea5af5d1c06757cf5d4575b8913

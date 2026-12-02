@@ -1,0 +1,4139 @@
+[
+  {
+    "def": "posthog:posthog/api/organization.py#AI_DATA_PROCESSING_LOCKED_MESSAGE",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "AI_DATA_PROCESSING_LOCKED_MESSAGE",
+    "surface": "API",
+    "type": "error",
+    "claim": "When AI data processing is locked by admin request, attempting to approve it returns: 'AI data processing is locked for this organization by admin request. Contact PostHog support to change this.'",
+    "quote": "    \"AI data processing is locked for this organization by admin request. Contact PostHog support to change this.\"",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "6ab84043f45f43418f360704f2227a53",
+      "own_runs": [
+        [
+          184,
+          186
+        ]
+      ]
+    },
+    "lines": "184-186",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#AI_DATA_PROCESSING_LOCKED_MESSAGE:error:2f93dacc088b",
+    "factCode": "PLATFORM-CORE-API-F-00009",
+    "_idx": 0
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#DataFreshnessProjectSerializer",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "DataFreshnessProjectSerializer",
+    "surface": "API",
+    "type": "schema",
+    "claim": "DataFreshnessProjectSerializer exposes team_id, freshness (live, stale, or never), nullable last_data_at, and per-source breakdown sources ordered most recently active first.",
+    "quote": "\"`live` if data of any kind arrived within `quiet_after_days`, `stale` if none did, \"",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "3eae0f21fc7b6b841b515e5f27627fd6",
+      "own_runs": [
+        [
+          769,
+          782
+        ]
+      ]
+    },
+    "lines": "769-782",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#DataFreshnessProjectSerializer:schema:5a89cf03d059",
+    "factCode": "PLATFORM-CORE-API-F-00047",
+    "_idx": 1
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#DataFreshnessSourceSerializer",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "DataFreshnessSourceSerializer",
+    "surface": "API",
+    "type": "schema",
+    "claim": "DataFreshnessSourceSerializer exposes data_source (a ProductKey string such as session_replay or logs) and last_data_at for sources with data inside the lookback window.",
+    "quote": "\"The product this timestamp is about, as a `ProductKey` (e.g. `session_replay`, `logs`). \"",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "d021bfeb06a326258c45b5f67cd7a2d9",
+      "own_runs": [
+        [
+          757,
+          766
+        ]
+      ]
+    },
+    "lines": "757-766",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#DataFreshnessSourceSerializer:schema:b6356bd918d1",
+    "factCode": "PLATFORM-CORE-API-F-00046",
+    "_idx": 2
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#MEMBER_NOTICE_ALLOWED_ATTRIBUTES",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "MEMBER_NOTICE_ALLOWED_ATTRIBUTES",
+    "surface": "API",
+    "type": "limit",
+    "claim": "Organization member_notice HTML sanitization permits only href and title attributes on <a> tags.",
+    "quote": "MEMBER_NOTICE_ALLOWED_ATTRIBUTES = {\"a\": {\"href\", \"title\"}}",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "b2ad1f67982de8c61b21af74aaff42f3",
+      "own_runs": [
+        [
+          181,
+          181
+        ]
+      ]
+    },
+    "lines": "181-181",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#MEMBER_NOTICE_ALLOWED_ATTRIBUTES:limit:f85a47b94f55",
+    "factCode": "PLATFORM-CORE-API-F-00007",
+    "_idx": 3
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#MEMBER_NOTICE_ALLOWED_TAGS",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "MEMBER_NOTICE_ALLOWED_TAGS",
+    "surface": "API",
+    "type": "limit",
+    "claim": "Organization member_notice HTML sanitization permits only the tags: a, b, br, code, em, i, li, ol, p, s, span, strong, u, ul.",
+    "quote": "MEMBER_NOTICE_ALLOWED_TAGS = {\"a\", \"b\", \"br\", \"code\", \"em\", \"i\", \"li\", \"ol\", \"p\", \"s\", \"span\", \"strong\", \"u\", \"ul\"}",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "7037ee212195e38168ee8de70c335ea2",
+      "own_runs": [
+        [
+          180,
+          180
+        ]
+      ]
+    },
+    "lines": "180-180",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#MEMBER_NOTICE_ALLOWED_TAGS:limit:dce820e60f01",
+    "factCode": "PLATFORM-CORE-API-F-00006",
+    "_idx": 4
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#MEMBER_NOTICE_MAX_LENGTH",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "MEMBER_NOTICE_MAX_LENGTH",
+    "surface": "API",
+    "type": "limit",
+    "claim": "Organization member_notice.message has a maximum length of 1000 characters.",
+    "quote": "MEMBER_NOTICE_MAX_LENGTH = 1000",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "0a8138d62fa036242d3b0ad229c961a9",
+      "own_runs": [
+        [
+          182,
+          182
+        ]
+      ]
+    },
+    "lines": "182-182",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#MEMBER_NOTICE_MAX_LENGTH:limit:36b932afc7df",
+    "factCode": "PLATFORM-CORE-API-F-00008",
+    "_idx": 5
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationAIAccessRequestResponseSerializer",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationAIAccessRequestResponseSerializer",
+    "surface": "API",
+    "type": "schema",
+    "claim": "Organization AI access request endpoint returns a JSON object with a boolean success field indicating whether the request was accepted and organization admins were notified.",
+    "quote": "help_text=\"Whether the access request was accepted and the organization admins were notified.\"",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "f2ff20b0b0dca2f6a6249410d9aa4be2",
+      "own_runs": [
+        [
+          744,
+          747
+        ]
+      ]
+    },
+    "lines": "744-747",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationAIAccessRequestResponseSerializer:schema:35f08000b417",
+    "factCode": "PLATFORM-CORE-API-F-00044",
+    "_idx": 6
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationDataFreshnessSerializer",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationDataFreshnessSerializer",
+    "surface": "API",
+    "type": "schema",
+    "claim": "OrganizationDataFreshnessSerializer exposes results (one entry per visible project), lookback_days, and quiet_after_days.",
+    "quote": "results = DataFreshnessProjectSerializer(many=True, help_text=\"One entry per project the requesting user can see.\")",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "63ed4f89b8e00bc1ae3a21677ba54bc0",
+      "own_runs": [
+        [
+          785,
+          792
+        ]
+      ]
+    },
+    "lines": "785-792",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationDataFreshnessSerializer:schema:ddeaec3263a0",
+    "factCode": "PLATFORM-CORE-API-F-00048",
+    "_idx": 7
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationExternalProjectLinkSerializer",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationExternalProjectLinkSerializer",
+    "surface": "API",
+    "type": "schema",
+    "claim": "Organization external_project_links items expose read-only fields id, name, and url.",
+    "quote": "        fields = (\"id\", \"name\", \"url\")",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "19451540c1f8e8538fad3a24976ccd42",
+      "own_runs": [
+        [
+          230,
+          232
+        ],
+        [
+          234,
+          237
+        ]
+      ]
+    },
+    "lines": "230-237",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationExternalProjectLinkSerializer:schema:ea967c98aad8",
+    "factCode": "PLATFORM-CORE-API-F-00014",
+    "_idx": 8
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationMemberNoticeActionSerializer",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationMemberNoticeActionSerializer",
+    "surface": "API",
+    "type": "guard",
+    "claim": "The member_notice.action.url field validates URLs using URLValidator with schemes=['http', 'https'].",
+    "quote": "        validators=[URLValidator(schemes=[\"http\", \"https\"])],",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "ca555d85ee3ff202390375147c1f5b83",
+      "own_runs": [
+        [
+          169,
+          175
+        ]
+      ]
+    },
+    "lines": "169-175",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationMemberNoticeActionSerializer:guard:22c9cc0c23dc",
+    "factCode": "PLATFORM-CORE-API-F-00004",
+    "_idx": 9
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationMemberNoticeActionSerializer",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationMemberNoticeActionSerializer",
+    "surface": "API",
+    "type": "schema",
+    "claim": "The member_notice.action object accepts label (max 40 characters) and url (max 2000 characters, restricted to http and https schemes).",
+    "quote": "    label = serializers.CharField(max_length=40, help_text=\"Text on the button shown next to the notice.\")  # type: ignore[assignment]",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "ca555d85ee3ff202390375147c1f5b83",
+      "own_runs": [
+        [
+          169,
+          175
+        ]
+      ]
+    },
+    "lines": "169-175",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationMemberNoticeActionSerializer:schema:8dadf189c3c5",
+    "factCode": "PLATFORM-CORE-API-F-00005",
+    "_idx": 10
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationMemberNoticeField",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationMemberNoticeField",
+    "surface": "API",
+    "type": "schema",
+    "claim": "OrganizationMemberNoticeField validates JSON input for member notices against OrganizationMemberNoticeSerializer with raise_exception=True and exposes that serializer in the OpenAPI schema.",
+    "quote": "serializer = OrganizationMemberNoticeSerializer(data=data)",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "bfcd5a92f04dcd32e1f60ccea358685c",
+      "own_runs": [
+        [
+          222,
+          227
+        ]
+      ]
+    },
+    "lines": "222-227",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationMemberNoticeField:schema:6f3cad89104b",
+    "factCode": "PLATFORM-CORE-API-F-00129",
+    "_idx": 11
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationMemberNoticeSerializer",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationMemberNoticeSerializer",
+    "surface": "API",
+    "type": "schema",
+    "claim": "Organization member notice serializer accepts a message field up to MEMBER_NOTICE_MAX_LENGTH characters supporting <b>, <strong>, <i>, <em>, <u>, <s>, <code>, <br>, <p>, <span>, <ul>, <ol>, <li>, and <a href> HTML tags while stripping other tags, styles, and scripts, plus an optional nullable action button.",
+    "quote": "help_text=\"HTML shown in the banner. Supports formatting tags and links (<b>, <strong>, <i>, <em>, <u>, <s>, <code>, <br>, <p>, <span>, <ul>, <ol>, <li>, <a href>). Other tags, styles and scripts are removed.\",",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "4750cba62c82df88d2e087301dd89d5b",
+      "own_runs": [
+        [
+          199,
+          208
+        ]
+      ]
+    },
+    "lines": "199-208",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationMemberNoticeSerializer:schema:5ffd38b8564e",
+    "factCode": "PLATFORM-CORE-API-F-00011",
+    "_idx": 12
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationMemberNoticeSerializer.validate_message",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationMemberNoticeSerializer.validate_message",
+    "surface": "API",
+    "type": "error",
+    "claim": "member_notice.message validation rejects input that has no text left after removing unsupported HTML.",
+    "quote": "            raise serializers.ValidationError(\"The message has no text left after removing unsupported HTML.\")",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "53ce2ed6521677e1871a4b6e8c24f19b",
+      "own_runs": [
+        [
+          210,
+          219
+        ]
+      ]
+    },
+    "lines": "210-219",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationMemberNoticeSerializer.validate_message:error:9b9d3ab4cfdc",
+    "factCode": "PLATFORM-CORE-API-F-00012",
+    "_idx": 13
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationMemberNoticeSerializer.validate_message",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationMemberNoticeSerializer.validate_message",
+    "surface": "API",
+    "type": "limit",
+    "claim": "member_notice.message validation checks the sanitized HTML length (including added target and rel attributes on links) against MEMBER_NOTICE_MAX_LENGTH (1000).",
+    "quote": "        if len(sanitized) > MEMBER_NOTICE_MAX_LENGTH:",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "53ce2ed6521677e1871a4b6e8c24f19b",
+      "own_runs": [
+        [
+          210,
+          219
+        ]
+      ]
+    },
+    "lines": "210-219",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationMemberNoticeSerializer.validate_message:limit:4011514b0207",
+    "factCode": "PLATFORM-CORE-API-F-00013",
+    "_idx": 14
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationPermissionsWithDelete",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationPermissionsWithDelete",
+    "surface": "API",
+    "type": "guard",
+    "claim": "OrganizationPermissionsWithDelete subclasses OrganizationAdminWritePermissions, gating organization operations (including delete) behind organization admin write permissions.",
+    "quote": "class OrganizationPermissionsWithDelete(OrganizationAdminWritePermissions):",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "8238a8a63dcfe5df08996b3ad579a326",
+      "own_runs": [
+        [
+          103,
+          103
+        ]
+      ]
+    },
+    "lines": "103-103",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationPermissionsWithDelete:guard:b346b0850c04",
+    "factCode": "PLATFORM-CORE-API-F-00128",
+    "_idx": 15
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationPermissionsWithDelete.has_object_permission",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationPermissionsWithDelete.has_object_permission",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Organization object-level permissions allow safe HTTP methods, require Action.DELETE on Resource.organization for DELETE requests, and require Action.EDIT for other write methods.",
+    "quote": "            action=Action.DELETE if request.method == \"DELETE\" else Action.EDIT,",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "eeb9ae1685f37a600b050f2c4c6747bf",
+      "own_runs": [
+        [
+          104,
+          112
+        ]
+      ]
+    },
+    "lines": "104-112",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationPermissionsWithDelete.has_object_permission:guard:083407fb267c",
+    "factCode": "PLATFORM-CORE-API-F-00003",
+    "_idx": 16
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationRemoveBlockedMembersResponseSerializer",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationRemoveBlockedMembersResponseSerializer",
+    "surface": "API",
+    "type": "schema",
+    "claim": "Removing blocked members and enforcing verified domains returns a JSON object with boolean success and integer removed_members; organization owners are never removed.",
+    "quote": "help_text=\"How many members with an email outside the verified domains were removed from the organization. Owners are never removed.\"",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "17760e80ed09586b518548534fe92075",
+      "own_runs": [
+        [
+          750,
+          754
+        ]
+      ]
+    },
+    "lines": "750-754",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationRemoveBlockedMembersResponseSerializer:schema:e5e0784d4760",
+    "factCode": "PLATFORM-CORE-API-F-00045",
+    "_idx": 17
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer",
+    "surface": "API",
+    "type": "fact",
+    "claim": "OrganizationSerializer.metadata returns an object containing instance_tag from settings.INSTANCE_TAG.",
+    "quote": "            \"instance_tag\": settings.INSTANCE_TAG,",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "f34562cd96d5849098cb8e57079720db",
+      "own_runs": [
+        [
+          259,
+          310
+        ],
+        [
+          312,
+          313
+        ],
+        [
+          382,
+          387
+        ],
+        [
+          389,
+          390
+        ],
+        [
+          464,
+          467
+        ],
+        [
+          469,
+          472
+        ],
+        [
+          512,
+          514
+        ],
+        [
+          525,
+          529
+        ],
+        [
+          674,
+          677
+        ],
+        [
+          715,
+          718
+        ]
+      ]
+    },
+    "lines": "259-718",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer:fact:0c8593f09386",
+    "factCode": "PLATFORM-CORE-API-F-00017",
+    "_idx": 18
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer",
+    "surface": "API",
+    "type": "fact",
+    "claim": "is_member_join_email_enabled is a read-only legacy field on OrganizationSerializer; member-join emails are controlled per user in account notification settings.",
+    "quote": "        help_text=\"Legacy field; member-join emails are controlled per user in account notification settings.\",",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "f34562cd96d5849098cb8e57079720db",
+      "own_runs": [
+        [
+          259,
+          310
+        ],
+        [
+          312,
+          313
+        ],
+        [
+          382,
+          387
+        ],
+        [
+          389,
+          390
+        ],
+        [
+          464,
+          467
+        ],
+        [
+          469,
+          472
+        ],
+        [
+          512,
+          514
+        ],
+        [
+          525,
+          529
+        ],
+        [
+          674,
+          677
+        ],
+        [
+          715,
+          718
+        ]
+      ]
+    },
+    "lines": "259-718",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer:fact:9d82f8f5acb2",
+    "factCode": "PLATFORM-CORE-API-F-00018",
+    "_idx": 19
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer",
+    "surface": "API",
+    "type": "schema",
+    "claim": "OrganizationSerializer accepts ip_restrictions as a list of strings (max 64 characters per item, up to MAX_IP_RESTRICTIONS items, empty list allowed) and ip_restrictions_enabled as a boolean.",
+    "quote": "        max_length=MAX_IP_RESTRICTIONS,",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "f34562cd96d5849098cb8e57079720db",
+      "own_runs": [
+        [
+          259,
+          310
+        ],
+        [
+          312,
+          313
+        ],
+        [
+          382,
+          387
+        ],
+        [
+          389,
+          390
+        ],
+        [
+          464,
+          467
+        ],
+        [
+          469,
+          472
+        ],
+        [
+          512,
+          514
+        ],
+        [
+          525,
+          529
+        ],
+        [
+          674,
+          677
+        ],
+        [
+          715,
+          718
+        ]
+      ]
+    },
+    "lines": "259-718",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer:schema:fc58539d2714",
+    "factCode": "PLATFORM-CORE-API-F-00019",
+    "_idx": 20
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer._fetch_visible_teams",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer._fetch_visible_teams",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Anonymous users and service principals without a User primary key see an empty teams list on OrganizationSerializer; authenticated users only see projects permitted by filter_projects for their user_id.",
+    "quote": "if not isinstance(user, User) or user.pk is None:",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "a509bbace443eaaee517258045ee726e",
+      "own_runs": [
+        [
+          482,
+          501
+        ]
+      ]
+    },
+    "lines": "482-501",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer._fetch_visible_teams:guard:46197d9f879c",
+    "factCode": "PLATFORM-CORE-API-F-00026",
+    "_idx": 21
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer._validate_ip_restrictions_access",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer._validate_ip_restrictions_access",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Enabling or updating ip_restrictions fails with validation error code 'would_block_self' if the requester's current IP address is not in the allowlist, unless the session is impersonated.",
+    "quote": "                    f\"This change would block your current IP address ({ip or 'unknown'}). \"",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "359600a12fdea13a8e1b7855d06e8ebf",
+      "own_runs": [
+        [
+          559,
+          583
+        ]
+      ]
+    },
+    "lines": "559-583",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer._validate_ip_restrictions_access:guard:2c57c39654cf",
+    "factCode": "PLATFORM-CORE-API-F-00031",
+    "_idx": 22
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer._validate_ip_restrictions_entitlement",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer._validate_ip_restrictions_entitlement",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Configuring non-empty ip_restrictions requires AvailableFeature.IP_RESTRICTIONS; otherwise validation fails with code=\"payment_required\".",
+    "quote": "\"You must upgrade your plan to configure IP restrictions.\",",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "e17ea6035cfa2bee2415e0482d3fcc4c",
+      "own_runs": [
+        [
+          700,
+          705
+        ]
+      ]
+    },
+    "lines": "700-705",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer._validate_ip_restrictions_entitlement:guard:d3fa4177ce38",
+    "factCode": "PLATFORM-CORE-API-F-00041",
+    "_idx": 23
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.create",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.create",
+    "surface": "API",
+    "type": "default",
+    "claim": "When creating an organization with ip_restrictions and omitting ip_restrictions_enabled, enabled defaults to True.",
+    "quote": "                    enabled=True if ip_restrictions_enabled is None else ip_restrictions_enabled,",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "a2e02654ddfeee4f2a80bbd4b9fc191f",
+      "own_runs": [
+        [
+          402,
+          424
+        ]
+      ]
+    },
+    "lines": "402-424",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.create:default:6c94d4773bd1",
+    "factCode": "PLATFORM-CORE-API-F-00023",
+    "_idx": 24
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.create",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.create",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Supplying ip_restrictions or ip_restrictions_enabled when creating an organization fails with validation error code 'payment_required' if AvailableFeature.IP_RESTRICTIONS is unavailable.",
+    "quote": "                if not organization.is_feature_available(AvailableFeature.IP_RESTRICTIONS):",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "a2e02654ddfeee4f2a80bbd4b9fc191f",
+      "own_runs": [
+        [
+          402,
+          424
+        ]
+      ]
+    },
+    "lines": "402-424",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.create:guard:73c862aba8ad",
+    "factCode": "PLATFORM-CORE-API-F-00024",
+    "_idx": 25
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.get_has_signed_baa",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.get_has_signed_baa",
+    "surface": "API",
+    "type": "fact",
+    "claim": "OrganizationSerializer exposes a boolean has_signed_baa field resolved from the SIGNED_BAA_ANNOTATION queryset annotation on list routes or has_signed_baa(instance.id) on detail routes.",
+    "quote": "return has_signed_baa(instance.id)",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "3eea5349b342acc5459006fa38680e85",
+      "own_runs": [
+        [
+          516,
+          523
+        ]
+      ]
+    },
+    "lines": "516-523",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.get_has_signed_baa:fact:5099fc59af4f",
+    "factCode": "PLATFORM-CORE-API-F-00027",
+    "_idx": 26
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.get_ip_restrictions_warning",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.get_ip_restrictions_warning",
+    "surface": "API",
+    "type": "fact",
+    "claim": "OrganizationSerializer returns an ip_restrictions_warning string when ip_restrictions_enabled is true, ip_restrictions is non-empty, the session is not impersonated, and the client's IP is not in the allowlist.",
+    "quote": "f\"Your current IP address ({ip or 'unknown'}) is not in this allowlist, \"",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "baf08131ebb7bbd2e08743d1230d4a84",
+      "own_runs": [
+        [
+          679,
+          698
+        ]
+      ]
+    },
+    "lines": "679-698",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.get_ip_restrictions_warning:fact:b6c1f46099e6",
+    "factCode": "PLATFORM-CORE-API-F-00040",
+    "_idx": 27
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.get_projects",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.get_projects",
+    "surface": "API",
+    "type": "schema",
+    "claim": "OrganizationSerializer.get_projects serializes the projects field as a list of dicts containing only projects visible to the requesting user.",
+    "quote": "def get_projects(self, instance: Organization) -> list[dict[str, Any]]:",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "113a99930dba87c82dc7039ee3fe46a3",
+      "own_runs": [
+        [
+          503,
+          510
+        ]
+      ]
+    },
+    "lines": "503-510",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.get_projects:schema:ead22a536d33",
+    "factCode": "PLATFORM-CORE-API-F-00131",
+    "_idx": 28
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.get_teams",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.get_teams",
+    "surface": "API",
+    "type": "schema",
+    "claim": "OrganizationSerializer.get_teams serializes the teams field using OrganizationTeamBasicSerializer(many=True), returning only teams visible to the requesting user.",
+    "quote": "@extend_schema_field(OrganizationTeamBasicSerializer(many=True))",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "e4da8a2cc4db318365efd91a9123af06",
+      "own_runs": [
+        [
+          474,
+          480
+        ]
+      ]
+    },
+    "lines": "474-480",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.get_teams:schema:7bacf6004358",
+    "factCode": "PLATFORM-CORE-API-F-00130",
+    "_idx": 29
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.Meta.fields",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.Meta.fields",
+    "surface": "API",
+    "type": "schema",
+    "claim": "OrganizationSerializer exposes organization fields including read_only_mcp_access, is_ai_data_processing_approved, is_ai_data_processing_locked, is_ai_training_opted_in, is_ai_training_locked, is_ai_training_cta_shown, has_signed_baa, ip_restrictions, ip_restrictions_enabled, ip_restrictions_warning, enforce_2fa, enforce_verified_domains, default_anonymize_ips, default_role_id, and external_project_links.",
+    "quote": "            \"read_only_mcp_access\",",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "e199c03376cb9908134c2bfb0cac55e1",
+      "own_runs": [
+        [
+          314,
+          356
+        ]
+      ]
+    },
+    "lines": "314-356",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.Meta.fields:schema:09d11963aeb1",
+    "factCode": "PLATFORM-CORE-API-F-00020",
+    "_idx": 30
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.Meta.read_only_fields",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.Meta.read_only_fields",
+    "surface": "API",
+    "type": "schema",
+    "claim": "OrganizationSerializer marks is_ai_data_processing_locked, is_ai_training_locked, is_ai_training_cta_shown, has_signed_baa, ip_restrictions_warning, external_project_links, slug, member_count, is_active, is_not_active_reason, is_pending_deletion, and uses_most_specific_access_resolution as read-only.",
+    "quote": "            \"is_ai_data_processing_locked\",",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "e0c1a9f2c0ac2372e1c0035c2f853b7a",
+      "own_runs": [
+        [
+          357,
+          381
+        ]
+      ]
+    },
+    "lines": "357-381",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.Meta.read_only_fields:schema:82f90a36c685",
+    "factCode": "PLATFORM-CORE-API-F-00021",
+    "_idx": 31
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.to_representation",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.to_representation",
+    "surface": "API",
+    "type": "guard",
+    "claim": "When the request IP is blocked for an organization, OrganizationSerializer redacts the representation to only id, name, slug, membership_level, and empty teams and projects lists.",
+    "quote": "if request is not None and str(instance.id) in get_ip_blocked_organization_ids(request):",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "9d97177d8199dd42cca5a713b485aad7",
+      "own_runs": [
+        [
+          729,
+          741
+        ]
+      ]
+    },
+    "lines": "729-741",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.to_representation:guard:2cfae922614c",
+    "factCode": "PLATFORM-CORE-API-F-00043",
+    "_idx": 32
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.update",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.update",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Updating an organization re-reads is_ai_data_processing_locked and is_ai_data_processing_approved under a row lock before validating is_ai_data_processing_approved.",
+    "quote": "            self.validate_is_ai_data_processing_approved(validated_data.get(\"is_ai_data_processing_approved\"))",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "1ab644f97839520403eb771f5bffd6cd",
+      "own_runs": [
+        [
+          426,
+          462
+        ]
+      ]
+    },
+    "lines": "426-462",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.update:guard:fad5bae4cbae",
+    "factCode": "PLATFORM-CORE-API-F-00025",
+    "_idx": 33
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.validate_allow_publicly_shared_resources",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.validate_allow_publicly_shared_resources",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Changing allow_publicly_shared_resources requires AvailableFeature.ORGANIZATION_SECURITY_SETTINGS, otherwise fails with validation error code 'payment_required'.",
+    "quote": "            if not self.instance.is_feature_available(AvailableFeature.ORGANIZATION_SECURITY_SETTINGS):",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "9a099a0c969220803ba5618675ae2eb7",
+      "own_runs": [
+        [
+          623,
+          630
+        ]
+      ]
+    },
+    "lines": "623-630",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.validate_allow_publicly_shared_resources:guard:a004061b4e4d",
+    "factCode": "PLATFORM-CORE-API-F-00034",
+    "_idx": 34
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.validate_enforce_2fa",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.validate_enforce_2fa",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Changing enforce_2fa requires AvailableFeature.TWO_FACTOR_ENFORCEMENT, otherwise fails with validation error code 'payment_required'.",
+    "quote": "            if not self.instance.is_feature_available(AvailableFeature.TWO_FACTOR_ENFORCEMENT):",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "845e1bad56d5c11a0b1f7f4abbbc48ef",
+      "own_runs": [
+        [
+          550,
+          557
+        ]
+      ]
+    },
+    "lines": "550-557",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.validate_enforce_2fa:guard:ffe2699dc204",
+    "factCode": "PLATFORM-CORE-API-F-00030",
+    "_idx": 35
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.validate_enforce_verified_domains",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.validate_enforce_verified_domains",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Turning enforce_verified_domains on requires AvailableFeature.AUTOMATIC_PROVISIONING (code 'payment_required') and requires the requesting user's email domain to be verified for the organization (code 'would_block_self'); turning it off is unrestricted.",
+    "quote": "        if not self.instance.is_feature_available(AvailableFeature.AUTOMATIC_PROVISIONING):",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "5618e3d23796558ad1e70d3566b44bd1",
+      "own_runs": [
+        [
+          600,
+          605
+        ],
+        [
+          607,
+          611
+        ],
+        [
+          613,
+          619
+        ],
+        [
+          621,
+          621
+        ]
+      ]
+    },
+    "lines": "600-621",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.validate_enforce_verified_domains:guard:7bcf9a1bcc35",
+    "factCode": "PLATFORM-CORE-API-F-00033",
+    "_idx": 36
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.validate_ip_restrictions",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.validate_ip_restrictions",
+    "surface": "API",
+    "type": "error",
+    "claim": "Invalid ip_restrictions values that raise ValueError in validate_ip_restrictions are converted into a DRF serializers.ValidationError.",
+    "quote": "raise serializers.ValidationError(str(error))",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "08a7185d775efb629c83f8cac7063769",
+      "own_runs": [
+        [
+          707,
+          713
+        ]
+      ]
+    },
+    "lines": "707-713",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.validate_ip_restrictions:error:8407e41bc340",
+    "factCode": "PLATFORM-CORE-API-F-00133",
+    "_idx": 37
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.validate_ip_restrictions",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.validate_ip_restrictions",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Updating ip_restrictions on an existing organization to a non-empty list different from its current value requires passing _validate_ip_restrictions_entitlement().",
+    "quote": "if value and self.instance and self.instance.ip_restrictions != value:",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "08a7185d775efb629c83f8cac7063769",
+      "own_runs": [
+        [
+          707,
+          713
+        ]
+      ]
+    },
+    "lines": "707-713",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.validate_ip_restrictions:guard:08b31d2635f3",
+    "factCode": "PLATFORM-CORE-API-F-00132",
+    "_idx": 38
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.validate_is_ai_data_processing_approved",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.validate_is_ai_data_processing_approved",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Setting is_ai_data_processing_approved to True when it is False and is_ai_data_processing_locked is True fails with AI_DATA_PROCESSING_LOCKED_MESSAGE and validation error code 'locked'.",
+    "quote": "            raise serializers.ValidationError(AI_DATA_PROCESSING_LOCKED_MESSAGE, code=\"locked\")",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "cf16b90b4f818a42fe92d69cce894029",
+      "own_runs": [
+        [
+          632,
+          640
+        ]
+      ]
+    },
+    "lines": "632-640",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.validate_is_ai_data_processing_approved:guard:1a614df8d2e8",
+    "factCode": "PLATFORM-CORE-API-F-00035",
+    "_idx": 39
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.validate_is_ai_training_opted_in",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.validate_is_ai_training_opted_in",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Changing is_ai_training_opted_in fails with validation error code 'locked' when is_ai_training_locked is True.",
+    "quote": "            if self.instance.is_ai_training_locked:",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "5cce5110a96134d4203f36ccea07c89c",
+      "own_runs": [
+        [
+          642,
+          654
+        ]
+      ]
+    },
+    "lines": "642-654",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.validate_is_ai_training_opted_in:guard:56670fdadb59",
+    "factCode": "PLATFORM-CORE-API-F-00036",
+    "_idx": 40
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.validate_is_ai_training_opted_in",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.validate_is_ai_training_opted_in",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Changing is_ai_training_opted_in fails with validation error code 'locked' when the organization has a signed BAA (has_signed_baa).",
+    "quote": "                    \"Organizations with a signed BAA stay opted out of AI training. Contact PostHog support if you need to change this.\",",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "5cce5110a96134d4203f36ccea07c89c",
+      "own_runs": [
+        [
+          642,
+          654
+        ]
+      ]
+    },
+    "lines": "642-654",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.validate_is_ai_training_opted_in:guard:f84076e64a77",
+    "factCode": "PLATFORM-CORE-API-F-00037",
+    "_idx": 41
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.validate_logo_media_id",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.validate_logo_media_id",
+    "surface": "API",
+    "type": "error",
+    "claim": "Setting logo_media_id fails when creating an organization or when the UploadedMedia belongs to a different organization.",
+    "quote": "                raise serializers.ValidationError(\"This media does not belong to this organization.\")",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "e251af681c13000055b6bce4971023ce",
+      "own_runs": [
+        [
+          392,
+          400
+        ]
+      ]
+    },
+    "lines": "392-400",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.validate_logo_media_id:error:dd31a32ee84c",
+    "factCode": "PLATFORM-CORE-API-F-00022",
+    "_idx": 42
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.validate_members_can_create_projects",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.validate_members_can_create_projects",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Changing members_can_create_projects requires AvailableFeature.ORGANIZATION_INVITE_SETTINGS, otherwise fails with validation error code 'payment_required'.",
+    "quote": "                    \"You must upgrade your plan to configure who can create projects.\",",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "50ac632c801283b785bad463a5b5ec46",
+      "own_runs": [
+        [
+          540,
+          548
+        ]
+      ]
+    },
+    "lines": "540-548",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.validate_members_can_create_projects:guard:03b679a263f2",
+    "factCode": "PLATFORM-CORE-API-F-00029",
+    "_idx": 43
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.validate_members_can_invite",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.validate_members_can_invite",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Changing members_can_invite requires AvailableFeature.ORGANIZATION_INVITE_SETTINGS, otherwise fails with validation error code 'payment_required'.",
+    "quote": "            if not self.instance.is_feature_available(AvailableFeature.ORGANIZATION_INVITE_SETTINGS):",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "466b685ced1021fec4a5e6813a8eefb2",
+      "own_runs": [
+        [
+          531,
+          538
+        ]
+      ]
+    },
+    "lines": "531-538",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.validate_members_can_invite:guard:3015465e7d45",
+    "factCode": "PLATFORM-CORE-API-F-00028",
+    "_idx": 44
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.validate_members_can_see_org_members",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.validate_members_can_see_org_members",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Changing members_can_see_org_members requires AvailableFeature.ORGANIZATION_SECURITY_SETTINGS; otherwise validation fails with code=\"payment_required\".",
+    "quote": "\"You must upgrade your plan to configure member list visibility.\",",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "6c19469ca01d179b514e0d555c4b83e1",
+      "own_runs": [
+        [
+          665,
+          672
+        ]
+      ]
+    },
+    "lines": "665-672",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.validate_members_can_see_org_members:guard:7f14d6b10428",
+    "factCode": "PLATFORM-CORE-API-F-00039",
+    "_idx": 45
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.validate_members_can_use_personal_api_keys",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.validate_members_can_use_personal_api_keys",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Changing members_can_use_personal_api_keys requires AvailableFeature.ORGANIZATION_SECURITY_SETTINGS; otherwise validation fails with code=\"payment_required\".",
+    "quote": "if not self.instance.is_feature_available(AvailableFeature.ORGANIZATION_SECURITY_SETTINGS):",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "b75d7ef5d1bfb407c908f4da9d995eec",
+      "own_runs": [
+        [
+          656,
+          663
+        ]
+      ]
+    },
+    "lines": "656-663",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.validate_members_can_use_personal_api_keys:guard:a004061b4e4d",
+    "factCode": "PLATFORM-CORE-API-F-00038",
+    "_idx": 46
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.validate_read_only_mcp_access",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.validate_read_only_mcp_access",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Changing read_only_mcp_access requires AvailableFeature.ORGANIZATION_SECURITY_SETTINGS; otherwise validation fails with code=\"payment_required\".",
+    "quote": "\"You must upgrade your plan to configure MCP access.\",",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "8789c47f9b428e0375854239ff9970d6",
+      "own_runs": [
+        [
+          720,
+          727
+        ]
+      ]
+    },
+    "lines": "720-727",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.validate_read_only_mcp_access:guard:e3c0724c10d0",
+    "factCode": "PLATFORM-CORE-API-F-00042",
+    "_idx": 47
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationSerializer.validate",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationSerializer.validate",
+    "surface": "API",
+    "type": "guard",
+    "claim": "An admin blocked by verified domain enforcement can only update the organization to set enforce_verified_domains to False; any other update raises PermissionDenied with code 'verified_domain_required'.",
+    "quote": "            if set(attrs) != {\"enforce_verified_domains\"} or attrs[\"enforce_verified_domains\"]:",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "6944bbe760d87f4dc4b33a6e95b161d6",
+      "own_runs": [
+        [
+          585,
+          598
+        ]
+      ]
+    },
+    "lines": "585-598",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationSerializer.validate:guard:fe6651284f8c",
+    "factCode": "PLATFORM-CORE-API-F-00032",
+    "_idx": 48
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationTeamBasicSerializer",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationTeamBasicSerializer",
+    "surface": "API",
+    "type": "schema",
+    "claim": "Organization teams entries include all TeamBasicSerializer fields plus a read-only project_group field.",
+    "quote": "        fields = (*TeamBasicSerializer.Meta.fields, \"project_group\")",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "fb98aafdffaf7fcb8e986949a93cb669",
+      "own_runs": [
+        [
+          240,
+          243
+        ],
+        [
+          245,
+          248
+        ]
+      ]
+    },
+    "lines": "240-248",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationTeamBasicSerializer:schema:768fff8ad10b",
+    "factCode": "PLATFORM-CORE-API-F-00015",
+    "_idx": 49
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationTeamBasicSerializer.get_project_group",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationTeamBasicSerializer.get_project_group",
+    "surface": "API",
+    "type": "fact",
+    "claim": "Team serializer project_group returns the lexicographically smallest project group tag (with PROJECT_GROUP_TAG_PREFIX removed) from project.prefetched_tags, or null when no prefetched group tags exist.",
+    "quote": "return min(groups).removeprefix(project_tags.PROJECT_GROUP_TAG_PREFIX) if groups else None",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "3aff51cbfce5e237e899c0733b49270f",
+      "own_runs": [
+        [
+          250,
+          256
+        ]
+      ]
+    },
+    "lines": "250-256",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationTeamBasicSerializer.get_project_group:fact:0a3569c88ce1",
+    "factCode": "PLATFORM-CORE-API-F-00016",
+    "_idx": 50
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationViewSet",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationViewSet",
+    "surface": "API",
+    "type": "guard",
+    "claim": "OrganizationViewSet uses scope_object=\"organization\", lookup_field=\"id\", ordering=\"-created_by\", and default permissions OrganizationPermissionsWithDelete and TimeSensitiveActionPermission.",
+    "quote": "permission_classes = [OrganizationPermissionsWithDelete, TimeSensitiveActionPermission]",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "c15d4c657c4b2c894761907f59bafd19",
+      "own_runs": [
+        [
+          795,
+          802
+        ],
+        [
+          860,
+          861
+        ],
+        [
+          863,
+          863
+        ],
+        [
+          942,
+          946
+        ],
+        [
+          977,
+          978
+        ],
+        [
+          980,
+          982
+        ],
+        [
+          984,
+          985
+        ],
+        [
+          987,
+          989
+        ]
+      ]
+    },
+    "lines": "795-989",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationViewSet:guard:4b23ccdd09bf",
+    "factCode": "PLATFORM-CORE-API-F-00049",
+    "_idx": 51
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationViewSet._capture_organization_setting_events",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationViewSet._capture_organization_setting_events",
+    "surface": "API",
+    "type": "port",
+    "claim": "Updating enforce_2fa on an organization emits the \"organization 2fa enforcement toggled\" analytics event with enabled, organization_id, organization_name, user_role, and organization groups.",
+    "quote": "(\"enforce_2fa\", \"organization 2fa enforcement toggled\"),",
+    "port": {
+      "dir": "emit",
+      "key": "organization 2fa enforcement toggled",
+      "kind": "event"
+    },
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "617e37eba84c908e388cdb0fa062721d",
+      "own_runs": [
+        [
+          948,
+          953
+        ],
+        [
+          955,
+          957
+        ],
+        [
+          959,
+          961
+        ],
+        [
+          963,
+          975
+        ]
+      ]
+    },
+    "lines": "948-975",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationViewSet._capture_organization_setting_events:port:2963310d4b8a",
+    "factCode": "PLATFORM-CORE-API-F-00056",
+    "_idx": 52
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationViewSet._capture_organization_setting_events",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationViewSet._capture_organization_setting_events",
+    "surface": "API",
+    "type": "port",
+    "claim": "Updating is_ai_data_processing_approved on an organization emits the \"organization ai data processing consent toggled\" analytics event with enabled, organization_id, organization_name, user_role, and organization groups.",
+    "quote": "(\"is_ai_data_processing_approved\", \"organization ai data processing consent toggled\"),",
+    "port": {
+      "dir": "emit",
+      "key": "organization ai data processing consent toggled",
+      "kind": "event"
+    },
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "617e37eba84c908e388cdb0fa062721d",
+      "own_runs": [
+        [
+          948,
+          953
+        ],
+        [
+          955,
+          957
+        ],
+        [
+          959,
+          961
+        ],
+        [
+          963,
+          975
+        ]
+      ]
+    },
+    "lines": "948-975",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationViewSet._capture_organization_setting_events:port:8bf2f6f6f4b2",
+    "factCode": "PLATFORM-CORE-API-F-00057",
+    "_idx": 53
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationViewSet._capture_organization_setting_events",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationViewSet._capture_organization_setting_events",
+    "surface": "API",
+    "type": "port",
+    "claim": "Updating is_ai_training_opted_in on an organization emits the \"organization ai training opt-in toggled\" analytics event with enabled, organization_id, organization_name, user_role, and organization groups.",
+    "quote": "(\"is_ai_training_opted_in\", \"organization ai training opt-in toggled\"),",
+    "port": {
+      "dir": "emit",
+      "key": "organization ai training opt-in toggled",
+      "kind": "event"
+    },
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "617e37eba84c908e388cdb0fa062721d",
+      "own_runs": [
+        [
+          948,
+          953
+        ],
+        [
+          955,
+          957
+        ],
+        [
+          959,
+          961
+        ],
+        [
+          963,
+          975
+        ]
+      ]
+    },
+    "lines": "948-975",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationViewSet._capture_organization_setting_events:port:a85c26e2b65f",
+    "factCode": "PLATFORM-CORE-API-F-00058",
+    "_idx": 54
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationViewSet.dangerously_get_permissions",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationViewSet.dangerously_get_permissions",
+    "surface": "API",
+    "type": "guard",
+    "claim": "OrganizationViewSet enforces IsAuthenticated and APIScopePermission on list, adds TimeSensitiveActionPermission on create/update/partial_update, requires OrganizationAdminWritePermissions on update/partial_update, requires PremiumMultiorganizationPermission on self-hosted create/update, and allows any OrganizationMemberPermissions user on request_ai_access.",
+    "quote": "if self.action == \"request_ai_access\":",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "722dafefe492fdcc8e7fe00742c6cdd9",
+      "own_runs": [
+        [
+          804,
+          806
+        ],
+        [
+          808,
+          816
+        ],
+        [
+          818,
+          818
+        ],
+        [
+          820,
+          829
+        ],
+        [
+          831,
+          832
+        ],
+        [
+          834,
+          834
+        ],
+        [
+          836,
+          841
+        ],
+        [
+          843,
+          844
+        ]
+      ]
+    },
+    "lines": "804-844",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationViewSet.dangerously_get_permissions:guard:9e79b92b584f",
+    "factCode": "PLATFORM-CORE-API-F-00050",
+    "_idx": 55
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationViewSet.data_freshness",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationViewSet.data_freshness",
+    "surface": "API",
+    "type": "guard",
+    "claim": "GET teams/data_freshness requires the \"organization:read\" API scope, disables pagination, and returns per-visible-project data freshness along with LOOKBACK_DAYS and QUIET_AFTER_DAYS.",
+    "quote": "required_scopes=[\"organization:read\"],",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "1cd1a7bb1433bdef6b8729e5e315a986",
+      "own_runs": [
+        [
+          1092,
+          1117
+        ]
+      ]
+    },
+    "lines": "1092-1117",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationViewSet.data_freshness:guard:b057ddee84e9",
+    "factCode": "PLATFORM-CORE-API-F-00065",
+    "_idx": 56
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationViewSet.migrate_access_control",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationViewSet.migrate_access_control",
+    "surface": "API",
+    "type": "fact",
+    "claim": "POST migrate_access_control runs rbac_team_access_control_migration and rbac_feature_flag_role_access_migration for the organization, returning {\"status\": true} on success or HTTP 500 with {\"status\": false, \"error\": \"An internal error has occurred.\"} on failure.",
+    "quote": "return Response({\"status\": True})",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "a66ee1d73a6e1c58067c5a66b3b47c24",
+      "own_runs": [
+        [
+          1002,
+          1006
+        ],
+        [
+          1008,
+          1010
+        ],
+        [
+          1012,
+          1013
+        ],
+        [
+          1015,
+          1015
+        ],
+        [
+          1017,
+          1022
+        ],
+        [
+          1024,
+          1024
+        ]
+      ]
+    },
+    "lines": "1002-1024",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationViewSet.migrate_access_control:fact:b5924967619f",
+    "factCode": "PLATFORM-CORE-API-F-00060",
+    "_idx": 57
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationViewSet.organization",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationViewSet.organization",
+    "surface": "API",
+    "type": "fact",
+    "claim": "Organization detail routes accept @current as the id lookup value to resolve the authenticated user's current organization, or a UUID, returning 404 if not found or invalid.",
+    "quote": "if lookup_value == \"@current\":",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "45bfef8ee72e0f7abef07eec38a8aaaf",
+      "own_runs": [
+        [
+          864,
+          874
+        ],
+        [
+          876,
+          879
+        ],
+        [
+          881,
+          882
+        ]
+      ]
+    },
+    "lines": "864-882",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationViewSet.organization:fact:5c90f664ece1",
+    "factCode": "PLATFORM-CORE-API-F-00052",
+    "_idx": 58
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationViewSet.perform_create",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationViewSet.perform_create",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Credentials scoped to specific organizations are denied permission to create a new organization.",
+    "quote": "if get_authenticator_scoped_organization_ids(self.request.successful_authenticator):",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "7b22b4011c1ec962ef07f709f5458d61",
+      "own_runs": [
+        [
+          991,
+          1000
+        ]
+      ]
+    },
+    "lines": "991-1000",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationViewSet.perform_create:guard:f53ca7352110",
+    "factCode": "PLATFORM-CORE-API-F-00059",
+    "_idx": 59
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationViewSet.perform_destroy",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationViewSet.perform_destroy",
+    "surface": "API",
+    "type": "guard",
+    "claim": "On Cloud, organization deletion is blocked if the organization has an active billing subscription, with Vercel-billed organizations directed to uninstall the PostHog integration from Vercel or disconnect Vercel in Settings > Organization > Integrations.",
+    "quote": "if billing.get(\"billing_provider\") == BillingProvider.VERCEL:",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "54ece9f14717a8e7e0e2741f8888beb7",
+      "own_runs": [
+        [
+          884,
+          886
+        ],
+        [
+          888,
+          893
+        ],
+        [
+          895,
+          912
+        ],
+        [
+          914,
+          915
+        ],
+        [
+          917,
+          924
+        ],
+        [
+          926,
+          928
+        ],
+        [
+          930,
+          932
+        ],
+        [
+          934,
+          940
+        ]
+      ]
+    },
+    "lines": "884-940",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationViewSet.perform_destroy:guard:00436ca67e20",
+    "factCode": "PLATFORM-CORE-API-F-00053",
+    "_idx": 60
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationViewSet.perform_destroy",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationViewSet.perform_destroy",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Organization deletion is blocked with a validation error when settings.DISABLE_BULK_DELETES is true.",
+    "quote": "if settings.DISABLE_BULK_DELETES:",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "54ece9f14717a8e7e0e2741f8888beb7",
+      "own_runs": [
+        [
+          884,
+          886
+        ],
+        [
+          888,
+          893
+        ],
+        [
+          895,
+          912
+        ],
+        [
+          914,
+          915
+        ],
+        [
+          917,
+          924
+        ],
+        [
+          926,
+          928
+        ],
+        [
+          930,
+          932
+        ],
+        [
+          934,
+          940
+        ]
+      ]
+    },
+    "lines": "884-940",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationViewSet.perform_destroy:guard:2dad5f7771f1",
+    "factCode": "PLATFORM-CORE-API-F-00054",
+    "_idx": 61
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationViewSet.perform_destroy",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationViewSet.perform_destroy",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Deleting an organization already marked is_pending_deletion raises a validation error; otherwise it sets is_pending_deletion=True and dispatches start_delete_organization_workflow.",
+    "quote": "if organization.is_pending_deletion:",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "54ece9f14717a8e7e0e2741f8888beb7",
+      "own_runs": [
+        [
+          884,
+          886
+        ],
+        [
+          888,
+          893
+        ],
+        [
+          895,
+          912
+        ],
+        [
+          914,
+          915
+        ],
+        [
+          917,
+          924
+        ],
+        [
+          926,
+          928
+        ],
+        [
+          930,
+          932
+        ],
+        [
+          934,
+          940
+        ]
+      ]
+    },
+    "lines": "884-940",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationViewSet.perform_destroy:guard:8ebad57c37f9",
+    "factCode": "PLATFORM-CORE-API-F-00055",
+    "_idx": 62
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationViewSet.remove_blocked_members_and_enforce_verified_domains",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationViewSet.remove_blocked_members_and_enforce_verified_domains",
+    "surface": "API",
+    "type": "fact",
+    "claim": "POST remove_blocked_members_and_enforce_verified_domains atomically removes all non-owner members whose email is outside the organization's verified domains and sets enforce_verified_domains=True.",
+    "quote": "@action(detail=True, methods=[\"post\"], url_path=\"remove_blocked_members_and_enforce_verified_domains\")",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "18d2d49afa8f4689739ac5fecfeefccd",
+      "own_runs": [
+        [
+          1058,
+          1067
+        ],
+        [
+          1069,
+          1073
+        ],
+        [
+          1075,
+          1077
+        ],
+        [
+          1079,
+          1082
+        ],
+        [
+          1084,
+          1090
+        ]
+      ]
+    },
+    "lines": "1058-1090",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationViewSet.remove_blocked_members_and_enforce_verified_domains:fact:81336893b65a",
+    "factCode": "PLATFORM-CORE-API-F-00064",
+    "_idx": 63
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationViewSet.request_ai_access",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationViewSet.request_ai_access",
+    "surface": "API",
+    "type": "guard",
+    "claim": "POST request_ai_access rejects requests with ValidationError if is_ai_data_processing_approved is already true or with code=\"locked\" if is_ai_data_processing_locked is true.",
+    "quote": "if organization.is_ai_data_processing_locked:",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "7920dbe176dfa86f755b4a03832a8c65",
+      "own_runs": [
+        [
+          1026,
+          1036
+        ],
+        [
+          1038,
+          1040
+        ],
+        [
+          1042,
+          1043
+        ],
+        [
+          1045,
+          1050
+        ],
+        [
+          1052,
+          1056
+        ]
+      ]
+    },
+    "lines": "1026-1056",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationViewSet.request_ai_access:guard:65072472aed4",
+    "factCode": "PLATFORM-CORE-API-F-00061",
+    "_idx": 64
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationViewSet.request_ai_access",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationViewSet.request_ai_access",
+    "surface": "API",
+    "type": "guard",
+    "claim": "POST request_ai_access only permits non-admin organization members (Action.VIEW without Action.EDIT) and enqueues send_posthog_ai_access_request, returning {\"success\": true}.",
+    "quote": "raise exceptions.PermissionDenied(\"Only members can request access; admins can enable PostHog AI directly.\")",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "7920dbe176dfa86f755b4a03832a8c65",
+      "own_runs": [
+        [
+          1026,
+          1036
+        ],
+        [
+          1038,
+          1040
+        ],
+        [
+          1042,
+          1043
+        ],
+        [
+          1045,
+          1050
+        ],
+        [
+          1052,
+          1056
+        ]
+      ]
+    },
+    "lines": "1026-1056",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationViewSet.request_ai_access:guard:7b01fe8c9eaa",
+    "factCode": "PLATFORM-CORE-API-F-00062",
+    "_idx": 65
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationViewSet.request_ai_access",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationViewSet.request_ai_access",
+    "surface": "API",
+    "type": "limit",
+    "claim": "POST request_ai_access is rate-limited by PostHogAIAccessRequestUserThrottle and PostHogAIAccessRequestIPThrottle.",
+    "quote": "throttle_classes=[PostHogAIAccessRequestUserThrottle, PostHogAIAccessRequestIPThrottle],",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "7920dbe176dfa86f755b4a03832a8c65",
+      "own_runs": [
+        [
+          1026,
+          1036
+        ],
+        [
+          1038,
+          1040
+        ],
+        [
+          1042,
+          1043
+        ],
+        [
+          1045,
+          1050
+        ],
+        [
+          1052,
+          1056
+        ]
+      ]
+    },
+    "lines": "1026-1056",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationViewSet.request_ai_access:limit:89d5ef65703f",
+    "factCode": "PLATFORM-CORE-API-F-00063",
+    "_idx": 66
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#OrganizationViewSet.safely_get_queryset",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "OrganizationViewSet.safely_get_queryset",
+    "surface": "API",
+    "type": "guard",
+    "claim": "When authenticated with a credential scoped to specific organization IDs, OrganizationViewSet restricts its queryset to those organization IDs.",
+    "quote": "if scoped_organizations := get_authenticator_scoped_organization_ids(self.request.successful_authenticator):",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "bbb4f8abc82369277da86a81802ed889",
+      "own_runs": [
+        [
+          846,
+          856
+        ],
+        [
+          858,
+          858
+        ]
+      ]
+    },
+    "lines": "846-858",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#OrganizationViewSet.safely_get_queryset:guard:170b70ced38c",
+    "factCode": "PLATFORM-CORE-API-F-00051",
+    "_idx": 67
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#PremiumMultiorganizationPermission",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "PremiumMultiorganizationPermission",
+    "surface": "API",
+    "type": "error",
+    "claim": "Creating or managing multiple organizations without the required plan feature returns the error message: 'You must upgrade your PostHog plan to be able to create and manage multiple organizations.'",
+    "quote": "    message = \"You must upgrade your PostHog plan to be able to create and manage multiple organizations.\"",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "c2137397830dfbb8053c443f70c71a1b",
+      "own_runs": [
+        [
+          84,
+          85
+        ],
+        [
+          87,
+          87
+        ]
+      ]
+    },
+    "lines": "84-87",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#PremiumMultiorganizationPermission:error:0689a52a0ccb",
+    "factCode": "PLATFORM-CORE-API-F-00001",
+    "_idx": 68
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#PremiumMultiorganizationPermission.has_permission",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "PremiumMultiorganizationPermission.has_permission",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Users who already belong to at least one organization must have AvailableFeature.ORGANIZATIONS_PROJECTS on their current organization to perform create actions on the organizations endpoint.",
+    "quote": "                or not user.organization.is_feature_available(AvailableFeature.ORGANIZATIONS_PROJECTS)",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "8eaebd0bf1b2107edd6c82278ddbac4c",
+      "own_runs": [
+        [
+          89,
+          100
+        ]
+      ]
+    },
+    "lines": "89-100",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#PremiumMultiorganizationPermission.has_permission:guard:ca6c6c155eb8",
+    "factCode": "PLATFORM-CORE-API-F-00002",
+    "_idx": 69
+  },
+  {
+    "def": "posthog:posthog/api/organization.py#sanitize_member_notice_html",
+    "repo": "posthog",
+    "path": "posthog/api/organization.py",
+    "symbol": "sanitize_member_notice_html",
+    "surface": "API",
+    "type": "fact",
+    "claim": "Sanitizing member_notice.message strips disallowed HTML, restricts link URL schemes to http, https, and mailto, and sets target='_blank' on <a> tags.",
+    "quote": "        url_schemes={\"http\", \"https\", \"mailto\"},",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "b905dff13edc5dab1d8a79ddd765ec74",
+      "own_runs": [
+        [
+          189,
+          196
+        ]
+      ]
+    },
+    "lines": "189-196",
+    "leafKey": "f3:api:posthog:posthog/api/organization.py#sanitize_member_notice_html:fact:41d2678b4d7c",
+    "factCode": "PLATFORM-CORE-API-F-00010",
+    "_idx": 70
+  },
+  {
+    "def": "posthog:posthog/api/query.py#_QUERY_KIND_SCOPES",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "_QUERY_KIND_SCOPES",
+    "surface": "API",
+    "type": "guard",
+    "claim": "MCP analytics queries (MCPDashboardQuery, MCPHarnessBreakdownQuery, MCPMissingCapabilitiesQuery, MCPModelBreakdownQuery, MCPProtocolVersionBreakdownQuery, MCPToolFailureOccurrencesQuery, MCPToolCallsAndErrorsQuery, MCPToolCallBreakdownQuery, MCPToolCategoryMapQuery, and MCPToolQualityRowsQuery) require both 'query:read' and 'mcp_analytics:read' scopes.",
+    "quote": "    \"MCPDashboardQuery\": [\"query:read\", \"mcp_analytics:read\"],",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "b7312ddfcc51f13bb2904a3d411a0b89",
+      "own_runs": [
+        [
+          242,
+          267
+        ]
+      ]
+    },
+    "lines": "242-267",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#_QUERY_KIND_SCOPES:guard:1a47f094a94e",
+    "factCode": "PLATFORM-CORE-API-F-00072",
+    "_idx": 71
+  },
+  {
+    "def": "posthog:posthog/api/query.py#_QUERY_KIND_SCOPES",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "_QUERY_KIND_SCOPES",
+    "surface": "API",
+    "type": "guard",
+    "claim": "BookActivityMatrixQuery and AccountsTableQuery require both 'query:read' and 'account:read' scopes.",
+    "quote": "    \"BookActivityMatrixQuery\": [\"query:read\", \"account:read\"],",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "b7312ddfcc51f13bb2904a3d411a0b89",
+      "own_runs": [
+        [
+          242,
+          267
+        ]
+      ]
+    },
+    "lines": "242-267",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#_QUERY_KIND_SCOPES:guard:1f64f9c2d498",
+    "factCode": "PLATFORM-CORE-API-F-00073",
+    "_idx": 72
+  },
+  {
+    "def": "posthog:posthog/api/query.py#_QUERY_KIND_SCOPES",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "_QUERY_KIND_SCOPES",
+    "surface": "API",
+    "type": "guard",
+    "claim": "InboxUsageQuery requires both 'query:read' and 'signal_usage:read' scopes.",
+    "quote": "    \"InboxUsageQuery\": [\"query:read\", \"signal_usage:read\"],",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "b7312ddfcc51f13bb2904a3d411a0b89",
+      "own_runs": [
+        [
+          242,
+          267
+        ]
+      ]
+    },
+    "lines": "242-267",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#_QUERY_KIND_SCOPES:guard:85600f6e58df",
+    "factCode": "PLATFORM-CORE-API-F-00074",
+    "_idx": 73
+  },
+  {
+    "def": "posthog:posthog/api/query.py#_QUERY_KIND_SCOPES",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "_QUERY_KIND_SCOPES",
+    "surface": "API",
+    "type": "guard",
+    "claim": "ErrorTrackingFingerprintProjectionQuery, ErrorTrackingReleasesQuery, and ErrorTrackingIssueEventsQuery require both 'query:read' and 'error_tracking:read' scopes.",
+    "quote": "    \"ErrorTrackingFingerprintProjectionQuery\": [\"query:read\", \"error_tracking:read\"],",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "b7312ddfcc51f13bb2904a3d411a0b89",
+      "own_runs": [
+        [
+          242,
+          267
+        ]
+      ]
+    },
+    "lines": "242-267",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#_QUERY_KIND_SCOPES:guard:d00f3744c12f",
+    "factCode": "PLATFORM-CORE-API-F-00075",
+    "_idx": 74
+  },
+  {
+    "def": "posthog:posthog/api/query.py#_QUERY_KIND_SCOPES",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "_QUERY_KIND_SCOPES",
+    "surface": "API",
+    "type": "guard",
+    "claim": "MetricsQuery and MetricsHistogramQuery require the 'metrics:read' scope instead of the default 'query:read' scope.",
+    "quote": "    \"MetricsQuery\": [\"metrics:read\"],",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "b7312ddfcc51f13bb2904a3d411a0b89",
+      "own_runs": [
+        [
+          242,
+          267
+        ]
+      ]
+    },
+    "lines": "242-267",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#_QUERY_KIND_SCOPES:guard:f36846b1b919",
+    "factCode": "PLATFORM-CORE-API-F-00076",
+    "_idx": 75
+  },
+  {
+    "def": "posthog:posthog/api/query.py#_QUERY_KIND_SCOPES",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "_QUERY_KIND_SCOPES",
+    "surface": "API",
+    "type": "guard",
+    "claim": "AccountActivityMatrixQuery, BookActivityPeopleQuery, BookActivityFirstsQuery, and AccountUsersQuery require all three scopes: 'query:read', 'account:read', and 'person:read'.",
+    "quote": "    \"AccountActivityMatrixQuery\": [\"query:read\", \"account:read\", \"person:read\"],",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "b7312ddfcc51f13bb2904a3d411a0b89",
+      "own_runs": [
+        [
+          242,
+          267
+        ]
+      ]
+    },
+    "lines": "242-267",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#_QUERY_KIND_SCOPES:guard:f968647edbd5",
+    "factCode": "PLATFORM-CORE-API-F-00077",
+    "_idx": 76
+  },
+  {
+    "def": "posthog:posthog/api/query.py#add_query_response_identity_headers",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "add_query_response_identity_headers",
+    "surface": "API",
+    "type": "wiring",
+    "claim": "When an HTTP request ID is present, query responses include X-Request-ID and append request_id;desc=\"<id>\" to Server-Timing.",
+    "quote": "response[\"X-Request-ID\"] = http_request_id",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "8d0ecde995f81ca5247ce00ee0819ce2",
+      "own_runs": [
+        [
+          295,
+          302
+        ]
+      ]
+    },
+    "lines": "295-302",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#add_query_response_identity_headers:wiring:09837ae0ad3c",
+    "factCode": "PLATFORM-CORE-API-F-00081",
+    "_idx": 77
+  },
+  {
+    "def": "posthog:posthog/api/query.py#CONCURRENCY_LIMIT_RETRY_AFTER_SECONDS",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "CONCURRENCY_LIMIT_RETRY_AFTER_SECONDS",
+    "surface": "API",
+    "type": "limit",
+    "claim": "Query API concurrency limit responses specify a 5-second retry-after interval (CONCURRENCY_LIMIT_RETRY_AFTER_SECONDS = 5).",
+    "quote": "CONCURRENCY_LIMIT_RETRY_AFTER_SECONDS = 5",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "4bf321cd212204a4905230c741269598",
+      "own_runs": [
+        [
+          139,
+          139
+        ]
+      ]
+    },
+    "lines": "139-139",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#CONCURRENCY_LIMIT_RETRY_AFTER_SECONDS:limit:a7069bf06faf",
+    "factCode": "PLATFORM-CORE-API-F-00067",
+    "_idx": 78
+  },
+  {
+    "def": "posthog:posthog/api/query.py#CONCURRENCY_LIMIT_USER_MESSAGE",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "CONCURRENCY_LIMIT_USER_MESSAGE",
+    "surface": "API",
+    "type": "error",
+    "claim": "Query API concurrency limit errors return the user-facing message 'Too many queries are running right now — please try again in a moment.'.",
+    "quote": "CONCURRENCY_LIMIT_USER_MESSAGE = \"Too many queries are running right now — please try again in a moment.\"",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "1068b1e264297d2030a47d108cb18efe",
+      "own_runs": [
+        [
+          138,
+          138
+        ]
+      ]
+    },
+    "lines": "138-138",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#CONCURRENCY_LIMIT_USER_MESSAGE:error:a7b5d9a132bd",
+    "factCode": "PLATFORM-CORE-API-F-00066",
+    "_idx": 79
+  },
+  {
+    "def": "posthog:posthog/api/query.py#get_query_request_analytics_properties",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "get_query_request_analytics_properties",
+    "surface": "API",
+    "type": "wiring",
+    "claim": "Query request analytics properties include http_request_id when available.",
+    "quote": "analytics_props[\"http_request_id\"] = http_request_id",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "845c8794c20fa7bfcf98a3ba727b0649",
+      "own_runs": [
+        [
+          305,
+          309
+        ]
+      ]
+    },
+    "lines": "305-309",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#get_query_request_analytics_properties:wiring:17784ffc2161",
+    "factCode": "PLATFORM-CORE-API-F-00082",
+    "_idx": 80
+  },
+  {
+    "def": "posthog:posthog/api/query.py#MANAGED_WAREHOUSE_QUERY_UNAVAILABLE_CODE",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "MANAGED_WAREHOUSE_QUERY_UNAVAILABLE_CODE",
+    "surface": "API",
+    "type": "error",
+    "claim": "Queries against an unavailable managed warehouse connection use error code 'managed_warehouse_connection_unavailable'.",
+    "quote": "MANAGED_WAREHOUSE_QUERY_UNAVAILABLE_CODE = \"managed_warehouse_connection_unavailable\"",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "8a211a6ca021da70b426664c07b9fc18",
+      "own_runs": [
+        [
+          143,
+          143
+        ]
+      ]
+    },
+    "lines": "143-143",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#MANAGED_WAREHOUSE_QUERY_UNAVAILABLE_CODE:error:19a80536ee60",
+    "factCode": "PLATFORM-CORE-API-F-00069",
+    "_idx": 81
+  },
+  {
+    "def": "posthog:posthog/api/query.py#MANAGED_WAREHOUSE_QUERY_UNAVAILABLE_MESSAGE",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "MANAGED_WAREHOUSE_QUERY_UNAVAILABLE_MESSAGE",
+    "surface": "API",
+    "type": "error",
+    "claim": "Queries against an unavailable managed warehouse connection return the message 'This managed warehouse connection is no longer available. Select a source and run the query again.'.",
+    "quote": "    \"This managed warehouse connection is no longer available. Select a source and run the query again.\"",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "c36c83989656239b0f6a1ff56b336ef2",
+      "own_runs": [
+        [
+          140,
+          142
+        ]
+      ]
+    },
+    "lines": "140-142",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#MANAGED_WAREHOUSE_QUERY_UNAVAILABLE_MESSAGE:error:de05031b521e",
+    "factCode": "PLATFORM-CORE-API-F-00068",
+    "_idx": 82
+  },
+  {
+    "def": "posthog:posthog/api/query.py#MAX_QUERY_TIMEOUT",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "MAX_QUERY_TIMEOUT",
+    "surface": "API",
+    "type": "limit",
+    "claim": "The maximum query timeout is 600 seconds.",
+    "quote": "MAX_QUERY_TIMEOUT = 600",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "b8daf086318847593fd49661d42c434e",
+      "own_runs": [
+        [
+          825,
+          825
+        ]
+      ]
+    },
+    "lines": "825-825",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#MAX_QUERY_TIMEOUT:limit:f6119e0a2d48",
+    "factCode": "PLATFORM-CORE-API-F-00114",
+    "_idx": 83
+  },
+  {
+    "def": "posthog:posthog/api/query.py#progress",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "progress",
+    "surface": "API",
+    "type": "port",
+    "claim": "The temporary progress endpoint returns an empty SSE streaming response with HTTP 200 and Connection: keep-alive.",
+    "quote": "[], endpoint=\"query_progress_stub\", status=status.HTTP_200_OK, headers={\"Connection\": \"keep-alive\"}",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "4c3c14103d9ead65229dea4681c3b08a",
+      "own_runs": [
+        [
+          828,
+          829
+        ],
+        [
+          831,
+          833
+        ]
+      ]
+    },
+    "lines": "828-833",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#progress:port:e45934d146d4",
+    "factCode": "PLATFORM-CORE-API-F-00115",
+    "_idx": 84
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QUERY_VALIDATION_ERROR_TOTAL",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QUERY_VALIDATION_ERROR_TOTAL",
+    "surface": "API",
+    "type": "schema",
+    "claim": "The Query API exposes Prometheus counter 'posthog_query_validation_error_total' labeled by 'query_type' and 'validation_code' for query validation failures.",
+    "quote": "    \"posthog_query_validation_error_total\",",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "fe7986767919e45f6c6339ba2e0636e4",
+      "own_runs": [
+        [
+          145,
+          149
+        ]
+      ]
+    },
+    "lines": "145-149",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QUERY_VALIDATION_ERROR_TOTAL:schema:541cfa0f375b",
+    "factCode": "PLATFORM-CORE-API-F-00070",
+    "_idx": 85
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet",
+    "surface": "API",
+    "type": "error",
+    "claim": "Exceeding query concurrency limits raises HTTP 429 Throttled with CONCURRENCY_LIMIT_RETRY_AFTER_SECONDS and CONCURRENCY_LIMIT_USER_MESSAGE.",
+    "quote": "raise Throttled(wait=CONCURRENCY_LIMIT_RETRY_AFTER_SECONDS, detail=CONCURRENCY_LIMIT_USER_MESSAGE)",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "d75bbbe6be51e6ff87a59ad87349c6ae",
+      "own_runs": [
+        [
+          312,
+          319
+        ],
+        [
+          321,
+          322
+        ],
+        [
+          324,
+          328
+        ],
+        [
+          362,
+          365
+        ],
+        [
+          674,
+          677
+        ],
+        [
+          787,
+          789
+        ],
+        [
+          791,
+          791
+        ],
+        [
+          793,
+          796
+        ]
+      ]
+    },
+    "lines": "312-796",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet:error:21b0387962e4",
+    "factCode": "PLATFORM-CORE-API-F-00083",
+    "_idx": 86
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet",
+    "surface": "API",
+    "type": "guard",
+    "claim": "QueryViewSet uses scope_object 'query', treats retrieve, create, list, and destroy as read actions, and enables sharing on retrieve.",
+    "quote": "scope_object_read_actions = [\"retrieve\", \"create\", \"list\", \"destroy\"]",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "d75bbbe6be51e6ff87a59ad87349c6ae",
+      "own_runs": [
+        [
+          312,
+          319
+        ],
+        [
+          321,
+          322
+        ],
+        [
+          324,
+          328
+        ],
+        [
+          362,
+          365
+        ],
+        [
+          674,
+          677
+        ],
+        [
+          787,
+          789
+        ],
+        [
+          791,
+          791
+        ],
+        [
+          793,
+          796
+        ]
+      ]
+    },
+    "lines": "312-796",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet:guard:929e2ce0bd4b",
+    "factCode": "PLATFORM-CORE-API-F-00084",
+    "_idx": 87
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet",
+    "surface": "API",
+    "type": "port",
+    "claim": "POST check_auth_for_async returns HTTP 200 with JSON body {\"user\": \"ok\"}.",
+    "quote": "return JsonResponse({\"user\": \"ok\"}, status=status.HTTP_200_OK)",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "d75bbbe6be51e6ff87a59ad87349c6ae",
+      "own_runs": [
+        [
+          312,
+          319
+        ],
+        [
+          321,
+          322
+        ],
+        [
+          324,
+          328
+        ],
+        [
+          362,
+          365
+        ],
+        [
+          674,
+          677
+        ],
+        [
+          787,
+          789
+        ],
+        [
+          791,
+          791
+        ],
+        [
+          793,
+          796
+        ]
+      ]
+    },
+    "lines": "312-796",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet:port:4d6e43a5b91e",
+    "factCode": "PLATFORM-CORE-API-F-00085",
+    "_idx": 88
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet",
+    "surface": "API",
+    "type": "port",
+    "claim": "POST /query/<QueryKind> (operation_id query_create_with_kind) routes to query creation with the PascalCase query_kind path parameter.",
+    "quote": "@action(methods=[\"POST\"], detail=False, url_path=r\"(?P<query_kind>[A-Z][A-Za-z0-9]*)\")",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "d75bbbe6be51e6ff87a59ad87349c6ae",
+      "own_runs": [
+        [
+          312,
+          319
+        ],
+        [
+          321,
+          322
+        ],
+        [
+          324,
+          328
+        ],
+        [
+          362,
+          365
+        ],
+        [
+          674,
+          677
+        ],
+        [
+          787,
+          789
+        ],
+        [
+          791,
+          791
+        ],
+        [
+          793,
+          796
+        ]
+      ]
+    },
+    "lines": "312-796",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet:port:5bb192eecd69",
+    "factCode": "PLATFORM-CORE-API-F-00086",
+    "_idx": 89
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet._enforce_derived_metric_source_access",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet._enforce_derived_metric_source_access",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Retrieving a derived metric query requires {resource}:read scopes for each labeled source resource (raising InsufficientScope) and viewer access level for authenticated users (raising PermissionDenied).",
+    "quote": "missing = scopes_caller_lacks(request, [f\"{resource}:read\" for resource in resources])",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "3ce079e49ac3c5d314efe89d39b9cf93",
+      "own_runs": [
+        [
+          635,
+          655
+        ]
+      ]
+    },
+    "lines": "635-655",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet._enforce_derived_metric_source_access:guard:84bb3d8162b8",
+    "factCode": "PLATFORM-CORE-API-F-00103",
+    "_idx": 90
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet._enforce_tracing_access",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet._enforce_tracing_access",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Retrieving a tracing-labeled query requires tracing:read scope, rejects anonymous/share-link callers with PermissionDenied, and checks assert_tracing_viewer.",
+    "quote": "raise PermissionDenied(\"Span query results can't be read through a share link.\")",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "7f2684bd9f27ac37f6caf6a9d8ab4073",
+      "own_runs": [
+        [
+          657,
+          667
+        ],
+        [
+          669,
+          672
+        ]
+      ]
+    },
+    "lines": "657-672",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet._enforce_tracing_access:guard:aaa55bc52f95",
+    "factCode": "PLATFORM-CORE-API-F-00104",
+    "_idx": 91
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet._try_format_for_llm",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet._try_format_for_llm",
+    "surface": "API",
+    "type": "branch",
+    "claim": "LLM result formatting is only active when settings.EE_AVAILABLE is true and returns None on failure.",
+    "quote": "if not settings.EE_AVAILABLE:",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "6936efc2e688e7b9bc0d3321a3c8e619",
+      "own_runs": [
+        [
+          812,
+          817
+        ],
+        [
+          819,
+          822
+        ]
+      ]
+    },
+    "lines": "812-822",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet._try_format_for_llm:branch:82c11f2da2f8",
+    "factCode": "PLATFORM-CORE-API-F-00113",
+    "_idx": 92
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet._validate_query_kind",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet._validate_query_kind",
+    "surface": "API",
+    "type": "error",
+    "claim": "When query_kind is specified in the URL path, the request body must be a JSON object whose query.kind matches query_kind, otherwise raising ValidationError.",
+    "quote": "f'Query kind mismatch: path kind \"{query_kind}\" does not match body kind \"{body_kind}\".'",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "dd2278012b61bdd7a5c937075a455d26",
+      "own_runs": [
+        [
+          798,
+          810
+        ]
+      ]
+    },
+    "lines": "798-810",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet._validate_query_kind:error:0a2c2a028b42",
+    "factCode": "PLATFORM-CORE-API-F-00112",
+    "_idx": 93
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.check_team_api_queries_concurrency",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.check_team_api_queries_concurrency",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Team API queries concurrency availability is checked on the organization via AvailableFeature.API_QUERIES_CONCURRENCY and cached under team/{team_id}/feature/{feature}.",
+    "quote": "cache_key = f\"team/{self.team_id}/feature/{AvailableFeature.API_QUERIES_CONCURRENCY}\"",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "b23dc0f6d5ab20c2ac2af7fe0f89e812",
+      "own_runs": [
+        [
+          351,
+          360
+        ]
+      ]
+    },
+    "lines": "351-360",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.check_team_api_queries_concurrency:guard:c66cc5615ff6",
+    "factCode": "PLATFORM-CORE-API-F-00091",
+    "_idx": 94
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.create",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.create",
+    "surface": "API",
+    "type": "branch",
+    "claim": "POST query creation sets limit_context to LimitContext.POSTHOG_AI (with analytics source posthog_ai) when requested, or LimitContext.QUERY_ASYNC for async/insight actors queries unless authenticated via personal_api_key.",
+    "quote": "if data.limit_context == SchemaLimitContext.POSTHOG_AI:",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "dc84f329aedd6550ad6103236e79aba9",
+      "own_runs": [
+        [
+          367,
+          379
+        ],
+        [
+          381,
+          385
+        ],
+        [
+          387,
+          389
+        ],
+        [
+          391,
+          398
+        ],
+        [
+          400,
+          414
+        ],
+        [
+          416,
+          438
+        ],
+        [
+          440,
+          461
+        ],
+        [
+          463,
+          467
+        ],
+        [
+          469,
+          474
+        ],
+        [
+          476,
+          532
+        ]
+      ]
+    },
+    "lines": "367-532",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.create:branch:0d987d920867",
+    "factCode": "PLATFORM-CORE-API-F-00092",
+    "_idx": 95
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.create",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.create",
+    "surface": "API",
+    "type": "branch",
+    "claim": "POST query creation returns HTTP 202 Accepted when query_status.complete is False, and HTTP 200 OK otherwise.",
+    "quote": "if result.get(\"query_status\") and result[\"query_status\"].get(\"complete\") is False",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "dc84f329aedd6550ad6103236e79aba9",
+      "own_runs": [
+        [
+          367,
+          379
+        ],
+        [
+          381,
+          385
+        ],
+        [
+          387,
+          389
+        ],
+        [
+          391,
+          398
+        ],
+        [
+          400,
+          414
+        ],
+        [
+          416,
+          438
+        ],
+        [
+          440,
+          461
+        ],
+        [
+          463,
+          467
+        ],
+        [
+          469,
+          474
+        ],
+        [
+          476,
+          532
+        ]
+      ]
+    },
+    "lines": "367-532",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.create:branch:87d891e6b4e3",
+    "factCode": "PLATFORM-CORE-API-F-00093",
+    "_idx": 96
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.create",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.create",
+    "surface": "API",
+    "type": "branch",
+    "claim": "When the x-posthog-client header equals 'mcp', explicit date boundaries are marked on the query and result['formatted_results'] is added if LLM formatting succeeds.",
+    "quote": "is_mcp_client = request.headers.get(\"x-posthog-client\") == \"mcp\"",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "dc84f329aedd6550ad6103236e79aba9",
+      "own_runs": [
+        [
+          367,
+          379
+        ],
+        [
+          381,
+          385
+        ],
+        [
+          387,
+          389
+        ],
+        [
+          391,
+          398
+        ],
+        [
+          400,
+          414
+        ],
+        [
+          416,
+          438
+        ],
+        [
+          440,
+          461
+        ],
+        [
+          463,
+          467
+        ],
+        [
+          469,
+          474
+        ],
+        [
+          476,
+          532
+        ]
+      ]
+    },
+    "lines": "367-532",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.create:branch:e9b284d5d45a",
+    "factCode": "PLATFORM-CORE-API-F-00094",
+    "_idx": 97
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.create",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.create",
+    "surface": "API",
+    "type": "error",
+    "claim": "ExposedHogQLError, ExposedCHQueryError, HogVMException, UserAccessControlError, and ResolutionError are returned as ValidationError (HTTP 400), with HogQL error enrichment and scan advice in extra when available.",
+    "quote": "except (ExposedHogQLError, ExposedCHQueryError, HogVMException) as e:",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "dc84f329aedd6550ad6103236e79aba9",
+      "own_runs": [
+        [
+          367,
+          379
+        ],
+        [
+          381,
+          385
+        ],
+        [
+          387,
+          389
+        ],
+        [
+          391,
+          398
+        ],
+        [
+          400,
+          414
+        ],
+        [
+          416,
+          438
+        ],
+        [
+          440,
+          461
+        ],
+        [
+          463,
+          467
+        ],
+        [
+          469,
+          474
+        ],
+        [
+          476,
+          532
+        ]
+      ]
+    },
+    "lines": "367-532",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.create:error:78751f5b9efd",
+    "factCode": "PLATFORM-CORE-API-F-00095",
+    "_idx": 98
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.create",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.create",
+    "surface": "API",
+    "type": "input",
+    "claim": "POST query creation validates optional URL query_kind against the payload, upgrades the query node schema, and parses into QueryRequest.",
+    "quote": "self._validate_query_kind(request, kwargs.get(\"query_kind\"))",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "dc84f329aedd6550ad6103236e79aba9",
+      "own_runs": [
+        [
+          367,
+          379
+        ],
+        [
+          381,
+          385
+        ],
+        [
+          387,
+          389
+        ],
+        [
+          391,
+          398
+        ],
+        [
+          400,
+          414
+        ],
+        [
+          416,
+          438
+        ],
+        [
+          440,
+          461
+        ],
+        [
+          463,
+          467
+        ],
+        [
+          469,
+          474
+        ],
+        [
+          476,
+          532
+        ]
+      ]
+    },
+    "lines": "367-532",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.create:input:84cef1972bf3",
+    "factCode": "PLATFORM-CORE-API-F-00096",
+    "_idx": 99
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.create",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.create",
+    "surface": "API",
+    "type": "wiring",
+    "claim": "When authenticated with a personal_api_key and query cost is recorded, query cost response headers are attached with bytes_read and remaining_bytes.",
+    "quote": "if cost is not None and get_query_tag_value(\"access_method\") == \"personal_api_key\":",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "dc84f329aedd6550ad6103236e79aba9",
+      "own_runs": [
+        [
+          367,
+          379
+        ],
+        [
+          381,
+          385
+        ],
+        [
+          387,
+          389
+        ],
+        [
+          391,
+          398
+        ],
+        [
+          400,
+          414
+        ],
+        [
+          416,
+          438
+        ],
+        [
+          440,
+          461
+        ],
+        [
+          463,
+          467
+        ],
+        [
+          469,
+          474
+        ],
+        [
+          476,
+          532
+        ]
+      ]
+    },
+    "lines": "367-532",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.create:wiring:a62cbcb55adf",
+    "factCode": "PLATFORM-CORE-API-F-00097",
+    "_idx": 100
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.destroy",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.destroy",
+    "surface": "API",
+    "type": "port",
+    "claim": "DELETE /query/{id} cancels a query (accepting optional dequeue_only=true query param) and returns HTTP 200 with {\"message\": message}.",
+    "quote": "dequeue_only = request.query_params.get(\"dequeue_only\", False) == \"true\"",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "aeceed1323f4af698da6f3fd84b1a18d",
+      "own_runs": [
+        [
+          679,
+          688
+        ],
+        [
+          690,
+          690
+        ]
+      ]
+    },
+    "lines": "679-690",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.destroy:port:c9ee57ccca6e",
+    "factCode": "PLATFORM-CORE-API-F-00105",
+    "_idx": 101
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.draft_sql",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.draft_sql",
+    "surface": "API",
+    "type": "guard",
+    "claim": "GET draft_sql requires an authenticated User, raising NotAuthenticated otherwise.",
+    "quote": "if not isinstance(request.user, User):",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "a7dbe8a885cf2339774bc92bb9f82fb0",
+      "own_runs": [
+        [
+          692,
+          709
+        ]
+      ]
+    },
+    "lines": "692-709",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.draft_sql:guard:0eb95ff1808f",
+    "factCode": "PLATFORM-CORE-API-F-00106",
+    "_idx": 102
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.draft_sql",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.draft_sql",
+    "surface": "API",
+    "type": "limit",
+    "claim": "GET draft_sql requires a non-empty prompt query parameter (max 400 characters) and optional current_query, returning {\"sql\": result} or ValidationError (codes 'required', 'too_long', 'unclear').",
+    "quote": "if len(prompt) > 400:",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "a7dbe8a885cf2339774bc92bb9f82fb0",
+      "own_runs": [
+        [
+          692,
+          709
+        ]
+      ]
+    },
+    "lines": "692-709",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.draft_sql:limit:a25f9848c33e",
+    "factCode": "PLATFORM-CORE-API-F-00107",
+    "_idx": 103
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.get_query_log",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.get_query_log",
+    "surface": "API",
+    "type": "port",
+    "claim": "GET {id}/log queries the query_log table for query_id = {client_query_id} with event_date >= yesterday() and returns HTTP 200.",
+    "quote": "query=\"select * from query_log where query_id = {client_query_id} and event_date >= yesterday()\",",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "9cf00a7fdf8fa9da25d6e58a0b55a911",
+      "own_runs": [
+        [
+          723,
+          754
+        ]
+      ]
+    },
+    "lines": "723-754",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.get_query_log:port:c7ac4e00a5d7",
+    "factCode": "PLATFORM-CORE-API-F-00109",
+    "_idx": 104
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.get_query_scan",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.get_query_scan",
+    "surface": "API",
+    "type": "branch",
+    "claim": "GET scan/{cache_key} returns HTTP 200 with {} while analysis is still pending, or QueryScanResponse when analysis is complete.",
+    "quote": "if slot.analysis is None:",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "2d02fba1d1ae1a593df41e21ebe2d1b2",
+      "own_runs": [
+        [
+          756,
+          785
+        ]
+      ]
+    },
+    "lines": "756-785",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.get_query_scan:branch:fadb93f6d537",
+    "factCode": "PLATFORM-CORE-API-F-00110",
+    "_idx": 105
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.get_query_scan",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.get_query_scan",
+    "surface": "API",
+    "type": "port",
+    "claim": "GET scan/{cache_key} requires query:read scope and returns 404 NotFound unless the query scan feature flag is in QueryScanMode.SHOW and a scan slot exists.",
+    "quote": "url_path=r\"scan/(?P<cache_key>[^/]+)\",",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "2d02fba1d1ae1a593df41e21ebe2d1b2",
+      "own_runs": [
+        [
+          756,
+          785
+        ]
+      ]
+    },
+    "lines": "756-785",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.get_query_scan:port:f451fd5b09bd",
+    "factCode": "PLATFORM-CORE-API-F-00111",
+    "_idx": 106
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.get_throttles",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.get_throttles",
+    "surface": "API",
+    "type": "limit",
+    "claim": "ErrorTrackingFingerprintProjectionQuery uses dedicated ErrorTrackingFingerprintProjectionBurstRateThrottle and ErrorTrackingFingerprintProjectionSustainedRateThrottle.",
+    "quote": "if isinstance(query, dict) and query.get(\"kind\") == \"ErrorTrackingFingerprintProjectionQuery\":",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "3c25056664cc471b39b3ff3f6c5db498",
+      "own_runs": [
+        [
+          330,
+          349
+        ]
+      ]
+    },
+    "lines": "330-349",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.get_throttles:limit:170eb50102e5",
+    "factCode": "PLATFORM-CORE-API-F-00087",
+    "_idx": 107
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.get_throttles",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.get_throttles",
+    "surface": "API",
+    "type": "limit",
+    "claim": "HogQLQuery uses HogQLQueryThrottle when API queries throttling does not apply, while other queries default to ClickHouseBurstRateThrottle and ClickHouseSustainedRateThrottle.",
+    "quote": "if isinstance(query, dict) and query.get(\"kind\") == \"HogQLQuery\":",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "3c25056664cc471b39b3ff3f6c5db498",
+      "own_runs": [
+        [
+          330,
+          349
+        ]
+      ]
+    },
+    "lines": "330-349",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.get_throttles:limit:2015d2ded92c",
+    "factCode": "PLATFORM-CORE-API-F-00088",
+    "_idx": 108
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.get_throttles",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.get_throttles",
+    "surface": "API",
+    "type": "limit",
+    "claim": "The draft_sql action is rate-limited by AIBurstRateThrottle and AISustainedRateThrottle.",
+    "quote": "return [AIBurstRateThrottle(), AISustainedRateThrottle()]",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "3c25056664cc471b39b3ff3f6c5db498",
+      "own_runs": [
+        [
+          330,
+          349
+        ]
+      ]
+    },
+    "lines": "330-349",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.get_throttles:limit:7d5ab4b93914",
+    "factCode": "PLATFORM-CORE-API-F-00089",
+    "_idx": 109
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.get_throttles",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.get_throttles",
+    "surface": "API",
+    "type": "limit",
+    "claim": "The get_query_log action and API-query-enabled teams are rate-limited by APIQueriesBurstThrottle and APIQueriesSustainedThrottle.",
+    "quote": "return [APIQueriesBurstThrottle(), APIQueriesSustainedThrottle()]",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "3c25056664cc471b39b3ff3f6c5db498",
+      "own_runs": [
+        [
+          330,
+          349
+        ]
+      ]
+    },
+    "lines": "330-349",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.get_throttles:limit:d2fbdf9dbcbc",
+    "factCode": "PLATFORM-CORE-API-F-00090",
+    "_idx": 110
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.retrieve",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.retrieve",
+    "surface": "API",
+    "type": "branch",
+    "claim": "GET /query/{id} returns HTTP 202 while incomplete, HTTP 200 when complete, HTTP 400 when errored with error_message, and HTTP 500 with sanitized internal_ch_error_user_message when errored without error_message.",
+    "quote": "elif query_status.complete:",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "cdb5361754756f7cbb4c81f70a286f1b",
+      "own_runs": [
+        [
+          534,
+          627
+        ],
+        [
+          629,
+          633
+        ]
+      ]
+    },
+    "lines": "534-633",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.retrieve:branch:40fe4759a884",
+    "factCode": "PLATFORM-CORE-API-F-00098",
+    "_idx": 111
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.retrieve",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.retrieve",
+    "surface": "API",
+    "type": "error",
+    "claim": "GET /query/{id} raises QueryNotFoundError with MANAGED_WAREHOUSE_QUERY_UNAVAILABLE_CODE if the labeled managed warehouse connection is not ready.",
+    "quote": "code=MANAGED_WAREHOUSE_QUERY_UNAVAILABLE_CODE,",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "cdb5361754756f7cbb4c81f70a286f1b",
+      "own_runs": [
+        [
+          534,
+          627
+        ],
+        [
+          629,
+          633
+        ]
+      ]
+    },
+    "lines": "534-633",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.retrieve:error:0ab8219c926c",
+    "factCode": "PLATFORM-CORE-API-F-00099",
+    "_idx": 112
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.retrieve",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.retrieve",
+    "surface": "API",
+    "type": "guard",
+    "claim": "GET /query/{id} enforces activity scopes/property access, account/book activity access, derived metric source access, tracing:read access, managed Trino raw access, and warehouse native connection access based on query_status.labels.",
+    "quote": "raise PermissionDenied(\"This API key does not have the required scopes to read this query.\")",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "cdb5361754756f7cbb4c81f70a286f1b",
+      "own_runs": [
+        [
+          534,
+          627
+        ],
+        [
+          629,
+          633
+        ]
+      ]
+    },
+    "lines": "534-633",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.retrieve:guard:b98ca1beaac2",
+    "factCode": "PLATFORM-CORE-API-F-00100",
+    "_idx": 113
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.retrieve",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.retrieve",
+    "surface": "API",
+    "type": "input",
+    "claim": "GET /query/{id} accepts show_progress=true (or legacy showProgress=true) to include execution progress in query_status.",
+    "quote": "show_progress: bool = request.query_params.get(\"show_progress\", False) == \"true\"",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "cdb5361754756f7cbb4c81f70a286f1b",
+      "own_runs": [
+        [
+          534,
+          627
+        ],
+        [
+          629,
+          633
+        ]
+      ]
+    },
+    "lines": "534-633",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.retrieve:input:9c0dea05f6c3",
+    "factCode": "PLATFORM-CORE-API-F-00101",
+    "_idx": 114
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.retrieve",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.retrieve",
+    "surface": "API",
+    "type": "wiring",
+    "claim": "GET /query/{id} attaches query cost headers when query_status.bytes_read is not None.",
+    "quote": "if query_status.bytes_read is not None:",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "cdb5361754756f7cbb4c81f70a286f1b",
+      "own_runs": [
+        [
+          534,
+          627
+        ],
+        [
+          629,
+          633
+        ]
+      ]
+    },
+    "lines": "534-633",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.retrieve:wiring:ab4b8bcff171",
+    "factCode": "PLATFORM-CORE-API-F-00102",
+    "_idx": 115
+  },
+  {
+    "def": "posthog:posthog/api/query.py#QueryViewSet.upgrade",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "QueryViewSet.upgrade",
+    "surface": "API",
+    "type": "port",
+    "claim": "POST upgrade migrates a query payload to the latest node versions without executing it and returns HTTP 200 with {\"query\": upgraded_query[\"query\"]}.",
+    "quote": "return Response({\"query\": upgraded_query[\"query\"]}, status=200)",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "5c41d8a389e9b67b90852ab616af970c",
+      "own_runs": [
+        [
+          711,
+          721
+        ]
+      ]
+    },
+    "lines": "711-721",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#QueryViewSet.upgrade:port:e28a56f2a290",
+    "factCode": "PLATFORM-CORE-API-F-00108",
+    "_idx": 116
+  },
+  {
+    "def": "posthog:posthog/api/query.py#required_scopes_for_query_payload",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "required_scopes_for_query_payload",
+    "surface": "API",
+    "type": "guard",
+    "claim": "RecordingsQuery with a truthy experiment_exposure requires both query:read and experiment:read scopes.",
+    "quote": "return [\"query:read\", \"experiment:read\"]",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "690efc0b2900487890f4d3d8d2e38dae",
+      "own_runs": [
+        [
+          270,
+          283
+        ]
+      ]
+    },
+    "lines": "270-283",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#required_scopes_for_query_payload:guard:21550728177c",
+    "factCode": "PLATFORM-CORE-API-F-00078",
+    "_idx": 117
+  },
+  {
+    "def": "posthog:posthog/api/query.py#required_scopes_for_query_payload",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "required_scopes_for_query_payload",
+    "surface": "API",
+    "type": "guard",
+    "claim": "MetricsQuery requires the base scopes from _QUERY_KIND_SCOPES['MetricsQuery'] plus any derived metric source scopes.",
+    "quote": "return [*_QUERY_KIND_SCOPES[kind], *_derived_metric_source_scopes(current_query)]",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "690efc0b2900487890f4d3d8d2e38dae",
+      "own_runs": [
+        [
+          270,
+          283
+        ]
+      ]
+    },
+    "lines": "270-283",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#required_scopes_for_query_payload:guard:3ad2d7bc0859",
+    "factCode": "PLATFORM-CORE-API-F-00079",
+    "_idx": 118
+  },
+  {
+    "def": "posthog:posthog/api/query.py#required_scopes_for_query_payload",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "required_scopes_for_query_payload",
+    "surface": "API",
+    "type": "guard",
+    "claim": "Scope resolution traverses nested query.source dictionaries until a known kind is matched, returning None if none match.",
+    "quote": "current_query = current_query.get(\"source\")",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "690efc0b2900487890f4d3d8d2e38dae",
+      "own_runs": [
+        [
+          270,
+          283
+        ]
+      ]
+    },
+    "lines": "270-283",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#required_scopes_for_query_payload:guard:a8f61ebefa61",
+    "factCode": "PLATFORM-CORE-API-F-00080",
+    "_idx": 119
+  },
+  {
+    "def": "posthog:posthog/api/query.py#set_query_id_on_span",
+    "repo": "posthog",
+    "path": "posthog/api/query.py",
+    "symbol": "set_query_id_on_span",
+    "surface": "API",
+    "type": "guard",
+    "claim": "set_query_id_on_span only exports the 'query.client_query_id' OpenTelemetry span attribute when client query_id matches a 32-hex or hyphenated UUID.",
+    "quote": "        span.set_attribute(\"query.client_query_id\", query_id)",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "b07b3d589e1b2f23f89ee269a4bfe172",
+      "own_runs": [
+        [
+          201,
+          204
+        ]
+      ]
+    },
+    "lines": "201-204",
+    "leafKey": "f3:api:posthog:posthog/api/query.py#set_query_id_on_span:guard:f9c4c0f17a16",
+    "factCode": "PLATFORM-CORE-API-F-00071",
+    "_idx": 120
+  },
+  {
+    "def": "posthog:posthog/hogql/database/schema/query_log_archive.py#QUERY_LOG_ARCHIVE_FIELDS",
+    "repo": "posthog",
+    "path": "posthog/hogql/database/schema/query_log_archive.py",
+    "symbol": "QUERY_LOG_ARCHIVE_FIELDS",
+    "surface": "API",
+    "type": "schema",
+    "claim": "QUERY_LOG_ARCHIVE_FIELDS exposes plan_fingerprint (lc_plan_fingerprint, structural hash with literals removed), estimated_rows (lc_estimated_rows, 0 if unrecorded), estimated_bytes (lc_estimated_bytes, 0 if unrecorded), and warehouse_table_ids (StringArray, empty for non-warehouse queries, when none were read, and after about one month).",
+    "quote": "        description=\"Ids of the warehouse tables a HogQL query read. Empty for other queries, when it read none, and after about one month.\",",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "1c568351ac2e9cdb14073378350a637f",
+      "own_runs": [
+        [
+          18,
+          137
+        ]
+      ]
+    },
+    "lines": "18-137",
+    "leafKey": "f3:api:posthog:posthog/hogql/database/schema/query_log_archive.py#QUERY_LOG_ARCHIVE_FIELDS:schema:030bd532f2f9",
+    "factCode": "PLATFORM-CORE-API-F-00116",
+    "_idx": 121
+  },
+  {
+    "def": "posthog:posthog/hogql/database/schema/query_log_archive.py#QUERY_LOG_ARCHIVE_FIELDS",
+    "repo": "posthog",
+    "path": "posthog/hogql/database/schema/query_log_archive.py",
+    "symbol": "QUERY_LOG_ARCHIVE_FIELDS",
+    "surface": "API",
+    "type": "schema",
+    "claim": "QUERY_LOG_ARCHIVE_FIELDS exposes execution and resource metrics: read_rows, read_bytes, result_rows, result_bytes, memory_usage (bytes), cpu_microseconds (ProfileEvents_OSCPUVirtualTimeMicroseconds), RealTimeMicroseconds (ProfileEvents_RealTimeMicroseconds), and S3 profile counters (S3ListObjects, S3HeadObject, S3GetObjectAttributes, S3GetObject, ReadBufferFromS3Bytes).",
+    "quote": "    \"cpu_microseconds\": IntegerDatabaseField(",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "1c568351ac2e9cdb14073378350a637f",
+      "own_runs": [
+        [
+          18,
+          137
+        ]
+      ]
+    },
+    "lines": "18-137",
+    "leafKey": "f3:api:posthog:posthog/hogql/database/schema/query_log_archive.py#QUERY_LOG_ARCHIVE_FIELDS:schema:03eb4a1ba2fc",
+    "factCode": "PLATFORM-CORE-API-F-00117",
+    "_idx": 122
+  },
+  {
+    "def": "posthog:posthog/hogql/database/schema/query_log_archive.py#QUERY_LOG_ARCHIVE_FIELDS",
+    "repo": "posthog",
+    "path": "posthog/hogql/database/schema/query_log_archive.py",
+    "symbol": "QUERY_LOG_ARCHIVE_FIELDS",
+    "surface": "API",
+    "type": "schema",
+    "claim": "QUERY_LOG_ARCHIVE_FIELDS exposes status (mapped to type, e.g. 'QueryFinish' or 'ExceptionWhileProcessing'), is_initial_query (True for client query, False for per-shard subqueries), exception_code (0 when no failure), exception_name, is_personal_api_key_request, api_key_label (lc_api_key_label), and api_key_mask (lc_api_key_mask).",
+    "quote": "        description=\"Query outcome type, e.g. 'QueryFinish' or 'ExceptionWhileProcessing'.\",",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "1c568351ac2e9cdb14073378350a637f",
+      "own_runs": [
+        [
+          18,
+          137
+        ]
+      ]
+    },
+    "lines": "18-137",
+    "leafKey": "f3:api:posthog:posthog/hogql/database/schema/query_log_archive.py#QUERY_LOG_ARCHIVE_FIELDS:schema:3a75506bdd73",
+    "factCode": "PLATFORM-CORE-API-F-00118",
+    "_idx": 123
+  },
+  {
+    "def": "posthog:posthog/hogql/database/schema/query_log_archive.py#QUERY_LOG_ARCHIVE_FIELDS",
+    "repo": "posthog",
+    "path": "posthog/hogql/database/schema/query_log_archive.py",
+    "symbol": "QUERY_LOG_ARCHIVE_FIELDS",
+    "surface": "API",
+    "type": "schema",
+    "claim": "QUERY_LOG_ARCHIVE_FIELDS defines non-nullable HogQL fields for query_log: event_date (Date), event_time (DateTime), query_id (mapped to lc_client_query_id), endpoint (mapped to lc_id), query (mapped to lc_query__query), query_start_time (DateTime), query_duration_ms (Integer), name (mapped to lc_request_name), created_by (mapped to lc_user_id), and product (mapped to lc_product, e.g. 'sql_editor').",
+    "quote": "    \"query_id\": StringDatabaseField(",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "1c568351ac2e9cdb14073378350a637f",
+      "own_runs": [
+        [
+          18,
+          137
+        ]
+      ]
+    },
+    "lines": "18-137",
+    "leafKey": "f3:api:posthog:posthog/hogql/database/schema/query_log_archive.py#QUERY_LOG_ARCHIVE_FIELDS:schema:bcea6affc44f",
+    "factCode": "PLATFORM-CORE-API-F-00119",
+    "_idx": 124
+  },
+  {
+    "def": "posthog:posthog/hogql/database/schema/query_log_archive.py#QueryLogArchiveSourceTable",
+    "repo": "posthog",
+    "path": "posthog/hogql/database/schema/query_log_archive.py",
+    "symbol": "QueryLogArchiveSourceTable",
+    "surface": "API",
+    "type": "guard",
+    "claim": "QueryLogArchiveSourceTable adds non-nullable String field log_comment to RawQueryLogArchiveTable solely for query_log lazy_select and is not registered in the HogQL Database because log_comment may contain http_referer with share tokens.",
+    "quote": "    # http_referer, which can hold a share token, so the Database does not register this table.",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "57c7e0693c4fa9a1f04fdf8405a7248b",
+      "own_runs": [
+        [
+          340,
+          346
+        ]
+      ]
+    },
+    "lines": "340-346",
+    "leafKey": "f3:api:posthog:posthog/hogql/database/schema/query_log_archive.py#QueryLogArchiveSourceTable:guard:4cc70bb4f8b9",
+    "factCode": "PLATFORM-CORE-API-F-00127",
+    "_idx": 125
+  },
+  {
+    "def": "posthog:posthog/hogql/database/schema/query_log_archive.py#QueryLogArchiveTable",
+    "repo": "posthog",
+    "path": "posthog/hogql/database/schema/query_log_archive.py",
+    "symbol": "QueryLogArchiveTable",
+    "surface": "API",
+    "type": "port",
+    "claim": "QueryLogArchiveTable exposes the HogQL table named 'query_log' backed by the ClickHouse table 'query_log_archive' with QUERY_LOG_ARCHIVE_FIELDS and impersonated requests excluded.",
+    "quote": "        return \"query_log\"",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "9ab9f984268b357ccbe1b82460b40bb4",
+      "own_runs": [
+        [
+          140,
+          145
+        ],
+        [
+          147,
+          148
+        ],
+        [
+          150,
+          151
+        ]
+      ]
+    },
+    "lines": "140-151",
+    "leafKey": "f3:api:posthog:posthog/hogql/database/schema/query_log_archive.py#QueryLogArchiveTable:port:a778e17a8ba9",
+    "factCode": "PLATFORM-CORE-API-F-00120",
+    "_idx": 126
+  },
+  {
+    "def": "posthog:posthog/hogql/database/schema/query_log_archive.py#QueryLogArchiveTable.lazy_select",
+    "repo": "posthog",
+    "path": "posthog/hogql/database/schema/query_log_archive.py",
+    "symbol": "QueryLogArchiveTable.lazy_select",
+    "surface": "API",
+    "type": "guard",
+    "claim": "QueryLogArchiveTable.lazy_select queries raw_query_log via QueryLogArchiveSourceTable with a WHERE NOT raw_query_log.lc_is_impersonated filter, excluding staff-impersonated requests from query_log.",
+    "quote": "        where_clause = ast.Not(expr=ast.Field(chain=[table_name, \"lc_is_impersonated\"]))",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "0218a892b64508536290dee25bcc0f88",
+      "own_runs": [
+        [
+          153,
+          154
+        ],
+        [
+          156,
+          156
+        ],
+        [
+          229,
+          229
+        ],
+        [
+          231,
+          231
+        ],
+        [
+          233,
+          237
+        ]
+      ]
+    },
+    "lines": "153-237",
+    "leafKey": "f3:api:posthog:posthog/hogql/database/schema/query_log_archive.py#QueryLogArchiveTable.lazy_select:guard:e15e74e9c24e",
+    "factCode": "PLATFORM-CORE-API-F-00121",
+    "_idx": 127
+  },
+  {
+    "def": "posthog:posthog/hogql/database/schema/query_log_archive.py#QueryLogArchiveTable.lazy_select.get_alias",
+    "repo": "posthog",
+    "path": "posthog/hogql/database/schema/query_log_archive.py",
+    "symbol": "QueryLogArchiveTable.lazy_select.get_alias",
+    "surface": "API",
+    "type": "fact",
+    "claim": "If requested in get_alias, cost_usd is computed as ProfileEvents_OSCPUVirtualTimeMicroseconds * 0.000000001 + read_bytes * 0.000000000005 ($5 per TB read).",
+    "quote": "                    right=ast.Constant(value=0.000000000005),  # $5 per TB",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "412704fa796d52a0a4c51aaabe0fadd9",
+      "own_runs": [
+        [
+          158,
+          227
+        ]
+      ]
+    },
+    "lines": "158-227",
+    "leafKey": "f3:api:posthog:posthog/hogql/database/schema/query_log_archive.py#QueryLogArchiveTable.lazy_select.get_alias:fact:095ba5d57df9",
+    "factCode": "PLATFORM-CORE-API-F-00122",
+    "_idx": 128
+  },
+  {
+    "def": "posthog:posthog/hogql/database/schema/query_log_archive.py#QueryLogArchiveTable.lazy_select.get_alias",
+    "repo": "posthog",
+    "path": "posthog/hogql/database/schema/query_log_archive.py",
+    "symbol": "QueryLogArchiveTable.lazy_select.get_alias",
+    "surface": "API",
+    "type": "fact",
+    "claim": "QueryLogArchiveTable computes is_personal_api_key_request as 'personal_api_key' = raw_query_log.lc_access_method and aliases endpoint->lc_id, query->lc_query__query, created_by->lc_user_id, and status->type.",
+    "quote": "                    left=ast.Constant(value=\"personal_api_key\"),",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "412704fa796d52a0a4c51aaabe0fadd9",
+      "own_runs": [
+        [
+          158,
+          227
+        ]
+      ]
+    },
+    "lines": "158-227",
+    "leafKey": "f3:api:posthog:posthog/hogql/database/schema/query_log_archive.py#QueryLogArchiveTable.lazy_select.get_alias:fact:4020c8f7d2af",
+    "factCode": "PLATFORM-CORE-API-F-00123",
+    "_idx": 129
+  },
+  {
+    "def": "posthog:posthog/hogql/database/schema/query_log_archive.py#QueryLogArchiveTable.lazy_select.get_alias",
+    "repo": "posthog",
+    "path": "posthog/hogql/database/schema/query_log_archive.py",
+    "symbol": "QueryLogArchiveTable.lazy_select.get_alias",
+    "surface": "API",
+    "type": "guard",
+    "claim": "QueryLogArchiveTable extracts warehouse_table_ids from log_comment via JSONExtract(log_comment, 'warehouse_table_ids', 'Array(String)') (empty after 1-month log_comment retention) and filters out any IDs in context.database._denied_warehouse_table_ids using arrayFilter.",
+    "quote": "                denied_ids = context.database._denied_warehouse_table_ids if context.database is not None else set()",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "412704fa796d52a0a4c51aaabe0fadd9",
+      "own_runs": [
+        [
+          158,
+          227
+        ]
+      ]
+    },
+    "lines": "158-227",
+    "leafKey": "f3:api:posthog:posthog/hogql/database/schema/query_log_archive.py#QueryLogArchiveTable.lazy_select.get_alias:guard:07db9b30c447",
+    "factCode": "PLATFORM-CORE-API-F-00124",
+    "_idx": 130
+  },
+  {
+    "def": "posthog:posthog/hogql/database/schema/query_log_archive.py#RawQueryLogArchiveTable",
+    "repo": "posthog",
+    "path": "posthog/hogql/database/schema/query_log_archive.py",
+    "symbol": "RawQueryLogArchiveTable",
+    "surface": "API",
+    "type": "port",
+    "claim": "RawQueryLogArchiveTable exposes the HogQL table named 'raw_query_log' backed by ClickHouse 'query_log_archive', exposing raw lc_* columns without filtering impersonated requests.",
+    "quote": "        return \"raw_query_log\"",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "0dde1aefb97cbc498bc851c172e4db23",
+      "own_runs": [
+        [
+          240,
+          244
+        ],
+        [
+          333,
+          334
+        ],
+        [
+          336,
+          337
+        ]
+      ]
+    },
+    "lines": "240-337",
+    "leafKey": "f3:api:posthog:posthog/hogql/database/schema/query_log_archive.py#RawQueryLogArchiveTable:port:9859819ebbf9",
+    "factCode": "PLATFORM-CORE-API-F-00125",
+    "_idx": 131
+  },
+  {
+    "def": "posthog:posthog/hogql/database/schema/query_log_archive.py#RawQueryLogArchiveTable.fields",
+    "repo": "posthog",
+    "path": "posthog/hogql/database/schema/query_log_archive.py",
+    "symbol": "RawQueryLogArchiveTable.fields",
+    "surface": "API",
+    "type": "schema",
+    "claim": "RawQueryLogArchiveTable.fields defines non-nullable columns including team_id, ClickHouse-assigned query_id (separate from lc_client_query_id), is_initial_query, lc_id, lc_query__query, lc_name, lc_request_name, lc_user_id, lc_product, lc_access_method (e.g. 'personal_api_key'), lc_is_impersonated, lc_api_key_label, lc_api_key_mask, lc_query__kind, lc_plan_fingerprint, lc_estimated_rows, lc_estimated_bytes, and raw ProfileEvents_* counters.",
+    "quote": "        \"lc_access_method\": StringDatabaseField(",
+    "port": null,
+    "pin": {
+      "commit": "fd01f867eba904a4a77b77238e20940490a70ba1",
+      "code_hash": "c884815c75b6d8d8b9947d8cb15126e3",
+      "own_runs": [
+        [
+          245,
+          331
+        ]
+      ]
+    },
+    "lines": "245-331",
+    "leafKey": "f3:api:posthog:posthog/hogql/database/schema/query_log_archive.py#RawQueryLogArchiveTable.fields:schema:bf1fd715ac46",
+    "factCode": "PLATFORM-CORE-API-F-00126",
+    "_idx": 132
+  }
+]

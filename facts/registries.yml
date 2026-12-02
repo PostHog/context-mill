@@ -1,0 +1,70 @@
+surfaces:
+  - UI
+  - API
+  - MCP
+  - TS
+  - PY
+  - GO
+  - CS
+  - WEB
+  - IOS
+  - AND
+  - FLT
+  - RN
+  - RS
+  - RB
+  - PHP
+  - ALL
+fact_types:
+  - fact
+  - schema
+  - guard
+  - input
+  - limit
+  - default
+  - error
+  - branch
+  - control
+  - storage
+  - schedule
+  - wiring
+  - port
+leaf_kinds:
+  - P
+  - F
+  - PR
+  - D
+  - C
+port_kinds:
+  - http
+  - event
+  - store
+  - model_hook
+  - task
+  - query
+  - sdk_hook
+  - ui_nav
+  - mcp
+  - external
+claim_states:
+  - fresh
+  - prose-backed
+  - stale
+  - contradicted
+  - structural
+  - unverified
+  - unbound
+  - unverified_human
+fact_states:
+  - proposed
+  - fresh
+  - recheck
+  - stale
+  - gone
+  - updating
+  - retired
+products:
+  - slug: ai-observability
+    name: AI Observability
+    code: AIO
+    docs_path: /docs/ai-observability
