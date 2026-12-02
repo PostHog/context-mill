@@ -38,9 +38,9 @@ The audit never changes anything. Changes happen only in the fix phase, and only
 
 **Fix:**
 - `Read` and `Edit` — apply code fixes to the user's project (e.g. PostHog init options).
-- A PostHog settings-mutation MCP tool (e.g. `project-update` or an equivalent settings/property update tool) — apply settings fixes. If you cannot find such a tool, do NOT guess a tool name and do NOT fabricate a call: record the fix as manual guidance in the report instead.
+- A PostHog settings-mutation tool (e.g. `project-settings-update` or an equivalent settings/property update tool) — apply settings fixes. If you cannot find such a tool, do NOT guess a tool name and do NOT fabricate a call: record the fix as manual guidance in the report instead.
 
-If you're unsure which MCP tools exist, discover them through the `exec` tool (`search <regex>`, then `info <tool>`) before calling. Never edit `.env` directly — if a fix needs environment values, use the wizard-tools MCP.
+If you're unsure which PostHog tools exist, discover them with `search <regex>`, then `info <tool>`, as above, before calling. Never edit `.env` directly — if a fix needs environment values, use the wizard-tools MCP.
 
 ## Pre-flight
 
@@ -98,7 +98,7 @@ Report `[STATUS] Asking which fixes to apply` before the call.
 For each finding the user selected (and only those), apply the remediation mapped in `references/remediation.md`:
 
 - **code** fixes: locate the relevant file (e.g. the `posthog.init(...)` call) with Grep/Read, then Edit it. Always Read a file immediately before editing it. Make the minimal change for that finding only.
-- **settings** fixes: apply via the PostHog settings-mutation MCP tool if one is available; otherwise record the fix as manual guidance in the report.
+- **settings** fixes: apply via the PostHog settings-mutation tool if one is available; otherwise record the fix as manual guidance in the report.
 - Never apply a fix for a finding the user did not select. Never make changes beyond the mapped remediation.
 - Track, per fix, what changed (file + setting), so the report's "Fixes applied" section is accurate.
 

@@ -5,7 +5,7 @@ cancel the other, so this step always checks both.
 
 ## Server half
 
-Enable recording with the `products-enable` tool (via `exec`:
+Enable recording with the `products-enable` tool (via `exec` or `hog api`:
 `info products-enable`, then `call products-enable {"products": ["session_replay"]}`).
 It is idempotent and server-owned; `"enabled"` and `"already_enabled"` are both
 success. Never try to flip recording through any other endpoint.

@@ -5,7 +5,7 @@ How to fix each check's finding. Apply a fix **only** for findings the user sele
 Each finding has a **fix type**:
 
 - **code** — edit the user's project (usually the PostHog initialization / config).
-- **settings** — change a PostHog project setting via the settings-mutation MCP tool. If no such tool is available, record it as manual guidance instead — do not fabricate a tool call.
+- **settings** — change a PostHog project setting via the settings-mutation tool. If no such tool is available, record it as manual guidance instead — do not fabricate a tool call.
 - **manual** — environment- or app-specific. The doctor explains it in the report; the user acts. Not offered in the `wizard_ask` multi-select.
 
 ## Mapping
@@ -46,13 +46,13 @@ posthog.init('<token>', {
 })
 ```
 
-Settings (optional): web-vitals autocapture can also be toggled in PostHog project settings (Web Analytics / Autocapture). If a settings-mutation MCP tool is available, enable it; otherwise note it under "Manual follow-up". Web vitals is `info` severity — keep the change minimal and don't override an existing `capture_performance` object's other keys.
+Settings (optional): web-vitals autocapture can also be toggled in PostHog project settings (Web Analytics / Autocapture). If a settings-mutation tool is available, enable it; otherwise note it under "Manual follow-up". Web vitals is `info` severity — keep the change minimal and don't override an existing `capture_performance` object's other keys.
 
 ### `dark_authorized_urls` — settings
 
 The finding is an authorized URL (`app_urls`) with effectively zero traffic. Because the user selected this finding, treat that as consent to remove the stale URL:
 
-- If a PostHog settings-mutation MCP tool is available, fetch the current `app_urls` (via `project-get`), remove the dark URL(s), and write the updated list back.
+- If a PostHog settings-mutation tool is available, fetch the current `app_urls` (via `project-get`), remove the dark URL(s), and write the updated list back.
 - If no settings tool is available, record manual guidance: list the exact URL(s) to remove and link the project settings page.
 
 Caveat to surface in the report: zero traffic can also mean an ad blocker is eating events (not a stale URL). If the host is one the user clearly still ships to, recommend a reverse proxy (`partial_reverse_proxy` docs) instead of removal.

@@ -15,9 +15,9 @@ Consult the documentation for API details and framework-specific patterns.
 - **Boolean flags first**: Default to boolean flag checks unless the user specifically asks for multivariate flags.
 - **Server-side when possible**: Prefer server-side flag evaluation to avoid UI flicker.
 
-## PostHog MCP tools
+## PostHog tools
 
-Check if a PostHog MCP server is connected. If available, look for tools related to feature flag management (creating, listing, updating, deleting flags). Use these tools to manage flags directly in PostHog rather than requiring the user to do it manually in the dashboard.
+Check whether this session reaches PostHog through the PostHog MCP server or the hog CLI. If it does, look for tools related to feature flag management (creating, listing, updating, deleting flags) with `search feature-flag` on the MCP server, or `hog api search feature-flag`. Use these tools to manage flags directly in PostHog rather than requiring the user to do it manually in the dashboard.
 
 ## Framework guidelines
 

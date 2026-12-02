@@ -5,6 +5,9 @@ create and what you fill in; this skill is *how*.
 
 ## Load the authoritative mechanics first
 
+Reach every PostHog tool in this skill through the PostHog MCP server's `exec`
+tool or the hog CLI's `hog api`: `search`, `info`, and `call` work the same in both.
+
 Load the scanner skill: `skill-get {"skill_name": "creating-replay-vision-scanners"}`.
 It owns the create/update mechanics — scanner-type and config shapes, the
 `RecordingsQuery`, the estimate and quota calls — and the
