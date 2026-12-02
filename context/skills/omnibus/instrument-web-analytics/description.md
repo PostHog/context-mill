@@ -16,6 +16,8 @@ Web analytics has no SDK of its own. Its dashboard reads the events posthog-js a
 
 Before you edit anything, read `references/COMMANDMENTS.md`. It lists the rules every PostHog install follows: how to install the SDK, where to create the client, how to identify users, Content Security Policy and multi-platform apps, plus the rules for posthog-js.
 
+{{> skills-and-tools}}
+
 Follow these steps IN ORDER:
 
 STEP 1: Analyze the codebase and detect the platform.
