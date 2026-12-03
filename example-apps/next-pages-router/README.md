@@ -9,7 +9,7 @@ This is a [Next.js](https://nextjs.org) Pages Router example demonstrating PostH
 - **Error Tracking**: Capture and track errors
 - **User Authentication**: Demo login system with PostHog user identification and session restore
 - **Server-side & Client-side Tracking**: Examples of both tracking methods
-- **Reverse Proxy**: PostHog ingestion through Next.js rewrites
+- **Reverse Proxy**: PostHog ingestion through `postHogMiddleware({ proxy: true })`
 
 ## Getting Started
 
@@ -30,7 +30,7 @@ NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN=
 NEXT_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com
 ```
 
-Get your PostHog project token from your [PostHog project settings](https://app.posthog.com/project/settings). `.env.example` lists the variable names. If the token is missing, the app still builds and runs, and logs an error in development instead of initializing PostHog.
+Get your PostHog project token from your [PostHog project settings](https://app.posthog.com/project/settings). `.env.example` lists the variable names. If the token is missing, the app still builds and runs, and `@posthog/next` logs a warning instead of initializing PostHog.
 
 ### 3. Run the Development Server
 
@@ -51,9 +51,10 @@ src/
 ├── contexts/
 │   └── AuthContext.tsx      # Authentication context with PostHog integration
 ├── lib/
-│   └── posthog-server.ts    # Server-side PostHog client
+│   └── posthog-server.ts    # Server-side PostHog helper via createPostHog()
+├── middleware.ts            # Reverse proxy and anonymous cookie seeding via postHogMiddleware()
 ├── pages/
-│   ├── _app.tsx             # App wrapper with Auth provider
+│   ├── _app.tsx             # App wrapper with PostHogProvider & PostHogPageView
 │   ├── _document.tsx        # Document wrapper
 │   ├── index.tsx            # Home/Login page
 │   ├── burrito.tsx          # Demo feature page with event tracking
@@ -63,38 +64,38 @@ src/
 │           └── login.ts     # Login API with server-side tracking
 └── styles/
     └── globals.css          # Global styles
-
-instrumentation-client.ts    # Client-side PostHog initialization
 ```
 
 ## Key Integration Points
 
-### Client-side initialization (instrumentation-client.ts)
+### Client-side initialization (src/pages/_app.tsx)
 
-```typescript
-import posthog from "posthog-js"
+```tsx
+import type { AppProps } from "next/app";
+import { PostHogPageView, PostHogProvider } from "@posthog/next/pages";
 
-const rawToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN
-const token = rawToken?.trim()
-
-if (token) {
-  posthog.init(token, {
-    api_host: "/ingest",
-    ui_host: process.env.NEXT_PUBLIC_POSTHOG_HOST?.includes("eu.") ? "https://eu.posthog.com" : "https://us.posthog.com",
-    defaults: '2026-08-30',
-    capture_exceptions: true,
-    debug: process.env.NODE_ENV === "development",
-  });
-} else if (process.env.NODE_ENV === "development") {
-  console.error("NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN is configured")
+export default function App({ Component, pageProps }: AppProps) {
+  return (
+    <PostHogProvider
+      clientOptions={{
+        api_host: "/ingest",
+        debug: process.env.NODE_ENV === "development",
+      }}
+    >
+      <PostHogPageView />
+      <Component {...pageProps} />
+    </PostHogProvider>
+  );
 }
 ```
 
 ### User identification and logout (AuthContext.tsx)
 
-Identify with the user's stable UUID on login and when restoring a persisted session on reload, keep `username` in person properties rather than `capture()` event properties, and capture `user_logged_out` before calling `reset()`:
+Use `usePostHog()` from `@posthog/next` to identify with the user's stable UUID on login and when restoring a persisted session on reload, keep `username` in person properties rather than `capture()` event properties, and capture `user_logged_out` before calling `reset()`:
 
 ```typescript
+const posthog = usePostHog();
+
 posthog.identify(user.id, {
   username: user.username,
 });
@@ -111,6 +112,8 @@ posthog.reset();
 ### Event tracking (burrito.tsx)
 
 ```typescript
+const posthog = usePostHog();
+
 posthog.capture('burrito_considered', {
   total_considerations: nextCount,
 });
@@ -119,29 +122,37 @@ posthog.capture('burrito_considered', {
 ### Error tracking (profile.tsx)
 
 ```typescript
+const posthog = usePostHog();
+
 posthog.captureException(error);
 ```
 
 ### Server-side tracking (api/auth/login.ts)
 
 ```typescript
-const posthog = getPostHogClient();
-posthog?.capture({
-  distinctId: user.id,
-  event: 'server_login',
-  properties: {
-    isNewUser,
-    source: 'api',
-  },
+const posthog = await getPostHog({
+  req,
+  res,
+  query: req.query,
+  resolvedUrl: req.url ?? '',
 });
-await posthog?.flush().catch(() => {});
+await posthog
+  .captureImmediate({
+    distinctId: user.id,
+    event: 'server_login',
+    properties: {
+      isNewUser,
+      source: 'api',
+    },
+  })
+  .catch(() => {});
 ```
 
 ## Reverse proxy
 
-Ad blockers drop events sent to PostHog's domain. This example sends events through your own domain instead. `next.config.ts` rewrites `/ingest/static/*` and `/ingest/array/*` to PostHog's assets host and every other `/ingest/*` request to PostHog's ingestion host. `instrumentation-client.ts` sets `api_host: "/ingest"` so the SDK uses that path, and `ui_host` keeps toolbar links pointing at PostHog. `skipTrailingSlashRedirect` stops Next.js from redirecting PostHog's trailing-slash API paths.
+Ad blockers drop events sent to PostHog's domain. This example sends events through your own domain instead using `postHogMiddleware({ proxy: true })` in `src/middleware.ts` (use `src/proxy.ts` or `proxy.ts` on Next.js 16+). `postHogMiddleware` rewrites `/ingest/static/*` and `/ingest/array/*` to PostHog's assets host and every other `/ingest/*` request to PostHog's ingestion host, while also seeding the anonymous identity cookie on first visit. `<PostHogProvider>` sets `clientOptions={{ api_host: "/ingest" }}` and derives `ui_host` automatically from `NEXT_PUBLIC_POSTHOG_HOST`. `skipTrailingSlashRedirect: true` in `next.config.ts` stops Next.js from redirecting PostHog's trailing-slash API paths.
 
-The proxy follows the region in `NEXT_PUBLIC_POSTHOG_HOST`: `https://us.i.posthog.com` or `https://eu.i.posthog.com`. It derives the ingestion host, the assets host (`-assets.i.posthog.com`), and `ui_host` (`https://us.posthog.com` or `https://eu.posthog.com`) from that one value, so an EU project only needs to set `NEXT_PUBLIC_POSTHOG_HOST`. Pick a proxy path unique to your app rather than a common name such as `/analytics` or `/telemetry`. If your host doesn't support rewrites, use the [managed reverse proxy](https://posthog.com/docs/advanced/proxy/managed-reverse-proxy).
+The proxy follows the region in `NEXT_PUBLIC_POSTHOG_HOST`: `https://us.i.posthog.com` or `https://eu.i.posthog.com`, so an EU project only needs to set `NEXT_PUBLIC_POSTHOG_HOST`. You can customize the path prefix with `postHogMiddleware({ proxy: { pathPrefix: "/e" } })` and matching `clientOptions={{ api_host: "/e" }}`. If your host doesn't support middleware rewrites, use the [managed reverse proxy](https://posthog.com/docs/advanced/proxy/managed-reverse-proxy).
 
 ## Pages router differences from app router
 

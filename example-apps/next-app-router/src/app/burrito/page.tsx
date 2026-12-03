@@ -3,11 +3,12 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
-import posthog from 'posthog-js';
+import { usePostHog } from '@posthog/next';
 
 export default function BurritoPage() {
   const { user, isReady, incrementBurritoConsiderations } = useAuth();
   const router = useRouter();
+  const posthog = usePostHog();
   const [hasConsidered, setHasConsidered] = useState(false);
 
   // Redirect to home inside an effect once session restoration finishes if no user is logged in.

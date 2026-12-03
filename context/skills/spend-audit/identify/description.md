@@ -5,9 +5,9 @@ Checks for `$identify`, `$set` and person-profile usage. Read the
 `anonymous_vs_identified`. Scan the code only when your input says the code is
 connected.
 
-Code patterns to grep: `posthog\.identify\(`, `\.identify\(`,
+Code patterns to grep: `posthog\.identify(Immediate)?\(`, `\.identify(Immediate)?\(`,
 `_isIdentified\(|isIdentified\(`, `posthog\.reset\(`, `person_profiles`,
-`posthog\.init\(|new PostHog\(|Posthog\(`, `\$set|setPersonProperties`.
+`posthog\.init\(|new PostHog\(|Posthog\(|<PostHogProvider|createPostHog\(`, `\$set|setPersonProperties`.
 
 | Check id                           | What                                                                         | Measure                                                                                 | Finding                                                                                                                                                                    |
 | ---------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

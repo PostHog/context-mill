@@ -25,9 +25,9 @@ PostHog flags use string keys, just like Statsig gates. **The agent does not tra
 |---|---|
 | `statsig.checkGate('my-gate')` | `posthog.isFeatureEnabled('my-gate')` |
 | `client.checkGate('my-gate')` | `posthog.isFeatureEnabled('my-gate')` |
-| `useGate('my-gate').value` | `useFeatureFlagEnabled('my-gate')` (from `posthog-js/react`) |
-| `useGate('my-gate')` (old SDK, returns boolean) | `useFeatureFlagEnabled('my-gate')` |
-| `useFeatureGate('my-gate').value` | `useFeatureFlagEnabled('my-gate')` |
+| `useGate('my-gate').value` | `useFeatureFlagEnabled('my-gate')` (from `posthog-js/react`) or `useFeatureFlag('my-gate')?.enabled` (from `@posthog/next`) |
+| `useGate('my-gate')` (old SDK, returns boolean) | `useFeatureFlagEnabled('my-gate')` (from `posthog-js/react`) or `useFeatureFlag('my-gate')?.enabled` (from `@posthog/next`) |
+| `useFeatureGate('my-gate').value` | `useFeatureFlagEnabled('my-gate')` (from `posthog-js/react`) or `useFeatureFlag('my-gate')?.enabled` (from `@posthog/next`) |
 | `<Gate name='my-gate' fallback={X}>` | _(ambiguous)_ — render-prop component shape doesn't map 1:1; mark warning. |
 
 ### Server side
@@ -50,8 +50,8 @@ PostHog represents both Statsig `DynamicConfig` and Statsig `Experiment` as **mu
 | `statsig.getConfig('my-config').get('key', fallback)` | `(posthog.getFeatureFlagResult('my-config')?.payload ?? {})['key'] ?? fallback` |
 | `statsig.getConfig('my-config').getValue('key', fallback)` | Same as above. |
 | `statsig.getExperiment('my-exp').get('variant', fallback)` | `posthog.getFeatureFlag('my-exp') ?? fallback` (variant key) **or** `posthog.getFeatureFlagResult('my-exp')?.payload?.['variant'] ?? fallback` if the call is reading a config-style payload key. The bundled reference defers to the call shape: a single-variant-string read is the former; a structured key read is the latter. |
-| `useConfig('my-config').get('key', fallback)` | `(useFeatureFlagPayload('my-config') ?? {})['key'] ?? fallback` |
-| `useExperiment('my-exp').get('variant', fallback)` | `useFeatureFlagVariantKey('my-exp') ?? fallback` |
+| `useConfig('my-config').get('key', fallback)` | `(useFeatureFlagPayload('my-config') ?? {})['key'] ?? fallback` (from `posthog-js/react`) or `(useFeatureFlag('my-config')?.payload ?? {})['key'] ?? fallback` (from `@posthog/next`) |
+| `useExperiment('my-exp').get('variant', fallback)` | `useFeatureFlagVariantKey('my-exp') ?? fallback` (from `posthog-js/react`) or `useFeatureFlag('my-exp')?.variant ?? fallback` (from `@posthog/next`) |
 
 ## Layers
 
@@ -89,7 +89,7 @@ If the Statsig call sets only a `userID` with no other properties, drop the prop
 
 | Statsig | PostHog |
 |---|---|
-| `statsig.shutdown()` | _(ambiguous)_ — the right PostHog teardown depends on context: client-side typically needs no shutdown; server-side uses `posthog.shutdown()` (Node) / `posthog.shutdown()` (Python with the appropriate context). Mark `warning` unless the file is clearly a server-side teardown handler. |
+| `statsig.shutdown()` | _(ambiguous)_ — the right PostHog teardown depends on context: client-side typically needs no shutdown; standalone server-side uses `posthog.shutdown()` (Node/Python). In Next.js with `@posthog/next`, request-scoped clients from `getPostHog()` guard `shutdown()` as a no-op (use `captureImmediate` / `identifyImmediate` or `waitUntil` instead). Mark `warning` unless the file is clearly a server-side teardown handler. |
 | `statsig.flush()` | `posthog.flush()` server-side. _(ambiguous)_ on the client — no PostHog equivalent. |
 
 ## Import line cleanup

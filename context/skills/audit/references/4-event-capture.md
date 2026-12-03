@@ -36,7 +36,7 @@ You are an audit subagent. Resolve exactly one rule and return: capture-event-na
 
 Read this skill's bundled `best-practices.md` reference once (typically `.claude/skills/audit/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit/references/best-practices.md`).
 
-Run **one** Grep: `posthog\.capture\(`. Read each file that contains a hit, once. Inspect the first argument of every capture() call.
+Run **one** Grep: `posthog\.capture(Immediate)?\(`. Read each file that contains a hit, once. Inspect the first argument of every capture() call.
 
 Rule:
 - Event names in posthog.capture("name", …) must be static strings, not template literals or dynamic variables.
@@ -56,7 +56,7 @@ You are an audit subagent. Resolve exactly one rule and return: capture-uses-pro
 
 Read this skill's bundled `best-practices.md` reference once (typically `.claude/skills/audit/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit/references/best-practices.md`).
 
-Run **one** Grep: `api_host`. Read each file that contains a hit, once. Determine the configured ingest host the SDK posts to, and whether any browser runtime initializes PostHog at all.
+Run **one** Grep: `api_host|postHogMiddleware`. Read each file that contains a hit, once. Determine the configured ingest host the SDK posts to, and whether any browser runtime initializes PostHog at all (in `@posthog/next`, `postHogMiddleware({ proxy: true })` paired with `clientOptions={{ api_host: '/ingest' }}` on `<PostHogProvider>` proxies traffic through the app's own domain).
 
 Rule:
 - A reverse proxy fronts PostHog's ingest endpoint via `api_host`, so events keep flowing when ad/tracking blockers would otherwise drop them. Without one, a meaningful share of browser captures never reach PostHog.
@@ -78,7 +78,7 @@ You are an audit subagent. Resolve exactly one rule and return: capture-growth-e
 Read this skill's bundled `best-practices.md` reference once (typically `.claude/skills/audit/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit/references/best-practices.md`).
 
 Run **two** Greps in parallel:
-- `posthog\.capture\(` — explicit capture calls
+- `posthog\.capture(Immediate)?\(` — explicit capture calls
 - `signup|signin|register|checkout|purchase|subscribe|onboard` — likely growth-funnel surfaces
 
 Read each file that contains a hit, once. Cross-reference: do the growth-funnel surfaces actually emit explicit capture calls?

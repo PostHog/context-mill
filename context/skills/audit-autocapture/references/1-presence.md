@@ -19,7 +19,7 @@ Emit:
 
 Run **one `Grep` call** with `output_mode: "files_with_matches"`:
 
-1. `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(` — any PostHog initialization across runtimes (web, server, mobile, wrapper utils).
+1. `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|createPostHog\(` — any PostHog initialization across runtimes (web, server, mobile, wrapper utils).
 
 If init sites are found, `Read` each file once and inspect the init options for `autocapture` configuration. Record:
 

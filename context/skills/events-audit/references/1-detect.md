@@ -99,7 +99,7 @@ If the project is a monorepo, you may find multiple PostHog SDKs.
 
 If no PostHog SDK is anywhere in the project, emit `[ABORT] No PostHog SDK found` and stop. The wizard catches `[ABORT]` and terminates the run.
 
-For each dependency manifest, extract every dependency whose name starts with `posthog` (e.g. `posthog`, `posthog-node`, `posthog-js`, `posthog-python`, `posthog-ruby`). Hold `{ sdk, version, manifest, framework }` per SDK in memory. The next step uses this list.
+For each dependency manifest, extract every PostHog SDK dependency — both names starting with `posthog` (e.g. `posthog`, `posthog-node`, `posthog-js`, `posthog-python`, `posthog-ruby`) and scoped `@posthog/*` packages (e.g. `@posthog/next`, `@posthog/nuxt`, `@posthog/react`, `@posthog/ai`). Hold `{ sdk, version, manifest, framework }` per SDK in memory. The next step uses this list.
 
 If no PostHog SDK is anywhere, emit `[ABORT] No PostHog SDK found`.
 
