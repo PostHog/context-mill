@@ -25,7 +25,9 @@ Use this recipe with `catalog-hints.md`. It tells you where Sequelize code state
 - The `field` option on an attribute sets the column name: `totalCents: { type: DataTypes.INTEGER, field: "total_cents" }`.
 - Without `field`, the column name is the attribute name. `underscored: true` makes it snake_case: `createdAt` maps to `created_at`.
 - With `timestamps` on, which is the default, Sequelize adds `createdAt` and `updatedAt`. With `underscored: true`, they are `created_at` and `updated_at`.
-- `belongsTo(Customer, { foreignKey: "customer_id" })` stores the column `customer_id`. Without a `foreignKey` option, find the column in `available_columns`. Do not guess the default name. The association has a foreign key in the database, unless it sets `constraints: false`.
+- `belongsTo(Customer, { foreignKey: "customer_id" })` stores the column `customer_id`. Without a `foreignKey` option, find the column in `available_columns`. Do not guess the default name.
+- In `sequelize-typescript`, `@ForeignKey(() => Customer)` on an attribute, or the name in `@BelongsTo(() => Customer, "customerId")`, names that column.
+- A model does not prove that the database has the foreign key, because most projects make their tables with migrations. Search `migrations/` once for `FOREIGN KEY` and `references`, and read only the matches. A column has a foreign key only when a match names it for its table. A relation in the model without such a match is a join to send. Without a `migrations/` folder, the project makes its tables from the models, and each association has a foreign key unless it sets `constraints: false`.
 - `hasMany` and `belongsToMany` add no column to this table.
 
 ## Enums
@@ -45,7 +47,7 @@ Use this recipe with `catalog-hints.md`. It tells you where Sequelize code state
 
 ## Skip
 
-`migrations/`, `seeders/`, tests, and the values in `config/config.json`, `config/config.js`, and `.env` files. Those files often hold database passwords.
+`migrations/` for everything except the foreign key search, `seeders/`, tests, and the values in `config/config.json`, `config/config.js`, and `.env` files. Those files often hold database passwords.
 
 ## Example
 
