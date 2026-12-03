@@ -158,6 +158,81 @@ function parseAudience(group, context) {
     return { audience, featureFlag };
 }
 
+const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const GROUP_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
+
+/**
+ * Validate a group's `aliases:` list: the keys the group had before a rename, such as
+ * `mcp-analytics` or `integration/session-replay`.
+ * Returns [] when the group sets none, throws on malformed input.
+ *
+ * @param {unknown} raw
+ * @param {string} key the group's composite key
+ * @returns {string[]}
+ */
+function parseAliases(raw, key) {
+    if (raw == null) return [];
+    const context = `Skill group "${key}"`;
+    if (!Array.isArray(raw) || raw.length === 0) {
+        throw new Error(`${context}: aliases must be a non-empty list of former group keys`);
+    }
+    for (const alias of raw) {
+        if (typeof alias !== 'string' || !GROUP_KEY.test(alias)) {
+            throw new Error(`${context}: alias "${alias}" must be a group key: kebab-case names joined by "/"`);
+        }
+    }
+    if (new Set(raw).size !== raw.length) {
+        throw new Error(`${context}: aliases lists a name twice`);
+    }
+    return raw;
+}
+
+/**
+ * The id each variant of a group had under each former key, built the way the
+ * skill id is: the key with `/` as `-`, then `-<variant>` for a variant other than `all`.
+ *
+ * @param {string[]} groupAliases
+ * @param {{ id: string }} variant
+ * @returns {{ id: string, group: string }[]}
+ */
+function variantAliases(groupAliases, variant) {
+    return groupAliases.map(alias => {
+        const dashed = alias.replace(/\//g, '-');
+        return { id: variant.id === 'all' ? dashed : `${dashed}-${variant.id}`, group: alias };
+    });
+}
+
+/**
+ * The name a consumer serves a skill under. The PostHog MCP server and `hog` serve
+ * an omnibus skill without its `omnibus-` prefix.
+ */
+const servedName = skill => (skill._group.startsWith('omnibus/') ? skill.id.replace(/^omnibus-/, '') : skill.id);
+
+/**
+ * Fail the build when an alias could resolve to two skills: it takes the name of
+ * a skill (as built or as served), of a group, or of another alias.
+ */
+function validateAliases(skills) {
+    const names = new Map();
+    for (const skill of skills) {
+        names.set(skill.id, `skill "${skill.id}"`);
+        names.set(servedName(skill), `skill "${skill.id}"`);
+    }
+    const groups = new Set(skills.flatMap(skill => [skill._group, skill._group.replace(/\//g, '-')]));
+    for (const skill of skills) {
+        for (const alias of skill._aliases) {
+            if (groups.has(alias.group)) {
+                throw new Error(`Skill "${skill.id}": alias group "${alias.group}" is the name of a skill group`);
+            }
+            const taken = names.get(alias.id);
+            if (taken) {
+                throw new Error(`Skill "${skill.id}": alias "${alias.id}" is already the name of ${taken}`);
+            }
+            names.set(alias.id, `an alias of skill "${skill.id}"`);
+        }
+    }
+}
+
 /**
  * Merge a group-level cli block with a variant-level override and fill in
  * the implicit command name for the `command` role. Returns `null` when
@@ -269,8 +344,6 @@ function normalizeExamplePaths(value) {
     if (!value) return [];
     return Array.isArray(value) ? value : [value];
 }
-
-const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** A match key is a trait name as the wizard spells it, such as `framework` or `frameworkVariant`. */
 const TRAIT_NAME = /^[a-z][A-Za-z0-9]*$/;
@@ -561,6 +634,7 @@ function expandSkillGroups(config, configDir) {
         const baseExamplePaths = normalizeExamplePaths(group.example_paths);
         const baseCli = parseCliBlock(group.cli, `Skill group "${key}"`);
         const audience = parseAudience(group, `Skill group "${key}"`);
+        const groupAliases = parseAliases(group.aliases, key);
         // The consumers skip an omnibus skill that names no audience, so a new one would never be served.
         if (key.startsWith('omnibus/') && !audience) {
             throw new Error(`Skill group "${key}": an omnibus skill must set audience (${SKILL_AUDIENCES.join(' or ')})`);
@@ -602,6 +676,10 @@ function expandSkillGroups(config, configDir) {
                 ? compositeKeyDashed
                 : `${compositeKeyDashed}-${variation.id}`;
 
+            if (variation.aliases !== undefined) {
+                throw new Error(`Skill group "${key}", variant "${variation.id}": set aliases on the group, which names each variant's alias`);
+            }
+
             const variantCli = parseCliBlock(
                 variation.cli,
                 `Skill group "${key}", variant "${variation.id}"`,
@@ -627,11 +705,13 @@ function expandSkillGroups(config, configDir) {
                 _group: key,
                 _cli: cli,
                 _audience: audience,
+                _aliases: variantAliases(groupAliases, variation),
             });
         }
     }
 
     skills.forEach(validateDocFilenames);
+    validateAliases(skills);
     return skills;
 }
 
@@ -936,6 +1016,8 @@ function generateFrontmatter(skill, version) {
             version: version,
             ...(skill._audience ? { audience: skill._audience.audience } : {}),
             ...(skill._audience?.featureFlag ? { feature_flag: skill._audience.featureFlag } : {}),
+            // The Agent Skills spec makes metadata values strings, so the names are joined with commas.
+            ...(skill._aliases?.length ? { aliases: skill._aliases.map(alias => alias.id).join(', ') } : {}),
         },
     };
 
@@ -1253,6 +1335,9 @@ function serializeSkill(s) {
     }
     if (s._cli) {
         result.cli = s._cli;
+    }
+    if (s._aliases?.length) {
+        result.aliases = s._aliases;
     }
     return result;
 }

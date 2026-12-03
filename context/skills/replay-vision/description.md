@@ -11,7 +11,7 @@ The mechanics live in dedicated step skills - install each one with `install_ski
 
 | skill id | owns |
 | --- | --- |
-| `integration-session-replay` | making session replay record (both halves) |
+| `instrument-session-replay` | making session replay record (both halves) |
 | `replay-vision-scanners-core` | scanner create/update mechanics, sizing, collisions, security ground rules |
 | `replay-vision-scanner-problems` | the problems monitor brief |
 | `replay-vision-scanner-flow-outcome` | the key flow outcome classifier brief |
@@ -42,7 +42,7 @@ Emit `[STATUS] Reading project state`.
 
 Emit `[STATUS] Enabling session replay`.
 
-Install and follow `integration-session-replay`. Pure backend or mobile app with no web surface: nothing records browser sessions here. Say so, record it as a follow-up, and continue - scanner creation may still be skipped in STEP 4 for the same reason.
+Install and follow `instrument-session-replay`. Pure backend or mobile app with no web surface: nothing records browser sessions here. Say so, record it as a follow-up, and continue - scanner creation may still be skipped in STEP 4 for the same reason.
 
 The replay setting is **on** when `products-enable` succeeds. When the tool is missing or rejected for permission, read the real setting with `project-get` (`session_recording_opt_in`): `true` is **on**, `false` is **off** (only a project admin can turn it on), and a failed read is **unknown**. Never call it off without reading `false`. Continue to the client half in every case.
 

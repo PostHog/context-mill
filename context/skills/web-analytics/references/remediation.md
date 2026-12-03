@@ -32,7 +32,8 @@ posthog.init('<token>', {
 ```
 
 Notes:
-- In recent `posthog-js`, `capture_pageleave` defaults to `true`, so a low ratio usually means it was explicitly set to `false` or a single-page app isn't firing it on route changes — set it to `true` (or `'history_change'` for SPA route-based pageleaves).
+- `capture_pageleave` defaults to `'if_capture_pageview'`: `posthog-js` sends `$pageleave` only while `capture_pageview` is on (`true` or `'history_change'`), and no `defaults` date changes that. A low ratio usually means `capture_pageleave: false`, or `capture_pageview: false` with pageviews captured by hand. Fix it with `capture_pageleave: true`. `'history_change'` is not a `capture_pageleave` value.
+- `$pageleave` fires when the page unloads, not on client-side route changes, so a single-page app sends fewer page leaves than pageviews even when correctly configured.
 - If the SDK is wrapped (Next.js `PostHogProvider`, a custom provider, etc.), edit the options object passed there.
 - Change only this one option. Do not touch unrelated init config.
 
