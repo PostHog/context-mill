@@ -151,13 +151,16 @@ function generateMarketplace({ skills, tempDir, version, outputDir, configDir })
         fs.rmSync(marketplaceDir, { recursive: true, force: true });
     }
 
-    // Group skills by plugin name
+    const megaExcluded = new Set(config.mega_plugin.exclude || []);
+
+    // Group skills by plugin name. A skill whose category has no plugin still goes into the mega-plugin.
     const pluginGroups = {};
+    const megaOnlySkills = [];
     for (const skill of skills) {
         if (skill.cli?.role === 'internal') continue;
         const pluginName = groupToPlugin[skill.category];
         if (!pluginName) {
-            console.warn(`  [WARN] No plugin mapping for group "${skill.category}", skipping ${skill.id}`);
+            megaOnlySkills.push(skill);
             continue;
         }
         if (!pluginGroups[pluginName]) {
@@ -194,10 +197,25 @@ function generateMarketplace({ skills, tempDir, version, outputDir, configDir })
         console.log(`  ✓ ${pluginName} (${groupSkills.length} skills)`);
     }
 
+    for (const skill of megaOnlySkills) {
+        const srcDir = path.join(tempDir, skill.id);
+        if (!fs.existsSync(srcDir)) {
+            console.warn(`  [WARN] Skill directory not found: ${srcDir}`);
+            continue;
+        }
+        allSkillEntries.push({
+            dirName: skill.id,
+            displayName: skill.displayName,
+            description: skill.description,
+            srcDir,
+        });
+    }
+
     // Generate mega-plugin
     const megaName = config.mega_plugin.name;
     const megaDir = path.join(pluginsDir, megaName);
-    for (const entry of allSkillEntries) {
+    const megaEntries = allSkillEntries.filter(entry => !megaExcluded.has(entry.dirName));
+    for (const entry of megaEntries) {
         const destDir = path.join(megaDir, 'skills', entry.dirName);
         copyDirSync(entry.srcDir, destDir);
     }
@@ -205,7 +223,7 @@ function generateMarketplace({ skills, tempDir, version, outputDir, configDir })
     if (config.mega_plugin.include_skill_reminder_hook) {
         writeSkillReminderHook(megaDir);
     }
-    console.log(`  ✓ ${megaName} (${allSkillEntries.length} skills)`);
+    console.log(`  ✓ ${megaName} (${megaEntries.length} skills)`);
 
     // Generate top-level marketplace.json
     const allPluginNames = [...Object.keys(pluginGroups), megaName];
@@ -251,7 +269,7 @@ function generateMarketplace({ skills, tempDir, version, outputDir, configDir })
     fs.writeFileSync(pushManifestPath, JSON.stringify(pushManifest, null, 2));
     console.log(`  ✓ push-manifest.json (${allPluginNames.length} entries)`);
 
-    return { marketplaceDir, pluginCount: allPluginNames.length, skillCount: allSkillEntries.length };
+    return { marketplaceDir, pluginCount: allPluginNames.length, skillCount: megaEntries.length };
 }
 
 export { generateMarketplace };

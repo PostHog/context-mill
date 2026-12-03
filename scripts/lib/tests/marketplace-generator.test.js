@@ -98,4 +98,27 @@ describe('generateMarketplace', () => {
         expect(fs.readdirSync(megaSkillsDir).sort()).toEqual(['integration-nextjs-app', 'integration-skill-only']);
         expect(warnSpy).not.toHaveBeenCalled();
     });
+
+    it('puts a skill whose category has no plugin into posthog-all only, and leaves out excluded skills', () => {
+        fs.writeFileSync(
+            path.join(configDir, 'marketplace.yaml'),
+            MARKETPLACE_YAML.replace('include_skill_reminder_hook: false', 'include_skill_reminder_hook: false\n  exclude: [quack]')
+        );
+        const skills = [
+            { id: 'integration-nextjs-app', shortId: 'app', category: 'integration', displayName: 'Next.js', description: 'Mapped' },
+            { id: 'web-analytics-doctor', shortId: 'doctor', category: 'web-analytics', displayName: 'Doctor', description: 'Unmapped' },
+            { id: 'quack', shortId: 'quack', category: 'quack', displayName: 'Quack', description: 'Excluded' },
+        ];
+        for (const s of skills) createBuiltSkill(s.id);
+
+        const res = generateMarketplace({ skills, tempDir, version: '1.0.0', outputDir, configDir });
+
+        const pluginsDir = path.join(outputDir, 'marketplace', 'plugins');
+        expect(fs.readdirSync(pluginsDir).sort()).toEqual(['posthog-all', 'posthog-integration']);
+        expect(fs.readdirSync(path.join(pluginsDir, 'posthog-all', 'skills')).sort()).toEqual([
+            'integration-nextjs-app',
+            'web-analytics-doctor',
+        ]);
+        expect(res.skillCount).toBe(2);
+    });
 });

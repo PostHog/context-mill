@@ -10,6 +10,9 @@ mega_plugin:
   destination: skills/posthog/all
   keywords: [posthog, analytics, feature-flags, llm, logs, error-tracking]
   include_skill_reminder_hook: true
+  # Every skill goes into this plugin, including skills whose category has no plugin below,
+  # except the skills listed here.
+  exclude: [quack]
 
 plugins:
   integration:
@@ -77,3 +80,27 @@ plugins:
     description: Utility skills for working with PostHog (HogQL, etc.)
     destination: skills/posthog/tools-and-features
     keywords: [posthog, hogql, analytics, tools]
+
+  web-analytics:
+    name: posthog-web-analytics
+    description: Skills for setting up and checking PostHog web analytics
+    destination: skills/posthog/web-analytics
+    keywords: [posthog, web-analytics, pageviews, web-vitals]
+
+  data-warehouse:
+    name: posthog-data-warehouse
+    description: Skills for connecting your tools and databases to the PostHog data warehouse
+    destination: skills/posthog/data-warehouse
+    keywords: [posthog, data-warehouse, sources, stripe, postgres]
+
+  experiments:
+    name: posthog-experiments
+    description: Skills for running PostHog experiments (A/B tests) in your code
+    destination: skills/posthog/experiments
+    keywords: [posthog, experiments, ab-testing, feature-flags]
+
+  surveys:
+    name: posthog-surveys
+    description: Skills for adding PostHog surveys to your app
+    destination: skills/posthog/surveys
+    keywords: [posthog, surveys, nps, feedback]
