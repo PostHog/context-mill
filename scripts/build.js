@@ -12,7 +12,6 @@
 import fs from 'fs';
 import path from 'path';
 import { generateAllSkills, fetchDoc } from './lib/skill-generator.js';
-import { generateMarketplace } from './lib/marketplace-generator.js';
 import {
     loadDocsConfig,
     zipSkillToBuffer,
@@ -80,14 +79,6 @@ async function main() {
             fs.writeFileSync(path.join(skillsDir, filename), buffer);
             console.log(`  ✓ ${filename} (${(buffer.length / 1024).toFixed(1)} KB)`);
         }
-        console.log('\nGenerating marketplace plugins...');
-        const marketplaceResult = generateMarketplace({
-            skills,
-            tempDir,
-            version: BUILD_VERSION,
-            outputDir: distDir,
-            configDir,
-        });
 
         fs.rmSync(tempDir, { recursive: true, force: true });
 
@@ -165,9 +156,6 @@ async function main() {
                 console.log(`  - ${doc.id} (${docContents[doc.id].length} chars)`);
             }
         }
-        console.log(`\nMarketplace: ${marketplaceResult.marketplaceDir}`);
-        console.log(`  ${marketplaceResult.pluginCount} plugins, ${marketplaceResult.skillCount} skills`);
-
     } catch (e) {
         console.error('\n[FATAL] Build failed:', e.message);
         console.error(e.stack);
