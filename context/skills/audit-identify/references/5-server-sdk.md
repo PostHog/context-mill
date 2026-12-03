@@ -14,7 +14,7 @@ These cover failure patterns that are invisible in client-only audits but cause 
 
 ## Skip case — no server SDK init detected
 
-If Step 1's init grep returned hits only for browser-runtime locations (no `posthog-node`, `posthog-python`, `posthog-ruby`, `posthog-go`, `posthog-php`, `posthog-java`, etc. imports; no server-only init), resolve all three checks in a single `audit_resolve_checks` call with `status: "pass"` and `details: "skip: no server-side SDK init detected"`. Then continue to **`6-report.md`**. Do not dispatch subagents.
+If Step 1's init grep returned hits only for browser-runtime locations (no `posthog-node`, `@posthog/next` server usage via `createPostHog()`, `posthog-python`, `posthog-ruby`, `posthog-go`, `posthog-php`, `posthog-java`, etc. imports; no server-only init), resolve all three checks in a single `audit_resolve_checks` call with `status: "pass"` and `details: "skip: no server-side SDK init detected"`. Then continue to **`6-report.md`**. Do not dispatch subagents.
 
 ## Status
 
@@ -43,7 +43,7 @@ Read this skill's bundled `anonymous-vs-identified-events.md` reference once (ty
 Background: posthog-node, posthog-python, and other backend SDKs default to processing person profiles on every `capture()` call. The SDK auto-attaches runtime metadata (`$os`, `$lib`, `$lib_version`, etc.) that overwrites whatever the client SDK previously set on the same person. The canonical failure pattern: a backend captures `subscription_upgraded` from a Linux server; the user's profile gets `$os = "Linux"` even though they're a macOS user, because the server SDK's `$os` overrode the client's. The fix is to set `$process_person_profile: false` on backend events that aren't supposed to update person properties (most server-side capture calls fit this).
 
 Run **two** Greps in parallel:
-- `posthog\.capture\(|posthog\.Capture\(|new PostHog\(.+\.capture` — every server-side capture call site. Filter to files that are server-side (Node/Python/Go/Java/Ruby/PHP) — exclude browser files.
+- `posthog\.capture(Immediate)?\(|posthog\.Capture\(|new PostHog\(.+\.capture` — every server-side capture call site. Filter to files that are server-side (Node/Python/Go/Java/Ruby/PHP) — exclude browser files.
 - `\$process_person_profile|process_person_profile|processPersonProfile` — explicit usage of the property anywhere.
 
 Read each file that contains a server-side `capture(` hit, once. For each server-side capture, determine whether:
@@ -80,20 +80,20 @@ Return when the call completes. Do not write the audit report.
 ````
 You are an audit subagent. Resolve exactly one rule and return: server-sdk-flush-on-exit.
 
-Background: posthog-node, posthog-python, and posthog-ruby buffer events in memory and flush asynchronously. In long-running servers this is fine — the buffer drains during operation. In serverless functions (AWS Lambda, Vercel Functions, Cloudflare Workers), edge handlers, and background workers (Celery, Sidekiq, BullMQ, RQ), the process can terminate before the buffer drains. Events captured in the last few milliseconds before exit are silently lost. The fix is to call `posthog.shutdown()` (Node, Python) or `await posthog.flush()` before the handler returns or the worker exits.
+Background: posthog-node, posthog-python, and other backend SDKs buffer events in memory and flush asynchronously. In long-running servers this is fine — the buffer drains during operation. In serverless functions (AWS Lambda, Vercel Functions, Cloudflare Workers), edge handlers, and background workers (Celery, Sidekiq, BullMQ, RQ), the process can terminate before the buffer drains. Events captured in the last few milliseconds before exit are silently lost. The fix is to call `posthog.shutdown()` (Node, Python), `await posthog.flush()`, or `await posthog.captureImmediate(...)` / `await posthog.identifyImmediate(...)` before the handler returns or the worker exits (in `@posthog/next`, `getPostHog()` guards `shutdown()` on the shared client and auto-detects `@vercel/functions` `waitUntil`, so `captureImmediate` / `identifyImmediate` or `waitUntil` satisfies delivery).
 
 Run **three** Greps in parallel:
-- `posthog\.shutdown\(|posthog\.Shutdown\(|posthog\.flush\(|await posthog\.flush|posthog\.disable\(` — explicit flush/shutdown calls.
-- `posthog\.capture\(|posthog\.Capture\(` — every server-side capture call site.
+- `posthog\.shutdown\(|posthog\.Shutdown\(|posthog\.flush\(|await posthog\.flush|posthog\.disable\(|captureImmediate\(|identifyImmediate\(|waitUntil` — explicit flush/shutdown/immediate-send calls.
+- `posthog\.capture(Immediate)?\(|posthog\.Capture\(` — every server-side capture call site.
 - `exports\.handler|export\s+(default\s+)?(async\s+)?function\s+handler|app/api/.*/route\.(ts|js)|runtime\s*=\s*['"]edge['"]|celery|sidekiq|bullmq|defineEventHandler|onRequest|export\s+(const|let|var)\s+config\s*=\s*\{[^}]*runtime` — short-lived runtime signals.
 
-Read each file that contains both a short-lived signal AND a server-side capture, once. Determine whether the handler / worker function calls `posthog.shutdown()` or awaits `posthog.flush()` before returning.
+Read each file that contains both a short-lived signal AND a server-side capture, once (and check `package.json` if the project uses `@posthog/next`). Determine whether the handler / worker function ensures delivery before returning — by calling `posthog.shutdown()`, awaiting `posthog.flush()`, awaiting `posthog.captureImmediate(...)` / `posthog.identifyImmediate(...)`, passing an explicit `waitUntil`, or using `@posthog/next` with `@vercel/functions` listed in `package.json` (which `@posthog/next` auto-detects).
 
 Rule:
-- pass: no short-lived server-side capture sites detected, OR every short-lived capture site flushes/shutdowns before exit.
+- pass: no short-lived server-side capture sites detected, OR every short-lived capture site ensures delivery before exit (via `flush()` / `shutdown()`, `captureImmediate()` / `identifyImmediate()`, explicit `waitUntil`, or `@posthog/next` with `@vercel/functions` in `package.json`).
 - pass with details "skip: long-running server only": only persistent-server captures detected (Express middleware, Django views, etc.).
-- warning: 1–2 short-lived capture sites without flush/shutdown — events captured in the last milliseconds before exit will be silently lost.
-- error: 3+ short-lived capture sites without flush/shutdown, OR any capture inside a background worker (Celery, Sidekiq, BullMQ, RQ) without flush — high event-loss risk. One customer lost a measurable share of subscription events to this pattern in Celery workers.
+- warning: 1–2 short-lived capture sites without flush/shutdown, immediate send, or `waitUntil` — events captured in the last milliseconds before exit will be silently lost.
+- error: 3+ short-lived capture sites without flush/shutdown, immediate send, or `waitUntil`, OR any capture inside a background worker (Celery, Sidekiq, BullMQ, RQ) without flush — high event-loss risk. One customer lost a measurable share of subscription events to this pattern in Celery workers.
 
 Emit one `mcp__wizard-tools__audit_resolve_checks` call with a single update for id `server-sdk-flush-on-exit`, including `file` (path:line of the most representative un-flushed handler) and `details` as compact JSON:
 
@@ -123,8 +123,8 @@ Read this skill's bundled `identify-users.md` reference once (typically `.claude
 Background: a backend `posthog.capture()` with `$set` / `$set_once` properties on a user-scoped distinct_id makes that person *appear* identified in PostHog — the profile shows the properties — but no canonical `$identify` event fired and no anonymous → identified merge happened. Anonymous activity from that user's earlier sessions stays orphaned. The fix is either to call `posthog.identify(userId, properties)` (which fires the canonical merge event) instead of `posthog.capture(event, { $set: ... })`, or to ensure a prior `posthog.identify()` call from the client SDK preceded this capture for the same distinct_id.
 
 Run **two** Greps in parallel:
-- `posthog\.capture\(|posthog\.Capture\(` — every server-side capture call site.
-- `posthog\.identify\(|posthog\.Identify\(` — every server-side identify call site.
+- `posthog\.capture(Immediate)?\(|posthog\.Capture\(` — every server-side capture call site.
+- `posthog\.identify(Immediate)?\(|posthog\.Identify\(` — every server-side identify call site.
 
 Read each file that contains a server-side capture, once. For each capture whose properties include `$set`, `$set_once`, `setPersonProperties`, or `setOnce`:
 - Is there a `posthog.identify()` call in the same file (or imported module) using the same distinct_id?

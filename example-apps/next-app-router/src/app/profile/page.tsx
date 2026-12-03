@@ -3,11 +3,12 @@
 import { useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
-import posthog from 'posthog-js';
+import { usePostHog } from '@posthog/next';
 
 export default function ProfilePage() {
   const { user, isReady } = useAuth();
   const router = useRouter();
+  const posthog = usePostHog();
 
   // Redirect to home inside an effect once session restoration finishes if no user is logged in.
   useEffect(() => {

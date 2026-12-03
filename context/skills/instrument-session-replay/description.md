@@ -17,7 +17,8 @@ project admin turns it on, and a failed read is **unknown**.
 
 ## Client half
 
-Only web apps record browser sessions. In the `posthog.init(...)` options,
+Only web apps record browser sessions. In the browser SDK init options (`posthog.init(...)`,
+or `clientOptions` on `<PostHogProvider>` for `@posthog/next`),
 `disable_session_recording: true` cancels the server flip — remove it or set it
 `false`. If nothing overrides recording, leave the init alone.
 

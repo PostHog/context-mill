@@ -39,9 +39,12 @@ before you write anything.
 1. **Client.** One init, running once in the browser, at the app's entry or its
    provider. The library holds its own state from there, so nothing else constructs
    it — later steps reach the same instance by importing it.
-2. **Fullstack or SSR.** You will initialize both a client and a server SDK. If
+2. **Fullstack or SSR.** Some frameworks ship a single unified fullstack package
+   (such as `@posthog/next`, which provides `<PostHogProvider>` +
+   `<PostHogPageView />`, `postHogMiddleware`, and `createPostHog()` /
+   `getPostHog()`) that covers both browser and server from one dependency. If
    there are dedicated docs or example apps for this framework, follow their
-   patterns first. If not, initialize the client and the server clients separately,
+   patterns first. Otherwise, initialize the client and server SDKs separately
    according to the relevant docs and examples.
 3. **Server.** One client per process, however long that process lives. Where it is
    long-lived, build it once at startup through whatever hook the framework gives

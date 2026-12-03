@@ -9,7 +9,7 @@ For each assigned row, read its file **once** (cache by file path; multiple rows
 
 - `id`, `file`, `line` — copy from the base row.
 - `via_wrapper` — copy from the base row.
-- `sdk` — one of `posthog-js`, `posthog-node`, `posthog-python`, `posthog-ruby`, `posthog-go`, `posthog-ios`, `posthog-android`, `posthog-react-native`, `posthog-flutter`, `posthog-php`, `posthog-dotnet`, `posthog-elixir`. For `via_wrapper != null` rows, look up the alias in `wrapper_aliases`. For direct-call rows, derive from call syntax.
+- `sdk` — one of `@posthog/next`, `posthog-js`, `posthog-node`, `posthog-python`, `posthog-ruby`, `posthog-go`, `posthog-ios`, `posthog-android`, `posthog-react-native`, `posthog-flutter`, `posthog-php`, `posthog-dotnet`, `posthog-elixir`. For `via_wrapper != null` rows, look up the alias in `wrapper_aliases`. For direct-call rows, derive from call syntax (for `@posthog/next`, client components call `usePostHog().capture(...)` and server files call `getPostHog()` + `posthog.capture(...)` / `posthog.captureImmediate(...)`).
 - `call_kind` — one of `capture`, `identify`, `set`, `set_once`, `group`, `alias`, `reset`. Wrapper-mediated calls almost always have `call_kind: "capture"`; check the wrapper definition if uncertain.
 - `event_name` — see "Retroactive name resolution" below. For most rows, copy from the base row. For rows step 2 left dynamic, try Pattern A / Pattern B; otherwise copy `null`.
 - `is_dynamic` — `true` if `event_name` couldn't be resolved to a literal (after Pattern A/B retry). `false` once resolution succeeds.

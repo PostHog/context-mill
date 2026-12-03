@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PostHogPageView, PostHogProvider } from "@posthog/next";
 import "./globals.css";
 import { AuthProvider } from "@/contexts/AuthContext";
 import Header from "@/components/Header";
@@ -16,10 +17,23 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <AuthProvider>
-          <Header />
-          <main>{children}</main>
-        </AuthProvider>
+        <PostHogProvider
+          clientOptions={{
+            api_host: "/ingest",
+            debug: process.env.NODE_ENV === "development",
+            // @ignoreBlockStart
+            // Disable request batching and bot detection in the test environment
+            request_batching: false,
+            opt_out_useragent_filter: true,
+            // @ignoreBlockEnd
+          }}
+        >
+          <PostHogPageView />
+          <AuthProvider>
+            <Header />
+            <main>{children}</main>
+          </AuthProvider>
+        </PostHogProvider>
       </body>
     </html>
   );

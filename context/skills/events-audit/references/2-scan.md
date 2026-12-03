@@ -67,6 +67,8 @@ Canonical reference for what a PostHog capture call looks like in each SDK. The 
 
 | SDK | Capture pattern | Event-name position | Properties position |
 |-----|-----------------|---------------------|---------------------|
+| @posthog/next (client) | `usePostHog().capture("event", { props })` | positional 1 | positional 2 (object literal) |
+| @posthog/next (server) | `posthog.capture({ distinctId?, event, properties })` or `posthog.captureImmediate(...)` | object key `event` | object key `properties` |
 | posthog-js | `posthog.capture("event", { props })` | positional 1 | positional 2 (object literal) |
 | posthog-js (hook) | `usePostHog().capture("event", { props })` | positional 1 | positional 2 |
 | posthog-node | `client.capture({ distinctId, event, properties })` | object key `event` | object key `properties` |
@@ -92,6 +94,7 @@ Run a single `Grep -rn -l` for SDK init patterns, scoped to the languages step 1
 
 | SDK | Init pattern |
 |---|---|
+| @posthog/next | `<PostHogProvider`, `createPostHog\(`, `usePostHog\s*\(\s*\)` |
 | posthog-js | `posthog\.init\(`, `<PostHogProvider`, `usePostHog\s*\(\s*\)` |
 | posthog-node | `new PostHog\(`, `PostHog\.client\(`, `posthog\.PostHog\(` |
 | posthog-python | `Posthog\s*\(`, `posthog\.api_key\s*=`, `posthog\.project_api_key\s*=` |

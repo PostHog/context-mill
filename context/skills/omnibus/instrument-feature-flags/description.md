@@ -36,7 +36,7 @@ STEP 4: Create the flag in PostHog.
 
 STEP 5: Gate the feature.
   - Add the flag check following the platform reference.
-  - Prefer server-side evaluation where the data the flag targets lives on the server. It avoids UI flicker.
+  - Prefer server-side evaluation where the data the flag targets lives on the server. It avoids UI flicker (for Next.js with `@posthog/next`, pass `bootstrapFlags` to `<PostHogProvider>` on dynamic routes or evaluate server-side with `getPostHog()` + `evaluateFlags({ flagKeys })`, and read flags in Client Components with `useFeatureFlag()` or `<PostHogFeature>`).
   - Check the flag in as few places as possible. If more than one place needs it, wrap the check in one function.
   - Do not alter the fundamental architecture of existing files. Make additions minimal and targeted.
   - You must read a file immediately before attempting to write it.
@@ -50,7 +50,7 @@ STEP 7: Set up environment variables.
   - Check if the project already has PostHog environment variables configured (e.g. in `.env`, `.env.local`, or framework-specific env files). If valid values already exist, skip this step.
   {{> project-token-and-host}}
   - Write these values to the appropriate env file using the framework's naming convention.
-  - Reference these environment variables in code instead of hardcoding them.
+  - Reference these environment variables in code instead of hardcoding them (or omit the token prop when the framework SDK, such as `@posthog/next`, reads its standard env vars automatically).
   - List the key names in `.env.example`, or the env template the project already uses, with placeholder values, so the next developer knows what to set. Create `.env.example` if the project has none. Never put real values in it.
   - Read the keys as optional: a missing key must never break the build or boot. Follow the missing-configuration rule in `references/COMMANDMENTS.md`.
 

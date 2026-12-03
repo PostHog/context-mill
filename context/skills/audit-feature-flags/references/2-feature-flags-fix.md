@@ -34,13 +34,13 @@ The bundled `best-practices.md` reference holds PostHog's authoritative guidance
 ````
 You are an audit subagent. Resolve exactly one rule and return: ff-bootstrap-when-known-set.
 
-Read this skill's bundled `best-practices.md` reference once (typically `.claude/skills/audit-feature-flags/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit-feature-flags/references/best-practices.md`). Focus on the bootstrapping guidance — when an initial flag set is already known at app start (e.g. computed server-side, persisted in a cookie, or passed through SSR props), client-side `posthog.init` should set `bootstrap.featureFlags` so the first render has the right values without a `/flags` round trip.
+Read this skill's bundled `best-practices.md` reference once (typically `.claude/skills/audit-feature-flags/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit-feature-flags/references/best-practices.md`). Focus on the bootstrapping guidance — when an initial flag set is already known at app start (e.g. computed server-side, persisted in a cookie, or passed through SSR props), client-side `posthog.init` should set `bootstrap.featureFlags` — or in `@posthog/next` App Router, `<PostHogProvider bootstrapFlags>` (or `bootstrapFlags={{ flags: [...] }}`) — so the first render has the right values without a `/flags` round trip.
 
 Run **two** Greps in parallel:
-- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(` — every PostHog init site.
-- `getFeatureFlag\(|isFeatureEnabled\(|useFeatureFlag\(` — every flag-eval call site.
+- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|createPostHog\(` — every PostHog init site.
+- `getFeatureFlag\(|isFeatureEnabled\(|useFeatureFlag\(|useActiveFeatureFlags\(|<PostHogFeature|evaluateFlags\(` — every flag-eval call site.
 
-Read each file that contains an init hit, once. For each init, inspect the options object: is `bootstrap.featureFlags` (or `bootstrap: { featureFlags: ... }`) provided?
+Read each file that contains an init hit, once. For each init, inspect the options object: is `bootstrap.featureFlags` (or `bootstrap: { featureFlags: ... }`, `clientOptions.bootstrap.featureFlags`, or `<PostHogProvider bootstrapFlags ...>`) provided?
 
 Then check whether the codebase has a known initial flag set referenced **before init returns** — common signals:
 - SSR / server-rendered props that pass flag values into a `<PostHogProvider>` / init call.
@@ -80,9 +80,9 @@ You are an audit subagent. Resolve exactly one rule and return: ff-await-readine
 Read this skill's bundled `best-practices.md` reference once (typically `.claude/skills/audit-feature-flags/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit-feature-flags/references/best-practices.md`). Focus on the readiness / "have the value before you need it" section — client-side flag evaluation is async, so any flag-eval before `onFeatureFlags` fires (or before the `loaded` callback runs, or before `bootstrap.featureFlags` is set) returns `undefined`, which is **not** `false`. Misreading the loading gap is one of the most common flag bugs.
 
 Run **three** Greps in parallel:
-- `getFeatureFlag\(|isFeatureEnabled\(|useFeatureFlag\(|getFeatureFlagPayload\(` — every flag-eval call site.
+- `getFeatureFlag\(|isFeatureEnabled\(|useFeatureFlag\(|useActiveFeatureFlags\(|<PostHogFeature|getFeatureFlagPayload\(` — every client-side flag-eval call site (awaited server-side `await posthog.evaluateFlags(...)` calls are already resolved before use and are not subject to the client-side loading race).
 - `onFeatureFlags\(|posthog\.onFeatureFlags\(` — readiness subscribers.
-- `bootstrap\s*:|loaded\s*:|loaded\s*\(` — bootstrap config and `loaded` callbacks on init.
+- `bootstrap\s*:|bootstrapFlags|loaded\s*:|loaded\s*\(` — bootstrap config (`bootstrap` or `<PostHogProvider bootstrapFlags>`) and `loaded` callbacks on init.
 
 Read each file that contains a flag-eval hit, once. For each flag-eval call, determine whether it is gated against the loading window — i.e. it happens after `onFeatureFlags` fires, inside / after a `loaded` callback, after a bootstrap was provided, or behind a readiness guard the project defines itself.
 
@@ -118,7 +118,7 @@ You are an audit subagent. Resolve exactly one rule and return: ff-default-value
 
 Read this skill's bundled `best-practices.md` reference once (typically `.claude/skills/audit-feature-flags/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit-feature-flags/references/best-practices.md`). Focus on the "undefined is not false" and per-flag default guidance — `getFeatureFlag('key')` returns `undefined` during the loading window and may also return `undefined` when PostHog is unreachable or quota-limited. A per-flag default (via `?? 'control'`, a wrapper helper, or the SDK's `default_value`/`defaultValue` option when supported) controls what users see during these windows.
 
-Run **one** Grep: `getFeatureFlag\(|isFeatureEnabled\(|useFeatureFlag\(` — every flag-eval call site.
+Run **one** Grep: `getFeatureFlag\(|isFeatureEnabled\(|useFeatureFlag\(|useActiveFeatureFlags\(|<PostHogFeature|evaluateFlags\(` — every flag-eval call site.
 
 Read each file that contains a hit, once. For each flag-eval call, classify whether the result is consumed with a default-value fallback:
 - **explicit `??` / `||` fallback** on the call expression — fine.
@@ -162,7 +162,7 @@ Background: `bootstrap.distinctID` (or `bootstrap: { distinctID: ... }`) lets th
 
 Run **two** Greps in parallel:
 - `bootstrap[\s\S]{0,40}distinctID|bootstrap[\s\S]{0,40}distinct_id|distinctID\s*:` — bootstrap-with-distinctID sites.
-- `posthog\.identify\(` — every identify call (so the subagent can cross-reference).
+- `posthog\.identify(Immediate)?\(` — every identify call (so the subagent can cross-reference).
 
 Read each file that contains a bootstrap.distinctID hit, once. For each site, determine:
 - What value is being passed (literal, variable, request-scoped, randomly generated)?
@@ -202,8 +202,8 @@ Background: when `person_profiles: 'identified_only'` is set (the recommended de
 
 Run **three** Greps in parallel:
 - `person_profiles\s*:|personProfiles\s*:` — locate the person_profiles setting.
-- `getFeatureFlag\(|isFeatureEnabled\(|useFeatureFlag\(|getFeatureFlagPayload\(` — every flag-eval call site.
-- `posthog\.identify\(` — every identify call (used to classify a surface as pre-auth or post-auth).
+- `getFeatureFlag\(|isFeatureEnabled\(|useFeatureFlag\(|useActiveFeatureFlags\(|<PostHogFeature|getFeatureFlagPayload\(|evaluateFlags\(` — every flag-eval call site.
+- `posthog\.identify(Immediate)?\(` — every identify call (used to classify a surface as pre-auth or post-auth).
 
 Step 1 — read the file(s) containing `person_profiles` hits to determine the configured value. If unset, the posthog-js default is `'identified_only'`. Record `mode` as `identified_only`, `always`, `never`, or `unset (defaults to identified_only)`.
 
