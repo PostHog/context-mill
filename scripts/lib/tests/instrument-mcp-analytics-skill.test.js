@@ -168,8 +168,8 @@ describe('mcp-analytics GA wording', () => {
     const anySdkStatus = [/\bbeta\b/i, /\bexperimental\b/i, /not officially supported/i];
     // The report skill is shared with other products, so it bans only the MCP SDK wording.
     const files = {
-        'skills/mcp-analytics/description.md': anySdkStatus,
-        'skills/mcp-analytics/config.yaml': anySdkStatus,
+        'skills/instrument-mcp-analytics/description.md': anySdkStatus,
+        'skills/instrument-mcp-analytics/config.yaml': anySdkStatus,
         'skills/integration/report/description.md': [/SDK is\s+experimental/i, /not\s+officially\s+supported/i],
     };
 
