@@ -15,7 +15,7 @@ STEP 1: Analyze the codebase and detect the platform.
   - Look for dependency files and project files (package.json, requirements.txt, pyproject.toml, go.mod, pom.xml, build.gradle, *.csproj, Gemfile, composer.json, etc.).
   - Look for lockfiles (pnpm-lock.yaml, package-lock.json, yarn.lock, bun.lockb, poetry.lock, uv.lock, go.sum, Gemfile.lock, composer.lock, etc.) to determine the package manager.
   - Look for existing tracing: an OpenTelemetry tracer provider, an `instrumentation.ts` file, an `opentelemetry-instrument` launch command, an OpenTelemetry Collector config, a Java agent flag, or another vendor's tracing agent.
-  - Check whether a PostHog SDK (posthog-js, posthog-node, posthog-python) is already installed. You need this only for STEP 6.
+  - Check whether a PostHog SDK (`@posthog/next`, `posthog-js`, `posthog-node`, `posthog-python`) is already installed. You need this only for STEP 6.
 
 STEP 2: Choose the capture path.
   - If the codebase already exports OpenTelemetry traces, point the existing OTLP trace exporter (or Collector) at PostHog. Reuse the existing tracer provider. If it exports to another tracing backend, ask the user before you add PostHog as a second destination.
@@ -55,6 +55,7 @@ STEP 6: Link spans to people and sessions. (Optional.)
   - If the app uses posthog-js, enable `tracing_headers` for your API hosts. The browser then sends `X-POSTHOG-DISTINCT-ID` and `X-POSTHOG-SESSION-ID` headers on each request.
   - With OpenTelemetry only, copy these values onto spans yourself. In the request handler or a middleware, read the two headers and set them as the `posthogDistinctId` and `sessionId` attributes on the active request span. Skip a header that is missing or empty.
   - If the app already uses the PostHog SDK, it can add these attributes for you. Do not install the PostHog SDK only for this step.
+    - Next.js (`@posthog/next/otel`): call `createPostHogSpanContext()` (reusing your `createPostHog` configuration), add `await spanContext.createContextSpanProcessor()` to your Node.js tracer provider, and wrap App Router work in `spanContext.withPostHogContext(async (posthog) => ...)` to attach `posthogDistinctId` and `sessionId` to OpenTelemetry spans (Node.js runtime only; not supported on the Edge runtime).
     - Python: add `PostHogContextSpanProcessor` from `posthog.integrations.otel` to the tracer provider. It copies the distinct ID and session ID from the active PostHog context onto each new span. Django's contexts middleware reads the headers and sets that context.
     - Node.js and Python: spans created with the PostHog SDK span API (`posthog.withSpan`, `posthog.start_span`) inside a PostHog request context get these attributes automatically. This needs `posthog-node` 5.52.0 or later, or `posthog` 7.58.0 or later, with the `traces` option set. These spans go through the PostHog SDK, not the OpenTelemetry provider. Use this only for apps that do not run OpenTelemetry.
 

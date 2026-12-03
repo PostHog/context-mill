@@ -41,7 +41,7 @@ Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/
 This check needs PostHog MCP access to query the operator's tenant. If the MCP server is unavailable, auth fails, or any call errors after one retry: resolve with `suggestion` and `details: "PostHog MCP unavailable — could not measure event usage in tenant"`. Do not block the audit.
 
 Procedure:
-1. Run **one** Grep: `posthog\.capture\(`. Collect every distinct static event name passed to `capture()` from the project source.
+1. Run **one** Grep: `posthog\.capture(Immediate)?\(`. Collect every distinct static event name passed to `capture()` from the project source.
 2. Call **`execute-sql`** with a query that joins event names captured in code against PostHog metadata. Specifically check whether each event is referenced by:
    - `system.insights` (saved insights) — search `query::TEXT ILIKE '%<event>%'`
    - `system.dashboards` (via insight membership)
@@ -86,12 +86,12 @@ Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/
 
 Step 1 — codebase pass:
 Run **two** Greps in parallel:
-- `capture_pageview|capture_pageleave` — explicit overrides in init config.
-- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(` — init call sites, so you can read the surrounding config object even when these keys are absent.
+- `capture_pageview|capture_pageleave|PostHogPageView` — explicit overrides in init config or `@posthog/next`'s `<PostHogPageView />`.
+- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|<PostHogProvider|createPostHog\(` — init call sites, so you can read the surrounding config object even when these keys are absent.
 
 Read each file that contains a hit, once. Record:
-- Whether `capture_pageview` is set, and to what value. If unset, the default is `true` for posthog-js (browser captures `$pageview` automatically).
-- Whether `capture_pageleave` is set, and to what value. Default is `true` for posthog-js.
+- Whether `capture_pageview` is set, and to what value. If unset, the default is `true` for standalone `posthog-js` (browser captures `$pageview` automatically). In `@posthog/next`, `<PostHogProvider>` sets `capture_pageview: false` internally and relies on `<PostHogPageView />` to capture `$pageview` on route changes (and to enable `$pageleave` while mounted unless `clientOptions={{ capture_pageleave: false }}` is set) — treat `<PostHogPageView />` as automatic pageview capture being ON.
+- Whether `capture_pageleave` is set, and to what value. Default is `true` for standalone `posthog-js`, and enabled while `<PostHogPageView />` is mounted in `@posthog/next` unless explicitly disabled.
 - Whether the project looks like a high-traffic SPA (React Router / Next.js client routes / Vue Router / SvelteKit / TanStack Router are good signals).
 - The init file:line where these defaults are (or could be) set.
 
@@ -155,7 +155,7 @@ Procedure:
 1. Pick a **high-signal event** to break down. Prefer a frequent event with high coverage across runtimes. Good candidates in order:
    - `$pageview` (web-only)
    - `$autocapture` (web-only)
-   - any custom event captured everywhere (run a quick `posthog\.capture\(` Grep + an MCP count to pick the highest-volume custom event)
+   - any custom event captured everywhere (run a quick `posthog\.capture(Immediate)?\(` Grep + an MCP count to pick the highest-volume custom event)
 2. Call `execute-sql` to break down that event by environment-signal properties over the last 7 days:
 
 ```sql

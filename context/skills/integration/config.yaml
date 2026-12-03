@@ -19,30 +19,30 @@ variants:
     default: true
     example_paths: example-apps/next-app-router
     display_name: Next.js App Router
-    tags: [nextjs, react, ssr, app-router, javascript, javascript_web, javascript_node]
+    tags: [nextjs, nextjs-feature-flags, react, ssr, app-router, javascript, javascript_web, javascript_node]
     docs_urls:
       - https://posthog.com/docs/libraries/next-js.md
     docs:
       error-tracking:
         - https://posthog.com/docs/error-tracking/installation/nextjs.md
       feature-flags:
-        - https://posthog.com/docs/feature-flags/installation/react.md
         - https://posthog.com/docs/libraries/next-js.md
+        - https://posthog.com/docs/feature-flags/installation/react.md
         - https://posthog.com/docs/feature-flags/installation/nodejs.md
 
   - id: nextjs-pages-router
     match: { framework: nextjs, frameworkVariant: pages-router }
     example_paths: example-apps/next-pages-router
     display_name: Next.js Pages Router
-    tags: [nextjs, react, ssr, pages-router, javascript, javascript_web, javascript_node]
+    tags: [nextjs, nextjs-feature-flags, react, ssr, pages-router, javascript, javascript_web, javascript_node]
     docs_urls:
       - https://posthog.com/docs/libraries/next-js.md
     docs:
       error-tracking:
         - https://posthog.com/docs/error-tracking/installation/nextjs.md
       feature-flags:
-        - https://posthog.com/docs/feature-flags/installation/react.md
         - https://posthog.com/docs/libraries/next-js.md
+        - https://posthog.com/docs/feature-flags/installation/react.md
         - https://posthog.com/docs/feature-flags/installation/nodejs.md
 
   - id: react-react-router-6

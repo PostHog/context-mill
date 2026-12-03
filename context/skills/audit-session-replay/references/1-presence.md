@@ -20,7 +20,7 @@ Emit:
 Run **two `Grep` calls in parallel**, both with `output_mode: "files_with_matches"`:
 
 1. `sessionRecording|session_recording|disable_session_recording|startSessionRecording|enableSessionReplay` — any session replay API or config across runtimes (web, mobile, wrapper utils).
-2. `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(` — any PostHog initialization across runtimes.
+2. `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|createPostHog\(` — any PostHog initialization across runtimes.
 
 ## Decision
 

@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { getPostHogClient } from '@/lib/posthog-server';
+import { getPostHog } from '@/lib/posthog-server';
 
 const users = new Map<string, { id: string; username: string; burritoConsiderations: number }>();
 
@@ -28,27 +28,31 @@ export default async function handler(
   }
 
   // Attribute server events to the authenticated user's stable UUID, never a username or literal fallback id.
-  const posthog = getPostHogClient();
-  posthog?.capture({
-    distinctId: user.id,
-    event: 'server_login',
-    properties: {
-      isNewUser: isNewUser,
-      source: 'api',
-    },
+  // API handlers are short-lived, so send immediately and swallow transport errors so PostHog outages never fail login.
+  const posthog = await getPostHog({
+    req,
+    res,
+    query: req.query,
+    resolvedUrl: req.url ?? '',
   });
-
-  // Store person attributes like username via identify rather than event properties.
-  posthog?.identify({
-    distinctId: user.id,
-    properties: {
-      username: username,
-      createdAt: isNewUser ? new Date().toISOString() : undefined,
-    },
-  });
-
-  // API handlers are short-lived, so flush queued events and swallow transport errors so PostHog outages never fail login.
-  await posthog?.flush().catch(() => {});
+  await Promise.all([
+    posthog.captureImmediate({
+      distinctId: user.id,
+      event: 'server_login',
+      properties: {
+        isNewUser: isNewUser,
+        source: 'api',
+      },
+    }),
+    // Store person attributes like username via identify rather than event properties.
+    posthog.identifyImmediate({
+      distinctId: user.id,
+      properties: {
+        username: username,
+        createdAt: isNewUser ? new Date().toISOString() : undefined,
+      },
+    }),
+  ]).catch(() => {});
 
   return res.status(200).json({ success: true, user });
 }

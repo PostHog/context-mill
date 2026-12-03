@@ -7,7 +7,7 @@
 commandments:
   # Applies to EVERY skill regardless of tags — see collectCommandments in scripts/lib/skill-generator.js
   all:
-    - A missing PostHog configuration must never break the app — read keys optionally (never a required setting, and never with a format check such as a URL rule in an env schema, which a blank value fails at boot), guard init and capture behind their presence, and keep build and boot working with no PostHog environment set — but never silently: in development or debug builds fail loudly, using the language's idiomatic error, with the message "<VAR> variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once <VAR> is configured" (substituting the actual variable name); production stays a no-op. Only client code, in a browser or on a device, raises it as an error. Server-side code (a server, a worker, a module they load) logs that message as a warning outside production and keeps running, because an error there stops the process from booting for anyone without PostHog keys. A process another program launches, such as an MCP server on STDIO, has nobody watching it boot and no development build — it always writes the warning to stderr (never stdout, which can carry the protocol)
+    - "A missing PostHog configuration must never break the app — read keys optionally (never a required setting, and never with a format check such as a URL rule in an env schema, which a blank value fails at boot), guard init and capture behind their presence, and keep build and boot working with no PostHog environment set — but never silently: in development or debug builds fail loudly, using the language's idiomatic error, with the message \"<VAR> variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once <VAR> is configured\" (substituting the actual variable name); production stays a no-op. Only client code, in a browser or on a device, raises it as an error. Server-side code (a server, a worker, a module they load) logs that message as a warning outside production and keeps running, because an error there stops the process from booting for anyone without PostHog keys. A process another program launches, such as an MCP server on STDIO, has nobody watching it boot and no development build — it always writes the warning to stderr (never stdout, which can carry the protocol). When a framework SDK reads its standard environment variables and guards missing tokens internally (such as `@posthog/next` reading `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN`), rely on the SDK's built-in handling rather than wrapping initialization in duplicate manual env checks"
     - Sending analytics must never fail or stall the app's own work. Where the app waits on a flush, handle any error it raises and keep the wait short. A long-running server or worker whose SDK sends in the background needs no flush after each capture
   # Installing and initializing a PostHog SDK. Skills that install an SDK carry the `sdk-install` tag.
   sdk-install:
@@ -35,7 +35,7 @@ commandments:
 
   react:
     # PostHog-specific
-    - For feature flags, use useFeatureFlagEnabled() or useFeatureFlagPayload() hooks - they handle loading states and external sync automatically
+    - "For feature flags with standalone `@posthog/react` / `posthog-js/react`, use `useFeatureFlagEnabled()` or `useFeatureFlagPayload()` hooks — they handle loading states and external sync automatically (in Next.js with `@posthog/next`, use `useFeatureFlag()` instead)"
     - Add analytics capture in event handlers where user actions occur, NOT in useEffect reacting to state changes
     # General React patterns (react.dev/learn/you-might-not-need-an-effect)
     - Do NOT use useEffect for data transformation - calculate derived values during render instead
@@ -46,29 +46,33 @@ commandments:
     - useEffect is ONLY for synchronizing with external systems (non-React widgets, browser APIs, network subscriptions)
 
   nextjs:
-    # Initialization
-    - For Next.js 15.3+, initialize PostHog in instrumentation-client.ts for the simplest setup
-    - Call posthog.init at the top level of instrumentation-client.ts. Next.js runs that file once for its side effects and reads only its onRouterTransitionStart export, so an init inside an exported register() or any other function never runs. Write the missing-configuration guard as a top-level if/else around the init
+    # Initialization & package
+    - "Use the single `@posthog/next` package (`^1.0.0`) for Next.js (`next >= 13`, `react >= 18`) instead of installing `posthog-js`, `@posthog/react`, and `posthog-node` separately"
+    - "In App Router (`app/layout.tsx`), wrap the app in `<PostHogProvider>` with `<PostHogPageView />` imported from `@posthog/next`. `<PostHogProvider>` is static-safe by default (`capture_pageview: false` handled by `<PostHogPageView />`, `capture_exceptions: true`, `disable_capture_url_hashes: true`, and `$pageleave` auto-enabled while `<PostHogPageView />` is mounted)"
+    - "In Pages Router (`pages/_app.tsx`), wrap `<Component {...pageProps} />` in `<PostHogProvider>` with `<PostHogPageView />` imported from `@posthog/next/pages`, and import client hooks (`usePostHog`, `useFeatureFlag`, `useActiveFeatureFlags`, `PostHogFeature`) from `@posthog/next`"
+    - "Use `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` and `NEXT_PUBLIC_POSTHOG_HOST` — `@posthog/next` reads them automatically and handles missing configuration without breaking build or boot, so do not add manual `process.env` prop passing or custom dev `console.error` wrappers"
+    - "Configure reverse proxying and anonymous cookie seeding with `postHogMiddleware({ proxy: true })` in `proxy.ts` (Next.js 16+) or `middleware.ts` (Next.js 15 and earlier, placed under `src/` when the app uses a `src/` directory), set `skipTrailingSlashRedirect: true` in `next.config.*`, and pass `clientOptions={{ api_host: '/ingest' }}` to `<PostHogProvider>` (`ui_host`, `/static/*`, and `/array/*` are routed automatically)"
+    - "For server-side events, feature flags, and identity, create one shared server module with `createPostHog()` (`@posthog/next` for App Router, `@posthog/next/pages` for Pages Router) and call `await getPostHog()` per request (passing `ctx` in Pages Router). For server-side request error capture in `instrumentation.ts`, export `onRequestError` (or `createOnRequestError(...)`) from `@posthog/next`, and wrap `proxy` / `middleware` with `withPostHogProxy` if needed"
+    - "If a project already initializes standalone `posthog-js` in `instrumentation-client.ts` (Next.js 15.3+), keep `posthog.init` at the top level (never inside an exported `register()` function) and do not duplicate initialization with `<PostHogProvider>`"
 
   nextjs-feature-flags:
     # Client-side feature flags
-    - The PostHog React hooks (useFeatureFlagEnabled, useFeatureFlagPayload) work WITHOUT PostHogProvider if posthog-js is already initialized (e.g., via instrumentation-client.ts)
-    - In client components, import and use hooks directly - the React context defaults to the posthog-js singleton
-    - Do NOT wrap components in PostHogProvider just for feature flags - it's unnecessary if posthog-js is initialized globally
+    - "With `@posthog/next`, read flags in Client Components using `useFeatureFlag('flag-key')` (returns `{ enabled, variant, payload }` or `undefined` while loading), `useActiveFeatureFlags()`, or `<PostHogFeature>` from `@posthog/next` inside `<PostHogProvider>`"
+    - "Client-side hooks may return `undefined` initially while flags load — handle the loading state safely"
+    - "If a project already uses standalone `posthog-js` via `instrumentation-client.ts` without `@posthog/next`, keep using `@posthog/react` hooks against the initialized singleton rather than adding a duplicate `<PostHogProvider>`"
+    # Avoiding flicker & bootstrapping
+    - "In App Router, pass `bootstrapFlags` (or `bootstrapFlags={{ flags: ['flag-key'] }}`) to `<PostHogProvider>` to evaluate flags on the server and bootstrap the client with zero flicker — note that `bootstrapFlags` calls `cookies()` and opts the route into dynamic rendering, so omit it on static, ISR, or PPR routes"
+    - "Alternatively, evaluate flags in a Server Component and pass the resolved values to Client Components as props to avoid hydration mismatches and UI flicker"
     # Server-side feature flags
-    - Server Components and Route Handlers cannot use React hooks - use posthog-node SDK instead
-    - Create a server-side PostHog client with posthog-node, call getAllFlags() or getFeatureFlag(), then await posthog.shutdown()
-    - 'Route Handlers and Server Actions are short-lived per request. Create the posthog-node client with flushAt 1, flushInterval 0, requestTimeout 2000 and fetchRetryCount 0, and `await posthog.flush().catch(() => {})` after capturing and before returning, or the function freezes before the event is sent and it is silently dropped. Without the catch and those options, a PostHog outage fails or stalls the request'
-    - Pass flag values from server to client components as props to avoid hydration mismatches
-    # Avoiding flicker
-    - For flags that affect initial render, evaluate server-side and pass as props to prevent UI flicker
-    - Client-side hooks may return undefined initially while flags load - handle this loading state
+    - "Server Components, Route Handlers, Server Actions, and `getServerSideProps` cannot use React hooks — call `const posthog = await getPostHog()` from `createPostHog()` (`@posthog/next` for App Router, `@posthog/next/pages` for Pages Router) and evaluate flags with `await posthog.evaluateFlags({ flagKeys })`"
+    - "Do not call `posthog.shutdown()` on the request-scoped client returned by `getPostHog()` — `@posthog/next` manages the shared client cache, guards singleton mutators, and auto-detects `@vercel/functions` `waitUntil`. In short-lived handlers where `waitUntil` is unavailable, use `await posthog.captureImmediate(...)` / `await posthog.identifyImmediate(...)` with `.catch(() => {})` (and bounded `requestTimeout: 2000`, `fetchRetryCount: 0` in `createPostHog({ options })`) before returning"
+    - "If a project uses standalone `posthog-node` without `@posthog/next` in short-lived Route Handlers or Server Actions, configure `flushAt: 1`, `flushInterval: 0`, `requestTimeout: 2000`, and `fetchRetryCount: 0`, and call `await posthog.flush().catch(() => {})` (shared client) or `await posthog.shutdown()` (per-request client) before returning"
 
   javascript_web:
     - When a reverse proxy is configured, both /static/* AND /array/* must route to the assets origin (us-assets.i.posthog.com or eu-assets.i.posthog.com).
-    - posthog-js is the JavaScript SDK package name
-    - posthog.init() MUST be called before any other PostHog methods (capture, identify, etc.)
-    - posthog-js is browser-only — do NOT import it in Node.js or server-side contexts (use posthog-node instead)
+    - "For standalone browser setups (when not using a unified framework package such as `@posthog/next`), `posthog-js` is the JavaScript SDK package name"
+    - "With standalone `posthog-js`, `posthog.init()` MUST be called before any other PostHog methods (`capture`, `identify`, etc.) — unified framework packages such as `@posthog/next` initialize the browser SDK via `<PostHogProvider>` instead"
+    - "`posthog-js` is browser-only — do NOT import it in Node.js or server-side contexts (use `posthog-node`, or a unified framework package's server entry such as `@posthog/next`'s `createPostHog()`, instead)"
     - Autocapture is ON by default with posthog-js (tracks clicks, form submissions, pageviews). Keep autocapture enabled unless the user explicitly asks to turn it off.
     - NEVER send PII in posthog.capture() event properties — no emails, full names, phone numbers, physical addresses, IP addresses, or user-generated content
     - PII belongs in posthog.identify() person properties (email, name, role), NOT in capture() event properties
@@ -78,12 +82,12 @@ commandments:
     - When verifying with an automated browser (Playwright, Puppeteer, Selenium), posthog-js's bot filter silently drops every capture while flags and asset loads still succeed. Override navigator.webdriver, the user agent, AND navigator.userAgentData before concluding events do not send. Diagnose with ?__posthog_debug=true ("likely bot" in the console).
 
   javascript_node:
-    - posthog-node is the Node.js server-side SDK package name; posthog-js is browser-only, so use posthog-node on the server instead
-    - 'Include enableExceptionAutocapture: true in the PostHog constructor options'
+    - "For standalone Node.js server setups (when not using a unified framework package such as `@posthog/next` with `createPostHog()` / `getPostHog()`), `posthog-node` is the server-side SDK package name; `posthog-js` is browser-only"
+    - "With standalone `posthog-node`, include `enableExceptionAutocapture: true` in the `PostHog` constructor options (in Next.js with `@posthog/next`, export `onRequestError` / `createOnRequestError(...)` in `instrumentation.ts` for server request errors)"
     - Always pass a single options object to `posthog.capture({ distinctId, event, properties })` (or `posthog.capture({ event, properties })` inside `withContext`) — NEVER a bare string event name like browser `posthog-js` — in route handlers for meaningful user actions that create, update, or delete data
     - Add posthog.captureException(err, { distinctId }) on posthog-node 6+ or posthog.captureException(err, distinctId) on 5.x (or posthog.captureException(err) inside withContext on both) in the application's error handler (e.g., Express error middleware, Fastify setErrorHandler, Koa app.on('error'))
-    - The SDK batches events and flushes asynchronously. await flush() or await shutdown() before letting that process exit. If unsure, set flushAt 1 and flushInterval 0.
-    - '`posthog.capture()` enqueues synchronously and returns; the batched HTTP send happens afterwards. Treat every per-request handler as short-lived even when the framework feels like a server: Next.js / Nuxt / SvelteKit / Remix route handlers, serverless and edge functions, and Lambda are torn down per invocation before the send runs. Create the client with flushAt 1, flushInterval 0, requestTimeout 2000 and fetchRetryCount 0, then await the send before returning. Always use `await posthog.flush().catch(() => {})` for a shared/singleton client, `await posthog.shutdown()` for a per-request client. Never skip the awaited flush or risk the enqueued event being silently dropped.'
+    - "With standalone `posthog-node`, the SDK batches events and flushes asynchronously — `await flush()` or `await shutdown()` before letting that process exit (if unsure, set `flushAt: 1` and `flushInterval: 0`). In Next.js with `@posthog/next`'s `createPostHog()` / `getPostHog()`, `shutdown()` is guarded on the shared client and `captureImmediate` / `identifyImmediate` or `waitUntil` handles short-lived delivery"
+    - '`posthog.capture()` enqueues synchronously and returns; the batched HTTP send happens afterwards. Treat every per-request handler as short-lived even when the framework feels like a server: Next.js / Nuxt / SvelteKit / Remix route handlers, serverless and edge functions, and Lambda are torn down per invocation before the send runs. For standalone `posthog-node`, create the client with flushAt 1, flushInterval 0, requestTimeout 2000 and fetchRetryCount 0, then await `posthog.flush().catch(() => {})` for a shared/singleton client or `posthog.shutdown()` for a per-request client. In Next.js apps using `@posthog/next`, `createPostHog()` / `getPostHog()` manages the shared client cache (auto-detecting `@vercel/functions` `waitUntil` and guarding `shutdown()`), so in short-lived handlers without `waitUntil` use `await posthog.captureImmediate(...)` / `await posthog.identifyImmediate(...)` with `.catch(() => {})` (or configure `options: { waitUntil }`). Never skip awaiting delivery or risk the enqueued event being silently dropped.'
     - 'Never leave a flush uncaught or on default timeouts where the app waits on it. With defaults, `await posthog.flush()` rejects when PostHog is down, which fails a handler whose own work succeeded, and holds it for about 50 seconds when PostHog hangs. A long-running server or queue worker needs no flush per capture at all. Let it batch on the SDK default timeout and retries, and flush only at shutdown with a bounded wait such as `posthog.shutdown(3000)`. A module both of them load follows the handler rule'
     - Reverse proxy is NOT needed for server-side Node.js – only client-side JavaScript needs a proxy to avoid ad blockers
 

@@ -13,7 +13,7 @@ This step resolves four cost-optimization checks **in parallel**, one subagent p
 
 All four are grounded in PostHog's [feature flag cutting-costs guide](https://posthog.com/docs/feature-flags/cutting-costs) and [local-evaluation guide](https://posthog.com/docs/feature-flags/local-evaluation). The billed endpoint is `/flags` — references to the "decide endpoint" in older docs map to it.
 
-**Two of these checks (`ff-local-eval-polling-interval` and `ff-local-eval-in-edge-handlers`) only apply when server-side local evaluation is in use.** Step 1 recorded whether local eval was detected (server SDK initialized with `personal_api_key` / feature-flags secure API key, or a call to `getAllFlagsAndPayloads` / `getAllFlags`). If local eval was **not** detected, the two checks resolve with `status: "pass"` and `details: "skip: local evaluation not detected"` — do not dispatch their subagents at all.
+**Two of these checks (`ff-local-eval-polling-interval` and `ff-local-eval-in-edge-handlers`) only apply when server-side local evaluation is in use.** Step 1 recorded whether local eval was detected (server SDK initialized with `personalApiKey` / `personal_api_key` / feature-flags secure API key, or a call to `getAllFlagsAndPayloads` / `getAllFlags`). If local eval was **not** detected, the two checks resolve with `status: "pass"` and `details: "skip: local evaluation not detected"` — do not dispatch their subagents at all.
 
 One check (`ff-active-but-unreferenced`) requires PostHog MCP access. If the MCP server is unavailable, auth fails, or any call errors after one retry: resolve with `suggestion`, `mcp_skipped: true`, and `details: "PostHog MCP unavailable — could not list active flags"`. Do not block the audit.
 
@@ -87,7 +87,7 @@ Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/
 
 Run **one** Grep: `featureFlagsPollingInterval|feature_flags_polling_interval|featureFlagsRequestTimeoutMs|feature_flag_request_timeout_ms`.
 
-Read each file that contains a server SDK init, once (locate via the Step 1 local-eval signals if needed: `personal_api_key` / `PostHog(`). For each init that uses local evaluation, determine whether `featureFlagsPollingInterval` (or the language-equivalent: `feature_flags_polling_interval`, `personal_api_key_request_timeout_seconds`, etc.) is set.
+Read each file that contains a server SDK init, once (locate via the Step 1 local-eval signals if needed: `personalApiKey` / `personal_api_key` / `secretKey` / `PostHog(` / `createPostHog(` / `<PostHogProvider`). For each init that uses local evaluation, determine whether `featureFlagsPollingInterval` (or the language-equivalent: `feature_flags_polling_interval`, `personal_api_key_request_timeout_seconds`, etc.) is set.
 
 Rule:
 - pass: every local-eval init sets `featureFlagsPollingInterval` (or equivalent) to a non-default value, OR sets it explicitly to the default with an intentional comment.
@@ -123,10 +123,10 @@ You are an audit subagent. Resolve exactly one rule and return: ff-local-eval-in
 Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/skills/audit-feature-flags/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-feature-flags/references/cutting-costs.md`). Focus on the edge/Lambda callout — local evaluation in an edge or Lambda environment initializes a PostHog instance on every invocation, which defeats the polling cache and inflates cost drastically. For these environments, use regular flag evaluation, or share flag definitions via an external cache (see local-evaluation/distributed-environments).
 
 Run **two** Greps in parallel:
-- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(` — every PostHog init site.
+- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|createPostHog\(` — every PostHog init site.
 - `runtime\s*=\s*['"]edge['"]|export\s+const\s+runtime|export\s+const\s+config\s*=\s*\{[^}]*runtime|lambda|exports\.handler|handler\s*:\s*async\s*\(|app/api/.*/route\.(ts|js)` — edge / Lambda handler signals.
 
-Read each file that contains a PostHog init, once. For each init, classify whether the file is an edge handler (`runtime = 'edge'`, `app/api/*/route.ts` on Next.js edge runtime, Vercel/Cloudflare edge, Lambda handler shape `exports.handler` / `handler: async (event) =>`, or paths under `lambda/` / `edge/` / `functions/`). For each edge/Lambda file, check whether the init is configured for **local evaluation** (presence of `personal_api_key` / feature-flags secure key, or calls to `getAllFlagsAndPayloads` / `getAllFlags`).
+Read each file that contains a PostHog init, once. For each init, classify whether the file is an edge handler (`runtime = 'edge'`, `app/api/*/route.ts` on Next.js edge runtime, Vercel/Cloudflare edge, Lambda handler shape `exports.handler` / `handler: async (event) =>`, or paths under `lambda/` / `edge/` / `functions/`). For each edge/Lambda file, check whether the init is configured for **local evaluation** (presence of `personalApiKey` / `personal_api_key` / feature-flags secure key, or calls to `getAllFlagsAndPayloads` / `getAllFlags`).
 
 Rule:
 - pass: no PostHog init runs in an edge / Lambda handler, OR every edge/Lambda init is configured for remote (non-local) evaluation.
@@ -159,7 +159,7 @@ You are an audit subagent. Resolve exactly one rule and return: ff-test-ci-gatin
 Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/skills/audit-feature-flags/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-feature-flags/references/cutting-costs.md`). Focus on the "configuring test and CI environments" section — test runners, CI pipelines, and staging environments often don't need real-time flag evaluation but silently rack up `/flags` requests on every init. The recommended pattern is to detect the test/CI environment (`process.env.NODE_ENV === 'test'`, `process.env.CI`, `BuildConfig.DEBUG`, etc.) and either skip init, disable flags (`advanced_disable_feature_flags: true`), or bootstrap deterministically.
 
 Run **three** Greps in parallel:
-- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(` — every PostHog init site.
+- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|createPostHog\(` — every PostHog init site.
 - `NODE_ENV.*test|process\.env\.CI|ProcessInfo\.processInfo\.environment\["CI"\]|BuildConfig\.DEBUG` — test/CI detection signals near init.
 - `jest\.config|vitest\.config|playwright\.config|cypress\.config|\.test\.|\.spec\.|__tests__|tests/` (use `output_mode: "files_with_matches"`) — does the project have a test runner at all?
 

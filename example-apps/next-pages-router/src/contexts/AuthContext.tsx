@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import posthog from 'posthog-js';
+import { usePostHog } from '@posthog/next';
 
 interface User {
   id: string;
@@ -20,6 +20,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 const users: Map<string, User> = new Map();
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const posthog = usePostHog();
   const [user, setUser] = useState<User | null>(null);
   const [isReady, setIsReady] = useState(false);
 
@@ -56,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
     setIsReady(true);
-  }, []);
+  }, [posthog]);
 
   const login = async (username: string, password: string): Promise<boolean> => {
     const trimmedUsername = username.trim();

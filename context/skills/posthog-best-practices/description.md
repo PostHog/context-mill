@@ -64,15 +64,30 @@ If the project uses React:
 
 If the project uses Next.js:
 
-- For Next.js 15.3+, initialize PostHog in `instrumentation-client.ts`. Below
-  15.3 that file is never executed — it compiles, the build passes, and no event
-  ever fires. Check the installed version before choosing: on older versions
-  initialize in a `'use client'` provider component mounted in the root layout
-  (app router) or in `_app` (pages router) instead.
-- Keep browser and server SDK usage separate, but stitch them to one person with
-  `tracing_headers`.
-- The docs' server examples pass `session.user.email` as the distinct id. Do not
-  copy that: use the stable user id and keep the email a person property.
+- Prefer the single `@posthog/next` package (`next >= 13`, `react >= 18`) instead
+  of installing `posthog-js`, `@posthog/react`, and `posthog-node` separately.
+- Wrap the app in `<PostHogProvider>` with `<PostHogPageView />` in
+  `app/layout.tsx` (from `@posthog/next` for App Router) or `pages/_app.tsx`
+  (from `@posthog/next/pages` for Pages Router). `<PostHogProvider>` is
+  static-safe by default; pass `bootstrapFlags` in App Router only on dynamic
+  routes where zero-flicker server-evaluated flags are needed.
+- Use `postHogMiddleware({ proxy: true })` in `proxy.ts` (Next.js 16+) or
+  `middleware.ts` (Next.js 15 and earlier) with `skipTrailingSlashRedirect: true`
+  in `next.config.*` and `clientOptions={{ api_host: '/ingest' }}` (`ui_host` is
+  auto-derived) to seed identity cookies on first visit and proxy browser traffic
+  through the app's own domain.
+- For server-side events, feature flags, and identity, create a shared server
+  module with `createPostHog()` (`@posthog/next` for App Router,
+  `@posthog/next/pages` for Pages Router) and call `await getPostHog()` per
+  request. For server request errors in `instrumentation.ts`, export
+  `onRequestError` (or `createOnRequestError(...)`) from `@posthog/next`.
+- Use the stable user id as the distinct id (for example via
+  `createPostHog({ getDistinctId })` and `posthog.identify(user.id, ...)`), never
+  an email address — keep the email as a person property.
+- If the project already initializes standalone `posthog-js` in
+  `instrumentation-client.ts` (Next.js 15.3+), keep `posthog.init` at the top
+  level and stitch server calls with `tracing_headers` rather than mixing
+  duplicate initializers.
 - If this applies, consult [the Next.js docs](https://posthog.com/docs/libraries/next-js).
 
 ### TanStack Router / Start

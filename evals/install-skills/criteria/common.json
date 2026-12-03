@@ -5,7 +5,7 @@
   },
   {
     "name": "fa_correct_files",
-    "rubric": "Correct files modified for this framework (e.g., `apps.py` for Django, `instrumentation-client.ts` for Next.js, provider for React) Judge only the changes this session made. Answer pass for YES or N/A, fail for NO."
+    "rubric": "Correct files modified for this framework (e.g., `apps.py` for Django, `app/layout.tsx` or `pages/_app.tsx` / `middleware.ts` or `proxy.ts` for Next.js with `@posthog/next`, provider for React) Judge only the changes this session made. Answer pass for YES or N/A, fail for NO."
   },
   {
     "name": "fa_no_unnecessary_changes",

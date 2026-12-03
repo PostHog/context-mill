@@ -4,7 +4,7 @@ Use this skill to route the PostHog browser SDK's traffic through a domain the a
 
 A proxy is optional, and setting one up can take several steps the user has to do themselves, such as a DNS record. Set one up only when the user asked for it or agreed to your suggestion.
 
-This skill covers the browser SDK: posthog-js and the snippet. Server-side SDKs don't need a proxy, so don't add one for them.
+This skill covers browser SDKs (`posthog-js`, `@posthog/next`, and the snippet). Server-side SDKs don't need a proxy, so don't add one for them.
 
 There are two ways to do it:
 
@@ -45,7 +45,7 @@ Proxies belong to the organization, not the project, and only organization admin
 Follow these steps IN ORDER:
 
 STEP 1: Check what the app already has.
-  - Find where the app initializes posthog-js and read its `api_host` and `ui_host`. Check the env files and the hosting configuration that set them too.
+  - Find where the app initializes its browser SDK (`posthog.init(...)`, or `<PostHogProvider clientOptions={...}>` in `@posthog/next`) and read its `api_host` and `ui_host`. Check the env files and the hosting configuration that set them too.
   - If `api_host` already points at a domain or a path of the app, a proxy exists. Check that it routes as the guidelines below require, fix it if it doesn't, and stop there.
   - Find the PostHog Cloud region. Use the host that the tool or CLI which started this work gave you, then the `host` in `posthog.json`, then the current `api_host` (`us.i.posthog.com` is US, `eu.i.posthog.com` is EU). If none of them names it, ask the user: "Are you on PostHog US Cloud or EU Cloud?" Do not assume US Cloud. A proxy that forwards to the wrong region loses every event it receives.
   - Self-hosted PostHog has no managed proxy. Go to STEP 3B.
@@ -53,7 +53,7 @@ STEP 1: Check what the app already has.
 
 STEP 2: Choose the self-hosted or the managed proxy.
   - Prefer a self-hosted proxy when the app's hosting makes it a small change:
-    - Next.js (rewrites in `next.config.*`, or middleware), Nuxt, SvelteKit, or Remix, which have proxy references above.
+    - Next.js (`postHogMiddleware({ proxy: true })` with `@posthog/next`, or rewrites in `next.config.*` / custom middleware), Nuxt, SvelteKit, or Remix, which have proxy references above.
     - An app deployed on Cloudflare (Workers or Pages), Vercel, or Netlify, whose configuration is in the repo.
     - A reverse proxy configuration the repo already contains: nginx, Caddy, or a Kubernetes ingress.
   - Also use a self-hosted proxy, whatever the platform, when the managed proxy can't serve the app:
@@ -75,7 +75,7 @@ STEP 3A: Set up the managed proxy.
   - Set `api_host` to `https://<subdomain>` and `ui_host` to the PostHog app host: `https://us.posthog.com` or `https://eu.posthog.com`.
 
 STEP 3B: Set up a self-hosted proxy.
-  - Find the reference for the platform that serves the app, not the framework it is built with. A Vite app deployed on Cloudflare Workers uses the Cloudflare reference, and a Next.js app on Vercel uses the Next.js rewrites reference. If no reference matches, follow the proxy reference's routing rules on whatever the app runs.
+  - Find the reference for the platform that serves the app, not the framework it is built with. A Vite app deployed on Cloudflare Workers uses the Cloudflare reference. For Next.js apps using `@posthog/next`, prefer `postHogMiddleware({ proxy: true })` in `proxy.ts` (Next.js 16+) or `middleware.ts` (Next.js 15 and earlier) with `skipTrailingSlashRedirect: true` in `next.config.*` and `clientOptions={{ api_host: '/ingest' }}` — it routes `/static/*` and `/array/*` to the assets host and derives `ui_host` automatically from `NEXT_PUBLIC_POSTHOG_HOST`. For standalone `posthog-js` on Next.js, use the Next.js rewrites or middleware reference. If no reference matches, follow the proxy reference's routing rules on whatever the app runs.
   - Use the path the reference gives, or a neutral one such as `/e` or `/ingest`. Avoid the words ad blockers match: `analytics`, `tracking`, `telemetry`, `posthog`, `ph`.
   - Forward to the region's hosts: `/static/*` and `/array/*` to the assets host, everything else to the ingestion host. The proxy reference lists the headers, methods, and body size a self-hosted proxy must handle. Check the platform's code against it.
   - Do not alter the fundamental architecture of existing files. Add the proxy route next to the app's other routes, rewrites, or worker code.

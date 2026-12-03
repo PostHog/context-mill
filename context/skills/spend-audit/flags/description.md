@@ -3,10 +3,10 @@
 Find flag evaluations the project pays for without needing them. Read
 `flag_calls_by_flag` and `events_by_lib` from the `measure-volumes` handoff.
 List active flags with the flags tool. Grep the code for
-`isFeatureEnabled\(|getFeatureFlag\(|get_feature_flag\(|is_feature_enabled\(|useFeatureFlag|getAllFlags\(|get_all_flags\(`,
+`isFeatureEnabled\(|getFeatureFlag\(|get_feature_flag\(|is_feature_enabled\(|useFeatureFlag|evaluateFlags\(|getAllFlags\(|get_all_flags\(`,
 `sendFeatureFlags|send_feature_flags`, `personalApiKey|personal_api_key`,
 `featureFlagsPollingInterval|poll_interval`, `onFeatureFlags\(`,
-`bootstrap` when it is connected.
+`bootstrap|bootstrapFlags` when it is connected.
 
 `$feature_flag_called` approximates flag requests: the browser SDK sends one per
 flag per page load, server SDKs one per evaluation. Say so in `evidence` when
