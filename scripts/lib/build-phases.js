@@ -267,8 +267,10 @@ function writeManifestAndMenu({ allSkills, docContents, distDir, configDir, vers
     fs.writeFileSync(path.join(skillsDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
 
     const baseDownloadUrl = resolveBaseDownloadUrl(version);
-    const menuEntry = (skill, id, group) => ({
+    const menuEntry = (skill, id, group, aliasOf) => ({
         id,
+        // Tells a menu consumer that this entry is a former name of `aliasOf`, so it can hide it and count installs once.
+        ...(aliasOf ? { aliasOf } : {}),
         name: skill.name,
         downloadUrl: `${baseDownloadUrl}/${id}.zip`,
         // A skill written once for every framework says which pack pages complete it.
@@ -285,7 +287,7 @@ function writeManifestAndMenu({ allSkills, docContents, distDir, configDir, vers
     // its own under the category the skill had before its rename. It installs the alias's own zip.
     for (const skill of allSkills) {
         for (const alias of skill.aliases ?? []) {
-            (skillsByCategory[alias.group] ??= []).push(menuEntry(skill, alias.id, alias.group.replace(/\//g, '-')));
+            (skillsByCategory[alias.group] ??= []).push(menuEntry(skill, alias.id, alias.group.replace(/\//g, '-'), skill.id));
         }
     }
 

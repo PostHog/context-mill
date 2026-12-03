@@ -154,15 +154,17 @@ describe('aliases in the manifest and on the menu', () => {
     });
 
     // A released wizard installs a skill by its menu id and loads a category by name.
-    it('lists the alias on the menu under its former category, pointing at its own zip', () => {
+    it('lists the alias on the menu under its former category, marked with its skill and pointing at its own zip', () => {
         const { categories, cliEntries } = read('skill-menu.json');
 
         expect(Object.fromEntries(Object.entries(categories).map(([key, entries]) => [key, entries.map(e => e.id)]))).toEqual({
             'instrument-example': ['instrument-example'],
             'steps/example': ['steps-example'],
         });
+        expect(categories['instrument-example'][0].aliasOf).toBeUndefined();
         expect(categories['steps/example'][0]).toEqual({
             id: 'steps-example',
+            aliasOf: 'instrument-example',
             name: 'Instrument an example.',
             downloadUrl: 'https://github.com/PostHog/context-mill/releases/download/v1.2.3/steps-example.zip',
             title: 'any project',
