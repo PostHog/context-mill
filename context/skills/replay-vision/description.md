@@ -34,7 +34,7 @@ Follow these steps IN ORDER.
 
 Emit `[STATUS] Reading project state`.
 
-- From the project state / MCP tools, note: is session replay recording on, does the project have recordings, and what scanners already exist (`vision-scanners-list` via the PostHog `exec` tool).
+- From the project state / PostHog tools, note: is session replay recording on, does the project have recordings, and what scanners already exist (`vision-scanners-list`, via `exec` or `hog api`).
 - From the repo: is PostHog integrated (`posthog-js` / a server SDK in the dependency manifests, a snippet, or events in the project state)? **If it is not, do not stop** - install and initialize the SDK first, following the `integration-install` and `integration-init` skills (install each with `install_skill`). The minimal SDK footprint they leave behind is enough for recordings to flow; skip identify, capture, and dashboards - this run sets up Replay vision, not the full integration.
 - Find the `posthog.init(...)` call if this is a web app, and identify **this product's key completion flow** - checkout, signup, booking, publish, whatever this product's "done" is - by reading router files and page/route directories. Never guess at `/checkout` if this app calls it `/booking`.
 

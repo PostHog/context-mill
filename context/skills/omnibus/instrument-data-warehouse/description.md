@@ -16,8 +16,6 @@ Supported sources: Postgres, MySQL, Supabase, Neon, Snowflake, BigQuery, Redshif
 
 {{> mcp-tool-calling}}
 
-The hog CLI takes the same tool names: `hog api info <tool>`, then `hog api call <tool> '<json input>'`, or `-` to read the input from stdin.
-
 - `external-data-sources-wizard`: the fields each source type needs. Always pass `source_type`, such as `"Postgres,Stripe"`. The unfiltered response is hundreds of KB.
 - `external-data-sources-list`: the sources the project already has.
 - `data-warehouse-source-connect-link`: a `connect_url` for one `source_type`. On that page the user signs in with OAuth or enters credentials, and PostHog stores them encrypted. The page doesn't create the source.
