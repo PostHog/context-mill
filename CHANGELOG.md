@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.71.0](https://github.com/PostHog/context-mill/compare/v1.70.0...v1.71.0) (2026-12-03)
+
+
+### Features
+
+* **marketplace:** publish web analytics, data warehouse, experiments and surveys plugins ([#592](https://github.com/PostHog/context-mill/issues/592)) ([a65d666](https://github.com/PostHog/context-mill/commit/a65d666ef7664e8e9540d0c9f2912edba551cd62))
+* **marketplace:** rename posthog-llm-analytics to posthog-ai-observability ([#593](https://github.com/PostHog/context-mill/issues/593)) ([2b0c2ed](https://github.com/PostHog/context-mill/commit/2b0c2ed670ad9065f0597cc1948e93a4f04ba0ff))
+* **skills:** add experiments and surveys setup skills ([#591](https://github.com/PostHog/context-mill/issues/591)) ([36d4a0b](https://github.com/PostHog/context-mill/commit/36d4a0b8357b52396dc2970a4264175301f1227e))
+* **skills:** add web analytics and data warehouse setup skills ([#588](https://github.com/PostHog/context-mill/issues/588)) ([92afc7c](https://github.com/PostHog/context-mill/commit/92afc7c1129ae64fa7ef5c317e2c615d105db901))
+* **skills:** give the hog cli form wherever skills name posthog mcp tools ([#594](https://github.com/PostHog/context-mill/issues/594)) ([5cdff37](https://github.com/PostHog/context-mill/commit/5cdff375145d64a47332bc18b47dd1bf7f784ee3))
+* **skills:** let a skill keep its former names as aliases ([#589](https://github.com/PostHog/context-mill/issues/589)) ([786f8a1](https://github.com/PostHog/context-mill/commit/786f8a125452973d7590291b7eb90cf59a0a057b))
+
+
+### Bug Fixes
+
+* **skills:** retry the SDK add without lifecycle scripts when project scripts fail ([#587](https://github.com/PostHog/context-mill/issues/587)) ([4f2c317](https://github.com/PostHog/context-mill/commit/4f2c317d340869ea302ffd9ecd04ee47e748034f))
+* **skills:** state the real capture_pageleave default ([#590](https://github.com/PostHog/context-mill/issues/590)) ([3752dc9](https://github.com/PostHog/context-mill/commit/3752dc9ec91d21eb8704bf87c41eedbd48ec3775))
+
 ## [1.70.0](https://github.com/PostHog/context-mill/compare/v1.69.0...v1.70.0) (2026-12-01)
 
 
