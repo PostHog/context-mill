@@ -14,13 +14,15 @@ const urlOf = (entry) => (typeof entry === 'string' ? entry : entry.url);
 
 describe('mcp-analytics skill family', () => {
     const config = loadSkillsConfig(CONFIG_DIR);
-    const variants = expandSkillGroups(config, CONFIG_DIR).filter((s) => s._group === 'mcp-analytics');
+    const variants = expandSkillGroups(config, CONFIG_DIR).filter((s) => s._group === 'instrument-mcp-analytics');
     const urlsOf = (id) => variants.find((s) => s.id === id).docs_urls.map(urlOf);
 
-    it('keeps the command skill (the variant the wizard installs by id) and the per-language variants', () => {
-        expect(variants.map((s) => s.id).sort()).toEqual([
-            'mcp-analytics',
-            'mcp-analytics-python',
+    // Released wizards install `mcp-analytics` by id, and the integration run loads the `mcp-analytics`
+    // menu category to pick a variant, so each variant keeps its former id as an alias in that category.
+    it('keeps the command skill and the per-language variants, each under its former name too', () => {
+        expect(variants.map((s) => [s.id, s._aliases]).sort()).toEqual([
+            ['instrument-mcp-analytics', [{ id: 'mcp-analytics', group: 'mcp-analytics' }]],
+            ['instrument-mcp-analytics-python', [{ id: 'mcp-analytics-python', group: 'mcp-analytics' }]],
         ]);
     });
 
@@ -43,7 +45,7 @@ describe('mcp-analytics skill family', () => {
     });
 
     it.each(LANGUAGES)('the command skill description names %s', (language) => {
-        const command = variants.find((s) => s.id === 'mcp-analytics');
+        const command = variants.find((s) => s.id === 'instrument-mcp-analytics');
         expect(command.description).toContain(language);
         expect(command.display_name).toContain(language);
     });
@@ -51,7 +53,7 @@ describe('mcp-analytics skill family', () => {
 
 describe('mcp-analytics instructions', () => {
     const [skill] = expandSkillGroups(loadSkillsConfig(CONFIG_DIR), CONFIG_DIR).filter(
-        (s) => s.id === 'mcp-analytics',
+        (s) => s.id === 'instrument-mcp-analytics',
     );
     const text = skill._template;
     const steps = text.split(/^### (?=STEP \d)/m).slice(1);
