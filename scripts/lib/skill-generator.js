@@ -1316,7 +1316,6 @@ function serializeSkill(s) {
     const result = {
         id: s.id,
         shortId: s._shortId,
-        category: s._category,
         displayName: s.display_name,
         type: s.type || 'skill',
         group: s._group,
