@@ -33,11 +33,14 @@ plugins:
     destination: skills/posthog/product-tours
     keywords: [posthog, product-tours, onboarding, feature-flags]
 
-  llm-analytics:
-    name: posthog-llm-analytics
-    description: Skills for monitoring LLM usage with PostHog
-    destination: skills/posthog/llm-analytics
+  ai-observability: &ai-observability
+    name: posthog-ai-observability
+    description: Skills for adding PostHog AI observability to LLM calls and AI agents
+    destination: skills/posthog/ai-observability
     keywords: [posthog, llm, ai, observability]
+
+  # instrument-llm-analytics keeps the product's former category, which the skill menu uses.
+  llm-analytics: *ai-observability
 
   logs:
     name: posthog-logs
