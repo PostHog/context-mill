@@ -23,6 +23,7 @@ Use this recipe with `catalog-hints.md`. It tells you where a Prisma schema stat
 - `@map("created_at")` on a field sets the column name.
 - Without `@map`, the column name is the field name exactly. The field `createdAt` maps to the column `createdAt`.
 - A relation field, such as `customer Customer @relation(fields: [customerId], references: [id])`, has no column. The scalar field in `fields`, here `customerId`, has the column.
+- That relation has a foreign key in the database, unless the `datasource` block sets `relationMode = "prisma"`. An ID field that no `@relation` names has no foreign key, such as `userId Int?` on an audit log.
 
 ## Enums
 
@@ -32,6 +33,7 @@ Use this recipe with `catalog-hints.md`. It tells you where a Prisma schema stat
 ## Comments and other facts
 
 - A `///` comment above a model or a field. Prisma keeps these comments in the schema.
+- A `///` comment that only names a code type, such as `/// [RateLimits] @zod.custom.use(ZRateLimits)`, states no meaning. Read that type and describe what the column holds, or send no description.
 - A `//` comment on or above a field.
 
 ## Soft delete

@@ -27,7 +27,7 @@ Use this recipe with `catalog-hints.md`. It tells you where SQLAlchemy code stat
 - A string as the first argument sets the column name: `mapped_column("status_code", Integer)` and `Column("status_code", Integer)` store the column `status_code`. The `name=` argument does the same.
 - Without a name argument, the column name is the attribute name.
 - In SQLModel, `Field(sa_column=Column("status_code", ...))` sets the column name.
-- A `relationship()` attribute has no column. The attribute with `ForeignKey("customers.id")` has the column.
+- A `relationship()` attribute has no column. The attribute with `ForeignKey("customers.id")` has the column. That column has a foreign key in the database. A `relationship()` with a `primaryjoin` and no `ForeignKey` has none.
 
 ## Enums
 

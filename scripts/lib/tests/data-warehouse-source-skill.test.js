@@ -218,6 +218,13 @@ describe('data-warehouse-source catalog hints step', () => {
         expect(CATALOG_HINTS).toMatch(/Skip a `direct` source, because it never syncs/);
     });
 
+    it('looks for the relations that the database does not enforce', () => {
+        // Without these steps, an agent that found the Stripe ids stopped before the ids inside the app's own database.
+        expect(CATALOG_HINTS).toMatch(/Look for all three, also when the project has one schema file/);
+        expect(CATALOG_HINTS).toMatch(/Remove each column that has a foreign key in the database/);
+        expect(CATALOG_HINTS).toMatch(/A column name alone is not sufficient/);
+    });
+
     it('resends a refused batch once at most and reports only what the tool saved', () => {
         expect(CATALOG_HINTS).toMatch(/Send the corrected call one more time\. Never send it a third time\./);
         expect(CATALOG_HINTS).toMatch(/Report only what the tool saved/);

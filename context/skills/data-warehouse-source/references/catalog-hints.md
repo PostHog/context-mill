@@ -136,11 +136,16 @@ Send the descriptions and the joins yourself, then answer with one line for each
 
 ### Joins in each batch
 
-After the descriptions, look for joins in the models that you kept. Send a join only when the code states it. Each join has one of three origins:
+After the descriptions, look for joins in the models that you kept. Send a join only when the code states it. Each join has one of three origins. Look for all three, also when the project has one schema file and you did not use subagents:
 
 - **`identify`**: the column whose value the code passes to the PostHog `identify` call, such as `posthog.identify(user.distinct_id)`. The target is persons. Search the whole project once for `identify(` to find the call.
 - **`vendor_id`**: a column that stores the ID of a record in another source of this project, and the code writes that ID into the column, such as `user.stripe_customer_id = customer.id`. The target is that source's table and its ID column, from the "Other sources" list in your prompt. A column name such as `stripe_customer_id` alone is not sufficient. Find the line that writes it.
-- **`orm`**: a relation that the model declares but the database does not enforce, such as `ForeignKey(..., db_constraint=False)` in Django, or an ID column that the code uses to read a row of another table of the same source. Skip a foreign key that the database enforces, because PostHog reads those from the database.
+- **`orm`**: a column that holds the ID of a row in another table of the same source, when the database does not enforce the relation. Models often do not declare these, so look for them in this order:
+  1. List the batch's columns that hold one ID, such as a name that ends in `_id` or `Id`.
+  2. Remove each column that has a foreign key in the database, because PostHog reads those from the database. The recipe tells you how the code shows a foreign key.
+  3. Remove each column that has a type column beside it, such as `owner_id` with `owner_type`. It points to more than one table.
+  4. Search the code once for all the names that are left, in one pattern. Send a join when a relation in the model or a line of code names the other table, such as `User.find(log.user_id)` or `prisma.user.findFirst({ where: { id: log.userId } })`. A column name alone is not sufficient.
+  5. Skip an ID that another company's service made, such as an AI response ID. It matches no table of the app.
 
 Send the joins with `call_posthog_tool`, the tool `data-catalog-join-candidates-create`, and an input of this shape:
 

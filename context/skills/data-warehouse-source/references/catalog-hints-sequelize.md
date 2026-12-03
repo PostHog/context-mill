@@ -25,7 +25,7 @@ Use this recipe with `catalog-hints.md`. It tells you where Sequelize code state
 - The `field` option on an attribute sets the column name: `totalCents: { type: DataTypes.INTEGER, field: "total_cents" }`.
 - Without `field`, the column name is the attribute name. `underscored: true` makes it snake_case: `createdAt` maps to `created_at`.
 - With `timestamps` on, which is the default, Sequelize adds `createdAt` and `updatedAt`. With `underscored: true`, they are `created_at` and `updated_at`.
-- `belongsTo(Customer, { foreignKey: "customer_id" })` stores the column `customer_id`. Without a `foreignKey` option, find the column in `available_columns`. Do not guess the default name.
+- `belongsTo(Customer, { foreignKey: "customer_id" })` stores the column `customer_id`. Without a `foreignKey` option, find the column in `available_columns`. Do not guess the default name. The association has a foreign key in the database, unless it sets `constraints: false`.
 - `hasMany` and `belongsToMany` add no column to this table.
 
 ## Enums

@@ -22,7 +22,7 @@ Use this recipe with `catalog-hints.md`. It tells you where Drizzle code states 
 
 - The first string argument of a column builder is the column name. `createdAt: timestamp("created_at")` maps to the column `created_at`.
 - A builder without a name, such as `createdAt: timestamp()`, uses the object key, `createdAt`. When the code sets `casing: "snake_case"` in the `drizzle(...)` call or in `drizzle.config.*`, the column is `created_at`.
-- `.references(() => customers.id)` marks a foreign key column. A `relations(...)` call adds no column.
+- `.references(() => customers.id)` marks a foreign key column. A `relations(...)` call adds no column. A column that only a `relations(...)` call names has no foreign key in the database.
 
 ## Enums
 

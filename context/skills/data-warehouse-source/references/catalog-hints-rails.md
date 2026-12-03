@@ -27,6 +27,7 @@ Use this recipe with `catalog-hints.md`. It tells you where Rails code states ea
 - The attribute name is the column name. `t.integer "total_cents"` in `db/schema.rb` is the column `total_cents`.
 - `alias_attribute :total, :total_cents` gives a second name to the column `total_cents`. Use the column name.
 - `belongs_to :customer` stores the column `customer_id`, or the column that its `foreign_key:` option names. `belongs_to :owner, polymorphic: true` stores `owner_id` and `owner_type`.
+- The `add_foreign_key` lines in `db/schema.rb` list the foreign keys in the database. A `belongs_to` without such a line has none.
 - `has_many` and `has_one` add no column to this table.
 
 ## Enums

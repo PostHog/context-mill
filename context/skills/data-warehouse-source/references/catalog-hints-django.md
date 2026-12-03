@@ -27,7 +27,7 @@ Use this recipe with `catalog-hints.md`. It tells you where Django code states e
 
 - `db_column=` sets the column name.
 - Without `db_column`, the column name is the field name.
-- A `ForeignKey` or `OneToOneField` named `customer` stores the column `customer_id`.
+- A `ForeignKey` or `OneToOneField` named `customer` stores the column `customer_id`. It has a foreign key in the database, unless it sets `db_constraint=False`. A plain `IntegerField` or `UUIDField` that holds an ID, such as `customer_id = models.IntegerField()`, has none.
 - A `ManyToManyField` has no column in this table. Skip it.
 
 ## Enums and choices

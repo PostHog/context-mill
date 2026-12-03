@@ -24,7 +24,7 @@ Use this recipe with `catalog-hints.md`. It tells you where TypeORM code states 
 - `@Column({ name: "created_at" })` sets the column name. The same `name` option works on `@PrimaryGeneratedColumn`, `@CreateDateColumn`, `@UpdateDateColumn`, and `@DeleteDateColumn`.
 - Without a name, the default naming strategy keeps the property name. The property `createdAt` maps to the column `createdAt`.
 - A snake_case naming strategy, such as `SnakeNamingStrategy` from `typeorm-naming-strategies`, maps `createdAt` to `created_at`.
-- `@ManyToOne` with `@JoinColumn({ name: "customer_id" })` stores the column `customer_id`. Without a `name`, the default naming strategy stores the relation name and the referenced column in camelCase: `customer` maps to `customerId`.
+- `@ManyToOne` with `@JoinColumn({ name: "customer_id" })` stores the column `customer_id`. Without a `name`, the default naming strategy stores the relation name and the referenced column in camelCase: `customer` maps to `customerId`. The relation has a foreign key in the database, unless it sets `createForeignKeyConstraints: false`. A plain `@Column` that holds an ID has none.
 - `@OneToMany` and `@ManyToMany` add no column to this table.
 
 ## Enums
