@@ -73,7 +73,7 @@ When a later `call` of the tool answers in one of these ways, stop the step for 
 
 A project can use more than one ORM. Read only the recipes for the ORMs that you find.
 
-A current SQL schema file, such as `schema.sql` or `db/structure.sql`, is also a source of facts. Its `COMMENT ON TABLE`, `COMMENT ON COLUMN`, and `CHECK (status IN (...))` statements state facts. Its table and column names are the real names. A migration file is history, not the current schema. Do not use it.
+A current SQL schema file, such as `schema.sql` or `db/structure.sql`, is also a source of facts. Its `COMMENT ON TABLE`, `COMMENT ON COLUMN`, and `CHECK (status IN (...))` statements state facts. Its table and column names are the real names. A migration file is history, not the current schema. Do not use it. Never open a SQL file that holds rows, such as a database dump or a seed file. Tell each subagent the same.
 
 When you find no ORM and no SQL schema file, skip the step. Write this line in the report: `Found no ORM models in the project, so no code descriptions were sent.`
 
