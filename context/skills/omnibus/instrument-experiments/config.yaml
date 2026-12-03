@@ -1,0 +1,41 @@
+# Aggregated experiments skill - all platforms in one skill
+type: skill
+template: description.md
+category: experiments
+description: Add a PostHog experiment (A/B test) to new or changed functionality. Use when the user wants to test a change against the current version and measure which one wins. Checks that flags load for the right user and the metric events are captured, creates the experiment in PostHog, then branches the code on each variant where the person sees the change. Also handles initial PostHog SDK setup if not yet installed.
+tags: [experiments, sdk-install]
+audience: customer
+shared_docs:
+  - https://posthog.com/docs/experiments/adding-experiment-code.md
+  - https://posthog.com/docs/experiments/exposures.md
+  - https://posthog.com/docs/feature-flags/best-practices.md
+variants:
+  - id: all
+    display_name: all supported platforms
+    tags: []
+    docs_urls:
+      - https://posthog.com/docs/experiments/installation/react.md
+      - https://posthog.com/docs/experiments/installation/nextjs.md
+      - https://posthog.com/docs/experiments/installation/react-router.md
+      - https://posthog.com/docs/experiments/installation/remix.md
+      - https://posthog.com/docs/experiments/installation/vue.md
+      - https://posthog.com/docs/experiments/installation/nuxt.md
+      - https://posthog.com/docs/experiments/installation/svelte.md
+      - https://posthog.com/docs/experiments/installation/angular.md
+      - https://posthog.com/docs/experiments/installation/astro.md
+      - https://posthog.com/docs/experiments/installation/web.md
+      - https://posthog.com/docs/experiments/installation/react-native.md
+      - https://posthog.com/docs/experiments/installation/node.md
+      - https://posthog.com/docs/experiments/installation/python.md
+      - https://posthog.com/docs/experiments/installation/django.md
+      - https://posthog.com/docs/experiments/installation/php.md
+      - https://posthog.com/docs/experiments/installation/laravel.md
+      - https://posthog.com/docs/experiments/installation/ruby.md
+      - https://posthog.com/docs/experiments/installation/ruby-on-rails.md
+      - https://posthog.com/docs/experiments/installation/go.md
+      - https://posthog.com/docs/experiments/installation/rust.md
+      - https://posthog.com/docs/experiments/installation/dotnet.md
+      - https://posthog.com/docs/experiments/installation/android.md
+      - https://posthog.com/docs/experiments/installation/ios.md
+      - https://posthog.com/docs/experiments/installation/flutter.md
+      - https://posthog.com/docs/experiments/installation/kmp.md
