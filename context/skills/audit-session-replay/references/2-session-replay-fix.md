@@ -36,7 +36,7 @@ You are an audit subagent. Resolve exactly one rule and return: replay-minimum-d
 Read this skill's bundled `how-to-control-which-sessions-you-record.md` reference once (typically `.claude/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`). Focus on the "Minimum duration" section — without a minimum, every bounce session is recorded, inflating ingestion and storage costs while producing recordings that are too short to be useful.
 
 Run **two** Greps in parallel:
-- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider` — locate every PostHog initialization.
+- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|<ClientPostHogProvider` — locate every PostHog initialization.
 - `minimumDurationMilliseconds|minimum_duration_milliseconds|minDurationMs` — any minimum duration config in the codebase.
 
 Read each file that contains an init hit, once. For each init, inspect the `session_recording` / `sessionRecording` options object (web) or the mobile equivalent. Determine whether a minimum duration is set.
@@ -84,7 +84,7 @@ You are an audit subagent. Resolve exactly one rule and return: replay-disabled-
 Read this skill's bundled `how-to-control-which-sessions-you-record.md` reference once (typically `.claude/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`). Test and CI runs that leave session replay enabled flood the recording pipeline with synthetic, useless sessions that consume your replay quota.
 
 Run **three** Greps in parallel:
-- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider` — every PostHog initialization.
+- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|<ClientPostHogProvider` — every PostHog initialization.
 - `disable_session_recording|disableSessionRecording|sessionReplay\s*[:=]\s*false|enableSessionReplay\s*[:=]\s*false` — any explicit replay-disable site.
 - `NODE_ENV\s*===\s*['\"]test['\"]|process\.env\.CI|process\.env\.NODE_ENV|import\.meta\.env\.MODE\s*===\s*['\"]test['\"]` — any test / CI environment gate.
 
@@ -108,7 +108,7 @@ You are an audit subagent. Resolve exactly one rule and return: replay-strict-mi
 
 Read this skill's bundled `how-to-control-which-sessions-you-record.md` reference once (typically `.claude/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`). Focus on the "Strict mode" section: in `strictMinimumDuration: true` mode, minimum duration is checked against actual buffered continuous data, not session age. This better filters short bouncing sessions across page refreshes. It's currently opt-in and likely to become the default in a future SDK release.
 
-Run **one** Grep: `strictMinimumDuration|strict_minimum_duration`. Also re-grep `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider` to locate init files.
+Run **one** Grep: `strictMinimumDuration|strict_minimum_duration`. Also re-grep `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|<ClientPostHogProvider` to locate init files.
 
 Read each file that contains an init hit, once. Determine whether `strictMinimumDuration: true` is set inside the `session_recording` config.
 

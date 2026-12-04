@@ -26,7 +26,7 @@ Emit, in order:
 Run **two `Grep` calls in parallel**, both with `output_mode: "files_with_matches"`:
 
 1. PostHog init surface — any of:
-   `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|createPostHog\(|postHogMiddleware\(`
+   `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|<ClientPostHogProvider|createPostHog\(|postHogMiddleware\(`
 2. Attribution / acquisition signals — any of:
    `utm_source|utm_medium|utm_campaign|gclid|fbclid|msclkid|msfclkid|li_fat_id|ttclid|twclid|partner_id|referrer_id`
 

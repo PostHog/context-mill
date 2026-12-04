@@ -14,7 +14,7 @@ the project already uses.
 
 ## Shapes by SDK
 
-**Browser (`posthog-js`, or `@posthog/next` via `<PostHogProvider clientOptions={{ ... }}>`)**, inside the existing `posthog.init(<token>, { ... })` or `clientOptions`
+**Browser (`posthog-js`, or `@posthog/next` via `<PostHogProvider clientOptions={{ ... }}>` / `<ClientPostHogProvider clientOptions={{ ... }}>`)**, inside the existing `posthog.init(<token>, { ... })` or `clientOptions`
 options object (serializable options):
 
 ```js
@@ -26,8 +26,10 @@ capture_heatmaps: false,               // events-heatmaps
 ```
 
 Dropping noisy exceptions with `before_send` (`errors-noisy-issues`), inside
-client-side `posthog.init(<token>, { ... })` (or `@posthog/next/pages`
-`<PostHogProvider clientOptions={{ ... }}>` in `pages/_app.tsx`):
+client-side `posthog.init(<token>, { ... })`, Pages Router `@posthog/next/pages`
+`<PostHogProvider clientOptions={{ ... }}>` in `pages/_app.tsx`, or App Router
+`@posthog/next` `<ClientPostHogProvider clientOptions={{ ... }}>` in a
+`'use client'` wrapper (such as `app/providers.tsx`):
 
 ```js
 before_send: (event) => {              // errors-noisy-issues
@@ -42,10 +44,16 @@ before_send: (event) => {              // errors-noisy-issues
 
 In Next.js App Router with `@posthog/next`, `<PostHogProvider>` is a Server
 Component, so function props like `before_send` cannot cross the RSC boundary.
-Do not pass `before_send` inside App Router `<PostHogProvider clientOptions={{ ... }}>`;
-use PostHog project-level error-tracking suppression rules (`fixed_in: notebook`)
-instead, and keep `before_send` for client-side `posthog.init(...)` or Pages
-Router `pages/_app.tsx`.
+Do not pass `before_send` inside App Router `<PostHogProvider clientOptions={{ ... }}>`.
+Instead, replace server `<PostHogProvider>` in `app/layout.tsx` with a
+`'use client'` wrapper (for example `app/providers.tsx`) that renders
+`<ClientPostHogProvider clientOptions={{ ...existingClientOptions, before_send: ... }}>`
+from `@posthog/next` — never nest both `<PostHogProvider>` and
+`<ClientPostHogProvider>` in the same tree. Note that server-side
+`bootstrapFlags` evaluation is only available on server `<PostHogProvider>`:
+when the app uses `bootstrapFlags`, either pass server-evaluated flags via
+`clientOptions.bootstrap` or leave `<PostHogProvider>` in place and recommend
+PostHog project-level error-tracking suppression rules (`fixed_in: notebook`).
 
 Guarding identify (`identify-duplicate-per-session`):
 
@@ -70,7 +78,7 @@ opt_out_capturing_by_default:
 ```
 
 Never evaluate `window.location.hostname` directly inside `<PostHogProvider clientOptions={{ ... }}>`
-in `app/layout.tsx` or `pages/_app.tsx`: it throws `ReferenceError: window is not defined`
+or `<ClientPostHogProvider clientOptions={{ ... }}>` in `app/layout.tsx`, `app/providers.tsx`, or `pages/_app.tsx`: it throws `ReferenceError: window is not defined`
 during RSC/SSR, and a `typeof window !== 'undefined'` guard in App Router
 `app/layout.tsx` always evaluates `false` on the server. Also never call
 `posthog.opt_out_capturing()` for non-production host filtering in `@posthog/next`:
@@ -86,12 +94,16 @@ during render before child effects run. Instead, for `@posthog/next`:
   dev or `process.env.VERCEL_ENV === 'preview' || process.env.VERCEL_ENV === 'development'`
   on Vercel (never `!== 'production'` on an env var that can be unset on non-Vercel
   hosts) — and mirror the same boolean in `consent: { opt_out_capturing_by_default }`
-  on `postHogMiddleware` and `createPostHog`. If no server env var distinguishes a
-  staging hostname from production, recommend separate PostHog project tokens per
-  environment (`fixed_in: notebook`) rather than runtime opt-out.
-- **Pages Router (`pages/_app.tsx`, SSR + client-bundled)**: never read server-only
-  env vars like `process.env.VERCEL_ENV` (stripped to `undefined` in browser bundles);
-  use client-exposed env vars (`process.env.NODE_ENV !== 'production'`,
+  on `postHogMiddleware` and `createPostHog`. If the app uses `<ClientPostHogProvider>`
+  inside a `'use client'` wrapper (`app/providers.tsx`), do not read server-only env vars
+  like `process.env.VERCEL_ENV` directly in `app/providers.tsx` (they are stripped to
+  `undefined` in browser bundles); either compute the boolean in Server Component
+  `app/layout.tsx` and pass it as a prop, or use the client-bundled rule below. If no
+  server env var distinguishes a staging hostname from production, recommend separate
+  PostHog project tokens per environment (`fixed_in: notebook`) rather than runtime opt-out.
+- **Pages Router (`pages/_app.tsx`, SSR + client-bundled) or App Router `'use client'` wrapper (`app/providers.tsx`)**:
+  never read server-only env vars like `process.env.VERCEL_ENV` (stripped to `undefined`
+  in browser bundles); use client-exposed env vars (`process.env.NODE_ENV !== 'production'`,
   `process.env.NEXT_PUBLIC_VERCEL_ENV === 'preview'`) or a `typeof window !== 'undefined'`
   hostname check inside `clientOptions.opt_out_capturing_by_default`.
 
@@ -100,7 +112,7 @@ never wrap them in an environment check, since components that read PostHog
 break without them. Never match a substring such as `dev` or `vercel.app`, and
 never opt out the production host.
 
-**Node (`posthog-node`, or `@posthog/next` server via `createPostHog({ options: { ... } })`)**:
+**Node (`posthog-node`, or `@posthog/next` server via `createPostHog({ options: { ... } })` or `createRegister({ serverOptions: { ... } })` in `instrumentation.ts`)**:
 
 ```js
 const client = new PostHog(process.env.POSTHOG_KEY, {
@@ -109,6 +121,7 @@ const client = new PostHog(process.env.POSTHOG_KEY, {
   featureFlagsPollingInterval: 30000,                   // flags-polling-interval
 })
 // In @posthog/next: createPostHog({ options: { personalApiKey: process.env.POSTHOG_PERSONAL_API_KEY, featureFlagsPollingInterval: 30000 } })
+// When instrumentation.ts exports register / createRegister from @posthog/next, place shared posthog-node options in createRegister({ serverOptions: { ... } }) instead (and omit them from downstream Node createPostHog({ options })), since register() initializes the cached shared client first.
 client.capture({ distinctId, event, properties })      // flags-send-with-every-capture: no sendFeatureFlags: true
 ```
 

@@ -34,7 +34,7 @@ Reach `products-enable` through the PostHog `exec` tool (`info products-enable`,
 
    If the call is rejected for permissions (e.g. some of these need project admin the user lacks), don't abort: record a follow-up to enable them from a project-admin account, and continue. **A rejection here does not block the next step** — enabling a product (this step) and enabling its signal source (step 4) are independent calls, so step 4 still switches the sources on. They simply sit idle until the products are on, then pick up data with no re-setup.
 
-2. **Web app** (this repo serves a browser frontend / loads `posthog-js` or `@posthog/next`): the server flip only takes effect if the client init doesn't override it. Find the `posthog.init(...)` call or `<PostHogProvider clientOptions={...}>` and check its options:
+2. **Web app** (this repo serves a browser frontend / loads `posthog-js` or `@posthog/next`): the server flip only takes effect if the client init doesn't override it. Find the `posthog.init(...)` call or `<PostHogProvider clientOptions={...}>` / `<ClientPostHogProvider clientOptions={...}>` and check its options:
    - `disable_session_recording: true` cancels the replay enable → remove that option (or set it `false`).
    - `capture_exceptions: false` cancels the error-tracking enable → remove it (or set it `true`).
    - If neither is set, the server flip is enough — leave the init alone.

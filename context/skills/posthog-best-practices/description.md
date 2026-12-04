@@ -70,7 +70,11 @@ If the project uses Next.js:
   `app/layout.tsx` (from `@posthog/next` for App Router) or `pages/_app.tsx`
   (from `@posthog/next/pages` for Pages Router). `<PostHogProvider>` is
   static-safe by default; pass `bootstrapFlags` in App Router only on dynamic
-  routes where zero-flicker server-evaluated flags are needed.
+  routes where zero-flicker server-evaluated flags are needed. When App Router
+  needs function-valued `clientOptions` (`before_send`, `loaded`) that cannot
+  cross the RSC boundary, replace server `<PostHogProvider>` with
+  `<ClientPostHogProvider clientOptions={{ ... }}>` from `@posthog/next` inside
+  a `'use client'` wrapper (`app/providers.tsx`) — never nest both providers.
 - Use `postHogMiddleware({ proxy: true })` in `proxy.ts` (Next.js 16+) or
   `middleware.ts` (Next.js 15 and earlier) with `skipTrailingSlashRedirect: true`
   in `next.config.*` and `clientOptions={{ api_host: '/ingest' }}` (`ui_host` is
@@ -79,8 +83,17 @@ If the project uses Next.js:
 - For server-side events, feature flags, and identity, create a shared server
   module with `createPostHog()` (`@posthog/next` for App Router,
   `@posthog/next/pages` for Pages Router) and call `await getPostHog()` per
-  request. For server request errors in `instrumentation.ts`, export
-  `onRequestError` (or `createOnRequestError(...)`) from `@posthog/next`.
+  request (in Pages Router, pass `ctx` in `getServerSideProps` or `(req, res)`
+  in API routes: `await getPostHog(req, res)`).
+- For server-side exception autocapture and request errors in
+  `instrumentation.ts`, `export { register, onRequestError } from '@posthog/next'`
+  (or `createRegister({ serverOptions })` + `createOnRequestError(...)` when
+  custom shared `posthog-node` options are needed) instead of installing
+  standalone `posthog-node`. For client-side React render errors, use
+  `<PostHogErrorBoundary>` from `@posthog/next` (App Router) or
+  `@posthog/next/pages` (Pages Router); in App Router `app/global-error.tsx`,
+  call `captureGlobalError(error)` from `@posthog/next` (sharing `clientOptions`
+  when customized) instead of installing standalone `posthog-js`.
 - Use the stable user id as the distinct id (for example via
   `createPostHog({ getDistinctId })` and `posthog.identify(user.id, ...)`), never
   an email address — keep the email as a person property.

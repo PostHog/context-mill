@@ -130,12 +130,7 @@ posthog.captureException(error);
 ### Server-side tracking (api/auth/login.ts)
 
 ```typescript
-const posthog = await getPostHog({
-  req,
-  res,
-  query: req.query,
-  resolvedUrl: req.url ?? '',
-});
+const posthog = await getPostHog(req, res);
 await posthog
   .captureImmediate({
     distinctId: user.id,

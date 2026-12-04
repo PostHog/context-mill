@@ -7,7 +7,7 @@ connected.
 
 Code patterns to grep: `posthog\.identify(Immediate)?\(`, `\.identify(Immediate)?\(`,
 `_isIdentified\(|isIdentified\(`, `posthog\.reset\(`, `person_profiles`,
-`posthog\.init\(|new PostHog\(|Posthog\(|<PostHogProvider|createPostHog\(`, `\$set|setPersonProperties`.
+`posthog\.init\(|new PostHog\(|Posthog\(|<PostHogProvider|<ClientPostHogProvider|createPostHog\(`, `\$set|setPersonProperties`.
 
 | Check id                           | What                                                                         | Measure                                                                                 | Finding                                                                                                                                                                    |
 | ---------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

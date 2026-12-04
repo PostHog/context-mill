@@ -30,11 +30,11 @@ STEP 3: Install and initialize the PostHog SDK. (Skip if PostHog is already set 
 
 STEP 4: Enable exception autocapture.
   - Follow the platform reference to enable exception autocapture. This automatically captures unhandled exceptions without additional code.
-  - In Next.js with `@posthog/next`, client exception autocapture is on by default (`capture_exceptions: true`); for server-side request errors, export `onRequestError` (or `createOnRequestError(...)`) from `@posthog/next` in `instrumentation.ts` (and wrap `proxy` / `middleware` with `withPostHogProxy` where needed).
+  - In Next.js with `@posthog/next`, client exception autocapture is on by default (`capture_exceptions: true`); for server-side process exception autocapture and request errors, `export { register, onRequestError } from '@posthog/next'` (or `createRegister(...)` + `createOnRequestError(...)`) in `instrumentation.ts` (and wrap `proxy` / `middleware` with `withPostHogProxy` where needed).
 
 STEP 5: Add manual error captures.
   - Identify error boundaries, catch blocks, and critical user flows where errors should be explicitly captured.
-  - Add `posthog.captureException()` or the platform-equivalent at these locations.
+  - Add `posthog.captureException()` or the platform-equivalent at these locations (in Next.js with `@posthog/next`, use `<PostHogErrorBoundary>` from `@posthog/next` / `@posthog/next/pages` for React error boundaries and `captureGlobalError(error)` from `@posthog/next` in App Router `app/global-error.tsx`).
   - Do not alter the fundamental architecture of existing error handling. Make additions minimal and targeted.
   - You must read a file immediately before attempting to write it.
 

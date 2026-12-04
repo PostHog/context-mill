@@ -43,7 +43,7 @@ Background: PostHog auto-captures the standard `utm_source`, `utm_medium`, `utm_
 - PostHog init that runs after a route change — by then the `?utm_*` is gone from `window.location.search`.
 
 Run **three** Greps in parallel:
-- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|createPostHog\(|postHogMiddleware\(` — init sites.
+- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|<ClientPostHogProvider|createPostHog\(|postHogMiddleware\(` — init sites.
 - `searchParams|URLSearchParams|window\.location\.search|router\.replace|router\.push|history\.replaceState|history\.pushState|setQuery|\.replace\(\{[^}]*query` — URL/query-string manipulation sites.
 - `middleware\.(ts|js)|proxy\.(ts|js)|next\.config\.(js|ts|mjs)|redirects\s*:|rewrites\s*:|locale.*redirect|i18n` — server-side routing config that might strip query params (note: `@posthog/next`'s `postHogMiddleware` preserves query strings and only rewrites its configured proxy path prefix).
 
@@ -52,7 +52,7 @@ Read each file that contains a query-manipulation hit, once. For each manipulati
 Rule:
 - pass: no obvious UTM-stripping patterns detected, OR PostHog init clearly runs before any detected query manipulation.
 - suggestion: the project has middleware / redirects that COULD strip query params but no direct evidence they touch `utm_*`. Recommend the operator add UTM passthrough to the redirect chain.
-- warning: a code path explicitly strips query params before PostHog init runs (e.g. a top-level `useEffect` calling `router.replace(pathname)` in the same provider tree as `<PostHogProvider>`).
+- warning: a code path explicitly strips query params before PostHog init runs (e.g. a top-level `useEffect` calling `router.replace(pathname)` in the same provider tree as `<PostHogProvider>` or `<ClientPostHogProvider>`).
 
 Emit one `mcp__wizard-tools__audit_resolve_checks` call with a single update for id `attribution-utm-survives-landing`, including `file` (path:line of the most relevant manipulation site) and `details` as compact JSON:
 

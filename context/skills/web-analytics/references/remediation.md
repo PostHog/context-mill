@@ -22,7 +22,7 @@ Each finding has a **fix type**:
 
 ### `pageleave_coverage` — code
 
-Find the PostHog initialization (Grep for `posthog.init`, `new PostHog`, `PostHogProvider`, `PostHogPageView`, or `@posthog/next`/`@posthog/react`/`posthog-js/react` wrappers) and ensure pageleave capture is on:
+Find the PostHog initialization (Grep for `posthog.init`, `new PostHog`, `PostHogProvider`, `ClientPostHogProvider`, `PostHogPageView`, or `@posthog/next`/`@posthog/react`/`posthog-js/react` wrappers) and ensure pageleave capture is on:
 
 ```js
 posthog.init('<token>', {
@@ -33,13 +33,13 @@ posthog.init('<token>', {
 
 Notes:
 - In recent `posthog-js`, `capture_pageleave` defaults to `true`, so a low ratio usually means it was explicitly set to `false` or a single-page app isn't firing it on route changes — set it to `true` (or `'history_change'` for SPA route-based pageleaves).
-- In `@posthog/next`, `<PostHogPageView />` automatically enables `$pageleave` capture while mounted unless `clientOptions={{ capture_pageleave: false }}` is set — check that `<PostHogPageView />` is rendered inside `<PostHogProvider>` and that `capture_pageleave: false` is not set in `clientOptions`.
-- If the SDK is wrapped (Next.js `<PostHogProvider clientOptions={...}>`, a custom provider, etc.), edit the options object passed there.
+- In `@posthog/next`, `<PostHogPageView />` automatically enables `$pageleave` capture while mounted unless `clientOptions={{ capture_pageleave: false }}` is set — check that `<PostHogPageView />` is rendered inside `<PostHogProvider>` or `<ClientPostHogProvider>` and that `capture_pageleave: false` is not set in `clientOptions`.
+- If the SDK is wrapped (Next.js `<PostHogProvider clientOptions={...}>` / `<ClientPostHogProvider clientOptions={...}>`, a custom provider, etc.), edit the options object passed there.
 - Change only this one option. Do not touch unrelated init config.
 
 ### `web_vitals_coverage` — code (+ settings)
 
-Code: enable web vitals performance capture in the init (or in `<PostHogProvider clientOptions={{ capture_performance: { web_vitals: true } }}>` for `@posthog/next`):
+Code: enable web vitals performance capture in the init (or in `<PostHogProvider clientOptions={{ capture_performance: { web_vitals: true } }}>` / `<ClientPostHogProvider clientOptions={{ ... }}>` for `@posthog/next`):
 
 ```js
 posthog.init('<token>', {

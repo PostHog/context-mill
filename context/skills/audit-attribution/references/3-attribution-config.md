@@ -37,7 +37,7 @@ Read this skill's bundled `config.md` reference once (typically `.claude/skills/
 Background: when a project spans subdomains (e.g. `example.com` marketing site, `app.example.com` product, `dashboard.example.com` admin), PostHog's anonymous distinct_id by default lives in a cookie scoped to the exact subdomain. A user visiting `example.com?utm_source=google`, then clicking through to `app.example.com/signup`, gets two separate anonymous person profiles — the UTM-tagged one on the marketing host, and a fresh one on the app host. The cross-subdomain conversion isn't visible until they identify, and the initial UTMs never propagate to the app-side anonymous profile. The fix is `cross_subdomain_cookie: true` in the init config, which scopes the cookie to the registrable parent domain.
 
 Run **two** Greps in parallel:
-- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|createPostHog\(|postHogMiddleware\(` — every init site.
+- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|<ClientPostHogProvider|createPostHog\(|postHogMiddleware\(` — every init site.
 - `cross_subdomain_cookie|crossSubdomainCookie` — explicit setting.
 
 Read each init file once. Determine whether `cross_subdomain_cookie` is set. Also scan the project for subdomain signals to decide whether the project actually spans subdomains:

@@ -29,12 +29,7 @@ export default async function handler(
 
   // Attribute server events to the authenticated user's stable UUID, never a username or literal fallback id.
   // API handlers are short-lived, so send immediately and swallow transport errors so PostHog outages never fail login.
-  const posthog = await getPostHog({
-    req,
-    res,
-    query: req.query,
-    resolvedUrl: req.url ?? '',
-  });
+  const posthog = await getPostHog(req, res);
   await Promise.all([
     posthog.captureImmediate({
       distinctId: user.id,

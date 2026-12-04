@@ -87,10 +87,10 @@ Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/
 Step 1 — codebase pass:
 Run **two** Greps in parallel:
 - `capture_pageview|capture_pageleave|PostHogPageView` — explicit overrides in init config or `@posthog/next`'s `<PostHogPageView />`.
-- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|<PostHogProvider|createPostHog\(` — init call sites, so you can read the surrounding config object even when these keys are absent.
+- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|<PostHogProvider|<ClientPostHogProvider|createPostHog\(` — init call sites, so you can read the surrounding config object even when these keys are absent.
 
 Read each file that contains a hit, once. Record:
-- Whether `capture_pageview` is set, and to what value. If unset, the default is `true` for standalone `posthog-js` (browser captures `$pageview` automatically). In `@posthog/next`, `<PostHogProvider>` sets `capture_pageview: false` internally and relies on `<PostHogPageView />` to capture `$pageview` on route changes (and to enable `$pageleave` while mounted unless `clientOptions={{ capture_pageleave: false }}` is set) — treat `<PostHogPageView />` as automatic pageview capture being ON.
+- Whether `capture_pageview` is set, and to what value. If unset, the default is `true` for standalone `posthog-js` (browser captures `$pageview` automatically). In `@posthog/next`, `<PostHogProvider>` / `<ClientPostHogProvider>` sets `capture_pageview: false` internally and relies on `<PostHogPageView />` to capture `$pageview` on route changes (and to enable `$pageleave` while mounted unless `clientOptions={{ capture_pageleave: false }}` is set) — treat `<PostHogPageView />` as automatic pageview capture being ON.
 - Whether `capture_pageleave` is set, and to what value. Default is `true` for standalone `posthog-js`, and enabled while `<PostHogPageView />` is mounted in `@posthog/next` unless explicitly disabled.
 - Whether the project looks like a high-traffic SPA (React Router / Next.js client routes / Vue Router / SvelteKit / TanStack Router are good signals).
 - The init file:line where these defaults are (or could be) set.

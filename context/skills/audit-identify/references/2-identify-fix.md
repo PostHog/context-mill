@@ -85,7 +85,7 @@ You are an audit subagent. Resolve exactly one rule and return: cross-runtime-di
 
 Read this skill's bundled `identify-users.md` reference once (typically `.claude/skills/audit-identify/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`).
 
-Run **one** Grep: `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|createPostHog\(|postHogMiddleware\(` — locate every PostHog initialization across runtimes. Read each file that contains a hit, once. Determine whether both client and server runtimes initialize PostHog, and if so, how distinct_id flows between them (in `@posthog/next`, `<PostHogProvider>`, `postHogMiddleware`, and `createPostHog({ getDistinctId })` / `getPostHog()` share identity via cookies, same-origin tracing headers, and the server resolver).
+Run **one** Grep: `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|<ClientPostHogProvider|createPostHog\(|postHogMiddleware\(` — locate every PostHog initialization across runtimes. Read each file that contains a hit, once. Determine whether both client and server runtimes initialize PostHog, and if so, how distinct_id flows between them (in `@posthog/next`, `<PostHogProvider>` / `<ClientPostHogProvider>`, `postHogMiddleware`, and `createPostHog({ getDistinctId })` / `getPostHog()` share identity via cookies, same-origin tracing headers, and the server resolver).
 
 Rule:
 - If both client and server runtimes call PostHog, the same distinct_id must be used on both sides for the same user.

@@ -60,6 +60,12 @@ describe('Next.js commandments consistency', () => {
             const joined = rules.join('\n');
             expect(joined).toContain('@posthog/next');
             expect(joined).toContain('<PostHogProvider>');
+            expect(joined).toContain('<ClientPostHogProvider');
+            expect(joined).toContain('<PostHogErrorBoundary>');
+            expect(joined).toContain('captureGlobalError');
+            expect(joined).toContain('export { register, onRequestError } from \'@posthog/next\'');
+            expect(joined).toContain('createRegister');
+            expect(joined).toContain('getPostHog(req, res)');
             expect(joined).toContain('NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN');
         },
     );
@@ -135,6 +141,7 @@ describe('Next.js commandments consistency', () => {
                     (rule) => {
                         expect(rule).toMatch(/standalone/i);
                         expect(rule).toContain('@posthog/next');
+                        expect(rule).toContain('register');
                         expect(rule).toContain('onRequestError');
                     },
                     'javascript_node enableExceptionAutocapture',

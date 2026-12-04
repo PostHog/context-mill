@@ -55,7 +55,7 @@ WHERE event = '$pageview'
   AND timestamp > now() - INTERVAL 30 DAY
 ```
 
-- If `p30 = 0`: look for a PostHog SDK in the project (e.g. `posthog-js` or `@posthog/next` in a `package.json`, or a `posthog.init(` / `<PostHogProvider` call). If none is found, emit `[ABORT] PostHog SDK not installed`. Otherwise emit `[ABORT] No web analytics events`. The wizard middleware catches `[ABORT]` and terminates the run cleanly — do not halt yourself.
+- If `p30 = 0`: look for a PostHog SDK in the project (e.g. `posthog-js` or `@posthog/next` in a `package.json`, or a `posthog.init(` / `<PostHogProvider` / `<ClientPostHogProvider` call). If none is found, emit `[ABORT] PostHog SDK not installed`. Otherwise emit `[ABORT] No web analytics events`. The wizard middleware catches `[ABORT]` and terminates the run cleanly — do not halt yourself.
 - If `p7 >= 100`, use a 7-day window for every check. Otherwise use 30 days and set `expandedFromDefault: true` in the JSON output.
 - If the query returns a permission error, emit `[ABORT] Insufficient permissions`.
 
