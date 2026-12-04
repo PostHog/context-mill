@@ -289,6 +289,7 @@ commandments:
     - Use react-native-config to load POSTHOG_PROJECT_TOKEN and POSTHOG_HOST from .env (variables are embedded at build time, not runtime)
     - react-native-svg is a required peer dependency of posthog-react-native (used by the surveys feature) and must be installed alongside it
     - Place PostHogProvider INSIDE NavigationContainer for React Navigation v7 compatibility
+    - On posthog-react-native 5.x, pass `projectToken` (never `apiKey`) to `PostHogProvider` and follow the 5.0 migration guide for flag hooks.
 
   expo:
     - posthog-react-native is the React Native SDK package name (same as bare RN). When `package.json` does not list it, install it at the version the React Native SDK docs pin; when `package.json` already lists it, keep the existing major version
