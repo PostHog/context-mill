@@ -19,7 +19,7 @@ Emit:
 
 Run **two `Grep` calls in parallel**, both with `output_mode: "files_with_matches"`:
 
-1. `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|createPostHog\(` — any PostHog initialization across runtimes (web, server, mobile, wrapper utils).
+1. `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|<ClientPostHogProvider|createPostHog\(` — any PostHog initialization across runtimes (web, server, mobile, wrapper utils).
 2. `posthog\.capture(Immediate)?\(|analytics\.capture\(` — any explicit capture call site.
 
 ## Decision

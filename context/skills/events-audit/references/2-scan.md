@@ -94,7 +94,7 @@ Run a single `Grep -rn -l` for SDK init patterns, scoped to the languages step 1
 
 | SDK | Init pattern |
 |---|---|
-| @posthog/next | `<PostHogProvider`, `createPostHog\(`, `usePostHog\s*\(\s*\)` |
+| @posthog/next | `<PostHogProvider`, `<ClientPostHogProvider`, `createPostHog\(`, `usePostHog\s*\(\s*\)` |
 | posthog-js | `posthog\.init\(`, `<PostHogProvider`, `usePostHog\s*\(\s*\)` |
 | posthog-node | `new PostHog\(`, `PostHog\.client\(`, `posthog\.PostHog\(` |
 | posthog-python | `Posthog\s*\(`, `posthog\.api_key\s*=`, `posthog\.project_api_key\s*=` |

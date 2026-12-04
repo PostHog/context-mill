@@ -39,7 +39,7 @@ You are an audit subagent. Resolve exactly one rule and return: autocapture-inte
 Read this skill's bundled `autocapture.md` reference once (typically `.claude/skills/audit-autocapture/references/autocapture.md`; otherwise discover with `Glob` `**/skills/audit-autocapture/references/autocapture.md`).
 
 Run **two** Greps in parallel:
-- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|createPostHog\(` — every init site.
+- `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|<ClientPostHogProvider|createPostHog\(` — every init site.
 - `(?i)(password|credit.?card|ssn|social.?security|patient|health|medical|hipaa|phi|bank|routing.?number|payment|checkout|billing|invoice)` — sensitivity hints across the project. Use `output_mode: "files_with_matches"` and `head_limit: 25`.
 
 Read each init file once. Determine whether `autocapture` is explicitly configured in the init options (either `autocapture: false`, `autocapture: true`, or `autocapture: { ... }`).
@@ -110,7 +110,7 @@ You are an audit subagent. Resolve exactly one rule and return: autocapture-allo
 
 Read this skill's bundled `autocapture.md` reference once (typically `.claude/skills/audit-autocapture/references/autocapture.md`; otherwise discover with `Glob` `**/skills/audit-autocapture/references/autocapture.md`). Focus on the autocapture allow/ignorelist section: `url_allowlist`, `url_ignorelist`, `element_allowlist`, and `css_selector_allowlist` are the main levers for scoping `$autocapture` event volume on high-traffic projects.
 
-Run **one** Grep: `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|createPostHog\(`. Read each init file once. Determine:
+Run **one** Grep: `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(|<PostHogProvider|<ClientPostHogProvider|createPostHog\(`. Read each init file once. Determine:
 - Is `autocapture: true` or `autocapture: { ... }` set?
 - If an object, does it contain `url_allowlist`, `url_ignorelist`, `element_allowlist`, OR `css_selector_allowlist`?
 

@@ -45,7 +45,7 @@ Proxies belong to the organization, not the project, and only organization admin
 Follow these steps IN ORDER:
 
 STEP 1: Check what the app already has.
-  - Find where the app initializes its browser SDK (`posthog.init(...)`, or `<PostHogProvider clientOptions={...}>` in `@posthog/next`) and read its `api_host` and `ui_host`. Check the env files and the hosting configuration that set them too.
+  - Find where the app initializes its browser SDK (`posthog.init(...)`, or `<PostHogProvider clientOptions={...}>` / `<ClientPostHogProvider clientOptions={...}>` in `@posthog/next`) and read its `api_host` and `ui_host`. Check the env files and the hosting configuration that set them too.
   - If `api_host` already points at a domain or a path of the app, a proxy exists. Check that it routes as the guidelines below require, fix it if it doesn't, and stop there.
   - Find the PostHog Cloud region. Use the host that the tool or CLI which started this work gave you, then the `host` in `posthog.json`, then the current `api_host` (`us.i.posthog.com` is US, `eu.i.posthog.com` is EU). If none of them names it, ask the user: "Are you on PostHog US Cloud or EU Cloud?" Do not assume US Cloud. A proxy that forwards to the wrong region loses every event it receives.
   - Self-hosted PostHog has no managed proxy. Go to STEP 3B.
