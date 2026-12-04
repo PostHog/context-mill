@@ -11,13 +11,13 @@
     "posthog-python": "82c9004c0f64dc0d437dbcc6a59ae73a63699c8b"
   },
   "totals": {
-    "fresh": 433,
+    "fresh": 428,
     "prose-backed": 7,
     "stale": 17,
     "contradicted": 17,
     "structural": 477,
     "unverified": 171,
-    "unbound": 84
+    "unbound": 89
   },
   "pages": [
     {
@@ -1789,8 +1789,8 @@
             53
           ],
           "text": "[PostHog AI](/docs/posthog-ai), PostHog's AI-powered assistant, can help you create surveys quickly using natural language. PostHog AI understands different question types and can:",
-          "state": "fresh",
-          "outcome": "agrees",
+          "state": "unbound",
+          "outcome": "unbound",
           "verdict": null,
           "facts": [],
           "quote": null,
@@ -3532,8 +3532,8 @@
             192
           ],
           "text": "2. Create a second question as Freeform text",
-          "state": "fresh",
-          "outcome": "agrees",
+          "state": "unbound",
+          "outcome": "unbound",
           "verdict": null,
           "facts": [],
           "quote": null,
@@ -4350,8 +4350,8 @@
             252
           ],
           "text": "| **Freeform text**          | ![Open text survey](https://res.cloudinary.com/dmukukwp6/image/upload/v1710055416/posthog.com/contents/images/docs/surveys/freetext-survey.png)                 |",
-          "state": "fresh",
-          "outcome": "agrees",
+          "state": "unbound",
+          "outcome": "unbound",
           "verdict": null,
           "facts": [],
           "quote": null,
@@ -10935,8 +10935,8 @@
             547
           ],
           "text": "> **Note:** While PostHog's survey results page supports both formats, custom dashboards and insights might need updates if you switch from index-based to ID-based responses. We recommend planning this transition carefully if you have existing custom analytics based on survey responses.",
-          "state": "fresh",
-          "outcome": "agrees",
+          "state": "unbound",
+          "outcome": "unbound",
           "verdict": null,
           "facts": [],
           "quote": null,
@@ -29090,8 +29090,8 @@
             82
           ],
           "text": "- `is_multiple_choice` is a boolean that is `true` if the question is a multiple choice question, and `false` otherwise. Optional, only needed for multiple choice questions. This is necessary because multiple choice questions are stored differently - as an array of strings instead of a single string.",
-          "state": "fresh",
-          "outcome": "agrees",
+          "state": "unbound",
+          "outcome": "unbound",
           "verdict": null,
           "facts": [],
           "quote": null,

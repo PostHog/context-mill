@@ -3,6 +3,76 @@ tool:
   name: Workflows
   preface: https://posthog.com/docs/workflows
 docs_path: /docs/workflows
+repo_prefixes:
+  posthog:
+    - products/messaging/
+    - products/workflows/
+    - nodejs/src/cdp/schema/hogflow.ts
+    - nodejs/src/cdp/schema/pushNotification.ts
+    - nodejs/src/cdp/templates/_destinations/email/
+    - nodejs/src/cdp/templates/_destinations/native_webhook/
+    - nodejs/src/cdp/templates/_destinations/posthog_capture/
+    - nodejs/src/cdp/templates/_destinations/posthog_conversations/
+    - nodejs/src/cdp/templates/_destinations/posthog_customer_analytics/
+    - nodejs/src/cdp/templates/_destinations/posthog_replay_vision/
+    - nodejs/src/cdp/templates/_destinations/posthog_signals/
+    - nodejs/src/cdp/templates/_destinations/posthog_surveys/
+    - nodejs/src/cdp/templates/_destinations/posthog_tasks/
+    - nodejs/src/cdp/templates/_destinations/posthog_workflows/
+    - nodejs/src/cdp/templates/_destinations/push/
+    - nodejs/src/cdp/templates/_destinations/slack/
+    - nodejs/src/cdp/templates/_destinations/twilio/
+    - nodejs/src/cdp/templates/_destinations/webhook/
+    - nodejs/src/cdp/templates/_destinations/whatsapp/
+    - posthog/hogql/database/schema/app_metrics2.py
+    - posthog/hogql/database/schema/hog_invocation_results.py
+    - posthog/hogql/database/schema/log_entries.py
+    - posthog/taxonomy/taxonomy.py
+    - services/mcp/src/tools/generated/email_templates.ts
+    - services/mcp/src/tools/generated/messaging.ts
+    - services/mcp/src/tools/generated/transactional_email_log.ts
+    - services/mcp/src/tools/generated/workflow_email_log.ts
+    - services/mcp/src/tools/generated/workflows.ts
+  posthog-android:
+    - posthog-android/src/main/java/com/posthog/android/PostHogAndroid.kt
+    - posthog/src/main/java/com/posthog/PostHog.kt
+    - posthog/src/main/java/com/posthog/PostHogConfig.kt
+  posthog-dotnet:
+    - src/PostHog/Emails/
+  posthog-flutter:
+    - posthog_flutter/android/src/main/kotlin/com/posthog/flutter/PosthogFlutterPlugin.kt
+    - posthog_flutter/darwin/posthog_flutter/Sources/posthog_flutter/PosthogFlutterPlugin.swift
+    - posthog_flutter/lib/src/posthog.dart
+    - posthog_flutter/lib/src/posthog_config.dart
+  posthog-go:
+    - emails.go
+    - emails_attachments.go
+    - emails_error.go
+  posthog-ios:
+    - PostHog/PostHogConfig.swift
+    - PostHog/PostHogSDK.swift
+    - PostHog/PushNotifications/
+  posthog-js:
+    - packages/node/src/emails/
+    - packages/react-native-plugin/android/src/main/java/com/posthogreactnativeplugin/PosthogReactNativePluginModule.kt
+    - packages/react-native-plugin/ios/PosthogReactNativePlugin.swift
+    - packages/react-native-plugin/src/index.tsx
+    - packages/react-native/src/posthog-rn.ts
+    - packages/react-native/src/types.ts
+  posthog-php:
+    - lib/EmailError.php
+    - lib/EmailStatus.php
+    - lib/EmailWarning.php
+    - lib/Emails.php
+    - lib/SendEmailResult.php
+  posthog-python:
+    - posthog/emails.py
+  posthog-rs:
+    - src/emails/
+  posthog-ruby:
+    - lib/posthog/email_attachments.rb
+    - lib/posthog/email_error.rb
+    - lib/posthog/emails.rb
 lifecycle:
   - Configure messaging channels
   - Design workflow triggers and steps

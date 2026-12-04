@@ -3,6 +3,45 @@ tool:
   name: Logs
   preface: https://posthog.com/docs/logs
 docs_path: /docs/logs
+repo_prefixes:
+  posthog:
+    - products/logs/
+    - frontend/src/scenes/settings/environment/LogsCaptureSettings.tsx
+    - posthog/hogql/database/schema/logs.py
+    - posthog/hogql/database/schema/spans.py
+    - rust/capture-logs/src/
+    - rust/logs-ingestion/src/
+    - services/mcp/src/hono/guidance/rules/logs.ts
+    - services/mcp/src/tools/generated/logs.ts
+  posthog-android:
+    - posthog/src/main/java/com/posthog/internal/logs/
+    - posthog/src/main/java/com/posthog/logs/
+    - posthog/src/main/java/com/posthog/PostHog.kt
+    - posthog/src/main/java/com/posthog/PostHogConfig.kt
+  posthog-flutter:
+    - posthog_flutter/lib/src/logs/
+    - posthog_flutter/lib/src/posthog.dart
+    - posthog_flutter/lib/src/posthog_config.dart
+  posthog-ios:
+    - PostHog/Logs/
+    - PostHog/PostHogConfig.swift
+    - PostHog/PostHogSDK.swift
+  posthog-js:
+    - packages/browser-common/src/console-logs.ts
+    - packages/browser-common/src/logs-config.ts
+    - packages/browser-common/src/logs-types.ts
+    - packages/browser-common/src/logs.ts
+    - packages/browser/src/entrypoints/logs.ts
+    - packages/browser/src/logs-defaults.ts
+    - packages/browser/src/logs-types.ts
+    - packages/browser/src/posthog-logs.ts
+    - packages/core/src/logs/
+    - packages/node/src/logs-config.ts
+    - packages/react-native/src/logs-defaults.ts
+    - packages/react-native/src/posthog-rn.ts
+    - packages/react-native/src/types.ts
+  posthog-ruby:
+    - posthog-rails/lib/posthog/rails/logs/
 lifecycle:
   - Instrument OpenTelemetry logs
   - Configure OTLP log exporter

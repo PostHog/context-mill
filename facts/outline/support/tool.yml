@@ -3,6 +3,14 @@ tool:
   name: Support
   preface: https://posthog.com/docs/support
 docs_path: /docs/support
+repo_prefixes:
+  posthog:
+    - products/conversations/
+    - services/mcp/src/tools/generated/conversations.ts
+  posthog-js:
+    - packages/browser/src/entrypoints/conversations.ts
+    - packages/browser/src/extensions/conversations/
+    - packages/browser/src/posthog-conversations-types.ts
 lifecycle:
   - Enable Support widget or channels
   - Receive customer tickets

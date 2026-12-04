@@ -3,6 +3,38 @@ tool:
   name: Tracing
   preface: https://posthog.com/docs/distributed-tracing
 docs_path: /docs/distributed-tracing
+repo_prefixes:
+  posthog:
+    - products/tracing/
+    - rust/capture/src/otel/
+    - services/mcp/src/hono/guidance/rules/tracing.ts
+    - services/mcp/src/tools/generated/tracing.ts
+  posthog-dotnet:
+    - src/PostHog.AspNetCore/Tracing/
+  posthog-go:
+    - otel/
+  posthog-js:
+    - packages/browser/src/entrypoints/tracing-headers.ts
+    - packages/browser/src/extensions/tracing-headers-types.ts
+    - packages/browser/src/extensions/tracing-headers.ts
+    - packages/core/src/traces/
+    - packages/core/src/tracing-headers.ts
+    - packages/next/src/otel.ts
+    - packages/next/src/shared/tracing-headers.ts
+    - packages/node/src/entrypoints/otel.ts
+    - packages/node/src/extensions/error-tracking/trace-context.ts
+    - packages/node/src/extensions/express.ts
+    - packages/node/src/extensions/tracing-headers.ts
+  posthog-php:
+    - lib/Internal/SpanContext.php
+    - lib/OpenTelemetry/ContextSpanProcessor.php
+  posthog-python:
+    - posthog/integrations/_tracing_headers.py
+    - posthog/integrations/otel.py
+    - posthog/tracing/
+  posthog-ruby:
+    - lib/posthog/otel/
+    - posthog-rails/lib/posthog/rails/tracing_headers.rb
 lifecycle:
   - Instrument OpenTelemetry
   - Configure OTLP exporter

@@ -3,6 +3,23 @@ tool:
   name: MCP Analytics
   preface: https://posthog.com/docs/mcp-analytics
 docs_path: /docs/mcp-analytics
+repo_prefixes:
+  posthog:
+    - products/mcp_analytics/
+  posthog-go:
+    - posthogmcp/
+    - posthogmcpgo/
+    - posthogmcpsdk/
+  posthog-js:
+    - packages/mcp/src/
+    - packages/browser/src/extensions/webmcp.ts
+  posthog-python:
+    - posthog/mcp/
+  posthog-rs:
+    - src/mcp/
+  posthog-ruby:
+    - lib/posthog/mcp.rb
+    - lib/posthog/mcp/
 lifecycle:
   - Install an SDK
   - Capture MCP events

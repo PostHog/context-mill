@@ -3,6 +3,30 @@ tool:
   name: AI Observability
   preface: https://posthog.com/docs/ai-observability
 docs_path: /docs/ai-observability
+repo_prefixes:
+  posthog:
+    - products/ai_observability/
+    - nodejs/src/ingestion/pipelines/ai/
+    - posthog/temporal/ai_observability/
+    - posthog/hogql/database/schema/ai_events.py
+    - posthog/rate_limit.py
+    - rust/capture/src/ai_endpoint.rs
+    - rust/capture/src/ai_event_limits.rs
+    - rust/capture/src/ai_event_size_caps.rs
+    - rust/capture/src/ai_rejection.rs
+    - rust/capture/src/events/ai_byte_limit.rs
+    - rust/capture/src/otel/
+    - services/mcp/src/tools/generated/ai_observability.ts
+  posthog-dotnet:
+    - src/PostHog.AI/
+  posthog-go:
+    - ai/evaluations/
+  posthog-js:
+    - packages/ai/src/
+    - packages/node/src/ai-capture/
+  posthog-python:
+    - posthog/ai/
+    - posthog/client.py
 lifecycle:
   - Instrument an LLM SDK
   - Capture generations and traces

@@ -3,6 +3,53 @@ tool:
   name: Surveys
   preface: https://posthog.com/surveys
 docs_path: /docs/surveys
+repo_prefixes:
+  posthog:
+    - frontend/src/scenes/surveys/
+    - products/surveys/
+    - nodejs/src/cdp/templates/_destinations/posthog_surveys/
+    - nodejs/src/ingestion/common/steps/event-preprocessing/enrich-survey-person-properties.ts
+    - posthog/tasks/stop_surveys_reached_target.py
+    - posthog/tasks/survey_system_stop.py
+    - posthog/tasks/surveys.py
+    - posthog/tasks/update_survey_adaptive_sampling.py
+    - posthog/tasks/update_survey_iteration.py
+    - rust/hypercache-server/src/api/surveys.rs
+    - rust/hypercache-server/src/main.rs
+    - rust/hypercache-server/src/router.rs
+    - rust/hypercache-server/src/sanitize.rs
+    - rust/hypercache-server/src/token.rs
+    - services/mcp/definitions/core.yaml
+    - services/mcp/src/cli/catalog/executor.ts
+    - services/mcp/src/cli/catalog/schema.ts
+    - services/mcp/src/hono/dispatcher.ts
+    - services/mcp/src/tools/generated/surveys.ts
+  posthog-android:
+    - posthog-android-surveys-compose/
+    - posthog-android/src/main/java/com/posthog/android/surveys/
+    - posthog/src/main/java/com/posthog/surveys/
+  posthog-flutter:
+    - posthog_flutter/android/src/main/kotlin/com/posthog/flutter/PostHogDisplaySurveyExt.kt
+    - posthog_flutter/android/src/main/kotlin/com/posthog/flutter/PostHogFlutterSurveysDelegate.kt
+    - posthog_flutter/darwin/posthog_flutter/Sources/posthog_flutter/PostHogDisplaySurvey+Dict.swift
+    - posthog_flutter/darwin/posthog_flutter/Sources/posthog_flutter/PosthogFlutterPlugin.swift
+    - posthog_flutter/lib/src/surveys/
+  posthog-ios:
+    - PostHog/Models/Surveys/
+    - PostHog/Surveys/
+  posthog-js:
+    - packages/browser-common/src/survey-constants.ts
+    - packages/browser-common/src/survey-event-receiver-base.ts
+    - packages/browser-common/src/survey-event-receiver.ts
+    - packages/browser-common/src/surveys-config.ts
+    - packages/browser-common/src/surveys-renderer.tsx
+    - packages/browser-common/src/surveys.ts
+    - packages/browser-common/src/surveys/
+    - packages/browser-next/src/products/surveys/
+    - packages/browser/src/browser-surveys.ts
+    - packages/core/src/surveys/
+    - packages/react-native/src/surveys/
+    - packages/react/src/hooks/useThumbSurvey.ts
 lifecycle:
   - Install the SDK
   - Identify the user

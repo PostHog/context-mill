@@ -3,6 +3,10 @@ tool:
   name: Business Knowledge
   preface: https://posthog.com/docs/business-knowledge
 docs_path: /docs/business-knowledge
+repo_prefixes:
+  posthog:
+    - products/business_knowledge/
+    - services/mcp/src/tools/generated/business_knowledge.ts
 lifecycle:
   - Create a library
   - Add knowledge sources

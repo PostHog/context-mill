@@ -232,7 +232,7 @@ tools:
   - slug: business-knowledge
     name: Business Knowledge
     site_handle: business_knowledge
-    source_file: products/business_knowledge/product.yaml
+    source_file: null # No productData file in PostHog/posthog.com yet (monorepo metadata lives at products/business_knowledge/product.yaml)
     docs_path: /docs/business-knowledge
     status: beta
     scopes:
@@ -267,7 +267,6 @@ unlisted_scopes:
   - billing
   - billing-alerts
   - business-intelligence
-  - business-knowledge
   - canvas
   - cohorts
   - commands

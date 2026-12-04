@@ -3,6 +3,10 @@ tool:
   name: Replay Vision
   preface: https://posthog.com/docs/replay-vision
 docs_path: /docs/replay-vision
+repo_prefixes:
+  posthog:
+    - products/replay_vision/
+    - services/mcp/src/tools/generated/replay_vision.ts
 lifecycle:
   - Enable Replay Vision
   - Select sessions to analyze

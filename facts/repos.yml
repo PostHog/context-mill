@@ -1,36 +1,24 @@
 posthog:
   repo: PostHog/posthog
-  commit: 97bf79d0cc3bed5e7815b677d9ed5cdcd7cf075d
 posthog-js:
   repo: PostHog/posthog-js
-  commit: 6ef60e8d3caf5ac58d0e7d83cf1e394155b414fc
 posthog-ios:
   repo: PostHog/posthog-ios
-  commit: ba9fa9e4c09230afa1c620d5d76d7b304e8223c4
 posthog-android:
   repo: PostHog/posthog-android
-  commit: 4c3c125da08c48fd09289ccd5a092ead9d59138d
 posthog-flutter:
   repo: PostHog/posthog-flutter
-  commit: df97547d612967e99784ccd8e2c6fb0dd6155a5b
 posthog-com:
   repo: PostHog/posthog.com
-  commit: 433efe56a892ac53ab13573e79e22c7e72e5bafa
 posthog-python:
   repo: PostHog/posthog-python
-  commit: ad033e1311638a1cd95175b111ddb3740326c05d
 posthog-go:
   repo: PostHog/posthog-go
-  commit: 109b91454bb0664d1051c85acfbdfc5828b7335b
 posthog-dotnet:
   repo: PostHog/posthog-dotnet
-  commit: 20f7fbb0c6ad5ea5af5d1c06757cf5d4575b8913
 posthog-ruby:
   repo: PostHog/posthog-ruby
-  commit: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b
 posthog-rs:
   repo: PostHog/posthog-rs
-  commit: b945978966a40a315a1c0e92f2694cb0b580e5d6
 posthog-php:
   repo: PostHog/posthog-php
-  commit: 0cb46803a24c1fa39de2516e0cccd59bed3ea56c

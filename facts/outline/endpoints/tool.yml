@@ -3,6 +3,10 @@ tool:
   name: Endpoints
   preface: https://posthog.com/docs/endpoints
 docs_path: /docs/endpoints
+repo_prefixes:
+  posthog:
+    - products/endpoints/
+    - services/mcp/src/tools/generated/endpoints.ts
 lifecycle:
   - Create an endpoint from SQL or insight
   - Define variables and versioning

@@ -9,13 +9,13 @@
     "posthog-dotnet": "20f7fbb0c6ad5ea5af5d1c06757cf5d4575b8913"
   },
   "totals": {
-    "fresh": 1658,
+    "fresh": 1657,
     "prose-backed": 0,
     "stale": 11,
     "contradicted": 17,
     "structural": 1977,
     "unverified": 207,
-    "unbound": 247
+    "unbound": 248
   },
   "pages": [
     {
@@ -92061,8 +92061,8 @@
             16
           ],
           "text": "If you also send OpenTelemetry spans to [Distributed tracing](/docs/distributed-tracing), you can set `$ai_trace_id` to the trace ID of the surrounding span and correlate the two products. See [Link traces to AI Observability](/docs/distributed-tracing/link-ai-observability).",
-          "state": "fresh",
-          "outcome": "fresh",
+          "state": "unbound",
+          "outcome": "unbound",
           "verdict": null,
           "facts": [],
           "quote": null,
