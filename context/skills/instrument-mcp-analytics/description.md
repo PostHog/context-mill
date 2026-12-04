@@ -6,8 +6,8 @@ There are five SDKs and this skill handles all of them:
 - **TypeScript / JavaScript** — the [`@posthog/mcp`](https://posthog.com/docs/mcp-analytics) Node package.
 - **Python** — `posthog.mcp`, which ships inside the [`posthog`](https://posthog.com/docs/libraries/python) package (like `posthog.ai`).
 - **Go** — `posthogmcpsdk`, a module in the [`posthog-go`](https://posthog.com/docs/libraries/go) repository, for servers built on the official `github.com/modelcontextprotocol/go-sdk`.
-- **Ruby** — `PostHog::MCP`, which ships inside the [`posthog-ruby`](https://posthog.com/docs/libraries/ruby) gem, for servers built on the official `mcp` gem. Experimental (see the guardrail below).
-- **Rust** — `posthog_rs::mcp`, which ships inside the [`posthog-rs`](https://posthog.com/docs/libraries/rust) crate behind its `mcp` feature, for servers built on `rmcp`, the official Rust MCP SDK. Experimental (see the guardrail below).
+- **Ruby** — `PostHog::MCP`, which ships inside the [`posthog-ruby`](https://posthog.com/docs/libraries/ruby) gem, for servers built on the official `mcp` gem.
+- **Rust** — `posthog::mcp`, which ships inside the [`posthog`](https://posthog.com/docs/libraries/rust) crate behind its `mcp` feature, for servers built on `rmcp`, the official Rust MCP SDK.
 
 This is **not** about adding the PostHog MCP *server* to a coding agent (that's `wizard mcp add`). This skill instruments the user's *own* MCP server code so it reports analytics about itself.
 
@@ -15,9 +15,6 @@ This is **not** about adding the PostHog MCP *server* to a coding agent (that's 
 
 - **TypeScript / JavaScript, Python, Go, Ruby, and Rust are supported.** Detect the language in STEP 1 and follow the matching part of every step. If the MCP server is written in anything else (Java, C#, Kotlin, …), **stop**: emit `[ABORT] unsupported language for mcp analytics` on its own line and do nothing else.
 - **This must be an MCP server.** Search thoroughly before concluding there isn't one: check dependency manifests *and* source for the STEP 1 signals across the whole project, including monorepo workspace packages and subdirectories — a server is often under `packages/*`, `apps/*`, `server/`, or `src/`, not the repo root. Only after an exhaustive search finds nothing, **stop**: emit `[ABORT] no mcp server found` on its own line, and in the same message tell the user where you looked and to re-run the command from inside the package or directory that actually defines their MCP server. Do nothing else.
-- **Beta SDKs.** The TypeScript, Python, and Go SDKs are in beta and may ship breaking changes in minor releases. Pin a version (see STEP 3).
-- **The Ruby SDK is experimental and not officially supported.** The MCP Analytics team doesn't maintain `PostHog::MCP`, and its API and `$mcp_*` events may change in a minor `posthog-ruby` release. Still instrument Ruby servers. Say so plainly in `posthog-mcp-analytics-report.md` and in your closing summary, and never describe the Ruby setup as production-ready.
-- **The Rust SDK is experimental and not officially supported.** `posthog_rs::mcp` may change its API, options, and `$mcp_*` events in any `posthog-rs` release. Still instrument Rust servers. Say so plainly in `posthog-mcp-analytics-report.md` and in your closing summary, and never describe the Rust setup as production-ready.
 - **Minimal, additive changes only.** Add instrumentation alongside the existing server; do not restructure tool handlers or change their behavior. The wrapper is designed to be one line.
 
 ### Abort cases
@@ -30,11 +27,11 @@ If anything blocks instrumentation, **always** emit exactly one `[ABORT] <reason
 - `[ABORT] go mcp server is not built on the official go-sdk` — a Go server on another MCP library (STEP 1).
 - `[ABORT] go toolchain older than 1.25` — `posthogmcpsdk` can't build (STEP 3).
 - `[ABORT] ruby mcp server is not built on the official mcp gem` — a Ruby server on another MCP library (STEP 1).
-- `[ABORT] ruby older than 3.0` — the project's Ruby is older than `posthog-ruby` supports (STEP 3).
+- `[ABORT] ruby older than 3.2` — the project's Ruby is older than `posthog-ruby` supports (STEP 3).
 - `[ABORT] ruby mcp gem older than 1.4` — `PostHog::MCP.instrument` needs `mcp` 1.4 or later (STEP 3).
 - `[ABORT] rust mcp server is not built on rmcp` — a Rust server on another MCP library, or with no `rmcp` `ServerHandler` to wrap (STEP 1).
-- `[ABORT] rmcp older than 3.7` — `posthog_rs::mcp` needs `rmcp` 3.7 or later (STEP 3).
-- `[ABORT] rust toolchain older than 1.88` — `posthog-rs` with the `mcp` feature can't build (STEP 3).
+- `[ABORT] rmcp older than 3.7` — `posthog::mcp` needs `rmcp` 3.7 or later (STEP 3).
+- `[ABORT] rust toolchain older than 1.88` — the `posthog` crate with the `mcp` feature can't build (STEP 3).
 - `[ABORT] <short specific reason>` — anything else that blocks the run (e.g. no readable project, or no PostHog credentials and no MCP server connected to fetch them). Keep it short and specific so it's useful when aggregated across runs.
 
 Inside the main wizard run, the `mcp-analytics` task's instructions replace these stops: it completes as not needed with the same reason, and the rest of the run goes on.
@@ -80,7 +77,7 @@ Determine the language first, then route to the matching instructions throughout
 
 - If it's none of TS/JS, Python, Go, Ruby, or Rust, apply the guardrail above and stop.
 
-Then identify the file and the exact place where the server is constructed or where MCP requests are dispatched, and read it before editing. If PostHog MCP analytics is already wired in (an `instrument(` call, or a `PostHogMCP` client in TypeScript or Python, `posthogmcpsdk.Instrument(` in Go, or `PostHog::MCP.instrument(` or a `PostHog::MCP::Client` in Ruby, `posthog_rs::mcp::instrument(` or `McpAnalytics` in Rust), don't duplicate it. Verify the existing setup against STEP 4, add supported modern options that are missing, then continue through STEP 7.
+Then identify the file and the exact place where the server is constructed or where MCP requests are dispatched, and read it before editing. If PostHog MCP analytics is already wired in (an `instrument(` call, or a `PostHogMCP` client in TypeScript or Python, `posthogmcpsdk.Instrument(` in Go, or `PostHog::MCP.instrument(` or a `PostHog::MCP::Client` in Ruby, `posthog::mcp::instrument(`, `posthog_rs::mcp::instrument(` or `McpAnalytics` in Rust), don't duplicate it. Verify the existing setup against STEP 4, add supported modern options that are missing, then continue through STEP 7.
 
 ### STEP 2: Choose the instrumentation path
 
@@ -121,7 +118,7 @@ Read `ruby.md` before editing.
 
 #### Rust
 
-- **Path RS1 — `rmcp` server** (a `ServerHandler` served over stdio or `StreamableHttpService`): wrap it with `posthog_rs::mcp::instrument(server, posthog.clone())` and serve the wrapped server in place of yours. One call. Read `rust.md` before editing.
+- **Path RS1 — `rmcp` server** (a `ServerHandler` served over stdio or `StreamableHttpService`): wrap it with `posthog::mcp::instrument(server, posthog.clone())` and serve the wrapped server in place of yours. One call. Read `rust.md` before editing.
 
 ### STEP 3: Install the SDK
 
@@ -149,13 +146,13 @@ Match the core SDK major in the module that contains the server. If its `go.mod`
 
 #### Ruby
 
-The SDK ships inside `posthog-ruby`, which must be `posthog-ruby >= 3.29.0`. Older releases break servers on `mcp` 1.8 or later with internal errors, need `rack` even on stdio, and don't pass request headers to callbacks. If the project doesn't depend on it, add the Gemfile line from `ruby.md` in an app, with its `~>` constraint, then run `bundle install` and read the locked version back from `Gemfile.lock`. If the server ships as a gem, add `spec.add_dependency "posthog-ruby", ">= 3.29.0"` to its gemspec with the major bound that `ruby.md`'s `~>` constraint sets, then run `bundle install`. If it already depends on an older one (directly or through `posthog-rails`), raise the constraint where it's declared and run `bundle update posthog-ruby`.
+The SDK ships inside `posthog-ruby`, which must be `posthog-ruby >= 3.38.0`. Older releases break servers on `mcp` 1.8 or later with internal errors, need `rack` even on stdio, don't pass request headers to callbacks, or print a warning that the SDK is unsupported. If the project doesn't depend on it, add `gem "posthog-ruby", "~> 3.38"` to the `Gemfile` (the `ruby.md` line may allow older 3.x releases, so use this one), then run `bundle install` and read the locked version back from `Gemfile.lock`. If the server ships as a gem, add `spec.add_dependency "posthog-ruby", ">= 3.38.0", "< 4"` to its gemspec, then run `bundle install`. If it already depends on an older one (directly or through `posthog-rails`), raise the constraint where it's declared and run `bundle update posthog-ruby`.
 
-The gem needs Ruby 3.0 or later; on an older Ruby, emit `[ABORT] ruby older than 3.0`. Path R1 also needs the `mcp` gem at 1.4 or later; if `Gemfile.lock` locks an older one, emit `[ABORT] ruby mcp gem older than 1.4`. Never add, upgrade, or pin the `mcp` gem yourself. On Ruby 3.4 or later, if `Gemfile.lock` lacks `logger` or `base64`, run `bundle add logger base64` (or add both to the gemspec): `posthog-ruby` requires them without declaring them, and newer Rubies no longer ship them by default, so `require "posthog/mcp"` raises `LoadError`. Path R2 needs nothing beyond `posthog-ruby`.
+The gem needs Ruby 3.2 or later; on an older Ruby, emit `[ABORT] ruby older than 3.2`. Path R1 also needs the `mcp` gem at 1.4 or later; if `Gemfile.lock` locks an older one, emit `[ABORT] ruby mcp gem older than 1.4`. Never add, upgrade, or pin the `mcp` gem yourself. On Ruby 3.4 or later, if `Gemfile.lock` lacks `logger` or `base64`, run `bundle add logger base64` (or add both to the gemspec): `posthog-ruby` requires them without declaring them, and newer Rubies no longer ship them by default, so `require "posthog/mcp"` raises `LoadError`. Path R2 needs nothing beyond `posthog-ruby`.
 
 #### Rust
 
-Run the `cargo add` command from `rust.md`, with its version and `--features mcp`, in the crate that contains the server, then read the version back from `Cargo.lock`: `posthog-rs` must be `0.29.0` or later. The `mcp` feature turns on the async client and pulls in `rmcp` with its `server` feature. `posthog_rs::mcp` needs `rmcp` 3.7 or later. If the project's `Cargo.toml` allows it (for example `"3.6"`), `cargo add` moves the lock forward on its own; say in the report that `cargo add` raised `rmcp`, from the version you recorded in STEP 1. If the project pins an older one exactly (`"=3.6.0"`) so `cargo add` fails, emit `[ABORT] rmcp older than 3.7`. Never edit the `rmcp` requirement yourself. It also needs Rust 1.88 or later; if the pinned toolchain is older, or `cargo build` fails because the compiler is too old, emit `[ABORT] rust toolchain older than 1.88`. The server already runs on `tokio`; never change its features or the `rmcp` transport features.
+Run the `cargo add` command from `rust.md`, with its version and `--features mcp`, in the crate that contains the server, then read the version back from `Cargo.lock`: the `posthog` crate must be `1.0.0` or later. If `Cargo.toml` already declares `posthog-rs`, keep it and never add `posthog` beside it: run `cargo add posthog-rs@1 --features mcp` instead, require `posthog-rs` `1.0.0` or later (it forwards to `posthog`). If that declaration sets `default-features = false`, add `--features tls` too: 0.x enabled TLS unconditionally, 1.x puts it behind `tls`, which `mcp` does not turn on, and without it the server cannot reach the HTTPS PostHog host. If it lists `capture-v1`, remove that feature from the declaration first: 1.x dropped it because capture V1 is unconditional, and dependency resolution fails on it. Write `posthog_rs::` wherever STEP 4 writes `posthog::`. The `mcp` feature turns on the async client and pulls in `rmcp` with its `server` feature. `posthog::mcp` needs `rmcp` 3.7 or later. If the project's `Cargo.toml` allows it (for example `"3.6"`), `cargo add` moves the lock forward on its own; say in the report that `cargo add` raised `rmcp`, from the version you recorded in STEP 1. If the project pins an older one exactly (`"=3.6.0"`) so `cargo add` fails, emit `[ABORT] rmcp older than 3.7`. Never edit the `rmcp` requirement yourself. It also needs Rust 1.88 or later; if the pinned toolchain is older, or `cargo build` fails because the compiler is too old, emit `[ABORT] rust toolchain older than 1.88`. The server already runs on `tokio`; never change its features or the `rmcp` transport features.
 
 ### STEP 4: Instrument the server
 
@@ -457,10 +454,10 @@ use rmcp::ServiceExt;
 
 let token = std::env::var("POSTHOG_PROJECT_TOKEN").unwrap_or_default();
 let posthog = Arc::new(
-    posthog_rs::client((token.as_str(), "https://us.i.posthog.com")).await, // or https://eu.i.posthog.com
+    posthog::client((token.as_str(), "https://us.i.posthog.com")).await, // or https://eu.i.posthog.com
 );
 
-let server = posthog_rs::mcp::instrument(MyServer, posthog.clone());
+let server = posthog::mcp::instrument(MyServer, posthog.clone());
 server.serve(rmcp::transport::stdio()).await?.waiting().await?;
 
 posthog.shutdown().await;
@@ -477,7 +474,7 @@ Keep the server's existing error handling: if `main` doesn't return a `Result`, 
 - **TypeScript / JavaScript and Python:** a missing token must never stop the server. Both clients run disabled without one, so read it optionally and never throw on it, in development either: on STDIO the client launches the server, and a crash only shows up as a failed connection. Warn on stderr instead. Nothing loads an env file on its own, and an MCP client may start the server from another directory, so tell the user to set the variables in the `env` block of their MCP client's server config. For a start script, use the loader the project already has; if it has none, use Node's `--env-file-if-exists=.env` (Node 22.9 or later). Don't add `dotenv` to a STDIO server without `quiet: true`: by default it prints to stdout, which corrupts the stream.
 - **Go:** write only `POSTHOG_PROJECT_TOKEN` and read it with `os.Getenv`; the host goes in `posthog.Config.Endpoint` as in STEP 4. Go doesn't load `.env` files on its own, so tell the user to export the variable (or load it the way the project already loads config).
 - **Ruby:** write only `POSTHOG_PROJECT_TOKEN` and read it with `ENV["POSTHOG_PROJECT_TOKEN"]` (a missing token disables the client instead of raising); the host goes in the client's `host:` option as in STEP 4. Ruby loads `.env` only through a gem such as `dotenv`, so if the project has none, tell the user to export the variable.
-- **Rust:** write only `POSTHOG_PROJECT_TOKEN` and read it with `std::env::var("POSTHOG_PROJECT_TOKEN").unwrap_or_default()`; the host goes in the `posthog_rs::client` call as in STEP 4. Rust loads `.env` only through a crate such as `dotenvy`, so if the project has none, tell the user to export the variable.
+- **Rust:** write only `POSTHOG_PROJECT_TOKEN` and read it with `std::env::var("POSTHOG_PROJECT_TOKEN").unwrap_or_default()`; the host goes in the `posthog::client` call as in STEP 4. Rust loads `.env` only through a crate such as `dotenvy`, so if the project has none, tell the user to export the variable.
 
 ### STEP 6: Ensure events get flushed
 
@@ -540,7 +537,7 @@ The PostHog client batches events; the user owns the client's lifecycle.
 
 - **Long-running server (STDIO or persistent HTTP):** add `at_exit { posthog.shutdown }` right after creating the client. On the `posthog-rails` form, add nothing: `posthog-rails` already shuts `PostHog.client` down at exit.
 - **Short-lived request handlers (path R2, serverless):** call `posthog.flush` at the end of each request.
-- **STDIO transports specifically:** stdout is the protocol channel — never `puts`, `p`, or `print` to it. Never suppress the gem's experimental warning: it goes to stderr, so it can't corrupt the stream. Don't set `$VERBOSE = nil`, override `Warning` or `Kernel.warn`, or redirect stderr.
+- **STDIO transports specifically:** stdout is the protocol channel — never `puts`, `p`, or `print` to it. Never silence the gem's stderr output: stderr can't corrupt the stream. Don't set `$VERBOSE = nil`, override `Warning` or `Kernel.warn`, or redirect stderr.
 
 **Rust:**
 
@@ -558,7 +555,7 @@ The PostHog client batches events; the user owns the client's lifecycle.
 - Only if you can exercise the server without starting it for real (an existing test suite or in-memory client): check that `tools/list` advertises `llm_model`, the handler doesn't receive it, and the call lands on `$mcp_tool_call` with a `$mcp_llm_model` (its `$mcp_llm_model_source` is `self_reported` or `client_metadata`). On a `2026-07-28` path, check the first tool call captures without an initialize request.
 - The TypeScript, Python, and Ruby wrappers emit `$mcp_resources_list` and `$mcp_resource_read`, never the resource body. Only Ruby emits `$mcp_prompts_list` and `$mcp_prompt_get`. Go emits no resource events; instead of `$mcp_tool_call`, it sends `$mcp_unknown_tool` for a call to an unregistered tool and `$mcp_input_required` for each `2026-07-28` `input_required` round. Rust emits no resource events either; it sends `$mcp_tools_list`, `$mcp_initialize`, `$mcp_unknown_tool`, and `$mcp_input_required`.
 - Check every event name in the final report against `events.md`. Failed tools remain `$mcp_tool_call` events with `$mcp_is_error = true` and can emit a sibling `$exception`; there is no `$mcp_tool_failed` event.
-- Summarize for the user: which path you used, the files you changed, the env vars to set, and that they'll see `$mcp_*` events in PostHog once the server handles its next request. Link them to https://posthog.com/docs/mcp-analytics for the dashboard and event reference. For Ruby and Rust, include the experimental notice from the guardrails.
+- Summarize for the user: which path you used, the files you changed, the env vars to set, and that they'll see `$mcp_*` events in PostHog once the server handles its next request. Link them to https://posthog.com/docs/mcp-analytics for the dashboard and event reference.
 
 ## Reference files
 
@@ -569,8 +566,8 @@ The PostHog client batches events; the user owns the client's lifecycle.
 ## Key principles
 
 - **One server, one wrapper.** `instrument()` is idempotent; don't call it twice on the same server.
-- **Module-scope client.** Construct the `PostHog` / `Posthog` / `PostHogMCP` / `PostHog::Client` / `posthog_rs` client once, not per request.
+- **Module-scope client.** Construct the `PostHog` / `Posthog` / `PostHogMCP` / `PostHog::Client` / `posthog` client once, not per request.
 - **Env, never hardcode.** The project token comes from an environment variable; so does the host, except in Go, Ruby, and Rust, where it's set in code.
 - **Additive only.** Don't change tool behavior or restructure the server — just wrap/capture.
 - **Don't break STDIO.** No `console.*` (JS), `print()` (Python), stdout writes (Go), `puts` (Ruby), or `println!` (Rust) on STDIO transports; use a `logger` (or stderr in Go, Ruby, and Rust) instead.
-- **Pin the SDK at or above the STEP 3 floor** and tell the user the TypeScript, Python, and Go SDKs are in beta (Ruby and Rust: see the guardrails).
+- **Pin the SDK at or above the STEP 3 floor.**
