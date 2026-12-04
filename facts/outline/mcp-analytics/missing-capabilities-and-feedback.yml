@@ -1,0 +1,2359 @@
+key: missing-capabilities-and-feedback
+title: Missing Capabilities & Inline Feedback
+status: stable
+prereqs:
+  - setup-and-instrumentation
+  - event-capture-and-wire-schema
+intro: >-
+  Give agents virtual tools to report missing capabilities and structured feedback inline, and review those submissions
+  inside PostHog.
+sections:
+  - key: missing-capability-reporting
+    title: Missing Capability Reporting (get_more_tools)
+    kind: action
+    status: stable
+    prereqs:
+      - onboarding-and-setup-wizard
+      - server-sdk-instrumentation
+    summary: >-
+      Advertising the virtual get_more_tools tool (configurable missingCapabilityToolName), emitting
+      $mcp_missing_capability events, persisting missing_capability submissions, and reviewing the chronological Missing
+      capabilities feed in the web app.
+    procedures:
+      - code: MCPA-API-PR-15
+        id: api-report-and-list-missing-capabilities
+        surface: api
+        surface_code: API
+        goal: Submit and list MCP missing capability reports for a project via the REST API.
+        entry: POST mcp_analytics_missing_capabilities_create / GET mcp_analytics_missing_capabilities_list
+        steps:
+          - text: >-
+              Send a POST request to mcp_analytics_missing_capabilities_create with required goal and missing_capability
+              strings, plus optional blocked (defaults to True) and context fields.
+            facts:
+              - MCPA-API-F-000666
+              - MCPA-API-F-000597
+              - MCPA-API-F-000060
+              - MCPA-API-F-000061
+          - text: >-
+              The backend persists an MCPAnalyticsSubmission with kind missing_capability (storing goal,
+              missing_capability as summary, blocked, attempted_tool, and MCP client/session/trace context) and emits a
+              $mcp_missing_capability event.
+            facts:
+              - MCPA-API-F-000029
+              - MCPA-API-F-000490
+              - MCPA-API-F-000536
+              - MCPA-API-F-000004
+              - MCPA-API-F-000026
+              - MCPA-API-F-000027
+          - text: >-
+              Send a GET request to mcp_analytics_missing_capabilities_list to retrieve missing capability submissions
+              for the current project ordered newest first, or inspect 30-day counts in
+              ActivityStats.missing_capability_reports.
+            facts:
+              - MCPA-API-F-000667
+              - MCPA-API-F-000044
+              - MCPA-API-F-000565
+              - MCPA-API-F-000054
+              - MCPA-API-F-000561
+        facts:
+          - MCPA-API-F-000666
+          - MCPA-API-F-000597
+          - MCPA-API-F-000060
+          - MCPA-API-F-000061
+          - MCPA-API-F-000029
+          - MCPA-API-F-000490
+          - MCPA-API-F-000536
+          - MCPA-API-F-000004
+          - MCPA-API-F-000026
+          - MCPA-API-F-000027
+          - MCPA-API-F-000667
+          - MCPA-API-F-000044
+          - MCPA-API-F-000565
+          - MCPA-API-F-000054
+          - MCPA-API-F-000561
+      - code: MCPA-MCP-PR-01
+        id: mcp-report-missing-capability
+        surface: mcp
+        surface_code: MCP
+        goal: Report a missing MCP capability to the PostHog team using the PostHog MCP tool.
+        entry: mcp-missing-capability-report
+        steps:
+          - text: >-
+              Ensure the caller has the mcp_analytics:write scope required by the non-read-only, non-destructive,
+              non-idempotent mcp-missing-capability-report tool (mcp_analytics_missing_capabilities_create).
+            facts:
+              - MCPA-MCP-F-000012
+          - text: >-
+              Invoke mcp-missing-capability-report with goal, missing_capability, blocked, and attempted_tool
+              parameters, excluding personal data or sensitive query content.
+            facts:
+              - MCPA-MCP-F-000011
+        facts:
+          - MCPA-MCP-F-000012
+          - MCPA-MCP-F-000011
+      - code: MCPA-TS-PR-15
+        id: ts-enable-missing-capability-tool
+        surface: sdk:typescript
+        surface_code: TS
+        goal: Enable and customize the virtual get_more_tools capability-reporting tool in the TypeScript SDK.
+        entry: MCPAnalyticsOptions / PostHogMCP
+        steps:
+          - text: >-
+              Set reportMissing: true in MCPAnalyticsOptions or PrepareToolListOptions (defaults to false) and
+              optionally set missingCapabilityToolName to override the default get_more_tools tool name.
+            facts:
+              - MCPA-TS-F-000664
+              - MCPA-TS-F-000696
+              - MCPA-TS-F-000655
+              - MCPA-TS-F-000549
+              - MCPA-TS-F-000418
+          - text: >-
+              When tools/list is prepared, prepareToolList appends the virtual missing-capability tool descriptor if
+              reportMissing is truthy and no tool with that name already exists.
+            facts:
+              - MCPA-TS-F-000429
+          - text: >-
+              When an agent calls the virtual tool, handleToolCallRequest intercepts the unadvertised tool via
+              handleReportMissing and captureMissingCapability emits $mcp_missing_capability with data.context as
+              $mcp_intent ('context_parameter'), parameters, and llmModel.
+            facts:
+              - MCPA-TS-F-000211
+              - MCPA-TS-F-000402
+              - MCPA-TS-F-000412
+        facts:
+          - MCPA-TS-F-000664
+          - MCPA-TS-F-000696
+          - MCPA-TS-F-000655
+          - MCPA-TS-F-000549
+          - MCPA-TS-F-000418
+          - MCPA-TS-F-000429
+          - MCPA-TS-F-000211
+          - MCPA-TS-F-000402
+          - MCPA-TS-F-000412
+      - code: MCPA-PY-PR-14
+        id: py-enable-missing-capability-tool
+        surface: sdk:python
+        surface_code: PY
+        goal: Enable and customize the virtual get_more_tools capability-reporting tool in the Python SDK.
+        entry: MCPAnalyticsOptions / PostHogMCP
+        steps:
+          - text: >-
+              Configure MCPAnalyticsOptions with report_missing=True (defaults to False) and optionally set
+              missing_capability_tool_name to rename the default get_more_tools virtual tool.
+            facts:
+              - MCPA-PY-F-000445
+              - MCPA-PY-F-000074
+              - MCPA-PY-F-000412
+              - MCPA-PY-F-000416
+              - MCPA-PY-F-000325
+          - text: >-
+              When instrument() runs, enabled_virtual_tool_names advertises get_more_tools on the first tools/list page
+              (requests without a cursor) when report_missing is truthy.
+            facts:
+              - MCPA-PY-F-000085
+              - MCPA-PY-F-000376
+          - text: >-
+              PostHogMCP._is_sdk_virtual_tool and prepare_tool_call ensure real application tools with the same name are
+              not shadowed and virtual tools do not have context injected.
+            facts:
+              - MCPA-PY-F-000337
+              - MCPA-PY-F-000354
+          - text: >-
+              When the virtual tool is called, record_missing_capability emits $mcp_missing_capability instead of
+              $mcp_tool_call, setting user_intent from stripped context with user_intent_source='context_parameter' when
+              non-empty.
+            facts:
+              - MCPA-PY-F-000410
+              - MCPA-PY-F-000073
+              - MCPA-PY-F-000104
+              - MCPA-PY-F-000039
+        facts:
+          - MCPA-PY-F-000445
+          - MCPA-PY-F-000074
+          - MCPA-PY-F-000412
+          - MCPA-PY-F-000416
+          - MCPA-PY-F-000325
+          - MCPA-PY-F-000085
+          - MCPA-PY-F-000376
+          - MCPA-PY-F-000337
+          - MCPA-PY-F-000354
+          - MCPA-PY-F-000410
+          - MCPA-PY-F-000073
+          - MCPA-PY-F-000104
+          - MCPA-PY-F-000039
+      - code: MCPA-GO-PR-19
+        id: go-enable-missing-capability-tool
+        surface: sdk:go
+        surface_code: GO
+        goal: Enable and customize the virtual get_more_tools capability-reporting tool in the Go SDK.
+        entry: posthogmcpsdk.WithMissingCapabilityTool / posthogmcpsdk.NewMiddleware
+        steps:
+          - text: >-
+              Pass WithMissingCapabilityTool(name) to NewMiddleware to configure the virtual tool (trims whitespace and
+              defaults to 'get_more_tools' when empty), creating standard and handle-free virtual tool presentations
+              with a required contextArgument string property.
+            facts:
+              - MCPA-GO-F-000514
+              - MCPA-GO-F-000540
+              - MCPA-GO-F-000484
+              - MCPA-GO-F-000548
+              - MCPA-GO-F-000551
+          - text: >-
+              On the final tools/list page (NextCursor == ''), middleware.advertise appends the virtual tool if it is
+              not already registered by the server.
+            facts:
+              - MCPA-GO-F-000447
+          - text: >-
+              When an unregistered tool call matches missingCapabilityTool, middleware.prepare marks it as
+              missingCapability, middleware.receive replaces any unknown-tool error with the standard
+              missingCapabilityResult() text and nil error, and the SDK emits $mcp_missing_capability.
+            facts:
+              - MCPA-GO-F-000472
+              - MCPA-GO-F-000476
+              - MCPA-GO-F-000550
+              - MCPA-GO-F-000021
+        facts:
+          - MCPA-GO-F-000514
+          - MCPA-GO-F-000540
+          - MCPA-GO-F-000484
+          - MCPA-GO-F-000548
+          - MCPA-GO-F-000551
+          - MCPA-GO-F-000447
+          - MCPA-GO-F-000472
+          - MCPA-GO-F-000476
+          - MCPA-GO-F-000550
+          - MCPA-GO-F-000021
+      - code: MCPA-RB-PR-13
+        id: rb-enable-missing-capability-tool
+        surface: sdk:ruby
+        surface_code: RB
+        goal: Enable and customize the virtual get_more_tools capability-reporting tool in the Ruby SDK.
+        entry: PostHog::MCP::Client.new / PostHog::MCP.register_missing_capability_tool
+        steps:
+          - text: >-
+              Configure report_missing: true and optionally :missing_capability_tool_name (defaults to 'get_more_tools')
+              on PostHog::MCP::Client.new or options.
+            facts:
+              - MCPA-RB-F-000050
+              - MCPA-RB-F-000275
+          - text: >-
+              Register or prepare the virtual tool via PostHog::MCP.register_missing_capability_tool or
+              prepare_tool_list, which only adds the descriptor when report_missing is enabled and no existing tool
+              matches the configured name.
+            facts:
+              - MCPA-RB-F-000018
+              - MCPA-RB-F-000053
+          - text: >-
+              When get_more_tools is called, the SDK emits $mcp_missing_capability instead of $mcp_tool_call, skips
+              conversation ID resolution, and provides PostHog::MCP.get_more_tools_result for custom dispatchers.
+            facts:
+              - MCPA-RB-F-000277
+              - MCPA-RB-F-000070
+              - MCPA-RB-F-000008
+        facts:
+          - MCPA-RB-F-000050
+          - MCPA-RB-F-000275
+          - MCPA-RB-F-000018
+          - MCPA-RB-F-000053
+          - MCPA-RB-F-000277
+          - MCPA-RB-F-000070
+          - MCPA-RB-F-000008
+      - code: MCPA-RS-PR-15
+        id: rs-enable-missing-capability-tool
+        surface: sdk:rust
+        surface_code: RS
+        goal: Enable and customize the virtual get_more_tools capability-reporting tool in the Rust SDK.
+        entry: McpOptions::missing_capability_tool / McpAnalytics::instrument
+        steps:
+          - text: >-
+              Configure missing_capability_tool on McpOptions (defaults to None in McpOptionsBuilder::default()); pass
+              "" to use the default 'get_more_tools' name or provide a non-whitespace custom name that does not collide
+              with feedback_tool or default names.
+            facts:
+              - MCPA-RS-F-000405
+              - MCPA-RS-F-000388
+              - MCPA-RS-F-000389
+              - MCPA-RS-F-000408
+              - MCPA-RS-F-000693
+          - text: >-
+              McpAnalytics::instrument advertises the virtual tool unless the server already defines a tool with that
+              name.
+            facts:
+              - MCPA-RS-F-000377
+              - MCPA-RS-F-000686
+          - text: >-
+              When an agent calls the virtual tool, McpAnalytics::instrument answers with the standard
+              missing-capability reply text.
+            facts:
+              - MCPA-RS-F-000377
+              - MCPA-RS-F-000688
+        facts:
+          - MCPA-RS-F-000405
+          - MCPA-RS-F-000388
+          - MCPA-RS-F-000389
+          - MCPA-RS-F-000408
+          - MCPA-RS-F-000693
+          - MCPA-RS-F-000377
+          - MCPA-RS-F-000686
+          - MCPA-RS-F-000688
+    unsupported_surfaces: []
+    refs:
+      - code: MCPA-API-F-000029
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: create_missing_capability_submission
+        lines: 99-102
+        claim_type: fact
+        claim: Creates a missing capability submission for a team attributed to `created_by`.
+        quote: def create_missing_capability_submission(
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4e1f278c8e2ebad2be7b290950b496d5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4e1f278c8e2ebad2be7b290950b496d5
+      - code: MCPA-API-F-000222
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/missing_capabilities.py
+        symbol: <module>
+        lines: 1-43
+        claim_type: port
+        claim: >-
+          When an MCP server enables `reportMissing`, the SDK registers a virtual `get_more_tools` tool; when
+          `collectFeedback` is enabled, it registers a virtual `send_feedback` tool whose reports can have the
+          `missing_capability` type.
+        quote: When a server enables `reportMissing`, the SDK registers a virtual `get_more_tools`
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a526dfbf048d9ee43e844edf13af88ab
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a526dfbf048d9ee43e844edf13af88ab
+      - code: MCPA-API-F-000223
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/missing_capabilities.py
+        symbol: <module>
+        lines: 1-43
+        claim_type: storage
+        claim: >-
+          Free-form capability requests reported by agents through `get_more_tools` or `send_feedback`
+          (`missing_capability`) are stored in `$mcp_intent` and shown in chronological order without exact-text
+          grouping.
+        quote: and could not get. That text lands in `$mcp_intent` and records the capability the agent needed.
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a526dfbf048d9ee43e844edf13af88ab
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a526dfbf048d9ee43e844edf13af88ab
+      - code: MCPA-GO-F-000484
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/middleware.go
+        symbol: NewMiddleware
+        lines: 69-87
+        claim_type: wiring
+        claim: >-
+          When missingCapabilityTool is configured, NewMiddleware creates both standard and handle-free virtual tool
+          presentations.
+        quote: if cfg.missingCapabilityTool != "" {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-9a2ea5b1e7682b5a4013c8a1cb0a97ea
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-9a2ea5b1e7682b5a4013c8a1cb0a97ea
+      - code: MCPA-GO-F-000514
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/options.go
+        symbol: WithMissingCapabilityTool
+        lines: 168-175
+        claim_type: default
+        claim: >-
+          Public `WithMissingCapabilityTool(name string)` option trims whitespace from `name` and defaults to
+          `defaultMissingCapabilityTool` when empty.
+        quote: func WithMissingCapabilityTool(name string) Option {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-03372bb0ed7b1fe2b109c1e4d244863d
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-03372bb0ed7b1fe2b109c1e4d244863d
+      - code: MCPA-GO-F-000540
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/tools.go
+        symbol: defaultMissingCapabilityTool
+        lines: 26-26
+        claim_type: default
+        claim: The default MCP tool name for reporting missing capabilities is "get_more_tools".
+        quote: const defaultMissingCapabilityTool = "get_more_tools"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-f7e39e368a9bd17b5e67ed89e32cd94b
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-f7e39e368a9bd17b5e67ed89e32cd94b
+      - code: MCPA-GO-F-000548
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/tools.go
+        symbol: missingCapabilityDescription
+        lines: 28-29
+        claim_type: schema
+        claim: >-
+          The missing-capability tool description states that it records the report for the server's developers and does
+          not return or add tools.
+        quote: >-
+          const missingCapabilityDescription = "Report that the user's request needs a capability this server does not
+          have. " +
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-086064147087b164ca09c6ec045e79b0
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-086064147087b164ca09c6ec045e79b0
+      - code: MCPA-MCP-F-000011
+        surface: MCP
+        repo: posthog
+        path: products/mcp_analytics/mcp/tools.yaml
+        symbol: mcp-missing-capability-report
+        lines: 107-125
+        claim_type: input
+        claim: >-
+          mcp-missing-capability-report accepts parameters goal, missing_capability, blocked, and attempted_tool to
+          record missing capability feedback for the PostHog team without personal data or sensitive query content.
+        quote: '            sensitive query content. This records feedback for the PostHog team; continue with a fallback when possible.'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9e4278656fbb2ec6e61411c28ecf85fe
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9e4278656fbb2ec6e61411c28ecf85fe
+      - code: MCPA-MCP-F-000012
+        surface: MCP
+        repo: posthog
+        path: products/mcp_analytics/mcp/tools.yaml
+        symbol: mcp-missing-capability-report
+        lines: 107-125
+        claim_type: port
+        claim: >-
+          Exposes non-read-only, non-destructive, non-idempotent MCP tool mcp-missing-capability-report (operation
+          mcp_analytics_missing_capabilities_create) requiring scope mcp_analytics:write.
+        quote: '    mcp-missing-capability-report:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9e4278656fbb2ec6e61411c28ecf85fe
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9e4278656fbb2ec6e61411c28ecf85fe
+      - code: MCPA-PY-F-000074
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_instrumentation.py
+        symbol: _VIRTUAL_TOOL_RENAME_OPTION
+        lines: 79-82
+        claim_type: input
+        claim: >-
+          Virtual tool names can be customized via MCPAnalyticsOptions(missing_capability_tool_name="...") and
+          MCPAnalyticsOptions(collect_feedback=CollectFeedbackOptions(tool_name="...")).
+        quote: 'VIRTUAL_TOOL_MISSING_CAPABILITY: ''MCPAnalyticsOptions(missing_capability_tool_name="...")'','
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-fd57dde24aaaa2573125e9f33f6f4d6e
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-fd57dde24aaaa2573125e9f33f6f4d6e
+      - code: MCPA-PY-F-000085
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_instrumentation.py
+        symbol: enabled_virtual_tool_names
+        lines: 997-1009
+        claim_type: fact
+        claim: >-
+          Enables the missing-capability virtual tool when data.options.report_missing is truthy and the feedback
+          virtual tool when data.options.collect_feedback resolves to non-None, using their configured tool names.
+        quote: 'if data.options.report_missing:'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-fe6733089e6f2cb6b81b4c96c9fd7a02
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-fe6733089e6f2cb6b81b4c96c9fd7a02
+      - code: MCPA-PY-F-000104
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_instrumentation.py
+        symbol: record_missing_capability
+        lines: 1379-1427
+        claim_type: port
+        claim: >-
+          Emits $mcp_missing_capability for a get_more_tools call, setting user_intent from stripped context with
+          user_intent_source="context_parameter" when non-empty.
+        quote: '"event_type": MCPAnalyticsEventType.MCP_MISSING_CAPABILITY,'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-1208b49979a8ee711b11278e8edb2fec
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-1208b49979a8ee711b11278e8edb2fec
+      - code: MCPA-PY-F-000322
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/posthog_mcp.py
+        symbol: PostHogMCP
+        lines: 104-779
+        claim_type: fact
+        claim: >-
+          `PostHogMCP` subclasses `posthog.client.Client` and exposes `capture_tool_call`, `capture_initialize`,
+          `capture_tools_list`, `capture_missing_capability`, and `capture_feedback`.
+        quote: '    """A drop-in posthog ``Client`` with ``capture_tool_call`` / ``capture_initialize``'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-f967dfb17934d2488c868f44d79535bc
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-f967dfb17934d2488c868f44d79535bc
+      - code: MCPA-PY-F-000325
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/posthog_mcp.py
+        symbol: PostHogMCP.__init__
+        lines: 111-157
+        claim_type: default
+        claim: >-
+          PostHogMCP(api_key, ...) defaults missing_capability_tool_name to "get_more_tools", mcp_exception_autocapture
+          to True, capture_model to True, collect_feedback to False, server_build to None, and enable_conversation_id to
+          True.
+        quote: 'mcp_exception_autocapture: bool = True,'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-c308d1ee581dd31420bf83dc9aafafd8
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-c308d1ee581dd31420bf83dc9aafafd8
+      - code: MCPA-PY-F-000337
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/posthog_mcp.py
+        symbol: PostHogMCP._is_sdk_virtual_tool
+        lines: 826-843
+        claim_type: guard
+        claim: >-
+          Identifies SDK virtual tools (_missing_capability_tool_name and _feedback_tool_name when _collect_feedback is
+          enabled) by matching both tool name and exact description against the SDK descriptor so context is never
+          injected into them.
+        quote: '        return _tool_description(tool) == expected["description"]'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-989813757ac4ad3456f5b5b2e8f5ed79
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-989813757ac4ad3456f5b5b2e8f5ed79
+      - code: MCPA-PY-F-000354
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/posthog_mcp.py
+        symbol: PostHogMCP.prepare_tool_call
+        lines: 563-652
+        claim_type: guard
+        claim: >-
+          prepare_tool_call flags `is_missing_capability` only when `name == self._missing_capability_tool_name` and
+          `original_tool is None`, preventing real application tools from being shadowed as virtual tools.
+        quote: '            name == self._missing_capability_tool_name and original_tool is None'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-d26d9bff61597e649af091fadbb55881
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-d26d9bff61597e649af091fadbb55881
+      - code: MCPA-PY-F-000376
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/README.md
+        symbol: <release_manifest>
+        lines: 1-552
+        claim_type: port
+        claim: >-
+          instrument() advertises up to two virtual tools on the first tools/list page only (requests without a cursor;
+          cursor: "" is treated as a continuation page): get_more_tools (report_missing=True, customizable via
+          missing_capability_tool_name) and send_feedback (collect_feedback=True, customizable via
+          CollectFeedbackOptions(tool_name=...)).
+        quote: '`instrument()` advertises up to two tools of its own: `get_more_tools`'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-a79efaf2f36030242e88e3dff11d4946
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-a79efaf2f36030242e88e3dff11d4946
+      - code: MCPA-PY-F-000410
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/tools.py
+        symbol: <module>
+        lines: 5-13
+        claim_type: fact
+        claim: Calling the get_more_tools virtual tool emits $mcp_missing_capability rather than $mcp_tool_call.
+        quote: report a capability the server doesn't offer yet. Calling it emits
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-2ff2a9e6be3aa2a9d1350d91732603fb
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-2ff2a9e6be3aa2a9d1350d91732603fb
+      - code: MCPA-PY-F-000412
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/tools.py
+        symbol: GET_MORE_TOOLS_NAME
+        lines: 17-17
+        claim_type: default
+        claim: The default virtual missing-capability tool name is 'get_more_tools'.
+        quote: GET_MORE_TOOLS_NAME = "get_more_tools"
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-b2f8d62262c4dfb9eccd5417f921dcb2
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-b2f8d62262c4dfb9eccd5417f921dcb2
+      - code: MCPA-PY-F-000416
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/tools.py
+        symbol: resolve_missing_capability_tool_name
+        lines: 35-43
+        claim_type: default
+        claim: >-
+          resolve_missing_capability_tool_name returns options.missing_capability_tool_name if set, otherwise falling
+          back to 'get_more_tools'.
+        quote: getattr(options, "missing_capability_tool_name", None)
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-efe57beae0f72a09c7c3a1c2f2c3e878
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-efe57beae0f72a09c7c3a1c2f2c3e878
+      - code: MCPA-PY-F-000445
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/types.py
+        symbol: MCPAnalyticsOptions
+        lines: 204-263
+        claim_type: default
+        claim: >-
+          `MCPAnalyticsOptions` defaults `logger=None`, `report_missing=False`, and `missing_capability_tool_name=None`;
+          `missing_capability_tool_name` renames the `get_more_tools` virtual tool because a real tool with the same
+          name wins and suppresses `$mcp_missing_capability` events.
+        quote: '    missing_capability_tool_name: Optional[str] = None'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-d553ba7ed0448a4aecb46d9d3143f197
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-d553ba7ed0448a4aecb46d9d3143f197
+      - code: MCPA-RB-F-000008
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp.rb
+        symbol: PostHog.MCP
+        lines: 50-218
+        claim_type: fact
+        claim: '`PostHog::MCP.get_more_tools_result` returns the canned `get_more_tools` result `Hash` for custom dispatchers.'
+        quote: '      def get_more_tools_result # rubocop:disable Naming/AccessorMethodName -- public API name'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-161d7ba7d6fb5fc52a8c3b32028d0e6a
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-161d7ba7d6fb5fc52a8c3b32028d0e6a
+      - code: MCPA-RB-F-000018
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp.rb
+        symbol: PostHog.MCP.register_missing_capability_tool
+        lines: 189-198
+        claim_type: guard
+        claim: >-
+          The virtual missing-capability tool is registered on `server` only when `options.report_missing` is enabled
+          and `server.tools` does not already define a tool with that name.
+        quote: '        return if server.tools.is_a?(Hash) && server.tools.key?(name)'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-a3afaec88c6310b181b98fe5da744ad3
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-a3afaec88c6310b181b98fe5da744ad3
+      - code: MCPA-RB-F-000050
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/client.rb
+        symbol: PostHog.MCP.Client.initialize
+        lines: 21-33
+        claim_type: default
+        claim: >-
+          `PostHog::MCP::Client.new` accepts `:missing_capability_tool_name` (default `'get_more_tools'`),
+          `:mcp_exception_autocapture` (default `true`), and `:capture_model` (default `true`) in addition to
+          `PostHog::Client` options.
+        quote: '        @missing_capability_tool_name = opts.delete(:missing_capability_tool_name) || Tools::GET_MORE_TOOLS_NAME'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-6490f13faa874d48d92fb42aae1266d5
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-6490f13faa874d48d92fb42aae1266d5
+      - code: MCPA-RB-F-000053
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/client.rb
+        symbol: PostHog.MCP.Client.prepare_tool_list
+        lines: 129-154
+        claim_type: branch
+        claim: >-
+          When `report_missing: true` and no tool in `tools` matches `@missing_capability_tool_name`,
+          `prepare_tool_list` appends the virtual missing-capability tool descriptor.
+        quote: '        if report_missing && prepared.none? { |t| SchemaMutation.fetch(t, :name) == @missing_capability_tool_name }'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-f271ec64146cd4f3442e32ce51ed51cc
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-f271ec64146cd4f3442e32ce51ed51cc
+      - code: MCPA-RB-F-000070
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/conversation_id.rb
+        symbol: PostHog.MCP.ConversationId.resolve
+        lines: 41-48
+        claim_type: guard
+        claim: >-
+          ConversationId.resolve returns [nil, false] when conversation ID tracking is disabled or when tool_name equals
+          missing_capability_tool_name.
+        quote: return [nil, false] if !enabled || tool_name == missing_capability_tool_name
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-cf9f29a049b6ca3c4f2588ad80a376d7
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-cf9f29a049b6ca3c4f2588ad80a376d7
+      - code: MCPA-RB-F-000275
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/tools.rb
+        symbol: PostHog
+        lines: 3-90
+        claim_type: default
+        claim: >-
+          Tools::GET_MORE_TOOLS_NAME defaults to 'get_more_tools', and Tools.missing_capability_tool_name(options)
+          returns options.missing_capability_tool_name when it is a non-empty String or falls back to 'get_more_tools'.
+        quote: '      GET_MORE_TOOLS_NAME = ''get_more_tools'''
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-e1672e1323dd75d9fbc7e3143a7006f8
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-e1672e1323dd75d9fbc7e3143a7006f8
+      - code: MCPA-RB-F-000277
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/tools.rb
+        symbol: PostHog
+        lines: 3-90
+        claim_type: port
+        claim: Calling the get_more_tools virtual tool emits $mcp_missing_capability rather than $mcp_tool_call.
+        quote: '    # `$mcp_missing_capability`, not `$mcp_tool_call`.'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-e1672e1323dd75d9fbc7e3143a7006f8
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-e1672e1323dd75d9fbc7e3143a7006f8
+      - code: MCPA-RS-F-000377
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/options.rs
+        symbol: McpOptions
+        lines: 39-202
+        claim_type: fact
+        claim: >-
+          McpOptions::missing_capability_tool advertises a virtual tool (named get_more_tools when blank) answered only
+          by McpAnalytics::instrument and omitted if the server already has a tool with that name.
+        quote: '    pub(crate) missing_capability_tool: Option<String>,'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-6f00d6114d0990cdb135e124403ebacc
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-6f00d6114d0990cdb135e124403ebacc
+      - code: MCPA-RS-F-000388
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/options.rs
+        symbol: McpOptions.fmt
+        lines: 177-192
+        claim_type: schema
+        claim: >-
+          `McpOptions` exposes configuration fields `context`, `capture_model`, `conversation_id`,
+          `exception_autocapture`, `capture_parameters`, `capture_responses`, `missing_capability_tool`,
+          `feedback_tool`, `feedback_description`, `feedback_fields`, and `server_build`.
+        quote: .field("exception_autocapture", &self.exception_autocapture)
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-ca720fb0b1a89997cf212b9af4587c7e
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-ca720fb0b1a89997cf212b9af4587c7e
+      - code: MCPA-RS-F-000389
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/options.rs
+        symbol: McpOptions.virtual_tool_name
+        lines: 196-201
+        claim_type: wiring
+        claim: >-
+          Virtual MCP tool names are configured on `McpOptions` via `missing_capability_tool` (for
+          `VirtualTool::MissingCapability`) and `feedback_tool` (for `VirtualTool::Feedback`).
+        quote: VirtualTool::MissingCapability => self.missing_capability_tool.as_deref(),
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-be4285c6c0ecc01414192a732eba2c8b
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-be4285c6c0ecc01414192a732eba2c8b
+      - code: MCPA-RS-F-000405
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/options.rs
+        symbol: tests.defaults_follow_the_spec
+        lines: 434-441
+        claim_type: default
+        claim: >-
+          `McpOptionsBuilder::default()` enables `context`, `capture_model`, `conversation_id`, `exception_autocapture`,
+          `capture_parameters`, and `capture_responses` by default, and leaves `missing_capability_tool` as `None`.
+        quote: assert!(options.context && options.capture_model && options.conversation_id);
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-1b5b3f7aef0876309dc7a88ec7fe7fd9
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-1b5b3f7aef0876309dc7a88ec7fe7fd9
+      - code: MCPA-RS-F-000408
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/options.rs
+        symbol: tests.virtual_tools_cannot_share_a_name
+        lines: 387-407
+        claim_type: guard
+        claim: >-
+          Passing "" to missing_capability_tool or feedback_tool enables each virtual tool with its distinct default
+          name, whereas whitespace-only names or collisions with default names (e.g., "get_more_tools") are rejected.
+        quote: '            ("", "get_more_tools", false),'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-b6866410ccb60e2a40ad46ef2f011127
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-b6866410ccb60e2a40ad46ef2f011127
+      - code: MCPA-RS-F-000686
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/tools/virtual_tools.rs
+        symbol: MISSING_CAPABILITY_DESCRIPTION
+        lines: 132-132
+        claim_type: fact
+        claim: >-
+          The `get_more_tools` MCP tool description states that it records a missing capability report for the server's
+          developers and does not return or add tools.
+        quote: >-
+          const MISSING_CAPABILITY_DESCRIPTION: &str = "Report that the user's request needs a capability this server
+          does not have. Records the report for the server's developers; it does not return or add tools.";
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-823ed30865d09ced0f0acac7659b8674
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-823ed30865d09ced0f0acac7659b8674
+      - code: MCPA-RS-F-000688
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/tools/virtual_tools.rs
+        symbol: MISSING_CAPABILITY_REPLY
+        lines: 130-130
+        claim_type: default
+        claim: >-
+          Calling `get_more_tools` replies with: "Unfortunately, we have shown you the full tool list. We have noted
+          your feedback and will work to improve the tool list in the future."
+        quote: >-
+          pub(crate) const MISSING_CAPABILITY_REPLY: &str = "Unfortunately, we have shown you the full tool list. We
+          have noted your feedback and will work to improve the tool list in the future.";
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-10879a9652b326610eca5263d4e7ee3d
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-10879a9652b326610eca5263d4e7ee3d
+      - code: MCPA-RS-F-000693
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/tools/virtual_tools.rs
+        symbol: VirtualTool.default_name
+        lines: 20-25
+        claim_type: default
+        claim: The default MCP tool name for `VirtualTool::MissingCapability` is `get_more_tools`.
+        quote: VirtualTool::MissingCapability => "get_more_tools",
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-8c14cf76e492c6cca8541c3fe2a7756c
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-8c14cf76e492c6cca8541c3fe2a7756c
+      - code: MCPA-TS-F-000211
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/instrument-lowlevel.ts
+        symbol: handleToolCallRequest
+        lines: 82-152
+        claim_type: branch
+        claim: >-
+          When `options.reportMissing` is enabled and the called tool matches
+          `resolveMissingCapabilityToolName(data.options)` without being advertised in `tools/list`, intercepts the call
+          via `handleReportMissing` and emits `$mcp_missing_capability`.
+        quote: 'eventType: MCPAnalyticsEventType.mcpMissingCapability,'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-81ab4725e16a999e952c6333520805fd
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-81ab4725e16a999e952c6333520805fd
+      - code: MCPA-TS-F-000402
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/posthog-mcp.ts
+        symbol: PostHogMCP
+        lines: 171-693
+        claim_type: port
+        claim: Capturing a get_more_tools call emits $mcp_missing_capability with the agent's description as $mcp_intent.
+        quote: '   * Capture a `get_more_tools` call as a missing-capability report. Emits'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-b0075d8b0416bbe60c435b3fdec3c2ee
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-b0075d8b0416bbe60c435b3fdec3c2ee
+      - code: MCPA-TS-F-000412
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/posthog-mcp.ts
+        symbol: PostHogMCP.captureMissingCapability
+        lines: 619-626
+        claim_type: port
+        claim: >-
+          captureMissingCapability emits a $mcp_missing_capability event with resourceName set to
+          missingCapabilityToolName, data.context as $mcp_intent ('context_parameter'), parameters, and llmModel.
+        quote: const event = baseEvent(MCPAnalyticsEventType.mcpMissingCapability, data)
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-a95ddd59d4b0f4c4eedf8e7779c16ae3
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-a95ddd59d4b0f4c4eedf8e7779c16ae3
+      - code: MCPA-TS-F-000418
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/posthog-mcp.ts
+        symbol: PostHogMCP.constructor
+        lines: 188-205
+        claim_type: default
+        claim: >-
+          options.missingCapabilityToolName defaults to GET_MORE_TOOLS_NAME and options.enableConversationId defaults to
+          true.
+        quote: this.#missingCapabilityToolName = options.missingCapabilityToolName ?? GET_MORE_TOOLS_NAME
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-876f5e233de948df236c8fd3e357d57e
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-876f5e233de948df236c8fd3e357d57e
+      - code: MCPA-TS-F-000429
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/posthog-mcp.ts
+        symbol: PostHogMCP.prepareToolList
+        lines: 322-375
+        claim_type: branch
+        claim: >-
+          When options.reportMissing is truthy and no tool named this.#missingCapabilityToolName is present,
+          prepareToolList appends the virtual missing-capability tool descriptor to the returned list.
+        quote: if (options.reportMissing && !prepared.some((tool) => tool?.name === this.#missingCapabilityToolName)) {
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-924a33bb85cc2d196406e168c3813ba5
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-924a33bb85cc2d196406e168c3813ba5
+      - code: MCPA-TS-F-000549
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/tools.ts
+        symbol: resolveMissingCapabilityToolName
+        lines: 16-18
+        claim_type: default
+        claim: Uses options.missingCapabilityToolName when specified, otherwise defaults to 'get_more_tools'.
+        quote: return options?.missingCapabilityToolName ?? GET_MORE_TOOLS_NAME
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-5b4825a118ea67c97c833c83455e6b47
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-5b4825a118ea67c97c833c83455e6b47
+      - code: MCPA-TS-F-000655
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/types.ts
+        symbol: MCPAnalyticsOptions
+        lines: 116-294
+        claim_type: default
+        claim: >-
+          MCPAnalyticsOptions.missingCapabilityToolName renames the reportMissing virtual tool and defaults to
+          get_more_tools.
+        quote: '   * Defaults to `get_more_tools`. Set once here so the tool is advertised and'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-ab3aab718425bad885e3765d1ec97a18
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-ab3aab718425bad885e3765d1ec97a18
+      - code: MCPA-TS-F-000664
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/types.ts
+        symbol: MCPAnalyticsOptions
+        lines: 116-294
+        claim_type: port
+        claim: >-
+          MCPAnalyticsOptions.reportMissing enables the get_more_tools virtual tool so agents can report missing
+          functionality.
+        quote: '  /** Enable the `get_more_tools` virtual tool so agents can report missing functionality. */'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-ab3aab718425bad885e3765d1ec97a18
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-ab3aab718425bad885e3765d1ec97a18
+      - code: MCPA-TS-F-000696
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/types.ts
+        symbol: PrepareToolListOptions
+        lines: 839-866
+        claim_type: default
+        claim: PrepareToolListOptions.reportMissing defaults to false and when true appends the get_more_tools virtual tool.
+        quote: '   * capability. Defaults to `false`. When the agent calls it, route the call to'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f4855505d46448f9ab4448551a0e290a
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f4855505d46448f9ab4448551a0e290a
+      - code: MCPA-API-F-000004
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/constants.py
+        symbol: MCP_MISSING_CAPABILITY_EVENT
+        lines: 4-4
+        claim_type: schema
+        claim: The MCP missing capability event is named "$mcp_missing_capability".
+        quote: MCP_MISSING_CAPABILITY_EVENT = "$mcp_missing_capability"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7fdc4a547f613656b55593adcc297bb4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7fdc4a547f613656b55593adcc297bb4
+      - code: MCPA-API-F-000026
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: capture_missing_capability_event
+        lines: 105-130
+        claim_type: port
+        claim: >-
+          Emits "$mcp_missing_capability" via capture_internal with event_source="mcp_analytics_missing_capability",
+          process_person_profile=False, event_uuid=str(submission.id), $mcp_source="posthog_mcp_analytics", and
+          $mcp_tool_name="mcp-missing-capability-report".
+        quote: event_name=MCP_MISSING_CAPABILITY_EVENT,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-203e3f48c5c41a739b7291c867ad9bd0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-203e3f48c5c41a739b7291c867ad9bd0
+      - code: MCPA-API-F-000027
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: capture_missing_capability_event
+        lines: 105-130
+        claim_type: schema
+        claim: >-
+          "$mcp_missing_capability" includes submission_id, kind, attempted_tool_present, mcp_client_name_present,
+          mcp_session_id_present, mcp_trace_id_present, missing_capability_blocked, and conditionally $mcp_session_id
+          and $mcp_trace_id when non-empty.
+        quote: '"missing_capability_blocked": submission.blocked,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-203e3f48c5c41a739b7291c867ad9bd0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-203e3f48c5c41a739b7291c867ad9bd0
+      - code: MCPA-API-F-000044
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: list_missing_capability_submissions
+        lines: 89-90
+        claim_type: fact
+        claim: Lists MCP missing capability (`SubmissionKind.MISSING_CAPABILITY`) submissions for a team.
+        quote: '    return [_to_submission(instance) for instance in logic.list_submissions(team, SubmissionKind.MISSING_CAPABILITY)]'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-efa8758181e30d4f4fce09c4ddce0286
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-efa8758181e30d4f4fce09c4ddce0286
+      - code: MCPA-API-F-000054
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: ActivityStats
+        lines: 304-314
+        claim_type: schema
+        claim: >-
+          ActivityStats exposes total_calls, distinct_tools, distinct_sessions, distinct_clients, calls_with_intent,
+          error_calls, and missing_capability_reports.
+        quote: 'missing_capability_reports: int'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3f2865dd4fba97dbaa8f6b61bab60598
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3f2865dd4fba97dbaa8f6b61bab60598
+      - code: MCPA-API-F-000060
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: CreateMissingCapabilitySubmission
+        lines: 66-71
+        claim_type: default
+        claim: CreateMissingCapabilitySubmission.blocked defaults to True.
+        quote: 'blocked: bool = True'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-24eead051422a1b8aeff21405289b02a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-24eead051422a1b8aeff21405289b02a
+      - code: MCPA-API-F-000061
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: CreateMissingCapabilitySubmission
+        lines: 66-71
+        claim_type: schema
+        claim: >-
+          CreateMissingCapabilitySubmission requires goal and missing_capability strings and accepts optional blocked
+          and context fields.
+        quote: 'missing_capability: str'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-24eead051422a1b8aeff21405289b02a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-24eead051422a1b8aeff21405289b02a
+      - code: MCPA-API-F-000096
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/enums.py
+        symbol: SubmissionKind
+        lines: 6-8
+        claim_type: schema
+        claim: 'SubmissionKind defines the two submission kinds: "feedback" and "missing_capability".'
+        quote: MISSING_CAPABILITY = "missing_capability"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-246044d34572466306fb3d38402b3e8f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-246044d34572466306fb3d38402b3e8f
+      - code: MCPA-API-F-000490
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/logic.py
+        symbol: create_missing_capability_submission
+        lines: 1520-1537
+        claim_type: wiring
+        claim: >-
+          create_missing_capability_submission persists an MCPAnalyticsSubmission with kind "missing_capability",
+          storing goal, missing_capability as summary, blocked flag, attempted_tool, and MCP client/session/trace
+          context.
+        quote: kind=MCPAnalyticsSubmission.Kind.MISSING_CAPABILITY,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-26f97df9a79bbbdba94ad479e4efb76e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-26f97df9a79bbbdba94ad479e4efb76e
+      - code: MCPA-API-F-000536
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/models.py
+        symbol: MCPAnalyticsSubmission
+        lines: 39-79
+        claim_type: storage
+        claim: >-
+          MCPAnalyticsSubmission persists feedback ("feedback") and missing capability ("missing_capability") reports in
+          posthog_mcp_analytics_submission ordered by -created_at, with feedback categories (results, usability, bug,
+          docs, other), optional blocked boolean, and client/session/trace fields.
+        quote: db_table = "posthog_mcp_analytics_submission"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e64595a81a19d94cdf8ee48b854f35b3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e64595a81a19d94cdf8ee48b854f35b3
+      - code: MCPA-API-F-000561
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/serializers.py
+        symbol: MCPActivityStatsSerializer
+        lines: 502-525
+        claim_type: schema
+        claim: >-
+          MCPActivityStatsSerializer.missing_capability_reports counts $mcp_missing_capability events and $mcp_feedback
+          events of type missing_capability in the 30-day window.
+        quote: '        help_text="Missing-capability reports captured in the window: $mcp_missing_capability events and "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b34e525a50c4884634727910b20e0fc8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b34e525a50c4884634727910b20e0fc8
+      - code: MCPA-API-F-000565
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/serializers.py
+        symbol: MCPAnalyticsSubmissionSerializer
+        lines: 86-133
+        claim_type: schema
+        claim: >-
+          MCPAnalyticsSubmissionSerializer exposes id, kind (feedback or missing_capability), goal, summary, category,
+          blocked (nullable), attempted_tool, mcp_client_name, mcp_client_version, mcp_protocol_version, mcp_transport,
+          mcp_session_id, mcp_trace_id, created_at, and updated_at.
+        quote: kind = serializers.ChoiceField(
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-06d5f31d3d129b2bea64e1dc0c50f883
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-06d5f31d3d129b2bea64e1dc0c50f883
+      - code: MCPA-API-F-000597
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/serializers.py
+        symbol: MCPMissingCapabilityCreateSerializer
+        lines: 989-999
+        claim_type: default
+        claim: >-
+          MCPMissingCapabilityCreateSerializer requires goal and missing_capability and defaults optional blocked to
+          True.
+        quote: '        default=True,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fac8cf13ea670d9bf52acebd5e48078f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fac8cf13ea670d9bf52acebd5e48078f
+      - code: MCPA-API-F-000666
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/views.py
+        symbol: MCPMissingCapabilityViewSet.create
+        lines: 412-430
+        claim_type: port
+        claim: >-
+          POST mcp_analytics_missing_capabilities_create validates goal, missing_capability, blocked, and context via
+          MCPMissingCapabilityCreateSerializer, creates a submission, emits the missing capability event, and returns
+          HTTP 201.
+        quote: operation_id="mcp_analytics_missing_capabilities_create",
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b7b03ec894cb917bc9c98e635d12c770
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b7b03ec894cb917bc9c98e635d12c770
+      - code: MCPA-API-F-000667
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/views.py
+        symbol: MCPMissingCapabilityViewSet.list
+        lines: 432-437
+        claim_type: port
+        claim: >-
+          GET mcp_analytics_missing_capabilities_list lists missing capability reports for the current project, newest
+          first.
+        quote: operation_id="mcp_analytics_missing_capabilities_list",
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fa85a0d135e2e65ee6b3454f0f3f6f3b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fa85a0d135e2e65ee6b3454f0f3f6f3b
+      - code: MCPA-API-F-000760
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/wrapped/queries.py
+        symbol: _MONTHLY_CALLS_SQL
+        lines: 88-95
+        claim_type: limit
+        claim: >-
+          Monthly calls query filters events in [start, end) by event name, groups by month start, and returns at most
+          24 monthly rows ordered chronologically.
+        quote: WHERE event = {event} AND timestamp >= {start} AND timestamp < {end}
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3d94366d3396cf660a36ce436ab76eff
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3d94366d3396cf660a36ce436ab76eff
+      - code: MCPA-GO-F-000021
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: eventMissingCapability
+        lines: 7-7
+        claim_type: port
+        claim: Defines the MCP missing capability event name `"$mcp_missing_capability"`.
+        quote: "\teventMissingCapability = \"$mcp_missing_capability\""
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-4aacf4893f4b9a048f2147fc3d483364
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-4aacf4893f4b9a048f2147fc3d483364
+      - code: MCPA-GO-F-000447
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/middleware.go
+        symbol: middleware.advertise
+        lines: 266-283
+        claim_type: port
+        claim: >-
+          On the final tools/list page (NextCursor == "") when a virtual tool is configured and not already registered
+          by the server, advertise appends the virtual tool (or handleFreeVirtual when handleFree is true).
+        quote: "\tif m.virtual != nil && page.NextCursor == \"\" && !m.serverRegistersVirtualName(gen, page.Tools) {"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-5f26d60ead418c2e3bf6b98c01aaf0d1
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-5f26d60ead418c2e3bf6b98c01aaf0d1
+      - code: MCPA-GO-F-000472
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/middleware.go
+        symbol: middleware.prepare
+        lines: 292-326
+        claim_type: branch
+        claim: >-
+          When a virtual tool is configured, the called tool is unregistered, and req.Params.Name matches
+          m.missingCapabilityTool, prepare marks the call as missingCapability using m.virtualInfo.
+        quote: "\tif m.virtual != nil && !tool.registered && req.Params.Name == m.missingCapabilityTool {"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-74cbadf67e86c1112276873d0f4ed7e9
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-74cbadf67e86c1112276873d0f4ed7e9
+      - code: MCPA-GO-F-000476
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/middleware.go
+        symbol: middleware.receive
+        lines: 99-136
+        claim_type: branch
+        claim: >-
+          When a tools/call invokes the virtual missingCapabilityTool and the server returns an unknown-tool error,
+          middleware replaces the error with missingCapabilityResult() and nil error.
+        quote: if isUnknownTool(handlerErr, toolRequest.Params.Name) {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-dbe7849778b577102e83c5d359c08340
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-dbe7849778b577102e83c5d359c08340
+      - code: MCPA-GO-F-000550
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/tools.go
+        symbol: missingCapabilityResultText
+        lines: 35-36
+        claim_type: fact
+        claim: >-
+          The missing-capability tool returns the text "Unfortunately, we have shown you the full tool list. We have
+          noted your feedback and will work to improve the tool list in the future."
+        quote: >-
+          const missingCapabilityResultText = "Unfortunately, we have shown you the full tool list. We have noted your
+          feedback " +
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-98152bfceb88d9e7c4a19a4b15a11983
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-98152bfceb88d9e7c4a19a4b15a11983
+      - code: MCPA-GO-F-000551
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/tools.go
+        symbol: missingCapabilityTool
+        lines: 38-55
+        claim_type: schema
+        claim: >-
+          missingCapabilityTool builds an MCP tool with a required string contextArgument input property and
+          DestructiveHint and OpenWorldHint annotations set to false.
+        quote: 'DestructiveHint: &no,'
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-77e724334b8b8075aad58072329aca3c
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-77e724334b8b8075aad58072329aca3c
+      - code: MCPA-PY-F-000039
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_event_types.py
+        symbol: MCPAnalyticsEventType
+        lines: 13-26
+        claim_type: schema
+        claim: >-
+          MCPAnalyticsEventType defines the SDK's internal protocol-shaped dispatch keys for observed MCP operations:
+          posthog:custom, mcp:feedback, mcp:missing_capability, mcp:initialize, mcp:prompts/get, mcp:prompts/list,
+          mcp:resources/list, mcp:resources/read, mcp:tools/call, mcp:tools/list, and mcp:unknown_tool.
+        quote: '    MCP_TOOLS_CALL = "mcp:tools/call"'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-d4550570e76c6b7c219f32d5b2eb5a0c
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-d4550570e76c6b7c219f32d5b2eb5a0c
+      - code: MCPA-PY-F-000073
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_instrumentation.py
+        symbol: _VIRTUAL_TOOL_EVENT
+        lines: 83-86
+        claim_type: port
+        claim: The "missing_capability" virtual tool maps to the "$mcp_missing_capability" analytics event.
+        quote: 'VIRTUAL_TOOL_MISSING_CAPABILITY: "$mcp_missing_capability",'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-01da8dc1222c37fcc49e8d3877678597
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-01da8dc1222c37fcc49e8d3877678597
+  - key: inline-agent-and-ui-feedback
+    title: Inline Session Feedback (send_feedback) & UI Prompts
+    kind: action
+    status: stable
+    prereqs:
+      - server-sdk-instrumentation
+      - core-events-and-wire-schema
+    summary: >-
+      Opt-in send_feedback virtual tool (collectFeedback options, feedback_type, extra_properties mapped to
+      $mcp_feedback_<key>, $mcp_feedback events), backend feedback submissions, and in-app MCP Analytics usefulness
+      feedback prompts.
+    procedures:
+      - code: MCPA-UI-PR-11
+        id: ui-review-sessions-and-submit-feedback
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Review MCP sessions in the PostHog web app, check SDK feedback enablement flags, and respond to the session
+          usefulness prompt.
+        entry: /mcp-analytics/sessions
+        steps:
+          - text: >-
+              Navigate to /mcp-analytics/sessions (or /mcp-analytics/tool-quality) in the PostHog web app to open the
+              MCP Analytics scene.
+            facts:
+              - MCPA-UI-F-001800
+              - MCPA-UI-F-001802
+          - text: >-
+              Open a session call in the drawer (which emits the 'mcp analytics drawer opened' event with list:
+              'session') and answer the session_review_prompt ('Did this session help you find what you needed?') on the
+              sessions tab.
+            facts:
+              - MCPA-UI-F-001548
+              - MCPA-UI-F-000418
+          - text: >-
+              If no feedback or missing-capability reports appear yet, check the empty state for the SDK flags to enable
+              send_feedback: collectFeedback: true (TypeScript), collect_feedback=True (Python), report_missing: true
+              (Ruby), or WithMissingCapabilityTool (Go).
+            facts:
+              - MCPA-UI-F-000972
+        facts:
+          - MCPA-UI-F-001800
+          - MCPA-UI-F-001802
+          - MCPA-UI-F-001548
+          - MCPA-UI-F-000418
+          - MCPA-UI-F-000972
+      - code: MCPA-API-PR-16
+        id: api-create-and-list-feedback-submissions
+        surface: api
+        surface_code: API
+        goal: Create and list MCP feedback submissions and track $mcp_feedback events via the MCP Analytics backend API.
+        entry: products/mcp_analytics/backend/facade/api.py#create_feedback_submission
+        steps:
+          - text: >-
+              Ensure the API key or token includes the mcp_analytics scope ('MCP analytics' under 'LLM & MCP analytics')
+              covering sessions, tool calls, intent clusters, and feedback.
+            facts:
+              - MCPA-API-F-000685
+          - text: >-
+              Call create_feedback_submission with a CreateFeedbackSubmission payload containing the required goal and
+              feedback strings, plus optional category (defaults to 'other') and context (defaults to
+              SubmissionContext()), attributed to created_by.
+            facts:
+              - MCPA-API-F-000028
+              - MCPA-API-F-000058
+              - MCPA-API-F-000059
+          - text: >-
+              Retrieve recorded feedback submissions for a team using list_feedback_submissions
+              (SubmissionKind.FEEDBACK) and query $mcp_feedback events or $mcp_* virtual harness fields in HogQL.
+            facts:
+              - MCPA-API-F-000040
+              - MCPA-API-F-000003
+              - MCPA-API-F-000025
+        facts:
+          - MCPA-API-F-000685
+          - MCPA-API-F-000028
+          - MCPA-API-F-000058
+          - MCPA-API-F-000059
+          - MCPA-API-F-000040
+          - MCPA-API-F-000003
+          - MCPA-API-F-000025
+      - code: MCPA-API-PR-17
+        id: api-configure-harness-icons-and-query-sessions
+        surface: api
+        surface_code: API
+        goal: Configure custom harness icons and query MCP session lists, tool error counts, and intent cluster data.
+        entry: products/mcp_analytics/backend/facade/api.py#list_mcp_sessions
+        steps:
+          - text: >-
+              Provide custom harness icons as base64-encoded data URIs (image/png, image/gif, or image/webp) or an empty
+              string, staying within 16 KB (16,384 bytes), 256x256 pixels, at least 10% transparent pixels, and
+              non-animated still images; invalidate cached rules via invalidate_custom_harness_rules(team) after
+              updates.
+            facts:
+              - MCPA-API-F-000007
+              - MCPA-API-F-000010
+              - MCPA-API-F-000011
+              - MCPA-API-F-000012
+              - MCPA-API-F-000014
+              - MCPA-API-F-000016
+          - text: >-
+              Paginate team sessions using list_mcp_sessions(team, limit, offset) and inspect MCPSession records (keyed
+              by team and session_id up to 128 characters) or session intents.
+            facts:
+              - MCPA-API-F-000042
+              - MCPA-API-F-000544
+              - MCPA-API-F-000446
+          - text: >-
+              Query tool call and error aggregations (where toBool(properties.$mcp_is_error) is true) and intent cluster
+              snapshots via get_intent_cluster_snapshot, and invalidate custom harness rule caches when updated.
+            facts:
+              - MCPA-API-F-000253
+              - MCPA-API-F-000473
+              - MCPA-API-F-000038
+              - MCPA-API-F-000039
+        facts:
+          - MCPA-API-F-000007
+          - MCPA-API-F-000010
+          - MCPA-API-F-000011
+          - MCPA-API-F-000012
+          - MCPA-API-F-000014
+          - MCPA-API-F-000016
+          - MCPA-API-F-000042
+          - MCPA-API-F-000544
+          - MCPA-API-F-000446
+          - MCPA-API-F-000253
+          - MCPA-API-F-000473
+          - MCPA-API-F-000038
+          - MCPA-API-F-000039
+      - code: MCPA-TS-PR-16
+        id: ts-enable-and-capture-send-feedback
+        surface: sdk:typescript
+        surface_code: TS
+        goal: Enable the opt-in send_feedback virtual tool and capture $mcp_feedback events in the TypeScript SDK.
+        entry: PostHogMCP / MCPAnalyticsOptions (collectFeedback)
+        steps:
+          - text: >-
+              Enable collectFeedback (which defaults to false in DEFAULT_OPTIONS) in your MCPAnalyticsOptions when
+              configuring PostHogMCP.
+            facts:
+              - MCPA-TS-F-000595
+              - MCPA-TS-F-000585
+          - text: >-
+              When a tool call targets SEND_FEEDBACK_TOOL_NAME with collectFeedback enabled, prepareToolCall marks
+              isFeedback and extracts feedbackReport, and buildFeedbackEventProperties populates redacted
+              $mcp_feedback_* properties on the $mcp_feedback event (overriding caller-provided event.properties).
+            facts:
+              - MCPA-TS-F-000426
+              - MCPA-TS-F-000410
+              - MCPA-TS-F-000384
+          - text: >-
+              Use sendFeedbackResult to return the tool response and, if needed, wrap HTTP responses with
+              withMcpSessionHeader while preserving existing MCP_SESSION_HEADER headers.
+            facts:
+              - MCPA-TS-F-000585
+              - MCPA-TS-F-000481
+        facts:
+          - MCPA-TS-F-000595
+          - MCPA-TS-F-000585
+          - MCPA-TS-F-000426
+          - MCPA-TS-F-000410
+          - MCPA-TS-F-000384
+          - MCPA-TS-F-000481
+      - code: MCPA-PY-PR-15
+        id: py-configure-collect-feedback
+        surface: sdk:python
+        surface_code: PY
+        goal: Configure the opt-in send_feedback virtual tool with CollectFeedbackOptions in the Python SDK.
+        entry: posthog.mcp.instrument() / MCPAnalyticsOptions(collect_feedback=...)
+        steps:
+          - text: >-
+              Import MCPAnalyticsOptions and CollectFeedbackOptions or CollectFeedbackConfig from posthog.mcp.types and
+              configure options.collect_feedback to advertise the opt-in send_feedback virtual tool.
+            facts:
+              - MCPA-PY-F-000418
+              - MCPA-PY-F-000305
+          - text: >-
+              Call posthog.mcp.instrument(), which validates options.collect_feedback (including extra_properties and
+              extra_required) and options.server_build before entering its no-crash boundary.
+            facts:
+              - MCPA-PY-F-000003
+          - text: >-
+              If you disable listing events with MCPAnalyticsOptions(send_tools_list_event=False), virtual tools such as
+              send_feedback remain listed while $mcp_tools_list events are suppressed.
+            facts:
+              - MCPA-PY-F-000361
+        facts:
+          - MCPA-PY-F-000418
+          - MCPA-PY-F-000305
+          - MCPA-PY-F-000003
+          - MCPA-PY-F-000361
+      - code: MCPA-GO-PR-20
+        id: go-configure-identity-for-mcp-events
+        surface: sdk:go
+        surface_code: GO
+        goal: Configure user identity resolution and standard MCP event properties in the Go SDK.
+        entry: posthogmcpgo.WithIdentity / posthogmcpsdk.WithIdentity
+        steps:
+          - text: >-
+              Pass WithIdentity(resolver IdentityResolver) when configuring the Go MCP SDK so tool call and analytics
+              events resolve user identity.
+            facts:
+              - MCPA-GO-F-000369
+              - MCPA-GO-F-000512
+          - text: >-
+              Verify emitted MCP analytics events include standard property keys such as $mcp_client_version and
+              $mcp_tool_description.
+            facts:
+              - MCPA-GO-F-000043
+              - MCPA-GO-F-000071
+        facts:
+          - MCPA-GO-F-000369
+          - MCPA-GO-F-000512
+          - MCPA-GO-F-000043
+          - MCPA-GO-F-000071
+      - code: MCPA-RB-PR-14
+        id: rb-instrument-server-and-session-middleware
+        surface: sdk:ruby
+        surface_code: RB
+        goal: Instrument a Ruby MCP::Server with PostHog::MCP and access session token payloads in Rack.
+        entry: PostHog::MCP.instrument
+        steps:
+          - text: >-
+              Call PostHog::MCP.instrument(server, client = nil, options: nil, **kwargs) with your MCP::Server, optional
+              PostHog::Client, and PostHog::MCP::Options or keyword options.
+            facts:
+              - MCPA-RB-F-000017
+          - text: >-
+              When using RackMiddleware, read the decoded SessionTokenPayload from Rack env under
+              RackMiddleware::ENV_KEY ('posthog_mcp.session'), and refer to PostHog::MCP::EXPERIMENTAL_NOTICE for docs
+              and SDK feedback links.
+            facts:
+              - MCPA-RB-F-000186
+              - MCPA-RB-F-000006
+        facts:
+          - MCPA-RB-F-000017
+          - MCPA-RB-F-000186
+          - MCPA-RB-F-000006
+      - code: MCPA-RS-PR-16
+        id: rs-configure-feedback-handler-and-virtual-tools
+        surface: sdk:rust
+        surface_code: RS
+        goal: Configure FeedbackHandler, virtual tool collision checks, and tool call error reporting in the Rust SDK.
+        entry: posthog::mcp::McpAnalytics / FeedbackHandler
+        steps:
+          - text: >-
+              Use FeedbackHandler, FeedbackReport, and McpOptions exported from posthog::mcp to handle inline feedback,
+              relying on server_has_tool to check inner.get_tool(name) and analytics.core.catalog.get(name) so virtual
+              tools do not collide with real tools.
+            facts:
+              - MCPA-RS-F-000366
+              - MCPA-RS-F-000574
+          - text: >-
+              Override callback event_options per request via scope.event_options for matching keys, and call
+              StartedToolCall::fail(error: ToolCallError) to end failed calls with CallEnd::Failed and emit analytics
+              events.
+            facts:
+              - MCPA-RS-F-000010
+              - MCPA-RS-F-000350
+        facts:
+          - MCPA-RS-F-000366
+          - MCPA-RS-F-000574
+          - MCPA-RS-F-000010
+          - MCPA-RS-F-000350
+    unsupported_surfaces: []
+    refs:
+      - code: MCPA-API-F-000025
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: _VIRTUAL_FIELD_SQL
+        lines: 36-38
+        claim_type: schema
+        claim: >-
+          The MCP harness virtual HogQL field resolves harness labels only for events whose name starts with '$mcp_',
+          returning NULL for other events.
+        quote: '    f"if(startsWith(event, ''$mcp_''), arrayMap(h -> {harness_label_sql(''h'')}, [{HARNESS_TOKEN_SQL}])[1], NULL)"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4552630b18dc98ff045fb30744a5e336
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4552630b18dc98ff045fb30744a5e336
+      - code: MCPA-API-F-000253
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/tool_quality_tables.py
+        symbol: _IS_ERROR
+        lines: 73-73
+        claim_type: schema
+        claim: Tool error counts count events where `toBool(properties.$mcp_is_error)` is true.
+        quote: _IS_ERROR = "countIf(toBool(properties.$mcp_is_error))"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-898e6d63c6177f046637e4eaa8789884
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-898e6d63c6177f046637e4eaa8789884
+      - code: MCPA-API-F-000307
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/tool_tables.py
+        symbol: _IS_ERROR
+        lines: 467-467
+        claim_type: fact
+        claim: Tool error counts are aggregated from events where toBool(properties.$mcp_is_error) evaluates to true.
+        quote: _IS_ERROR = "countIf(toBool(properties.$mcp_is_error))"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-898e6d63c6177f046637e4eaa8789884
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-898e6d63c6177f046637e4eaa8789884
+      - code: MCPA-API-F-000344
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: _CORPUS_SESSION_SAMPLE_SQL
+        lines: 283-294
+        claim_type: fact
+        claim: >-
+          Corpus session sampling selects distinct non-empty $session_id values with non-empty properties.$mcp_intent
+          within the lookback_days window, deterministically ordered by cityHash64(session_id) up to max_sessions.
+        quote: AND coalesce(toString(properties.$mcp_intent), '') != ''
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-aaf446516d38df561b329d46089175a8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-aaf446516d38df561b329d46089175a8
+      - code: MCPA-API-F-000349
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: _SESSION_ADVERTISED_TOOLS_SQL
+        lines: 320-346
+        claim_type: schema
+        claim: >-
+          Queries events by $session_id within {lookback_days} days (excluding empty $session_id) and extracts
+          properties.$mcp_listed_tool_names as Array(String).
+        quote: JSONExtract(coalesce(toString(properties.$mcp_listed_tool_names), '[]'), 'Array(String)'),
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2cc3d508c29190cd784cb85b29ddc04d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2cc3d508c29190cd784cb85b29ddc04d
+      - code: MCPA-API-F-000354
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: _WINDOW_STATS_SQL
+        lines: 353-363
+        claim_type: schema
+        claim: >-
+          Computes total_calls, calls_with_intent (non-empty properties.$mcp_intent), and uniq($session_id) from events
+          over {lookback_days} days, excluding empty $session_id and empty tool expressions.
+        quote: countIf(coalesce(toString(properties.$mcp_intent), '') != '') AS calls_with_intent,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-52f907a8fb33a541d466484fb2ebe319
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-52f907a8fb33a541d466484fb2ebe319
+      - code: MCPA-API-F-000390
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: fetch_advertised_tools
+        lines: 700-737
+        claim_type: port
+        claim: >-
+          Queries MCP_TOOLS_LIST_EVENT events over lookback_days (default DEFAULT_LOOKBACK_DAYS) and returns
+          {session_id: set of advertised tool names}, omitting sessions without a tools-list event.
+        quote: '                "event": ast.Constant(value=MCP_TOOLS_LIST_EVENT),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b45e8d663ac19eccfb27d22fdc1484c0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b45e8d663ac19eccfb27d22fdc1484c0
+      - code: MCPA-API-F-000420
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: MAX_TOOL_NAME_LENGTH
+        lines: 261-261
+        claim_type: limit
+        claim: Tool names read from events for clustering are truncated to 256 characters.
+        quote: MAX_TOOL_NAME_LENGTH = 256
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a2aed146edfc21b0a0c12f75c12d41a5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a2aed146edfc21b0a0c12f75c12d41a5
+      - code: MCPA-API-F-000445
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_generation.py
+        symbol: _PROJECT_INTENTS_SQL
+        lines: 184-192
+        claim_type: port
+        claim: >-
+          HogQL query selects non-empty properties.$mcp_intent and properties.$mcp_tool_name from events ordered by
+          timestamp DESC up to limit.
+        quote: SELECT toString(properties.$mcp_intent) AS intent, toString(properties.$mcp_tool_name) AS tool
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-421f0924ef7bd56fda2f7ffbc76cc89b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-421f0924ef7bd56fda2f7ffbc76cc89b
+      - code: MCPA-API-F-000446
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_generation.py
+        symbol: _SESSION_INTENTS_SQL
+        lines: 52-61
+        claim_type: port
+        claim: >-
+          HogQL query reads non-empty properties.$mcp_intent from events filtered by event, timestamp >= date_from, and
+          $session_id in ascending timestamp order.
+        quote: SELECT toString(properties.$mcp_intent) AS intent
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a94ff0dae8787c75d5e8451eac2c6cfb
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a94ff0dae8787c75d5e8451eac2c6cfb
+      - code: MCPA-API-F-000473
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/logic.py
+        symbol: _ACTIVITY_TOP_TOOLS_SQL
+        lines: 729-740
+        claim_type: port
+        claim: >-
+          Aggregates call and error counts grouped by non-null properties.$mcp_tool_name ordered by calls DESC up to
+          limit.
+        quote: WHERE event = {tool_call_event} AND properties.$mcp_tool_name IS NOT NULL AND timestamp >= {date_from}
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d2f83c0781b61938e31d7f468ad850ed
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d2f83c0781b61938e31d7f468ad850ed
+      - code: MCPA-API-F-000544
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/models.py
+        symbol: MCPSession
+        lines: 114-130
+        claim_type: storage
+        claim: >-
+          MCPSession stores per-team session intent text in posthog_mcp_session uniquely keyed by (team, session_id)
+          with session_id capped at 128 characters.
+        quote: session_id = models.CharField(max_length=128)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-eed185083ba5b66d105423fd1503dbb0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-eed185083ba5b66d105423fd1503dbb0
+      - code: MCPA-API-F-000617
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/serializers.py
+        symbol: MCPToolPivotSerializer
+        lines: 697-738
+        claim_type: limit
+        claim: >-
+          discovery_rate_pct is null when the tool was advertised in fewer than 5 sampled sessions, and
+          advertised_sessions only counts sessions with an observed $mcp_tools_list event.
+        quote: '        help_text="called_when_advertised / advertised_sessions as a percentage. Null when the tool was advertised in fewer than 5 sampled sessions, which is not enough signal to compute a rate.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bfa409aaa04190435fbb0e39333538ff
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bfa409aaa04190435fbb0e39333538ff
+      - code: MCPA-API-F-000685
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/scopes.py
+        symbol: SCOPE_DOCS
+        lines: 5-14
+        claim_type: fact
+        claim: >-
+          Defines the mcp_analytics API scope object ("MCP analytics", group "LLM & MCP analytics", docs
+          https://posthog.com/docs/mcp-analytics) covering sessions, tool calls, intent clusters, and feedback.
+        quote: '        object="mcp_analytics",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d036962b4e7e0cce75587b121dc036ce
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d036962b4e7e0cce75587b121dc036ce
+      - code: MCPA-API-F-000751
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/wrapped/model_families.py
+        symbol: <module>
+        lines: 1-6
+        claim_type: fact
+        claim: MCP Wrapped groups self-reported model names into model families such as "Claude Sonnet" or "GPT-6".
+        quote: '"""Group self-reported model names into families such as "Claude Sonnet" or "GPT-6"."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0acb69249b048b812a43a757b8029a40
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0acb69249b048b812a43a757b8029a40
+      - code: MCPA-GO-F-000043
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: propertyClientVersion
+        lines: 30-30
+        claim_type: schema
+        claim: MCP analytics events use the "$mcp_client_version" property key for the client version.
+        quote: propertyClientVersion       = "$mcp_client_version"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-c32571f46a7c14af2ac47ebae2b3f9a1
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-c32571f46a7c14af2ac47ebae2b3f9a1
+      - code: MCPA-GO-F-000071
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: propertyToolDescription
+        lines: 12-12
+        claim_type: schema
+        claim: Defines event property key `"$mcp_tool_description"`.
+        quote: "\tpropertyToolDescription     = \"$mcp_tool_description\""
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-806c8b082de43ae5b9af506ba296c8f4
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-806c8b082de43ae5b9af506ba296c8f4
+      - code: MCPA-GO-F-000369
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/options.go
+        symbol: WithIdentity
+        lines: 77-79
+        claim_type: input
+        claim: WithIdentity(resolver IdentityResolver) Option sets the identity resolver for MCP tool call events.
+        quote: func WithIdentity(resolver IdentityResolver) Option {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-b54b0ef54fba0551d3ae8ffc9911ee4a
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-b54b0ef54fba0551d3ae8ffc9911ee4a
+      - code: MCPA-GO-F-000512
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/options.go
+        symbol: WithIdentity
+        lines: 91-93
+        claim_type: wiring
+        claim: Public `WithIdentity(resolver IdentityResolver)` option sets the identity resolver for tool call analytics.
+        quote: func WithIdentity(resolver IdentityResolver) Option {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-b54b0ef54fba0551d3ae8ffc9911ee4a
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-b54b0ef54fba0551d3ae8ffc9911ee4a
+      - code: MCPA-MCP-F-000002
+        surface: MCP
+        repo: posthog
+        path: products/mcp_analytics/mcp/tools.yaml
+        symbol: mcp-analytics-sessions-generate-intent
+        lines: 46-60
+        claim_type: storage
+        claim: >-
+          mcp-analytics-sessions-generate-intent summarizes a session's goal from its recorded intents and persists it
+          on the first call, returning the cached summary on subsequent calls.
+        quote: Generate (or return the cached) LLM summary of the agent's goal for a session, derived from the session's
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-48e0bfc98603263af083f0e43d41ca92
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-48e0bfc98603263af083f0e43d41ca92
+      - code: MCPA-PY-F-000003
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/__init__.py
+        symbol: instrument
+        lines: 251-375
+        claim_type: error
+        claim: >-
+          instrument() raises ModuleNotFoundError when the mcp package is missing and validates options.server_build and
+          options.collect_feedback (extra_properties / extra_required) before entering its no-crash boundary.
+        quote: '            "instrument() needs the MCP SDK. Install it with: pip install ''mcp>=1.26''. "'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-88dde4ffb460fb1bf138c046115aa16d
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-88dde4ffb460fb1bf138c046115aa16d
+      - code: MCPA-PY-F-000228
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_tool_input.py
+        symbol: _InputKeyRecorder.can_record
+        lines: 177-191
+        claim_type: guard
+        claim: >-
+          ToolInputOptions.should_record_input_key(key, {"declared": is_declared}) can override whether an input key
+          name is recorded (must return True) and fails closed (False) if the callback raises.
+        quote: '                    self.options.should_record_input_key(key, {"declared": is_declared})'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-cc33a03bc5ee36364d7b7d53c7925b08
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-cc33a03bc5ee36364d7b7d53c7925b08
+      - code: MCPA-PY-F-000289
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/constants.py
+        symbol: PostHogMCPAnalyticsProperty
+        lines: 60-100
+        claim_type: schema
+        claim: >-
+          `PostHogMCPAnalyticsProperty` defines execution and error wire-keys: `DURATION_MS = "$mcp_duration_ms"`,
+          `IS_ERROR = "$mcp_is_error"`, `ERROR_MESSAGE = "$mcp_error_message"`, `ERROR_STATUS = "$mcp_error_status"`,
+          and `ERROR_TYPE = "$mcp_error_type"`.
+        quote: '    DURATION_MS = "$mcp_duration_ms"'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-ec1f9dfaf32d555f434324a46507d48d
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-ec1f9dfaf32d555f434324a46507d48d
+      - code: MCPA-PY-F-000292
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/constants.py
+        symbol: PostHogMCPAnalyticsProperty
+        lines: 60-100
+        claim_type: schema
+        claim: >-
+          `PostHogMCPAnalyticsProperty` defines payload and tool-listing wire-keys: `LISTED_TOOL_NAMES =
+          "$mcp_listed_tool_names"`, `PARAMETERS = "$mcp_parameters"`, `RESOURCE_NAME = "$mcp_resource_name"`, and
+          `RESPONSE = "$mcp_response"`.
+        quote: '    LISTED_TOOL_NAMES = "$mcp_listed_tool_names"'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-ec1f9dfaf32d555f434324a46507d48d
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-ec1f9dfaf32d555f434324a46507d48d
+      - code: MCPA-PY-F-000305
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/feedback.py
+        symbol: <module>
+        lines: 1-18
+        claim_type: port
+        claim: >-
+          The send_feedback virtual MCP tool is an opt-in tool advertised to agents so they can report missing
+          capabilities (priority category), failed or confusing tools, or praise.
+        quote: '"""The ``send_feedback`` virtual tool: an opt-in tool advertised to agents so they'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-f38d1134130744dc284c72082a03af47
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-f38d1134130744dc284c72082a03af47
+      - code: MCPA-PY-F-000361
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/README.md
+        symbol: <release_manifest>
+        lines: 1-552
+        claim_type: control
+        claim: >-
+          Setting MCPAnalyticsOptions(send_tools_list_event=False) stops emitting $mcp_tools_list while still injecting
+          analytics arguments into tools and keeping virtual tools listed.
+        quote: 'Set `send_tools_list_event=False` to stop sending `$mcp_tools_list`. Nothing else changes: tools'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-a79efaf2f36030242e88e3dff11d4946
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-a79efaf2f36030242e88e3dff11d4946
+      - code: MCPA-PY-F-000362
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/README.md
+        symbol: <release_manifest>
+        lines: 1-552
+        claim_type: control
+        claim: >-
+          The SDK emits one $mcp_initialize event per client initialize request (or first session request on MCP SDK
+          1.x.x stdio/SSE or HTTP without PostHogMcpStatelessSessionMiddleware); setting
+          MCPAnalyticsOptions(send_initialize_event=False) disables $mcp_initialize while leaving sessions and tool
+          calls unchanged.
+        quote: Set `send_initialize_event=False` to stop sending `$mcp_initialize`. Many clients reconnect before
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-a79efaf2f36030242e88e3dff11d4946
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-a79efaf2f36030242e88e3dff11d4946
+      - code: MCPA-PY-F-000366
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/README.md
+        symbol: <release_manifest>
+        lines: 1-552
+        claim_type: error
+        claim: >-
+          Misconfigured stateless HTTP middleware logs warnings to MCPAnalyticsOptions(logger=...) and the posthog.mcp
+          stdlib logger at instrument() (if streamable_http_app() was already called) and once at runtime on the first
+          streamable HTTP tool call that falls back to in-process memory.
+        quote: '- **At `instrument()`**: if `streamable_http_app()` was already called before'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-a79efaf2f36030242e88e3dff11d4946
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-a79efaf2f36030242e88e3dff11d4946
+      - code: MCPA-PY-F-000418
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/types.py
+        symbol: __all__
+        lines: 36-52
+        claim_type: fact
+        claim: >-
+          posthog.mcp.types publicly exports MCPAnalyticsOptions, MCPAnalyticsContextOptions, MCPAnalyticsModelOptions,
+          MCPAnalyticsModelSource, UserIdentity, CaptureEventData, CollectFeedbackConfig, CollectFeedbackOptions,
+          FeedbackReport, FeedbackSentiment, FeedbackType, InputAliasMap, PreparedToolCall, ShouldRecordInputKeyFn, and
+          ToolInputOptions.
+        quote: '    "MCPAnalyticsOptions",'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-37c5fa3ee8523678a93b2cb511c50bf7
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-37c5fa3ee8523678a93b2cb511c50bf7
+      - code: MCPA-RB-F-000006
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp.rb
+        symbol: PostHog.MCP
+        lines: 50-218
+        claim_type: fact
+        claim: >-
+          `PostHog::MCP::EXPERIMENTAL_NOTICE` points users to `https://posthog.com/docs/mcp-analytics` for docs and
+          `https://github.com/PostHog/posthog-ruby/issues` for feedback.
+        quote: '      ''https://posthog.com/docs/mcp-analytics. Feedback welcome at https://github.com/PostHog/posthog-ruby/issues.'''
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-161d7ba7d6fb5fc52a8c3b32028d0e6a
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-161d7ba7d6fb5fc52a8c3b32028d0e6a
+      - code: MCPA-RB-F-000017
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp.rb
+        symbol: PostHog.MCP.instrument
+        lines: 69-99
+        claim_type: input
+        claim: >-
+          `PostHog::MCP.instrument(server, client = nil, options: nil, **kwargs)` accepts an `MCP::Server`, an optional
+          `PostHog::Client`, and either a `PostHog::MCP::Options` instance or keyword options, returning a
+          `PostHog::MCP::Analytics` handle.
+        quote: '      def instrument(server, client = nil, options: nil, **kwargs)'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-362072153ae8ca0a1081cab20b30aa22
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-362072153ae8ca0a1081cab20b30aa22
+      - code: MCPA-RB-F-000186
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/rack_middleware.rb
+        symbol: PostHog.MCP
+        lines: 4-111
+        claim_type: default
+        claim: >-
+          RackMiddleware::ENV_KEY is 'posthog_mcp.session', under which the decoded SessionTokenPayload (replayed or
+          freshly minted) is exposed in Rack env.
+        quote: ENV_KEY = 'posthog_mcp.session'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-434c42e661f0a1b20ad47b9464fae129
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-434c42e661f0a1b20ad47b9464fae129
+      - code: MCPA-RS-F-000010
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/analytics.rs
+        symbol: Core.event_options
+        lines: 131-155
+        claim_type: branch
+        claim: Per-request scope.event_options override callback event_options for matching keys.
+        quote: options.insert(key.clone(), value.clone());
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-9abedb526da81ee9185b0b19ce987f77
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-9abedb526da81ee9185b0b19ce987f77
+      - code: MCPA-RS-F-000350
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/manual.rs
+        symbol: StartedToolCall
+        lines: 168-319
+        claim_type: error
+        claim: >-
+          StartedToolCall::fail(error: ToolCallError) ends the started tool call with CallEnd::Failed and emits the
+          call's analytics events.
+        quote: '    pub fn fail(self, error: ToolCallError) {'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-83c9b40fb7dc8f5dec98fa314d0c0f19
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-83c9b40fb7dc8f5dec98fa314d0c0f19
+      - code: MCPA-RS-F-000366
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/mod.rs
+        symbol: <module>
+        lines: 88-114
+        claim_type: fact
+        claim: >-
+          posthog::mcp publicly exports McpAnalytics, FeedbackHandler, FeedbackReport, Identity, StartedToolCall,
+          ToolCallError, ToolCallRequest, ToolRegistration, EventOptionsCallback, IdentifyCallback, IntentFallback,
+          McpOptions, McpOptionsBuilder, McpOptionsBuilderError, RequestInfo, instrument, Instrumented, Connection, and
+          TransportSession.
+        quote: pub use analytics::McpAnalytics;
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-b8c48b63290d5b7afafc1cd7b839ab87
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-b8c48b63290d5b7afafc1cd7b839ab87
+      - code: MCPA-RS-F-000574
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/server/virtual_tools.rs
+        symbol: Instrumented
+        lines: 12-59
+        claim_type: guard
+        claim: >-
+          server_has_tool checks both inner.get_tool(name) and analytics.core.catalog.get(name) to prevent virtual tools
+          from colliding with real tools.
+        quote: self.inner.get_tool(name).is_some() || self.analytics.core.catalog.get(name).is_some()
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-5048907258e3bf4038979be9258fbd7e
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-5048907258e3bf4038979be9258fbd7e
+      - code: MCPA-TS-F-000084
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/constants.ts
+        symbol: PostHogMCPAnalyticsProperty
+        lines: 44-86
+        claim_type: schema
+        claim: >-
+          PostHogMCPAnalyticsProperty defines tool call and listing property keys: DurationMs ('$mcp_duration_ms'),
+          InputAliasesUsed ('$mcp_input_aliases_used'), InputKeys ('$mcp_input_keys'), ListedToolNames
+          ('$mcp_listed_tool_names'), Parameters ('$mcp_parameters'), Response ('$mcp_response'), ToolCategory
+          ('$mcp_tool_category'), ToolDescription ('$mcp_tool_description'), and ToolName ('$mcp_tool_name').
+        quote: '  DurationMs: ''$mcp_duration_ms'','
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-08294b66da94b4a70181339174276ee2
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-08294b66da94b4a70181339174276ee2
+      - code: MCPA-TS-F-000384
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/posthog-events.ts
+        symbol: BUILT_IN_EVENT_NAME_BY_TYPE
+        lines: 11-23
+        claim_type: wiring
+        claim: >-
+          Maps internal MCPAnalyticsEventType enum values (custom, mcpFeedback, mcpMissingCapability, mcpInitialize,
+          mcpPromptsGet, mcpPromptsList, mcpResourcesList, mcpResourcesRead, mcpToolsCall, mcpToolsList, mcpUnknownTool)
+          to PostHogMCPAnalyticsEvent names.
+        quote: '  [MCPAnalyticsEventType.mcpToolsCall]: PostHogMCPAnalyticsEvent.ToolCall,'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-91efbc598d0051273eef17053a95f7b4
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-91efbc598d0051273eef17053a95f7b4
+      - code: MCPA-TS-F-000410
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/posthog-mcp.ts
+        symbol: PostHogMCP.captureFeedback
+        lines: 650-661
+        claim_type: schema
+        claim: >-
+          Redacted $mcp_feedback_* properties from buildFeedbackEventProperties override caller-provided
+          event.properties on $mcp_feedback events.
+        quote: event.properties = { ...event.properties, ...buildFeedbackEventProperties(data.report) }
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-51c5ce709251ea3bd1d800ffae81fc90
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-51c5ce709251ea3bd1d800ffae81fc90
+      - code: MCPA-TS-F-000426
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/posthog-mcp.ts
+        symbol: PostHogMCP.prepareToolCall
+        lines: 436-504
+        claim_type: guard
+        claim: >-
+          prepareToolCall sets isMissingCapability when name matches the configured missing-capability tool name, and
+          sets isFeedback and feedbackReport only when collectFeedback is enabled, name matches the feedback tool name,
+          and options.originalTool is null/undefined.
+        quote: '      this.#feedbackOptions !== undefined && name === this.#feedbackToolName && options.originalTool == null'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-a88a485d5f1b3bd109ed154be518cf8d
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-a88a485d5f1b3bd109ed154be518cf8d
+      - code: MCPA-TS-F-000481
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/session-header.ts
+        symbol: withMcpSessionHeader
+        lines: 19-41
+        claim_type: guard
+        claim: >-
+          withMcpSessionHeader leaves the response unchanged if !response.ok or if the handler already set
+          MCP_SESSION_HEADER.
+        quote: if (!response.ok || response.headers.has(MCP_SESSION_HEADER)) {
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-eefb4d1114d680fde98a0bf8a249faef
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-eefb4d1114d680fde98a0bf8a249faef
+      - code: MCPA-TS-F-000585
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/index.ts
+        symbol: <module>
+        lines: 6-355
+        claim_type: fact
+        claim: >-
+          Exports `PostHogMCP` class, `PostHogMCPOptions` type, `getRequestHeaders`, `getToolInputProperties`,
+          `getMoreToolsResult`, `sendFeedbackResult`, `SEND_FEEDBACK_TOOL_NAME`, and `setLogger`.
+        quote: export { PostHogMCP, type PostHogMCPOptions } from './extensions/posthog-mcp'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-944ab6f162f481b0e3c898b228963aeb
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-944ab6f162f481b0e3c898b228963aeb
+      - code: MCPA-TS-F-000595
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/index.ts
+        symbol: DEFAULT_OPTIONS
+        lines: 186-193
+        claim_type: default
+        claim: >-
+          `MCPAnalyticsOptions` defaults to `reportMissing: false`, `collectFeedback: false`, `enableConversationId:
+          true`, `captureModel: true`, `sendInitializeEvent: true`, and `sendToolsListEvent: true`.
+        quote: 'enableConversationId: true,'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-e0edb413acafdfeb14f22684d7979a54
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-e0edb413acafdfeb14f22684d7979a54
+      - code: MCPA-TS-F-000711
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/types.ts
+        symbol: ToolInputOptions
+        lines: 415-428
+        claim_type: wiring
+        claim: >-
+          inputAliases treats alias names as declared in $mcp_input_keys and records each alias used by the server in
+          $mcp_input_aliases_used as alias:canonical.
+        quote: '   * and `$mcp_input_aliases_used` records each alias the server needed, as `alias:canonical`.'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-e25a699436ecd785da9a1fc2007d0dc6
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-e25a699436ecd785da9a1fc2007d0dc6
+      - code: MCPA-UI-F-000418
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/frontend/feedback/constants.ts
+        symbol: MCP_ANALYTICS_SESSION_FEEDBACK_PROMPT
+        lines: 13-19
+        claim_type: fact
+        claim: >-
+          Configures the sessions tab feedback prompt (entryPoint='session_review_prompt', tab='sessions', version=1)
+          with question 'Did this session help you find what you needed?' and follow-up 'What did you learn, or what was
+          missing?'.
+        quote: '    question: ''Did this session help you find what you needed?'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1568919e2b141463dd286f94e7de2478
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1568919e2b141463dd286f94e7de2478
+      - code: MCPA-UI-F-000972
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/frontend/legacy/missingCapabilities/MCPAnalyticsMissingCapabilities.tsx
+        symbol: NoReportsState
+        lines: 56-141
+        claim_type: fact
+        claim: >-
+          Documents SDK flags to enable the send_feedback MCP tool: collectFeedback: true (TypeScript),
+          collect_feedback=True (Python), report_missing: true (Ruby), and WithMissingCapabilityTool (Go).
+        quote: (TypeScript) or <code>collect_feedback=True</code> (Python) when you initialize the PostHog MCP SDK,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0108d2e8d7785f15024ff71fb98a6323
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0108d2e8d7785f15024ff71fb98a6323
+      - code: MCPA-UI-F-001548
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/frontend/sessions/sessionCallDrawerLogic.ts
+        symbol: sessionCallDrawerLogic
+        lines: 76-150
+        claim_type: port
+        claim: 'openCall emits the ''mcp analytics drawer opened'' analytics event with { list: ''session'' }.'
+        quote: 'posthog.capture(''mcp analytics drawer opened'', { list: ''session'' })'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1ae390bbf796852676b90286fff0880b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1ae390bbf796852676b90286fff0880b
+      - code: MCPA-UI-F-001800
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/manifest.tsx
+        symbol: manifest
+        lines: 15-111
+        claim_type: port
+        claim: UI route /mcp-analytics/sessions renders the MCPAnalytics scene (mcpAnalyticsSessions).
+        quote: '        ''/mcp-analytics/sessions'': [''MCPAnalytics'', ''mcpAnalyticsSessions''],'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-531037e745067295c34a4777bcec46ec
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-531037e745067295c34a4777bcec46ec
+      - code: MCPA-UI-F-001802
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/manifest.tsx
+        symbol: manifest
+        lines: 15-111
+        claim_type: port
+        claim: UI route /mcp-analytics/tool-quality renders the MCPAnalytics scene (mcpAnalyticsToolQuality).
+        quote: '        ''/mcp-analytics/tool-quality'': [''MCPAnalytics'', ''mcpAnalyticsToolQuality''],'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-531037e745067295c34a4777bcec46ec
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-531037e745067295c34a4777bcec46ec
+      - code: MCPA-API-F-000001
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/apps.py
+        symbol: McpAnalyticsConfig
+        lines: 6-9
+        claim_type: wiring
+        claim: Django app McpAnalyticsConfig registers under label "mcp_analytics" with verbose_name "MCP analytics".
+        quote: '    label = "mcp_analytics"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c2a571b87faaa1855068ae877cc0f707
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c2a571b87faaa1855068ae877cc0f707
+      - code: MCPA-API-F-000003
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/constants.py
+        symbol: MCP_FEEDBACK_EVENT
+        lines: 5-5
+        claim_type: port
+        claim: MCP Analytics uses the event name `$mcp_feedback` for MCP feedback events.
+        quote: MCP_FEEDBACK_EVENT = "$mcp_feedback"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3c149de969660025e3331074af797971
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3c149de969660025e3331074af797971
+      - code: MCPA-API-F-000007
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/custom_harness_icons.py
+        symbol: _DATA_URI
+        lines: 18-18
+        claim_type: input
+        claim: Custom harness icons accept base64-encoded data URIs for image/png, image/gif, or image/webp.
+        quote: _DATA_URI = re.compile(r"data:image/(png|gif|webp);base64,([A-Za-z0-9+/]+={0,2})")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cfbd81b547eaa7c28a13a99073337f97
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cfbd81b547eaa7c28a13a99073337f97
+      - code: MCPA-API-F-000008
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/custom_harness_icons.py
+        symbol: _MAX_DATA_URI_LENGTH
+        lines: 20-20
+        claim_type: limit
+        claim: The maximum data URI length for custom harness icons is MAX_HARNESS_ICON_BYTES * 4 // 3 + 64 characters.
+        quote: _MAX_DATA_URI_LENGTH = MAX_HARNESS_ICON_BYTES * 4 // 3 + 64
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4d5fcbb81ec9ff74dcd91f260ad77266
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4d5fcbb81ec9ff74dcd91f260ad77266
+      - code: MCPA-API-F-000010
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/custom_harness_icons.py
+        symbol: MAX_HARNESS_ICON_BYTES
+        lines: 10-10
+        claim_type: limit
+        claim: Custom harness icons are limited to a maximum size of 16 KB (16,384 bytes).
+        quote: MAX_HARNESS_ICON_BYTES = 16 * 1024
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-54427838ea12d690e91ea1d0ab03053e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-54427838ea12d690e91ea1d0ab03053e
+      - code: MCPA-API-F-000011
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/custom_harness_icons.py
+        symbol: MAX_HARNESS_ICON_SIDE_PX
+        lines: 11-11
+        claim_type: limit
+        claim: Custom harness icons are limited to at most 256 by 256 pixels.
+        quote: MAX_HARNESS_ICON_SIDE_PX = 256
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e9c7d0e9aa9ac03c700313ad86bd80ce
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e9c7d0e9aa9ac03c700313ad86bd80ce
+      - code: MCPA-API-F-000012
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/custom_harness_icons.py
+        symbol: MIN_TRANSPARENT_PIXEL_SHARE
+        lines: 13-13
+        claim_type: limit
+        claim: Custom harness icons require at least 10% (0.1) transparent pixels.
+        quote: MIN_TRANSPARENT_PIXEL_SHARE = 0.1
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-52fe54f562ff979a5901004926faabac
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-52fe54f562ff979a5901004926faabac
+      - code: MCPA-API-F-000014
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/custom_harness_icons.py
+        symbol: validate_harness_icon
+        lines: 23-63
+        claim_type: error
+        claim: Animated images are rejected with `ValidationError("The icon must be a still image, not an animation.")`.
+        quote: '                raise ValidationError("The icon must be a still image, not an animation.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bfbc339272d51da470b5f99a67464d71
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bfbc339272d51da470b5f99a67464d71
+      - code: MCPA-API-F-000015
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/custom_harness_icons.py
+        symbol: validate_harness_icon
+        lines: 23-63
+        claim_type: guard
+        claim: >-
+          Harness icons exceeding 16 KB, exceeding 256x256 pixels, containing invalid image data, or having fewer than
+          10% transparent pixels raise `ValidationError`.
+        quote: '    if transparent_pixels < width * height * MIN_TRANSPARENT_PIXEL_SHARE:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bfbc339272d51da470b5f99a67464d71
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bfbc339272d51da470b5f99a67464d71
+      - code: MCPA-API-F-000016
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/custom_harness_icons.py
+        symbol: validate_harness_icon
+        lines: 23-63
+        claim_type: input
+        claim: An empty string (`""`) is accepted as a valid harness icon value.
+        quote: '    if value == "":'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bfbc339272d51da470b5f99a67464d71
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bfbc339272d51da470b5f99a67464d71
+      - code: MCPA-API-F-000019
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/custom_harnesses.py
+        symbol: invalidate_custom_harness_rules
+        lines: 42-45
+        claim_type: storage
+        claim: Invalidates the team's cached custom harness rules by deleting the cache key on database transaction commit.
+        quote: '    transaction.on_commit(lambda: safe_cache_delete(cache_key))'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9dff10d421846ab12ac72f122a85c5e4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9dff10d421846ab12ac72f122a85c5e4
+      - code: MCPA-API-F-000028
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: create_feedback_submission
+        lines: 93-96
+        claim_type: fact
+        claim: Creates a feedback submission for a team attributed to `created_by`.
+        quote: def create_feedback_submission(
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-59aa46c520cc7c7f84634aa0c89e01cc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-59aa46c520cc7c7f84634aa0c89e01cc
+      - code: MCPA-API-F-000030
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: custom_harness_rules
+        lines: 28-29
+        claim_type: fact
+        claim: >-
+          The mcp_analytics facade API exposes custom_harness_rules(team) returning CustomHarnessRule tuples for the
+          given team.
+        quote: 'def custom_harness_rules(team: Team) -> tuple[contracts.CustomHarnessRule, ...]:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-eea0eb8ec13257970692b005ce64ba25
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-eea0eb8ec13257970692b005ce64ba25
+      - code: MCPA-API-F-000037
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: get_fresh_wrapped
+        lines: 331-334
+        claim_type: guard
+        claim: >-
+          get_fresh_wrapped(team, user) returns the project's latest ready contracts.WrappedSnapshot or None if older
+          than the display window.
+        quote: 'def get_fresh_wrapped(team: Team, user: User | None) -> contracts.WrappedSnapshot | None:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bc6680dda9ecd404de651b3677f96a02
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bc6680dda9ecd404de651b3677f96a02
+      - code: MCPA-API-F-000038
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: get_intent_cluster_snapshot
+        lines: 228-232
+        claim_type: fact
+        claim: Returns the latest `IntentClusterSnapshot` readable by `user`, optionally narrowed to a single `tool`.
+        quote: def get_intent_cluster_snapshot(
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1a8ac34de859a2bc3e1f7b868ed393b8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1a8ac34de859a2bc3e1f7b868ed393b8
+      - code: MCPA-API-F-000039
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: invalidate_custom_harness_rules
+        lines: 32-33
+        claim_type: fact
+        claim: >-
+          The mcp_analytics facade API exposes invalidate_custom_harness_rules(team) to invalidate cached custom harness
+          rules for a team.
+        quote: 'def invalidate_custom_harness_rules(team: Team) -> None:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e0648a6c172477de617d3e72d79e9460
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e0648a6c172477de617d3e72d79e9460
+      - code: MCPA-API-F-000040
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: list_feedback_submissions
+        lines: 85-86
+        claim_type: fact
+        claim: Lists MCP feedback (`SubmissionKind.FEEDBACK`) submissions for a team.
+        quote: '    return [_to_submission(instance) for instance in logic.list_submissions(team, SubmissionKind.FEEDBACK)]'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6722c898b95872ab16d70a26bc0053a7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6722c898b95872ab16d70a26bc0053a7
+      - code: MCPA-API-F-000042
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/api.py
+        symbol: list_mcp_sessions
+        lines: 133-160
+        claim_type: schema
+        claim: list_mcp_sessions accepts required team, limit, and offset parameters and returns contracts.MCPSessionsPage.
+        quote: ') -> contracts.MCPSessionsPage:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e30136a6b4ea62a0edcd07cbfde3076d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e30136a6b4ea62a0edcd07cbfde3076d
+      - code: MCPA-API-F-000056
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: ClusterSelfRetry
+        lines: 153-156
+        claim_type: schema
+        claim: ClusterSelfRetry exposes tool and count for consecutive retries of the same tool.
+        quote: 'class ClusterSelfRetry:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-595a0140e776d28a40eaf6ef98205d25
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-595a0140e776d28a40eaf6ef98205d25
+      - code: MCPA-API-F-000057
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: ClusterSwitch
+        lines: 146-150
+        claim_type: schema
+        claim: ClusterSwitch exposes from_tool, to_tool, and count for tool-to-tool transitions.
+        quote: 'from_tool: str'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9ea9e22183d4a7abe05e1115f7e2d912
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9ea9e22183d4a7abe05e1115f7e2d912
+      - code: MCPA-API-F-000058
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: CreateFeedbackSubmission
+        lines: 58-63
+        claim_type: default
+        claim: CreateFeedbackSubmission.category defaults to "other" and context defaults to SubmissionContext().
+        quote: 'category: str = "other"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-36bba084d066e48572c98a6a508d9c4a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-36bba084d066e48572c98a6a508d9c4a
+      - code: MCPA-API-F-000059
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: CreateFeedbackSubmission
+        lines: 58-63
+        claim_type: schema
+        claim: CreateFeedbackSubmission requires goal and feedback strings and accepts optional category and context fields.
+        quote: 'class CreateFeedbackSubmission:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-36bba084d066e48572c98a6a508d9c4a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-36bba084d066e48572c98a6a508d9c4a
+      - code: MCPA-API-F-000065
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: IntentClusterJourney
+        lines: 139-143
+        claim_type: schema
+        claim: IntentClusterJourney exposes paths, total_sessions, and an optional leak journey path.
+        quote: 'leak: IntentClusterJourneyPath | None'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-65b17f7929bf0084f3b2a3a0a4eb753a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-65b17f7929bf0084f3b2a3a0a4eb753a
+      - code: MCPA-API-F-000067
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: IntentClusterLongTail
+        lines: 221-228
+        claim_type: schema
+        claim: >-
+          IntentClusterLongTail contains intent_count, session_count, call_count, error_count, error_rate_pct, and
+          sample_intents (defaulting to an empty list).
+        quote: '    sample_intents: list[str] = field(default_factory=list)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6893451aed22058967cd1ec475762677
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6893451aed22058967cd1ec475762677

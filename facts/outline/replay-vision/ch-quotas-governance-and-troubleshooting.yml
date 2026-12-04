@@ -1,0 +1,2183 @@
+key: ch-quotas-governance-and-troubleshooting
+title: Quotas, access control, and troubleshooting
+status: stable
+prereqs:
+  - ch-creating-scanners
+intro: >-
+  Monitor credit usage and spend limits, enforce project permissions and AI data consent, and diagnose ineligible
+  recordings, filter validation errors, and pipeline failures.
+sections:
+  - key: sec-quotas-and-billing
+    title: Credits, free tier limits, and spend trajectory
+    kind: limit
+    status: stable
+    prereqs:
+      - sec-setup-and-drafting
+    summary: >-
+      Explains model credit pricing and fallback rates, settled ReplayObservationUsage receipts plus live in-flight
+      reservations, non-refundable deletion rules, free-only mode, organization and per-scanner credit caps, and Usage
+      tab spend forecasting.
+    procedures:
+      - code: RV-UI-PR-20
+        id: ui-manage-scanner-credits-and-spend
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Configure a scanner's spend mode and monthly credit cap, and monitor quota usage and spend trajectory in the
+          PostHog web app.
+        entry: Replay Vision scanner creation flow (ScannerGoalFlow) and Usage / SpendTrajectoryChart view
+        steps:
+          - text: >-
+              In ScannerGoalFlow, select either 'free' or 'budget' spend mode (showing freeCreditsLeft or a '1,000
+              credits ≈ $10' USD estimate, where 1 credit equals $0.01 and only credits above the free allocation are
+              billed). Free-only mode is disabled and 'budget' mode is forced when both free_monthly_credits and
+              credit_limit are null or when free credits are unavailable.
+            facts:
+              - RV-UI-F-000751
+              - RV-UI-F-000754
+              - RV-UI-F-001199
+              - RV-UI-F-001708
+          - text: >-
+              When using budget mode, enter an integer monthly credit cap from 1 to 100,000,000 (MAX_CREDIT_CAP). Note
+              that scanner credit estimates are normalized over a 30-day window (ESTIMATE_WINDOW_DAYS /
+              ESTIMATE_MONTH_DAYS), free-only scanners are capped by the organization's credit limit if lower than
+              free_monthly_credits, and startup credits are shared across PostHog products up to the monthly dollar
+              limit.
+            facts:
+              - RV-UI-F-001167
+              - RV-UI-F-001755
+              - RV-UI-F-001756
+              - RV-UI-F-001759
+              - RV-UI-F-001824
+          - text: >-
+              Monitor daily settled credit spend (ordered oldest first per UTC day and zero-filled through today) and
+              projected cap dates in SpendTrajectoryChartInner, which displays cumulative spend, the projected
+              limit-crossing date, and a danger caption when spend is projected to hit the limit.
+            facts:
+              - RV-UI-F-000941
+              - RV-UI-F-000942
+              - RV-UI-F-001605
+          - text: >-
+              Act on quota warnings and exhaustion states: QuotaImminentBanner warns when enabled scanners are projected
+              to exhaust free credits or the monthly spend limit, QuotaStatusLine displays the projected cap date,
+              spendVerdict reports 'Out of free credits' or 'Limit reached' until resetsOn, QuotaExhaustedNote links to
+              billing (vision-open-billing-quota-exhausted), and ScannerStatusStrip provides a 'Free credits only'
+              switch to confirm enabling billed scans up to scanner.credit_limit or the organization limit.
+            facts:
+              - RV-UI-F-000156
+              - RV-UI-F-000157
+              - RV-UI-F-000675
+              - RV-UI-F-000898
+              - RV-UI-F-001817
+        facts:
+          - RV-UI-F-000751
+          - RV-UI-F-000754
+          - RV-UI-F-001199
+          - RV-UI-F-001708
+          - RV-UI-F-001167
+          - RV-UI-F-001755
+          - RV-UI-F-001756
+          - RV-UI-F-001759
+          - RV-UI-F-001824
+          - RV-UI-F-000941
+          - RV-UI-F-000942
+          - RV-UI-F-001605
+          - RV-UI-F-000156
+          - RV-UI-F-000157
+          - RV-UI-F-000675
+          - RV-UI-F-000898
+          - RV-UI-F-001817
+      - code: RV-API-PR-45
+        id: api-inspect-vision-quota-and-spend
+        surface: api
+        surface_code: API
+        goal: >-
+          Retrieve the organization's Replay Vision quota snapshot, daily settled spend series, and per-model credit
+          pricing via the REST API.
+        entry: >-
+          VisionQuotaViewSet list endpoint (operation_id: environment_vision_quota_retrieve) and GET spend_series
+          (operation_id: environment_vision_quota_spend_series_retrieve)
+        steps:
+          - text: >-
+              Authenticate with IsAuthenticated (and ReplayVisionCloudOnly on Cloud) using a personal API key with
+              scope_object 'replay_scanner' for read actions 'list' and 'spend_series', and call the VisionQuotaViewSet
+              list endpoint (environment_vision_quota_retrieve) to retrieve the organization's VisionQuotaSerializer
+              snapshot.
+            facts:
+              - RV-API-F-000286
+              - RV-API-F-000287
+              - RV-API-F-000288
+          - text: >-
+              Read the quota fields from VisionQuotaSerializer: awaiting_billing_sync (blocks all runs until billing
+              syncs), credit_limit (1 credit = $0.01, where 0 hard-blocks observations and null is uncapped),
+              free_monthly_credits, remaining, exhausted, UTC period_start and period_end, and credits_used
+              (credits_settled, which are not refunded on observation deletion, plus credits_reserved).
+            facts:
+              - RV-API-F-000279
+              - RV-API-F-000280
+              - RV-API-F-000281
+              - RV-API-F-000282
+              - RV-API-F-000284
+              - RV-API-F-000285
+          - text: >-
+              Call GET spend_series (environment_vision_quota_spend_series_retrieve) to retrieve period_start,
+              period_end, and zero-filled UTC daily settled credits (VisionSpendDaySerializer), or inspect
+              free_only_monthly_credits_left on EstimateResponseSerializer and _scanner_spend on
+              ReplayScannerSerializer.
+            facts:
+              - RV-API-F-000289
+              - RV-API-F-000290
+              - RV-API-F-000291
+              - RV-API-F-000341
+              - RV-API-F-000435
+          - text: >-
+              Evaluate per-observation credit costs (100 credits per dollar, frozen onto each receipt at success time):
+              GEMINI_3_8_FLASH costs 15 credits, GEMINI_3_FLASH_PREVIEW costs 5 credits, GEMINI_3_5_FLASH_LITE costs 2
+              credits, and unrecognized models fall back to _FALLBACK_CREDITS (15).
+            facts:
+              - RV-API-F-000645
+              - RV-API-F-000646
+              - RV-API-F-000650
+              - RV-API-F-000652
+              - RV-API-F-000653
+              - RV-API-F-000654
+        facts:
+          - RV-API-F-000286
+          - RV-API-F-000287
+          - RV-API-F-000288
+          - RV-API-F-000279
+          - RV-API-F-000280
+          - RV-API-F-000281
+          - RV-API-F-000282
+          - RV-API-F-000284
+          - RV-API-F-000285
+          - RV-API-F-000289
+          - RV-API-F-000290
+          - RV-API-F-000291
+          - RV-API-F-000341
+          - RV-API-F-000435
+          - RV-API-F-000645
+          - RV-API-F-000646
+          - RV-API-F-000650
+          - RV-API-F-000652
+          - RV-API-F-000653
+          - RV-API-F-000654
+      - code: RV-API-PR-46
+        id: api-enforce-scanner-quotas-and-caps
+        surface: api
+        surface_code: API
+        goal: >-
+          Enforce organization and per-scanner credit limits, free-only scanner shutoff, and in-flight concurrency caps
+          when triggering Replay Vision scans.
+        entry: >-
+          Scan trigger and quota enforcement pipeline (check_observation_quota, check_scanner_quota,
+          claim_apply_scanner_slot)
+        steps:
+          - text: >-
+              Validate organization-level quota with check_observation_quota, which raises BillingSyncPending if billing
+              sync is pending or HTTP 402 QuotaLimitExceeded (with the dollar limit and reset date) if starting the
+              observation would exceed the organization's monthly credit limit based on settled ReplayObservationUsage
+              receipts and live in-flight ReplayObservation reservations.
+            facts:
+              - RV-API-F-000561
+              - RV-API-F-001391
+              - RV-API-F-001409
+          - text: >-
+              Enforce per-scanner limits via check_scanner_quota, which raises 402 QuotaLimitExceeded with code
+              scanner_free_credits_used when a free_only scanner exhausts the organization's free credits (turning off
+              the scanner with disabled_reason 'free_credits_used') or scanner_credit_limit_exceeded when the scanner's
+              own billing-period limit is exhausted.
+            facts:
+              - RV-API-F-000562
+              - RV-API-F-001091
+              - RV-API-F-001834
+              - RV-API-F-002316
+          - text: >-
+              Enforce team and scanner in-flight admission caps with claim_apply_scanner_slot and
+              check_team_in_flight_capacity, which raise 429 Throttled when in-flight observations plus pending enqueue
+              claims reach MAX_IN_FLIGHT_APPLIES_PER_TEAM, and return one of five WorkflowStartOutcome values
+              ('started', 'already_running', 'already_scanned', 'capped', 'failed').
+            facts:
+              - RV-API-F-000563
+              - RV-API-F-000564
+              - RV-API-F-000566
+              - RV-API-F-001614
+          - text: >-
+              Compute billing forecasts with unreported_spend_by_org using a 30-day month window (ESTIMATE_MONTH_DAYS =
+              30), AVG_INPUT_TOKENS_PER_OBSERVATION (25,000), and AVG_OUTPUT_TOKENS_PER_OBSERVATION (200) to combine
+              projected period scanner credits, receipts since cutoff, in-flight reservations, and committed backfill
+              credits.
+            facts:
+              - RV-API-F-000648
+              - RV-API-F-000649
+              - RV-API-F-000651
+              - RV-API-F-001439
+        facts:
+          - RV-API-F-000561
+          - RV-API-F-001391
+          - RV-API-F-001409
+          - RV-API-F-000562
+          - RV-API-F-001091
+          - RV-API-F-001834
+          - RV-API-F-002316
+          - RV-API-F-000563
+          - RV-API-F-000564
+          - RV-API-F-000566
+          - RV-API-F-001614
+          - RV-API-F-000648
+          - RV-API-F-000649
+          - RV-API-F-000651
+          - RV-API-F-001439
+    unsupported_surfaces: []
+    refs:
+      - code: RV-API-F-000280
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/quota.py
+        symbol: VisionQuotaSerializer
+        lines: 17-109
+        claim_type: guard
+        claim: >-
+          VisionQuotaSerializer exposes `remaining` (`credit_limit - credits_used` floored at 0, null when uncapped) and
+          `exhausted` (true when `credits_used >= credit_limit`, causing further observations to be skipped until next
+          period; always false when uncapped).
+        quote: '        help_text="True when `credits_used >= credit_limit`; further observations are skipped until next period. Always false when uncapped.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a7b46c9a68f57bc8d0740b170fb79fc2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a7b46c9a68f57bc8d0740b170fb79fc2
+      - code: RV-API-F-000291
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/quota.py
+        symbol: VisionSpendSeriesSerializer
+        lines: 120-134
+        claim_type: schema
+        claim: >-
+          VisionSpendSeriesSerializer exposes `period_start` (UTC), `period_end` (UTC exclusive upper bound), and `days`
+          (ordered list of VisionSpendDaySerializer entries from `period_start` through today, zero-filled for days
+          without spend).
+        quote: '        help_text="One entry per UTC day from `period_start` through today, in order, zero-filled for days without spend.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7ad28a706879a0bc5e88aadd671c508a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7ad28a706879a0bc5e88aadd671c508a
+      - code: RV-API-F-000561
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/trigger.py
+        symbol: check_observation_quota
+        lines: 67-85
+        claim_type: error
+        claim: >-
+          Raises BillingSyncPending when billing sync is pending or 402 QuotaLimitExceeded (showing the dollar limit and
+          reset date) if starting the observation would exceed the organization's monthly Replay vision credit limit.
+        quote: '                f"Starting this observation would exceed your monthly Replay vision limit of "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9b96f9a8bf95f8c85aa0e4be59377bd6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9b96f9a8bf95f8c85aa0e4be59377bd6
+      - code: RV-API-F-000562
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/trigger.py
+        symbol: check_scanner_quota
+        lines: 88-111
+        claim_type: error
+        claim: >-
+          Raises 402 QuotaLimitExceeded with code scanner_free_credits_used when a free-only scanner exhausts the org's
+          free credits, or scanner_credit_limit_exceeded when a scanner's own billing-period credit limit is exhausted.
+        quote: '                code="scanner_free_credits_used",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-10b7402af4b41c706765f61f120ed2dc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-10b7402af4b41c706765f61f120ed2dc
+      - code: RV-API-F-000646
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/billing.py
+        symbol: <module>
+        lines: 1-19
+        claim_type: fact
+        claim: >-
+          Each observation's credit cost is model-dependent and frozen onto its receipt at success time so later price
+          changes never reprice history.
+        quote: model-dependent number of credits, frozen onto its receipt at success time so later
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3b5e2f91f5b706a3c0891affefd01224
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3b5e2f91f5b706a3c0891affefd01224
+      - code: RV-API-F-000650
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/billing.py
+        symbol: CREDITS_PER_DOLLAR
+        lines: 23-23
+        claim_type: default
+        claim: Replay Vision credits are valued at 100 credits per dollar (1 credit = $0.01), matching ai_credits.
+        quote: 'CREDITS_PER_DOLLAR = 100  # 1 credit = $0.01, matching ai_credits'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-80cc66e8a879df8e6c96b396bd8f0d42
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-80cc66e8a879df8e6c96b396bd8f0d42
+      - code: RV-API-F-000652
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/billing.py
+        symbol: GEMINI_MODELS
+        lines: 59-84
+        claim_type: default
+        claim: ScannerModel.GEMINI_3_8_FLASH costs 15 credits per observation (flash tier; $1.50/1M input, $7.50/1M output).
+        quote: '        tier="flash", input_usd_per_1m=1.50, output_usd_per_1m=7.50, credits_per_observation=15'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-02168dc6ff3a44882d9863dd12442883
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-02168dc6ff3a44882d9863dd12442883
+      - code: RV-API-F-000653
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/billing.py
+        symbol: GEMINI_MODELS
+        lines: 59-84
+        claim_type: default
+        claim: >-
+          ScannerModel.GEMINI_3_FLASH_PREVIEW costs 5 credits per observation (flash tier; $0.50/1M input, $3.00/1M
+          output).
+        quote: '        tier="flash", input_usd_per_1m=0.50, output_usd_per_1m=3.00, credits_per_observation=5'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-02168dc6ff3a44882d9863dd12442883
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-02168dc6ff3a44882d9863dd12442883
+      - code: RV-API-F-000654
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/billing.py
+        symbol: GEMINI_MODELS
+        lines: 59-84
+        claim_type: default
+        claim: >-
+          ScannerModel.GEMINI_3_5_FLASH_LITE costs 2 credits per observation (flash lite tier; $0.30/1M input, $2.50/1M
+          output).
+        quote: '        tier="flash lite", input_usd_per_1m=0.30, output_usd_per_1m=2.50, credits_per_observation=2'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-02168dc6ff3a44882d9863dd12442883
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-02168dc6ff3a44882d9863dd12442883
+      - code: RV-API-F-000655
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/billing.py
+        symbol: GEMINI_MODELS
+        lines: 59-84
+        claim_type: fact
+        claim: >-
+          Retired Gemini models (gemini-3.7-flash, gemini-3.6-flash, gemini-2.5-flash, gemini-3.5-flash,
+          gemini-3.1-flash-lite-preview) remain in pricing for historical/existing receipts at 2 or 15 credits per
+          observation.
+        quote: '        tier="flash", input_usd_per_1m=1.50, output_usd_per_1m=7.50, credits_per_observation=15, retired=True'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-02168dc6ff3a44882d9863dd12442883
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-02168dc6ff3a44882d9863dd12442883
+      - code: RV-API-F-001091
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/replay_scanner.py
+        symbol: ReplayScanner
+        lines: 172-722
+        claim_type: control
+        claim: >-
+          When ReplayScanner.free_only is True, the scanner runs only while the organization has free credits left in
+          the billing period and turns off with disabled_reason "free_credits_used" when they run out.
+        quote: '            "spend. When they run out it turns off with `disabled_reason` `free_credits_used`."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e1ece3ed290e82d0c2b2213fed338ce3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e1ece3ed290e82d0c2b2213fed338ce3
+      - code: RV-API-F-001391
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/quota.py
+        symbol: compute_quota_snapshot
+        lines: 861-881
+        claim_type: fact
+        claim: >-
+          Returns a QuotaSnapshot combining current quota enforcement state (credit_limit, credits_used,
+          free_monthly_credits, awaiting_billing_sync) with projected monthly and period credit commitments.
+        quote: projected_monthly_credits=projection.total,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5a12bcd9b883e1279936ced5cfd3b56b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5a12bcd9b883e1279936ced5cfd3b56b
+      - code: RV-API-F-001409
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/quota.py
+        symbol: quota_state_for_cap
+        lines: 778-809
+        claim_type: storage
+        claim: >-
+          Organization quota usage sums settled ReplayObservationUsage receipts bucketed by receipt created_at within
+          [period.start, period.end) plus live in-flight ReplayObservation reservations priced from
+          scanner_snapshot__model; deleting observations does not refund spent credits.
+        quote: credits_used=consumed + reserved,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-72802dadc32749ceb2a543293afbe68e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-72802dadc32749ceb2a543293afbe68e
+      - code: RV-API-F-001439
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/quota.py
+        symbol: unreported_spend_by_org
+        lines: 682-721
+        claim_type: fact
+        claim: >-
+          Calculates each organization's unreported spend since report_cutoff for billing forecasts by combining
+          projected period scanner credits, receipts since cutoff, in-flight reservations, and committed backfill
+          credits.
+        quote: receipts = ReplayObservationUsage.objects.filter(created_at__gte=report_cutoff)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4cf7ba651a638d20bd05678570657cc0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4cf7ba651a638d20bd05678570657cc0
+      - code: RV-API-F-001614
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scanning.py
+        symbol: <module>
+        lines: 1-36
+        claim_type: guard
+        claim: >-
+          Before starting a Replay Vision scan, both the HTTP API and Max enforce per-scanner and per-team in-flight
+          scan caps and monthly credit budgets, skip already-settled sessions, and resolve inline configs to a scanner;
+          callers handle consent and access checks separately.
+        quote: the in-flight caps and the monthly credit budget, which sessions are already settled, and which scanner
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0b4007e64f81d88d2b128310554ccc5c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0b4007e64f81d88d2b128310554ccc5c
+      - code: RV-API-F-001834
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/check_scanner_budget.py
+        symbol: check_scanner_budget
+        lines: 159-194
+        claim_type: branch
+        claim: >-
+          A free-only scanner whose free credits fill with settled spend is turned off rather than capped, whereas other
+          capped scanners advance their watermark past skipped windows.
+        quote: '    settled spend is turned off instead of capped.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-729fe218b49b45ec9ec99093133893f4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-729fe218b49b45ec9ec99093133893f4
+      - code: RV-API-F-002316
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/metrics.py
+        symbol: REPLAY_VISION_SWEEP_OUTCOMES
+        lines: 118-130
+        claim_type: limit
+        claim: Free-only scanners are disabled once they consume the organization's free credits.
+        quote: '    "the organization''s free credits (free_credits_used), kept on because its scout could not be paused "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6a1bc4e703a4d8fe58550f827f6d39dc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6a1bc4e703a4d8fe58550f827f6d39dc
+      - code: RV-UI-F-000156
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/components/QuotaExhaustedNote.tsx
+        symbol: QuotaExhaustedNote
+        lines: 16-33
+        claim_type: port
+        claim: >-
+          Shows "Free credits used up. Add billing to keep scanning." on free plans or "Spend limit reached. Raise your
+          billing limit to resume scanning." on paid plans, linking (data-attr="vision-open-billing-quota-exhausted") to
+          organization billing for REPLAY_VISION.
+        quote: '                to={urls.organizationBilling([ProductKey.REPLAY_VISION])}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-70951c54bc9a50c2be416bd5ee629174
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-70951c54bc9a50c2be416bd5ee629174
+      - code: RV-UI-F-000157
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/components/QuotaImminentBanner.tsx
+        symbol: QuotaImminentBanner
+        lines: 15-33
+        claim_type: limit
+        claim: >-
+          Renders a warning banner when enabled scanners are projected to exhaust free Vision credits or hit the monthly
+          Vision spend limit ("today" if days <= 0, else "in N day(s) (Month D)"), with an "Add billing" or "Raise your
+          billing limit" link to REPLAY_VISION billing.
+        quote: '                to: urls.organizationBilling([ProductKey.REPLAY_VISION]),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3bf98c878adb95145b7879edbdfed3e1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3bf98c878adb95145b7879edbdfed3e1
+      - code: RV-UI-F-000675
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/QuotaStatusLine.tsx
+        symbol: statusMessage
+        lines: 15-36
+        claim_type: branch
+        claim: >-
+          When `projection.status === 'danger'` and `usedPct < 100`, displays the projected cap date ('Free credits
+          projected to run out on {MMMM D}' / 'Spend limit projected to be reached on {MMMM D}') if `capReachDate` is
+          set, or a generic projection warning otherwise.
+        quote: '            <>Spend limit projected to be reached on {date}</>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d6b6045274954c8d5c9a05a8915523b2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d6b6045274954c8d5c9a05a8915523b2
+      - code: RV-UI-F-000751
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerGoalFlow.tsx
+        symbol: ScannerGoalFlow
+        lines: 33-288
+        claim_type: control
+        claim: >-
+          ScannerGoalFlow exposes SCANNER_GOAL_STARTERS buttons, a 'free' vs 'budget' spend mode toggle (showing
+          freeCreditsLeft or a '1,000 credits ≈ $10' USD estimate), 'Draft my scanner', and 'Create from scratch'
+          (startScannerFromScratch).
+        quote: onClick={startScannerFromScratch}
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1416599b0d0e8715ffa456d0a248bb89
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1416599b0d0e8715ffa456d0a248bb89
+      - code: RV-UI-F-000754
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerGoalFlow.tsx
+        symbol: ScannerGoalFlow
+        lines: 33-288
+        claim_type: guard
+        claim: >-
+          Submitting a goal draft requires Replay Vision edit access, a non-empty goal, and either 'free' spend mode or
+          a monthly credit budget between MIN_SCAN_BUDGET and MAX_SCAN_BUDGET.
+        quote: (goalBudgetInput != null && goalBudgetInput >= MIN_SCAN_BUDGET && goalBudgetInput <= MAX_SCAN_BUDGET)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1416599b0d0e8715ffa456d0a248bb89
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1416599b0d0e8715ffa456d0a248bb89
+      - code: RV-UI-F-000898
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerStatusStrip.tsx
+        symbol: ScannerStatusStrip
+        lines: 91-228
+        claim_type: control
+        claim: >-
+          When paused or turned off by free credits (`free_credits_used`), the status strip shows a 'Free credits only'
+          switch that opens a confirmation dialog to enable billed scans up to `scanner.credit_limit` or the
+          organization's spend limit.
+        quote: label="Free credits only"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ab9dbda47e8647ab6761017088952e7c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ab9dbda47e8647ab6761017088952e7c
+      - code: RV-UI-F-000941
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/SpendTrajectoryChart.tsx
+        symbol: SpendTrajectoryChartInner
+        lines: 43-135
+        claim_type: fact
+        claim: >-
+          SpendTrajectoryChartInner renders a screen-reader summary stating cumulative spend so far, projected spend or
+          limit-crossing date, and the monthly limit when capped.
+        quote: >-
+          ? `Cumulative spend this period: ${formatCreditCount(spentTotal)} so far, projected to reach the
+          ${formatCreditCount(crossing.value)} limit around ${crossingDay}`
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c790bf76a8da84b727eb8dc2d6e74933
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c790bf76a8da84b727eb8dc2d6e74933
+      - code: RV-UI-F-000942
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/SpendTrajectoryChart.tsx
+        symbol: SpendTrajectoryChartInner
+        lines: 43-135
+        claim_type: fact
+        claim: >-
+          SpendTrajectoryChartInner displays a danger caption below the chart when spend is projected to hit the limit
+          ('Hits the limit around <crossingDay>. Scanning pauses until <resetDay>.') or when already paused at the limit
+          ('Scanning is paused at the limit until <resetDay>.').
+        quote: '? `Hits the limit around ${crossingDay}. Scanning pauses until ${resetDay}.`'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c790bf76a8da84b727eb8dc2d6e74933
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c790bf76a8da84b727eb8dc2d6e74933
+      - code: RV-UI-F-001167
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/replayFiltersScannerLogic.ts
+        symbol: replayFiltersScannerLogic
+        lines: 131-260
+        claim_type: limit
+        claim: >-
+          In budget mode, the monthly credit cap must be an integer from 1 to MAX_CREDIT_CAP (100,000,000), otherwise
+          showing 'Enter a monthly credit cap from 1 to 100,000,000 credits'.
+        quote: '                    return ''Enter a monthly credit cap from 1 to 100,000,000 credits'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7be32134115b8ad5ecc411f9e20f7d42
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7be32134115b8ad5ecc411f9e20f7d42
+      - code: RV-UI-F-001199
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/replayScannerLogic.ts
+        symbol: goalSpendChoice
+        lines: 472-496
+        claim_type: branch
+        claim: >-
+          goalSpendChoice disables free-only mode and forces 'budget' mode when both free_monthly_credits and
+          credit_limit are null ('Every credit is free on your plan, so set a monthly budget to size this scanner') or
+          when freeCreditsLeft <= 0 ('Your organization has used its free credits for this billing period').
+        quote: '            ? ''Every credit is free on your plan, so set a monthly budget to size this scanner'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-95db514d8e7f38ba2f071dfa7f984964
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-95db514d8e7f38ba2f071dfa7f984964
+      - code: RV-UI-F-001605
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/visionUsageLogic.ts
+        symbol: <module>
+        lines: 1-17
+        claim_type: fact
+        claim: >-
+          Vision usage reporting displays settled credit spend per UTC day for the current billing period, ordered
+          oldest first and zero-filled through today.
+        quote: >-
+          /** Settled credit spend per UTC day of the current billing period, oldest first, zero-filled through today.
+          */
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b5b1b238b8d1c459baafa6f3348c0ac3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b5b1b238b8d1c459baafa6f3348c0ac3
+      - code: RV-UI-F-001708
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/utils/credits.ts
+        symbol: <module>
+        lines: 1-40
+        claim_type: fact
+        claim: >-
+          Replay Vision bills in integer credits where 1 credit equals $0.01, and only credits exceeding the free
+          allocation are billed.
+        quote: >-
+          /** 1 credit = $0.01. Amounts arrive from the API as integer credits. Credits are the unit we bill, so credits
+          are
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-41997ccdb89317a50ebc7c9a4fd578eb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-41997ccdb89317a50ebc7c9a4fd578eb
+      - code: RV-UI-F-001755
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/utils/quotaProjection.ts
+        symbol: <module>
+        lines: 1-220
+        claim_type: limit
+        claim: >-
+          A free-only scanner's period spend allowance is capped by the organization's credit limit if that limit is
+          lower than `free_monthly_credits`.
+        quote: >-
+          /** What a free-only scanner can spend in a period. An org limit below the free credits lowers it, as on the
+          server. */
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6dcb4230107feabaa2f7c2691fdf1451
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6dcb4230107feabaa2f7c2691fdf1451
+      - code: RV-UI-F-001756
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/utils/quotaProjection.ts
+        symbol: <module>
+        lines: 1-220
+        claim_type: limit
+        claim: >-
+          Scanner credit estimates represent a rate per 30 days (`ESTIMATE_WINDOW_DAYS`), rather than per billing
+          period.
+        quote: /** Scanner estimates are a rate per 30 days (backend `ESTIMATE_WINDOW_DAYS`), not per billing period. */
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6dcb4230107feabaa2f7c2691fdf1451
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6dcb4230107feabaa2f7c2691fdf1451
+      - code: RV-UI-F-001759
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/utils/quotaProjection.ts
+        symbol: ESTIMATE_MONTH_DAYS
+        lines: 11-11
+        claim_type: default
+        claim: Normalizes monthly scanner credit rate estimates over a 30-day window.
+        quote: export const ESTIMATE_MONTH_DAYS = 30
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-52987f5e9422931b9f9f828a7deaf4d7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-52987f5e9422931b9f9f828a7deaf4d7
+      - code: RV-UI-F-001817
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/utils/spendVerdict.ts
+        symbol: spendVerdict
+        lines: 64-134
+        claim_type: branch
+        claim: >-
+          When quota is exhausted, displays 'Out of free credits' on the free plan or 'Limit reached' on paid plans
+          ('paused') and states scanning is paused until resetsOn (defaulting to 'period end').
+        quote: '            pillLabel: onFreePlan ? ''Out of free credits'' : ''Limit reached'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e1cefe95bed34e9c9c798f55f52bae08
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e1cefe95bed34e9c9c798f55f52bae08
+      - code: RV-UI-F-001824
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/utils/startupCap.ts
+        symbol: STARTUP_CAP_EXPLANATION
+        lines: 16-16
+        claim_type: fact
+        claim: >-
+          Explains that startup credits are shared across PostHog products and Replay Vision spend is capped at the
+          monthly dollar limit.
+        quote: >-
+          export const STARTUP_CAP_EXPLANATION = `Startup credits are shared across all PostHog products, so the startup
+          program caps Replay vision spend at $${STARTUP_PROGRAM_BILLING_LIMIT_MAX.toLocaleString()} per month.`
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f7ec43998c768ec1dbaf3dc6c6663e03
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f7ec43998c768ec1dbaf3dc6c6663e03
+      - code: RV-API-F-000279
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/quota.py
+        symbol: VisionQuotaSerializer
+        lines: 17-109
+        claim_type: guard
+        claim: >-
+          VisionQuotaSerializer exposes `awaiting_billing_sync` (boolean) indicating billing has not yet synced the
+          organization's limit and free credits, during which nothing can run.
+        quote: '            "True while billing has not yet synced this organization''s limit and free credits. Nothing can run "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a7b46c9a68f57bc8d0740b170fb79fc2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a7b46c9a68f57bc8d0740b170fb79fc2
+      - code: RV-API-F-000281
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/quota.py
+        symbol: VisionQuotaSerializer
+        lines: 17-109
+        claim_type: limit
+        claim: >-
+          VisionQuotaSerializer exposes `credit_limit` (read-only nullable integer, 1 credit = $0.01) where `0`
+          hard-blocks any observation from starting and `null` means uncapped.
+        quote: '            "0 is a hard block: no observation can start. Null when billing has synced the product with no spend limit: uncapped."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a7b46c9a68f57bc8d0740b170fb79fc2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a7b46c9a68f57bc8d0740b170fb79fc2
+      - code: RV-API-F-000282
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/quota.py
+        symbol: VisionQuotaSerializer
+        lines: 17-109
+        claim_type: schema
+        claim: >-
+          VisionQuotaSerializer exposes `free_monthly_credits` (read-only nullable integer included inside
+          `credit_limit`, or null when every credit is free).
+        quote: '            "Credits per period included for free. Already counted inside `credit_limit`; "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a7b46c9a68f57bc8d0740b170fb79fc2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a7b46c9a68f57bc8d0740b170fb79fc2
+      - code: RV-API-F-000284
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/quota.py
+        symbol: VisionQuotaSerializer
+        lines: 17-109
+        claim_type: schema
+        claim: >-
+          VisionQuotaSerializer exposes `period_start` and `period_end` (UTC DateTimeFields) representing the start and
+          exclusive upper bound of the current quota period.
+        quote: '        help_text="First moment of the next quota period (UTC); the current period''s exclusive upper bound.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a7b46c9a68f57bc8d0740b170fb79fc2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a7b46c9a68f57bc8d0740b170fb79fc2
+      - code: RV-API-F-000285
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/quota.py
+        symbol: VisionQuotaSerializer
+        lines: 17-109
+        claim_type: schema
+        claim: >-
+          VisionQuotaSerializer exposes `credits_used` (`credits_settled + credits_reserved` across every project in the
+          organization), `credits_settled` (not refunded on observation deletion), and `credits_reserved` (released
+          without charge on failure, settled on success).
+        quote: '            "`credits_settled` plus `credits_reserved`: the organization''s total draw on `credit_limit` this period, "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a7b46c9a68f57bc8d0740b170fb79fc2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a7b46c9a68f57bc8d0740b170fb79fc2
+      - code: RV-API-F-000286
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/quota.py
+        symbol: VisionQuotaViewSet
+        lines: 137-146
+        claim_type: guard
+        claim: Access to VisionQuotaViewSet requires ReplayVisionCloudOnly and IsAuthenticated permissions.
+        quote: '    permission_classes = [ReplayVisionCloudOnly, IsAuthenticated]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fd41e66bc661a415e635840398443385
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fd41e66bc661a415e635840398443385
+      - code: RV-API-F-000287
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/quota.py
+        symbol: VisionQuotaViewSet
+        lines: 137-146
+        claim_type: guard
+        claim: >-
+          Personal API key callers are authorized against scope_object "replay_scanner" for read actions "list" and
+          "spend_series".
+        quote: '    scope_object_read_actions = ["list", "spend_series"]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fd41e66bc661a415e635840398443385
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fd41e66bc661a415e635840398443385
+      - code: RV-API-F-000288
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/quota.py
+        symbol: VisionQuotaViewSet
+        lines: 137-146
+        claim_type: port
+        claim: >-
+          The list endpoint (operation_id environment_vision_quota_retrieve) returns HTTP 200 with the organization's
+          quota snapshot serialized by VisionQuotaSerializer.
+        quote: '    @extend_schema(operation_id="environment_vision_quota_retrieve", responses={200: VisionQuotaSerializer})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fd41e66bc661a415e635840398443385
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fd41e66bc661a415e635840398443385
+      - code: RV-API-F-000289
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/quota.py
+        symbol: VisionQuotaViewSet.spend_series
+        lines: 148-154
+        claim_type: port
+        claim: >-
+          Exposes `GET spend_series` (`operation_id="environment_vision_quota_spend_series_retrieve"`) returning the
+          organization's daily spend series (`VisionSpendSeriesSerializer`).
+        quote: '    @action(detail=False, methods=["get"])'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0e0724d4097e006f7a66c5c0029d4de7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0e0724d4097e006f7a66c5c0029d4de7
+      - code: RV-API-F-000290
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/quota.py
+        symbol: VisionSpendDaySerializer
+        lines: 112-117
+        claim_type: schema
+        claim: >-
+          VisionSpendDaySerializer exposes `date` (UTC calendar day) and `credits` (read-only integer of credits settled
+          by observations created that day across every project in the organization, 0 when none).
+        quote: '        help_text="Credits settled by observations created on this day across every project in the organization; 0 when none.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-aaca8ecc9df929923da593344cc1daea
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-aaca8ecc9df929923da593344cc1daea
+      - code: RV-API-F-000341
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: EstimateResponseSerializer
+        lines: 2398-2447
+        claim_type: fact
+        claim: >-
+          `free_only_monthly_credits_left` reports the remaining monthly credit rate covered by the organization's free
+          credits for one more free-only scanner after existing free-only scanners and backfills.
+        quote: '    free_only_monthly_credits_left = serializers.IntegerField('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-569b4fb702c243bdd448c3ffea92446b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-569b4fb702c243bdd448c3ffea92446b
+      - code: RV-API-F-000435
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerSerializer._scanner_spend
+        lines: 941-949
+        claim_type: default
+        claim: >-
+          `_scanner_spend` computes settled credit totals once per page via `credits_used_by_scanner` and defaults
+          missing scanners to `ScannerSpend(0, 0)`.
+        quote: totals = credits_used_by_scanner(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-86824ee2a2ff73809420b84694810654
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-86824ee2a2ff73809420b84694810654
+      - code: RV-API-F-000563
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/trigger.py
+        symbol: check_team_in_flight_capacity
+        lines: 60-64
+        claim_type: limit
+        claim: >-
+          Raises 429 Throttled when a team's in-flight observations plus pending enqueue claims reach
+          MAX_IN_FLIGHT_APPLIES_PER_TEAM.
+        quote: '    if count >= MAX_IN_FLIGHT_APPLIES_PER_TEAM:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1c4b618c3fc770de801d459cd8dab4dc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1c4b618c3fc770de801d459cd8dab4dc
+      - code: RV-API-F-000564
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/trigger.py
+        symbol: claim_apply_scanner_slot
+        lines: 125-153
+        claim_type: guard
+        claim: >-
+          Atomically claims an enqueue slot for a (scanner, session) pair and releases it if team or scanner in-flight
+          admission caps are exceeded.
+        quote: '    if not _admission_still_within_caps(scanner):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-66e5115bd21df3d3ba249c482de5376f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-66e5115bd21df3d3ba249c482de5376f
+      - code: RV-API-F-000566
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/trigger.py
+        symbol: WorkflowStartOutcome
+        lines: 49-57
+        claim_type: schema
+        claim: >-
+          WorkflowStartOutcome defines five trigger outcome values: 'started', 'already_running', 'already_scanned',
+          'capped', and 'failed'.
+        quote: '    ALREADY_RUNNING = "already_running"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-510e210efddd7aeb1978bee491dd31ec
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-510e210efddd7aeb1978bee491dd31ec
+      - code: RV-API-F-000645
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/billing.py
+        symbol: _FALLBACK_CREDITS
+        lines: 109-109
+        claim_type: default
+        claim: >-
+          The fallback credit rate for unrecognized models is the maximum credits_per_observation across configured
+          models (15).
+        quote: _FALLBACK_CREDITS = max(OBSERVATION_CREDITS_BY_MODEL.values())
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-871caf7b5e08998a13a532d0a42141c5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-871caf7b5e08998a13a532d0a42141c5
+      - code: RV-API-F-000648
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/billing.py
+        symbol: AVG_INPUT_TOKENS_PER_OBSERVATION
+        lines: 87-87
+        claim_type: default
+        claim: AVG_INPUT_TOKENS_PER_OBSERVATION is set to 25_000.
+        quote: AVG_INPUT_TOKENS_PER_OBSERVATION = 25_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6e71680ddc1120a43c34195ea2527896
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6e71680ddc1120a43c34195ea2527896
+      - code: RV-API-F-000649
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/billing.py
+        symbol: AVG_OUTPUT_TOKENS_PER_OBSERVATION
+        lines: 88-88
+        claim_type: default
+        claim: AVG_OUTPUT_TOKENS_PER_OBSERVATION is set to 200.
+        quote: AVG_OUTPUT_TOKENS_PER_OBSERVATION = 200
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4cf306c4465768898744c49edb491720
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4cf306c4465768898744c49edb491720
+      - code: RV-API-F-000651
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/billing.py
+        symbol: ESTIMATE_MONTH_DAYS
+        lines: 113-113
+        claim_type: default
+        claim: Monthly credit projections use a 30-day month window (ESTIMATE_MONTH_DAYS = 30).
+        quote: ESTIMATE_MONTH_DAYS = 30
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-970cf3b66d5c2c4fcf0b9ed9a6ae1f81
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-970cf3b66d5c2c4fcf0b9ed9a6ae1f81
+      - code: RV-API-F-000656
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/billing.py
+        symbol: GeminiModelPricing
+        lines: 29-35
+        claim_type: default
+        claim: >-
+          GeminiModelPricing.retired defaults to False; when True, the tier is unselectable while frozen snapshots and
+          receipts still retain its pricing.
+        quote: '    retired: bool = False  # unselectable, but frozen snapshots/receipts still need its price'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-08fa89ac9b533096f48437cabb74d526
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-08fa89ac9b533096f48437cabb74d526
+      - code: RV-API-F-000657
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/billing.py
+        symbol: GeminiModelPricing
+        lines: 29-35
+        claim_type: schema
+        claim: >-
+          GeminiModelPricing is a frozen dataclass with fields tier (GeminiTier), input_usd_per_1m (float),
+          output_usd_per_1m (float), credits_per_observation (int, where 1 credit = $0.01), and retired (bool, default
+          False).
+        quote: '    credits_per_observation: int  # what we charge (1 credit = $0.01)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-08fa89ac9b533096f48437cabb74d526
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-08fa89ac9b533096f48437cabb74d526
+      - code: RV-API-F-000658
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/billing.py
+        symbol: GeminiTier
+        lines: 26-26
+        claim_type: schema
+        claim: 'Replay Vision billing defines three Gemini model tiers: "flash lite", "flash", and "pro".'
+        quote: GeminiTier = Literal["flash lite", "flash", "pro"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f266f1a9c1c465158b9bb2768fcb085d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f266f1a9c1c465158b9bb2768fcb085d
+      - code: RV-API-F-000661
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/billing.py
+        symbol: OBSERVATION_CREDITS_BY_MODEL
+        lines: 104-106
+        claim_type: fact
+        claim: Observation credit cost per model is mapped from GEMINI_MODELS via each model's credits_per_observation.
+        quote: '    model: info.credits_per_observation for model, info in GEMINI_MODELS.items()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-56c769929b6e64d9ceba5a94d0adbd55
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-56c769929b6e64d9ceba5a94d0adbd55
+      - code: RV-API-F-000662
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/billing.py
+        symbol: observation_credits_for_model
+        lines: 124-129
+        claim_type: branch
+        claim: >-
+          When a model is missing from OBSERVATION_CREDITS_BY_MODEL, observation_credits_for_model logs warning
+          'replay_vision.unknown_model_credits' and returns _FALLBACK_CREDITS.
+        quote: '        logger.warning("replay_vision.unknown_model_credits", model=model, fallback=_FALLBACK_CREDITS)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3e6b26cd05defad9eed6a7211c9a9ee4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3e6b26cd05defad9eed6a7211c9a9ee4
+  - key: sec-access-and-governance
+    title: Permissions, AI consent, and auditability
+    kind: setting
+    status: stable
+    prereqs:
+      - sec-setup-and-drafting
+    summary: >-
+      Covers session_recording viewer requirements, ReplayScanner editor/delete permissions, targeted experiment access
+      enforcement across cross-scanner surfaces, AI data processing consent gates, scanner disabled reasons, and
+      activity log exclusions.
+    procedures:
+      - code: RV-UI-PR-21
+        id: ui-verify-ai-consent-and-scanner-permissions
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Verify AI data processing consent and scanner edit permissions before creating scanners, running scans, or
+          managing alerts, scouts, and observation search in the PostHog web app.
+        entry: Replay Vision scanner creation, Run tab, Alerts tab, Scouts tab, and Observation Search in the PostHog web app
+        steps:
+          - text: >-
+              Approve organization AI data processing before creating a scanner: if consent is not accepted, the create
+              button displays 'Allow AI analysis and create scanner' (opening the AI consent popover) or 'Ask an admin
+              to enable AI analysis' when you lack approval rights.
+            facts:
+              - RV-UI-F-000479
+              - RV-UI-F-000618
+          - text: >-
+              Confirm organization AI consent is enabled before using Observation Search; otherwise the search input,
+              palette items, and submit button are disabled with 'AI data processing is turned off for your
+              organization'.
+            facts:
+              - RV-UI-F-001631
+          - text: >-
+              Ensure you have ReplayScanner edit access before running or scheduling scans: lacking edit permission
+              disables 'Scan recording' in the Run tab, blocks recording summarization ahead of credit-limit checks, and
+              hides the post-scan schedule offer.
+            facts:
+              - RV-UI-F-000220
+              - RV-UI-F-000931
+              - RV-UI-F-001486
+          - text: >-
+              Verify scanner edit access before managing alerts or scouts: without edit permission, 'New alert',
+              'Reset', and 'Enabled' in the Alerts tab and the enable/pause, delete, and 'Run now' controls in
+              ScannerScoutRow are disabled, and creating a scout additionally requires SessionRecording Viewer and
+              LlmSkill Editor access.
+            facts:
+              - RV-UI-F-000731
+              - RV-UI-F-000863
+              - RV-UI-F-001674
+              - RV-UI-F-001678
+        facts:
+          - RV-UI-F-000479
+          - RV-UI-F-000618
+          - RV-UI-F-001631
+          - RV-UI-F-000220
+          - RV-UI-F-000931
+          - RV-UI-F-001486
+          - RV-UI-F-000731
+          - RV-UI-F-000863
+          - RV-UI-F-001674
+          - RV-UI-F-001678
+      - code: RV-API-PR-47
+        id: api-enforce-consent-permissions-and-takeover
+        surface: api
+        surface_code: API
+        goal: >-
+          Authenticate and authorize Replay Vision API requests across AI consent gates, recording/scanner/experiment
+          permissions, and scanner creator takeover.
+        entry: ReplayScannerViewSet, ReplayScannerBackfillViewSet, and ScoutDataAccessPermission REST endpoints
+        steps:
+          - text: >-
+              Ensure the organization has is_ai_data_processing_approved enabled before creating, drafting, duplicating,
+              enabling, backfilling, or bulk-observing scanners; otherwise the API rejects the request with
+              AI_CONSENT_REQUIRED_CODE ('ai_data_processing_not_approved').
+            facts:
+              - RV-API-F-000062
+              - RV-API-F-000414
+              - RV-API-F-000445
+              - RV-API-F-000673
+          - text: >-
+              Provide credentials with session_recording viewer access and replay_scanner editor access as required by
+              draft, duplicate, bulk_observe, and backfill endpoints, and authenticate against the canonical parent team
+              (scoped_teams) for ScoutDataAccessPermission requests.
+            facts:
+              - RV-API-F-000063
+              - RV-API-F-000476
+              - RV-API-F-000485
+              - RV-API-F-000489
+              - RV-API-F-000551
+              - RV-API-F-000552
+          - text: >-
+              Ensure callers have read access to any targeted experiment_id (and cohort editor access for
+              affected_cohort) when listing scanners or querying impact and affected_cohort, and supply valid query
+              references for validate_query.
+            facts:
+              - RV-API-F-000412
+              - RV-API-F-000422
+              - RV-API-F-000460
+              - RV-API-F-000473
+              - RV-API-F-000501
+          - text: >-
+              Inspect the read-only disabled_reason field (manual, free_credits_used, no_ai_consent,
+              creator_lost_access, experiment_deleted) to diagnose why a scanner is off, noting that enabled: false
+              removes the Temporal schedule while keeping on-demand triggers active.
+            facts:
+              - RV-API-F-000401
+              - RV-API-F-000409
+          - text: >-
+              When re-enabling a scanner whose creator lost recording access (SCANNER_CREATOR_LOST_ACCESS_CODE), pass
+              take_over_as_creator: true with session_recording viewer access, permission to modify scanner access
+              levels, and read access to any targeted experiment.
+            facts:
+              - RV-API-F-000401
+              - RV-API-F-000413
+              - RV-API-F-000416
+        facts:
+          - RV-API-F-000062
+          - RV-API-F-000414
+          - RV-API-F-000445
+          - RV-API-F-000673
+          - RV-API-F-000063
+          - RV-API-F-000476
+          - RV-API-F-000485
+          - RV-API-F-000489
+          - RV-API-F-000551
+          - RV-API-F-000552
+          - RV-API-F-000412
+          - RV-API-F-000422
+          - RV-API-F-000460
+          - RV-API-F-000473
+          - RV-API-F-000501
+          - RV-API-F-000401
+          - RV-API-F-000409
+          - RV-API-F-000413
+          - RV-API-F-000416
+      - code: RV-API-PR-48
+        id: api-audit-replay-vision-activity-logs
+        surface: api
+        surface_code: API
+        goal: >-
+          Understand which Replay Vision model changes are recorded to the activity log and which machine-managed or
+          sensitive fields are excluded or masked.
+        entry: products/replay_vision/backend/activity_logging.py and activity_log_config.py
+        steps:
+          - text: >-
+              Verify that ReplayScanner and VisionAlertConfiguration mutations from API requests, Temporal workers, and
+              management commands are audited via AppConfig.ready() receivers and model_activity_signal.
+            facts:
+              - RV-API-F-000007
+              - RV-API-F-000008
+              - RV-API-F-000010
+          - text: >-
+              Expect ReplayScanner activity entries only when origin is ScannerOrigin.CONFIGURED (inline one-off
+              scanners are excluded), and expect model signals and diffs to exclude replay_scanner_machine_fields and
+              vision_alert_machine_fields (state, consecutive_failures, last_checked_at, last_notified_at,
+              next_check_at, first_enabled_at, updated_at) plus events and matches.
+            facts:
+              - RV-API-F-000002
+              - RV-API-F-000005
+              - RV-API-F-000006
+              - RV-API-F-000009
+          - text: >-
+              Note that ReplayObservation.content is masked via FIELD_WITH_MASKED_CONTENTS so observation notes are not
+              exposed through activity_log:read alone.
+            facts:
+              - RV-API-F-000003
+        facts:
+          - RV-API-F-000007
+          - RV-API-F-000008
+          - RV-API-F-000010
+          - RV-API-F-000002
+          - RV-API-F-000005
+          - RV-API-F-000006
+          - RV-API-F-000009
+          - RV-API-F-000003
+    unsupported_surfaces: []
+    refs:
+      - code: RV-API-F-000007
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/activity_logging.py
+        symbol: <module>
+        lines: 1-17
+        claim_type: fact
+        claim: >-
+          Replay Vision activity-log receivers connect at AppConfig.ready() in every process so mutations from API
+          requests, Temporal workers, and management commands are all audited.
+        quote: alerts are written from Temporal workers and management commands as well as from the API, and an audit
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bf72195e6fad36698eeaca71c95e376f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bf72195e6fad36698eeaca71c95e376f
+      - code: RV-API-F-000401
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerSerializer
+        lines: 589-1543
+        claim_type: guard
+        claim: >-
+          Setting `enabled: false` removes the scanner's Temporal schedule while on-demand triggers still work;
+          re-enabling a scanner whose creator lost recording access requires `take_over_as_creator: true` or fails with
+          `SCANNER_CREATOR_LOST_ACCESS_CODE`.
+        quote: '        help_text="When false, the reconciler removes the scanner''s Temporal schedule. On-demand triggers still work.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-85ef78583f4f00f031ced3d4c402357f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-85ef78583f4f00f031ced3d4c402357f
+      - code: RV-API-F-000445
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerSerializer.create
+        lines: 1576-1620
+        claim_type: guard
+        claim: >-
+          Creating a scanner requires team.organization.is_ai_data_processing_approved to be true; otherwise it fails
+          validation with code AI_CONSENT_REQUIRED_CODE and message 'Your organization needs to allow AI analysis before
+          you can create a Replay Vision scanner.'.
+        quote: '"Your organization needs to allow AI analysis before you can create a Replay Vision scanner.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1a80d978d8cce2f5472daaff7fbff0e9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1a80d978d8cce2f5472daaff7fbff0e9
+      - code: RV-UI-F-000220
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/components/useSummarizeBlockedReason.ts
+        symbol: useSummarizeBlockedReason
+        lines: 14-25
+        claim_type: guard
+        claim: >-
+          Blocks summarization in priority order by: edit permission via
+          getReplayVisionEditDisabledReason(scanner?.user_access_level), scanner credit limit reached
+          (scanner?.limit_reached, which returns 402 on observe; built-in prompt has no limit), scanBlock?.reason, or
+          quotaDisabledReason.
+        quote: '        // A scanner past its credit limit answers 402 on observe, so it is refused here. The built-in prompt has no limit.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d6602c1f535db481b36ef47fb216a15b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d6602c1f535db481b36ef47fb216a15b
+      - code: RV-UI-F-000479
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/CreateScannerButton.tsx
+        symbol: CreateScannerButton
+        lines: 20-77
+        claim_type: branch
+        claim: >-
+          When dataProcessingAccepted is false, the button label is 'Allow AI analysis and create scanner' if
+          !dataProcessingApprovalDisabledReason or 'Ask an admin to enable AI analysis' otherwise, and clicking opens
+          AIConsentPopoverWrapper with pendingRedirectUrl={urls.replayVisionNewScanner()}.
+        quote: '? ''Allow AI analysis and create scanner'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-300fd27ff609fc017a2f1aa784dbafb6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-300fd27ff609fc017a2f1aa784dbafb6
+      - code: RV-UI-F-000618
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/QuillCreateScannerButton.tsx
+        symbol: QuillCreateScannerButton
+        lines: 15-67
+        claim_type: guard
+        claim: >-
+          QuillCreateScannerButton shows acceptedLabel when AI data processing consent is accepted, 'Allow AI analysis
+          and create scanner' when consent is unaccepted and approvable, or 'Ask an admin to enable AI analysis' when
+          approval is disabled; it disables the button via getReplayVisionEditDisabledReason().
+        quote: ': ''Ask an admin to enable AI analysis'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-49cfc95567267aa6051dda63585939e7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-49cfc95567267aa6051dda63585939e7
+      - code: RV-UI-F-000731
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerAlertsTab.tsx
+        symbol: ScannerAlertsTabContent
+        lines: 27-181
+        claim_type: guard
+        claim: >-
+          The 'New alert' button, 'Reset' button on broken alerts, and the 'Enabled' toggle switch are disabled with
+          'getReplayVisionEditDisabledReason(scanner?.user_access_level)' when the user lacks edit access.
+        quote: const editDisabledReason = getReplayVisionEditDisabledReason(scanner?.user_access_level)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-93cd0a7315b6af93103e5cb6da5e0210
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-93cd0a7315b6af93103e5cb6da5e0210
+      - code: RV-UI-F-000863
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerScoutRow.tsx
+        symbol: ScannerScoutRow
+        lines: 29-247
+        claim_type: guard
+        claim: >-
+          ScannerScoutRow gates the scout enable/pause switch, delete button, and 'Run now' button behind
+          getReplayVisionEditDisabledReason(scanner?.user_access_level).
+        quote: const editDisabledReason = getReplayVisionEditDisabledReason(scanner?.user_access_level)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5a446d78e3bdd4ea4fc39aa4f507bd72
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5a446d78e3bdd4ea4fc39aa4f507bd72
+      - code: RV-UI-F-000931
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScanSingleRecording.tsx
+        symbol: ScanSingleRecording
+        lines: 12-73
+        claim_type: guard
+        claim: >-
+          Disables "Scan recording" with getReplayVisionEditDisabledReason(scanner?.user_access_level), "Paste a session
+          ID or a recording link first" when blank, or "This link doesn't point at a recording" when sessionIdFromInput
+          fails to parse.
+        quote: '? "This link doesn''t point at a recording"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d51b9dfa0d7fe4c2efe248d055772200
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d51b9dfa0d7fe4c2efe248d055772200
+      - code: RV-UI-F-001486
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/scannerRunTabLogic.ts
+        symbol: scannerRunTabLogic
+        lines: 217-519
+        claim_type: guard
+        claim: >-
+          The schedule offer in the Run tab (`showScheduleOffer`) is shown only after at least one scan is triggered
+          during the visit, when the scanner is off by choice, and when the user has edit permissions
+          (`!getReplayVisionEditDisabledReason(scanner?.user_access_level)`).
+        quote: '!getReplayVisionEditDisabledReason(scanner?.user_access_level),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d9b11599583d0f1b81e42f34c9f69c41
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d9b11599583d0f1b81e42f34c9f69c41
+      - code: RV-UI-F-001631
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/search/ObservationSearch.tsx
+        symbol: ObservationSearch
+        lines: 100-323
+        claim_type: guard
+        claim: >-
+          Observation search input, palette items, and submit button are disabled with 'AI data processing is turned off
+          for your organization' when organization AI data processing consent is not accepted.
+        quote: >-
+          const consentReason = dataProcessingAccepted ? undefined : 'AI data processing is turned off for your
+          organization'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-49b022d06e8c6d5102d7299cfb2660e8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-49b022d06e8c6d5102d7299cfb2660e8
+      - code: RV-UI-F-001674
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/utils/accessControl.ts
+        symbol: <module>
+        lines: 1-48
+        claim_type: guard
+        claim: Creating a scout for a scanner requires edit permission on that scanner.
+        quote: /** Creating a scout needs the scanner edit bar, because the scout reads this scanner's observations
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a17a2200de74cde9696a8dc6ba443f1c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a17a2200de74cde9696a8dc6ba443f1c
+      - code: RV-UI-F-001678
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/utils/accessControl.ts
+        symbol: getScoutCreateDisabledReason
+        lines: 51-56
+        claim_type: guard
+        claim: >-
+          Creating a scout from a scanner requires scanner edit permissions (ReplayScanner Editor and SessionRecording
+          Viewer) plus Editor access on LlmSkill.
+        quote: '        getAccessControlDisabledReason(AccessControlResourceType.LlmSkill, AccessControlLevel.Editor)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3a32fa6cdf1b479bd75ea46f0858fabe
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3a32fa6cdf1b479bd75ea46f0858fabe
+      - code: RV-API-F-000002
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/activity_log_config.py
+        symbol: FIELD_EXCLUSIONS
+        lines: 49-60
+        claim_type: schema
+        claim: >-
+          Activity log diffs for VisionAlertConfiguration exclude machine-managed fields (vision_alert_machine_fields)
+          and reverse relations events and matches.
+        quote: '    "VisionAlertConfiguration": [*vision_alert_machine_fields, "events", "matches"],'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4bf7807b90bc779395648e58f352f98a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4bf7807b90bc779395648e58f352f98a
+      - code: RV-API-F-000003
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/activity_log_config.py
+        symbol: FIELD_WITH_MASKED_CONTENTS
+        lines: 63-66
+        claim_type: guard
+        claim: >-
+          Activity log entries mask the content field of ReplayObservation so observation notes are not exposed via
+          activity_log:read alone.
+        quote: '    "ReplayObservation": ["content"],'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0ae8cc0a358dab4c96e83081eb429706
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0ae8cc0a358dab4c96e83081eb429706
+      - code: RV-API-F-000005
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/activity_log_config.py
+        symbol: SIGNAL_EXCLUSIONS
+        lines: 69-72
+        claim_type: guard
+        claim: >-
+          Model activity signals are suppressed for replay_scanner_machine_fields on ReplayScanner and
+          vision_alert_machine_fields on VisionAlertConfiguration.
+        quote: '    "ReplayScanner": replay_scanner_machine_fields,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3505767194a2991d57663a5313fbaf67
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3505767194a2991d57663a5313fbaf67
+      - code: RV-API-F-000006
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/activity_log_config.py
+        symbol: vision_alert_machine_fields
+        lines: 37-46
+        claim_type: fact
+        claim: >-
+          Activity logs for VisionAlertConfiguration exclude machine-managed fields: state, consecutive_failures,
+          last_checked_at, last_notified_at, next_check_at, first_enabled_at, and updated_at.
+        quote: vision_alert_machine_fields = [
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4c9df3793e8be48dc4d4f041ea04a93e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4c9df3793e8be48dc4d4f041ea04a93e
+      - code: RV-API-F-000008
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/activity_logging.py
+        symbol: AuditedModel
+        lines: 19-19
+        claim_type: fact
+        claim: Replay Vision activity logging audits ReplayScanner and VisionAlertConfiguration models.
+        quote: AuditedModel = ReplayScanner | VisionAlertConfiguration
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f1be25d3e1920fe67d005c9f7b7110e8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f1be25d3e1920fe67d005c9f7b7110e8
+      - code: RV-API-F-000009
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/activity_logging.py
+        symbol: handle_replay_scanner_change
+        lines: 49-72
+        claim_type: guard
+        claim: >-
+          ReplayScanner changes are only recorded to the activity log when origin is ScannerOrigin.CONFIGURED; inline
+          one-off scanners are excluded.
+        quote: '    if instance is None or instance.origin != ScannerOrigin.CONFIGURED:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d19488daa0d8c238d4caa3db751181f6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d19488daa0d8c238d4caa3db751181f6
+      - code: RV-API-F-000010
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/activity_logging.py
+        symbol: handle_vision_alert_change
+        lines: 75-93
+        claim_type: wiring
+        claim: >-
+          VisionAlertConfiguration changes are captured via model_activity_signal across API requests, Temporal workers,
+          and management commands.
+        quote: '@mutable_receiver(model_activity_signal, sender=VisionAlertConfiguration)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-69bae6cdb7aff29acd323c6ebd71d329
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-69bae6cdb7aff29acd323c6ebd71d329
+      - code: RV-API-F-000062
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: ReplayScannerBackfillViewSet._require_ai_consent
+        lines: 348-354
+        claim_type: guard
+        claim: >-
+          Creating or resuming a backfill requires team AI data processing approval (`is_ai_data_processing_approved`),
+          raising `ValidationError` with code `AI_CONSENT_REQUIRED_CODE` otherwise.
+        quote: '        if not is_ai_data_processing_approved(self.team.id):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2f14c9da95f4590fbedb66e47bb49b25
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2f14c9da95f4590fbedb66e47bb49b25
+      - code: RV-API-F-000063
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: ReplayScannerBackfillViewSet._scanner_for_url
+        lines: 207-232
+        claim_type: guard
+        claim: >-
+          Backfill endpoints require both scanner object permissions and `session_recording` `viewer` access level,
+          returning 403 (`PermissionDenied`) with "Replay Vision backfills require session_recording read access." when
+          missing.
+        quote: '        if not self.user_access_control.check_access_level_for_resource("session_recording", required_level="viewer"):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-072fb7d6415ca43355cea4e922f575cc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-072fb7d6415ca43355cea4e922f575cc
+      - code: RV-API-F-000409
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerSerializer
+        lines: 589-1543
+        claim_type: schema
+        claim: >-
+          `disabled_reason` is a read-only nullable choice (`manual`, `free_credits_used`, `no_ai_consent`,
+          `creator_lost_access`, `experiment_deleted`) explaining why the scanner is off.
+        quote: '            "Why the scanner is off, or null when it is on or was created off. `manual`: a person turned it off. "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-85ef78583f4f00f031ced3d4c402357f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-85ef78583f4f00f031ced3d4c402357f
+      - code: RV-API-F-000412
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerSerializer._can_view_targeted_experiment
+        lines: 1545-1555
+        claim_type: guard
+        claim: >-
+          Targeted experiment access requires a non-null experiment_id and checks is_experiment_accessible for the
+          caller's user_access_control and team (defaulting to true when no get_team context is present).
+        quote: return is_experiment_accessible(self.user_access_control, get_team().id, experiment_id)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5cfe622a5cc4ee9bc1a7d04d7e79e2fc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5cfe622a5cc4ee9bc1a7d04d7e79e2fc
+      - code: RV-API-F-000413
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerSerializer._check_can_take_over
+        lines: 1120-1134
+        claim_type: guard
+        claim: >-
+          Taking over a scanner with `take_over_as_creator=true` requires session recording viewer access, permission to
+          modify access levels on the scanner, and read access to any targeted experiment.
+        quote: '{"enabled": "You need access to session recordings to take over this scanner."}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-246a6c1f3784616805400f982ba056b9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-246a6c1f3784616805400f982ba056b9
+      - code: RV-API-F-000414
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerSerializer._check_turning_on
+        lines: 1088-1118
+        claim_type: guard
+        claim: >-
+          Enabling a disabled scanner fails with `AI_CONSENT_REQUIRED_CODE` unless
+          `organization.is_ai_data_processing_approved` is `true`.
+        quote: code=AI_CONSENT_REQUIRED_CODE,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-21b773a98a4037af0f2df35c4e98c6c7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-21b773a98a4037af0f2df35c4e98c6c7
+      - code: RV-API-F-000416
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerSerializer._check_turning_on
+        lines: 1088-1118
+        claim_type: guard
+        claim: >-
+          Enabling a disabled scanner whose creator lost recording access fails with `SCANNER_CREATOR_LOST_ACCESS_CODE`
+          unless `take_over_as_creator=true` is passed.
+        quote: code=SCANNER_CREATOR_LOST_ACCESS_CODE,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-21b773a98a4037af0f2df35c4e98c6c7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-21b773a98a4037af0f2df35c4e98c6c7
+      - code: RV-API-F-000422
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerSerializer._page_experiment_access
+        lines: 1557-1574
+        claim_type: fact
+        claim: List serialization batch-checks targeted experiment access once per page via accessible_experiment_ids.
+        quote: accessible = accessible_experiment_ids(self.user_access_control, team_id, page_ids) if page_ids else set()
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-803736b7e069756dd6a663426db47c57
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-803736b7e069756dd6a663426db47c57
+      - code: RV-API-F-000460
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerSerializer.validate_query
+        lines: 1467-1478
+        claim_type: guard
+        claim: >-
+          query has schedule-controlled date keys stripped via _clean_query and is checked against query_reference_error
+          using the team, user access control, and authenticator scopes.
+        quote: raise serializers.ValidationError(error)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-13719aceca1fa58661341a6d275374a7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-13719aceca1fa58661341a6d275374a7
+      - code: RV-API-F-000473
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerViewSet.affected_cohort
+        lines: 3532-3593
+        claim_type: guard
+        claim: >-
+          affected_cohort requires session_recording viewer access, cohort editor access (PermissionDenied), and
+          targeted experiment access via _impact_observations.
+        quote: 'if not self.user_access_control.check_access_level_for_resource("cohort", required_level="editor"):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5d2e629184d491f5c74fbc2338bc6071
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5d2e629184d491f5c74fbc2338bc6071
+      - code: RV-API-F-000476
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerViewSet.bulk_observe
+        lines: 3273-3343
+        claim_type: guard
+        claim: >-
+          bulk_observe requires session_recording viewer access (PermissionDenied) and organization
+          is_ai_data_processing_approved (ValidationError).
+        quote: 'if not self.team.organization.is_ai_data_processing_approved:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2aa12a3da9f3d1ba0bcc9aec81b1cb81
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2aa12a3da9f3d1ba0bcc9aec81b1cb81
+      - code: RV-API-F-000485
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerViewSet.draft
+        lines: 3735-3904
+        claim_type: guard
+        claim: >-
+          Drafting a scanner requires editor access to replay_scanner, viewer access to session_recording, and
+          organization.is_ai_data_processing_approved (returning 403 or 400 otherwise).
+        quote: '        if not self.team.organization.is_ai_data_processing_approved:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bc817f8dd6d4593e67325e399ba9e542
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bc817f8dd6d4593e67325e399ba9e542
+      - code: RV-API-F-000489
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerViewSet.duplicate
+        lines: 2866-2959
+        claim_type: guard
+        claim: >-
+          Duplicating a scanner requires resource-level editor access on replay_scanner, organization
+          is_ai_data_processing_approved, and Scout sandbox credit limit validation.
+        quote: '            raise PermissionDenied("Duplicating a scanner requires editor access to Replay Vision scanners.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b3f4a25ba795c2cb60ae29dbf99421a1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b3f4a25ba795c2cb60ae29dbf99421a1
+      - code: RV-API-F-000501
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerViewSet.impact
+        lines: 3468-3497
+        claim_type: guard
+        claim: >-
+          impact requires session_recording viewer access (PermissionDenied) and enforces targeted experiment access via
+          _impact_observations.
+        quote: 'if not self.user_access_control.check_access_level_for_resource("session_recording", required_level="viewer"):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-640bd939235d580b138e0b39cfebd31a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-640bd939235d580b138e0b39cfebd31a
+      - code: RV-API-F-000551
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scout_permissions.py
+        symbol: ScoutDataAccessPermission
+        lines: 13-21
+        claim_type: guard
+        claim: >-
+          ScoutDataAccessPermission authorizes scout data requests against the canonical parent team and denies
+          child-environment-only callers with `CANONICAL_TEAM_ACCESS_DENIED_MESSAGE`.
+        quote: '    message = CANONICAL_TEAM_ACCESS_DENIED_MESSAGE'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3e401c360a52f69cea6c04d2a3436ab2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3e401c360a52f69cea6c04d2a3436ab2
+      - code: RV-API-F-000552
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scout_permissions.py
+        symbol: ScoutDataAccessPermission.has_permission
+        lines: 23-31
+        claim_type: guard
+        claim: Denies unauthenticated requests and enforces canonical team access against the credential's scoped_teams.
+        quote: '        return has_canonical_team_access(team_view.team, team_view.user_permissions, scoped_team_ids)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5b6a84cc8afa12e8cb2014cf77730622
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5b6a84cc8afa12e8cb2014cf77730622
+      - code: RV-API-F-000673
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/consent.py
+        symbol: AI_CONSENT_REQUIRED_CODE
+        lines: 12-12
+        claim_type: error
+        claim: Replay Vision uses error code 'ai_data_processing_not_approved' when AI data-processing consent is missing.
+        quote: AI_CONSENT_REQUIRED_CODE = "ai_data_processing_not_approved"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6027c8660ea8aa9a1ebc25d1effd4c6e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6027c8660ea8aa9a1ebc25d1effd4c6e
+  - key: sec-errors-and-troubleshooting
+    title: Ineligible sessions, error states, and operational diagnostics
+    kind: limit
+    status: stable
+    prereqs:
+      - sec-setup-and-drafting
+    summary: >-
+      Documents recording limits (session ID length, missing events or snapshots), orphaned observation reaping,
+      terminal Gemini file rejections, ClickHouse filter error classification, stuck rasterization tracking, and
+      telemetry metrics.
+    procedures:
+      - code: RV-UI-PR-22
+        id: ui-inspect-observation-errors-and-limits
+        surface: ui
+        surface_code: UI
+        goal: Diagnose failed or ineligible observations and ingestion usage limits in the PostHog web app.
+        entry: Replay Vision observation detail view (QuillObservationErrorDetail) and IngestionLimitBanner
+        steps:
+          - text: >-
+              Check IngestionLimitBanner for warnings that Product analytics or Session replay usage limits have been
+              reached, which prevent new events or recordings from being captured.
+            facts:
+              - RV-UI-F-000017
+          - text: >-
+              Open the failed or ineligible observation in QuillObservationErrorDetail to read the reason line
+              explaining why the observation stopped and inspect the raw detail underneath.
+            facts:
+              - RV-UI-F-000082
+        facts:
+          - RV-UI-F-000017
+          - RV-UI-F-000082
+      - code: RV-API-PR-49
+        id: api-monitor-observation-progress-and-errors
+        surface: api
+        surface_code: API
+        goal: >-
+          Validate observation scan inputs, stream live execution progress, and classify terminal failure or ineligible
+          statuses.
+        entry: >-
+          POST /vision/scanners/{id}/observe/, POST /vision/scanners/{id}/bulk_observe/, and stream_observation_progress
+          SSE endpoint
+        steps:
+          - text: >-
+              Submit a non-empty session_id within MAX_SESSION_ID_LENGTH to POST /vision/scanners/{id}/observe/ or up to
+              MAX_SESSIONS_PER_SCAN session_ids to POST /vision/scanners/{id}/bulk_observe/, as empty or oversized
+              session IDs are rejected with "invalid".
+            facts:
+              - RV-API-F-000383
+              - RV-API-F-000322
+              - RV-API-F-000743
+          - text: >-
+              Subscribe to stream_observation_progress, which polls every 1.5 seconds (PROGRESS_POLL_INTERVAL_S), tracks
+              the 'rasterize-recording' Temporal activity with a 5-second TEMPORAL_RPC_TIMEOUT, emits
+              observation-progress, observation-error, or observation-complete ({"status": <status>}), and closes after
+              600 seconds (MAX_STREAM_DURATION_S) without a terminal event so the client can reconnect.
+            facts:
+              - RV-API-F-000104
+              - RV-API-F-000105
+              - RV-API-F-000106
+              - RV-API-F-000107
+              - RV-API-F-000108
+              - RV-API-F-000109
+          - text: >-
+              Parse terminal non-success error_reason strings formatted as kind:human-readable message, distinguishing
+              IneligibleSessionKind (for ineligible, such as TOO_LARGE "too_large" when exceeding the rasterizer size
+              cap before rendering) from FailureKind (for failed).
+            facts:
+              - RV-API-F-000699
+              - RV-API-F-000702
+              - RV-API-F-000708
+          - text: >-
+              Determine retryability from FailureKind: only "provider_transient" and "infra_transient" return True from
+              FailureKind.is_retryable, whereas "pii_detected" (personal data persisting after one rewrite) and
+              "orphaned" (reaped with "orphaned:The analysis stopped without recording an outcome." when a workflow
+              dies) are terminal.
+            facts:
+              - RV-API-F-000700
+              - RV-API-F-000701
+              - RV-API-F-000703
+              - RV-API-F-001940
+          - text: >-
+              Check BackfillEstimateResponseSerializer (total_sessions, total_credits) to confirm that already-tried
+              sessions, expired recordings, and failures are not billed.
+            facts:
+              - RV-API-F-000051
+        facts:
+          - RV-API-F-000383
+          - RV-API-F-000322
+          - RV-API-F-000743
+          - RV-API-F-000104
+          - RV-API-F-000105
+          - RV-API-F-000106
+          - RV-API-F-000107
+          - RV-API-F-000108
+          - RV-API-F-000109
+          - RV-API-F-000699
+          - RV-API-F-000702
+          - RV-API-F-000708
+          - RV-API-F-000700
+          - RV-API-F-000701
+          - RV-API-F-000703
+          - RV-API-F-001940
+          - RV-API-F-000051
+      - code: RV-API-PR-50
+        id: api-diagnose-scanner-filter-errors
+        surface: api
+        surface_code: API
+        goal: Classify, inspect, and clear scanner recording filter errors and verify session network snapshot handling.
+        entry: >-
+          products/replay_vision/backend/queries/filter_errors.py (filter_error_message, record_filter_error,
+          clear_filter_error)
+        steps:
+          - text: >-
+              Classify filter failures with filter_error_message: only ExposedHogQLError or ExposedCHQueryError with
+              QueryErrorCategory.USER_ERROR (excluding ClickHouse error codes 47 and 60) produce a user-facing reason,
+              truncated to 1,000 characters or falling back to "The filter cannot run." when empty.
+            facts:
+              - RV-API-F-001248
+              - RV-API-F-001249
+              - RV-API-F-001251
+              - RV-API-F-001256
+          - text: >-
+              Monitor replay_vision.scanner_filter_error warning logs (with scanner_id, team_id, and reason) and inspect
+              filter_error and filter_error_at on ReplayScanner, which record_filter_error updates only when
+              scanner_version matches the failing run.
+            facts:
+              - RV-API-F-001254
+              - RV-API-F-001255
+          - text: >-
+              Expect sweeps to skip a broken filter for 6 hours (FILTER_ERROR_RECHECK) while filter_error_pending
+              returns True, and call clear_filter_error (scoped to matching scanner_version) to reset filter_error and
+              filter_error_at to None.
+            facts:
+              - RV-API-F-001250
+              - RV-API-F-001252
+              - RV-API-F-001253
+          - text: >-
+              For network-data diagnostics, note that fetch_session_network reads captured network requests from
+              recording blocks into Redis and network_capture decodes rrweb network-plugin events from session recording
+              snapshot blobs rather than querying ClickHouse.
+            facts:
+              - RV-API-F-001893
+              - RV-API-F-002332
+        facts:
+          - RV-API-F-001248
+          - RV-API-F-001249
+          - RV-API-F-001251
+          - RV-API-F-001256
+          - RV-API-F-001254
+          - RV-API-F-001255
+          - RV-API-F-001250
+          - RV-API-F-001252
+          - RV-API-F-001253
+          - RV-API-F-001893
+          - RV-API-F-002332
+    unsupported_surfaces: []
+    refs:
+      - code: RV-API-F-000703
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/error_kinds.py
+        symbol: FailureKind
+        lines: 32-47
+        claim_type: error
+        claim: >-
+          FailureKind.PII_DETECTED ("pii_detected") is recorded when the answer still holds personal data the scanner
+          did not ask for after one rewrite.
+        quote: '    PII_DETECTED = "pii_detected"  # The answer still held personal data the scanner didn''t ask for after one rewrite'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f9f7015cb80d82a039e095693b8a0702
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f9f7015cb80d82a039e095693b8a0702
+      - code: RV-API-F-001893
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/fetch_session_network.py
+        symbol: <module>
+        lines: 1-23
+        claim_type: storage
+        claim: Fetches a session's captured network requests from recording blocks and stores them in Redis.
+        quote: '"""Fetch a session''s captured network requests from the recording blocks and stash them in Redis."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-86d37d1e3a97c9f74101b0deb99dcd9c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-86d37d1e3a97c9f74101b0deb99dcd9c
+      - code: RV-API-F-001940
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/reap_orphaned_observations.py
+        symbol: _ORPHANED_ERROR_REASON
+        lines: 36-36
+        claim_type: error
+        claim: >-
+          Orphaned observations are failed with error_reason "orphaned:The analysis stopped without recording an
+          outcome.".
+        quote: _ORPHANED_ERROR_REASON = f"{FailureKind.ORPHANED.value}:The analysis stopped without recording an outcome."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8919974adfe107d58d5eaf00cdd095da
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8919974adfe107d58d5eaf00cdd095da
+      - code: RV-API-F-002332
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/network_capture.py
+        symbol: <module>
+        lines: 1-19
+        claim_type: fact
+        claim: Decodes rrweb network-plugin events from session recording snapshot blobs rather than ClickHouse.
+        quote: Network requests never reach ClickHouse. posthog-js captures them as rrweb plugin events that travel
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a46d7e930fafba40233586c1bccadf0c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a46d7e930fafba40233586c1bccadf0c
+      - code: RV-UI-F-000017
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/components/IngestionLimitBanner.tsx
+        symbol: IngestionLimitBanner
+        lines: 12-36
+        claim_type: port
+        claim: >-
+          When Product analytics or Session replay usage limits are reached, `IngestionLimitBanner` displays a warning
+          banner explaining that new events/recordings may not be captured (and sessions without event data are marked
+          ineligible when scanned) with a `'Manage billing limits'` link
+          (`data-attr="vision-open-billing-ingestion-limit"`) to `urls.organizationBilling()`.
+        quote: '            <Link data-attr="vision-open-billing-ingestion-limit" to={urls.organizationBilling()}>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d76d54cba2cc13aa69c09b0d08a87658
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d76d54cba2cc13aa69c09b0d08a87658
+      - code: RV-UI-F-000082
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/components/QuillObservationErrorDetail.tsx
+        symbol: <module>
+        lines: 1-10
+        claim_type: error
+        claim: >-
+          Failed or ineligible observation error details display a reason line explaining why the observation stopped
+          with the raw detail underneath.
+        quote: /** Why a failed or ineligible observation stopped, as a reason line and the raw detail under it. */
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d2ad3106544cf95af8e97e151eab0d3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d2ad3106544cf95af8e97e151eab0d3
+      - code: RV-API-F-000051
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: BackfillEstimateResponseSerializer
+        lines: 115-135
+        claim_type: schema
+        claim: >-
+          BackfillEstimateResponseSerializer returns total_sessions, total_credits (total_sessions x
+          credits_per_observation; already-tried sessions, expired recordings, and failures are not billed),
+          credits_per_observation, credits_remaining (nullable when uncapped), window_start, and clamped window_end.
+        quote: '    credits_remaining = serializers.IntegerField('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-856fae82847aa0e6a3d4e90da2ef9c48
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-856fae82847aa0e6a3d4e90da2ef9c48
+      - code: RV-API-F-000104
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_progress.py
+        symbol: MAX_STREAM_DURATION_S
+        lines: 33-33
+        claim_type: limit
+        claim: >-
+          Observation progress SSE stream closes after 600 seconds (`10 * 60`) without a terminal event so the client
+          can reconnect.
+        quote: MAX_STREAM_DURATION_S = 10 * 60
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d56b20eb9c30e3079dce83fb834d0af5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d56b20eb9c30e3079dce83fb834d0af5
+      - code: RV-API-F-000105
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_progress.py
+        symbol: PROGRESS_POLL_INTERVAL_S
+        lines: 29-29
+        claim_type: default
+        claim: Observation progress SSE stream polls every 1.5 seconds (`PROGRESS_POLL_INTERVAL_S = 1.5`).
+        quote: PROGRESS_POLL_INTERVAL_S = 1.5
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2f8b48853e582d609ca361022da48733
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2f8b48853e582d609ca361022da48733
+      - code: RV-API-F-000106
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_progress.py
+        symbol: RASTERIZE_ACTIVITY_TYPE
+        lines: 38-38
+        claim_type: fact
+        claim: Observation progress reporting tracks the 'rasterize-recording' Temporal activity.
+        quote: RASTERIZE_ACTIVITY_TYPE = "rasterize-recording"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-289a75b6c96bc868421dbc17e68bc909
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-289a75b6c96bc868421dbc17e68bc909
+      - code: RV-API-F-000107
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_progress.py
+        symbol: stream_observation_progress
+        lines: 116-162
+        claim_type: port
+        claim: >-
+          While an observation is running, the SSE stream emits `observation-progress` events (with Temporal progress or
+          a status-derived fallback) and emits `observation-error` on missing observation or unexpected failure.
+        quote: '            yield _sse_event("observation-progress", json.dumps(last_payload or _fallback_progress(status)))'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c0f4300d0bbfacc6497873a7e4ce09f6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c0f4300d0bbfacc6497873a7e4ce09f6
+      - code: RV-API-F-000108
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_progress.py
+        symbol: stream_observation_progress
+        lines: 116-162
+        claim_type: port
+        claim: >-
+          When an observation is in or reaches `TERMINAL_STATUSES`, the SSE stream emits `observation-complete` with
+          JSON `{"status": <status>}` and closes.
+        quote: '        yield _sse_event("observation-complete", json.dumps({"status": observation.status}))'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c0f4300d0bbfacc6497873a7e4ce09f6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c0f4300d0bbfacc6497873a7e4ce09f6
+      - code: RV-API-F-000109
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observation_progress.py
+        symbol: TEMPORAL_RPC_TIMEOUT
+        lines: 36-36
+        claim_type: limit
+        claim: Observation progress Temporal RPC queries time out after 5 seconds.
+        quote: TEMPORAL_RPC_TIMEOUT = dt.timedelta(seconds=5)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c11a41dab3e01a79e4f5845dda8f6870
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c11a41dab3e01a79e4f5845dda8f6870
+      - code: RV-API-F-000322
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: BulkObserveRequestSerializer
+        lines: 1905-1917
+        claim_type: limit
+        claim: >-
+          `POST /vision/scanners/{id}/bulk_observe/` accepts a non-empty `session_ids` list of at most
+          `MAX_SESSIONS_PER_SCAN` strings (each max length `MAX_SESSION_ID_LENGTH`).
+        quote: '    """Body of POST /vision/scanners/{id}/bulk_observe/."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b104a576227d782cbe13e3094e21c7f3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b104a576227d782cbe13e3094e21c7f3
+      - code: RV-API-F-000383
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ObserveRequestSerializer
+        lines: 1880-1886
+        claim_type: input
+        claim: '`POST /vision/scanners/{id}/observe/` accepts a `session_id` string with max length `MAX_SESSION_ID_LENGTH`.'
+        quote: '    """Body of POST /vision/scanners/{id}/observe/."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9791d78753ea331aa1b31d9989167369
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9791d78753ea331aa1b31d9989167369
+      - code: RV-API-F-000699
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/error_kinds.py
+        symbol: ERROR_REASON_HELP_TEXT
+        lines: 51-55
+        claim_type: schema
+        claim: >-
+          Terminal non-success observation statuses populate an error reason formatted as `kind:human-readable message`,
+          where `kind` is an `IneligibleSessionKind` for `ineligible` or a `FailureKind` for `failed`.
+        quote: '    "Populated on terminal non-success statuses; formatted as `kind:human-readable message`. "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7a72688c06f7004841a6d06dedd89b33
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7a72688c06f7004841a6d06dedd89b33
+      - code: RV-API-F-000700
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/error_kinds.py
+        symbol: FailureKind
+        lines: 32-47
+        claim_type: branch
+        claim: FailureKind.is_retryable returns True only for FailureKind.PROVIDER_TRANSIENT and FailureKind.INFRA_TRANSIENT.
+        quote: '        return self in (FailureKind.PROVIDER_TRANSIENT, FailureKind.INFRA_TRANSIENT)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f9f7015cb80d82a039e095693b8a0702
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f9f7015cb80d82a039e095693b8a0702
+      - code: RV-API-F-000701
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/error_kinds.py
+        symbol: FailureKind
+        lines: 32-47
+        claim_type: error
+        claim: >-
+          FailureKind.ORPHANED ("orphaned") is set by the reaper when a workflow dies without reaching a terminal state
+          (such as timeout or terminate).
+        quote: '    ORPHANED = "orphaned"  # Workflow died without reaching a terminal state (timeout, terminate); set by the reaper'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f9f7015cb80d82a039e095693b8a0702
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f9f7015cb80d82a039e095693b8a0702
+      - code: RV-API-F-000702
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/error_kinds.py
+        symbol: FailureKind
+        lines: 32-47
+        claim_type: error
+        claim: >-
+          FailureKind defines user-facing observation failure classifications: "provider_transient",
+          "provider_rejected", "rasterization_failed", "validation_failed", "infra_transient", "internal_error",
+          "orphaned", and "pii_detected".
+        quote: 'class FailureKind(StrEnum):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f9f7015cb80d82a039e095693b8a0702
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f9f7015cb80d82a039e095693b8a0702
+      - code: RV-API-F-000708
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/error_kinds.py
+        symbol: IneligibleSessionKind
+        lines: 6-29
+        claim_type: guard
+        claim: >-
+          Sessions exceeding the rasterizer's size cap are marked TOO_LARGE ("too_large") before rendering starts and
+          cannot succeed on retry.
+        quote: '    # This is a fixed property of the recording, so no retry can make the scan succeed.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-31937cb9bb20c4983ab7921be6986fcc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-31937cb9bb20c4983ab7921be6986fcc
+      - code: RV-API-F-000743
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/facade/api.py
+        symbol: start_workflow_observation_request
+        lines: 195-301
+        claim_type: limit
+        claim: Rejects empty `session_id` or `session_id` exceeding `MAX_SESSION_ID_LENGTH` with `"invalid"`.
+        quote: '    if len(session_id) > MAX_SESSION_ID_LENGTH:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ab4ffb15b2560e34f20ab48b7edccd8d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ab4ffb15b2560e34f20ab48b7edccd8d
+      - code: RV-API-F-001248
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/filter_errors.py
+        symbol: _MAX_MESSAGE_LENGTH
+        lines: 25-25
+        claim_type: limit
+        claim: Recorded user-facing scanner filter error messages are truncated to 1,000 characters.
+        quote: _MAX_MESSAGE_LENGTH = 1000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0b1c20bf88d9ae9bbcd616b7f69f6831
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0b1c20bf88d9ae9bbcd616b7f69f6831
+      - code: RV-API-F-001249
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/filter_errors.py
+        symbol: _NOT_FILTER_CODES
+        lines: 23-23
+        claim_type: error
+        claim: ClickHouse error codes 47 and 60 are excluded from being classified as scanner recording filter errors.
+        quote: _NOT_FILTER_CODES = frozenset({47, 60})
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3f0dbaf6ec82a4b213ef36389b6fae86
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3f0dbaf6ec82a4b213ef36389b6fae86
+      - code: RV-API-F-001250
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/filter_errors.py
+        symbol: clear_filter_error
+        lines: 63-70
+        claim_type: storage
+        claim: >-
+          clear_filter_error clears filter_error and filter_error_at to None on ReplayScanner (scoped to matching
+          scanner_version) when filter_error_at is non-null.
+        quote: '        filter_error=None, filter_error_at=None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fe464ef6dfcc2d9100631374b45cea42
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fe464ef6dfcc2d9100631374b45cea42
+      - code: RV-API-F-001251
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/filter_errors.py
+        symbol: filter_error_message
+        lines: 31-40
+        claim_type: error
+        claim: >-
+          filter_error_message returns a user-facing reason only for ExposedHogQLError or ExposedCHQueryError with
+          QueryErrorCategory.USER_ERROR (excluding codes 47 and 60), returning None for transient errors such as rate
+          limits and timeouts.
+        quote: '        and classify_query_error(error) == QueryErrorCategory.USER_ERROR'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cd75fec316fbbb030a51fc4cd8827cca
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cd75fec316fbbb030a51fc4cd8827cca
+      - code: RV-API-F-001252
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/filter_errors.py
+        symbol: filter_error_pending
+        lines: 43-47
+        claim_type: guard
+        claim: >-
+          filter_error_pending returns True when filter_error_at is set and less than 6 hours have elapsed since the
+          failure, blocking sweeps from retrying the broken filter.
+        quote: '    return (now or timezone.now()) - scanner.filter_error_at < FILTER_ERROR_RECHECK'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-acb1300c89c82c0af3259ef9062558e5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-acb1300c89c82c0af3259ef9062558e5
+      - code: RV-API-F-001253
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/filter_errors.py
+        symbol: FILTER_ERROR_RECHECK
+        lines: 19-19
+        claim_type: schedule
+        claim: >-
+          A scanner with a recorded filter error is skipped by sweeps for 6 hours (FILTER_ERROR_RECHECK) before being
+          retried.
+        quote: FILTER_ERROR_RECHECK = dt.timedelta(hours=6)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-507f9ec7802f11f2ced2feb0186d0077
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-507f9ec7802f11f2ced2feb0186d0077
+      - code: RV-API-F-001254
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/filter_errors.py
+        symbol: record_filter_error
+        lines: 50-60
+        claim_type: fact
+        claim: >-
+          record_filter_error emits a warning log event named replay_vision.scanner_filter_error with scanner_id,
+          team_id, and reason.
+        quote: '        "replay_vision.scanner_filter_error", scanner_id=str(scanner.id), team_id=scanner.team_id, reason=message'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-43e7134ff3dbafc7a579447d5d1e3b4e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-43e7134ff3dbafc7a579447d5d1e3b4e
+      - code: RV-API-F-001255
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/filter_errors.py
+        symbol: record_filter_error
+        lines: 50-60
+        claim_type: storage
+        claim: >-
+          record_filter_error updates filter_error and filter_error_at on ReplayScanner only when scanner_version
+          matches the failing run, preventing stale errors from marking an updated filter as broken.
+        quote: '    ReplayScanner.all_origins.filter(pk=scanner.pk, scanner_version=scanner.scanner_version).update('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-43e7134ff3dbafc7a579447d5d1e3b4e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-43e7134ff3dbafc7a579447d5d1e3b4e
+      - code: RV-API-F-001256
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/filter_errors.py
+        symbol: REDACTED_FILTER_ERROR
+        lines: 28-28
+        claim_type: default
+        claim: >-
+          When a filter error's string representation is empty, filter_error_message falls back to "The filter cannot
+          run.".
+        quote: REDACTED_FILTER_ERROR = "The filter cannot run."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-06a1cd7683342474d7460542cd89629e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-06a1cd7683342474d7460542cd89629e

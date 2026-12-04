@@ -1,0 +1,2830 @@
+key: ch-services-patterns-anomalies
+title: Service Health, Patterns & Anomaly Detection
+status: stable
+prereqs:
+  - ch-ingestion-enrichment
+intro: >-
+  Move beyond raw log lines to monitor per-service health against historical baselines, cluster repetitive messages into
+  diffable patterns, detect seasonal volume anomalies, and derive metrics from logs.
+sections:
+  - key: sec-services-overview
+    title: Service Health Overview & Baseline Comparisons
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-sdk-otlp-ingestion
+    summary: >-
+      Review per-service log counts, error rates, severity mix tooltips, and mini-sparklines in list or grid layouts,
+      filtered by environment and compared against previous-period, previous-day, or previous-week baselines.
+    procedures:
+      - code: LOG-UI-PR-08
+        id: ui-review-services-overview
+        surface: ui
+        surface_code: UI
+        goal: Review per-service log volume, error rates, severity mix, and trends in list or grid view.
+        entry: LogsServicesV2 (container with data-attr="logs-services-v2")
+        steps:
+          - text: >-
+              Switch between the grid layout (`ServicesGrid` when `viewMode === 'grid'`) and the list layout
+              (`ServicesList`) inside `LogsServicesV2`.
+            facts:
+              - LOG-UI-F-000576
+          - text: >-
+              Inspect and sort services in the `LogsServices` table by 'Service name' (`service_name`), 'Log volume'
+              (`log_count`), 'Share', 'Severity mix', 'Error rate' (`error_rate`), 'Rules' (`active_rules`), and 'Volume
+              trend'.
+            facts:
+              - LOG-UI-F-000554
+          - text: >-
+              Hover over a service's severity mix to open the 'Severity mix' tooltip and inspect Debug, Info, Warn, and
+              Error rows with percentages (to 1 decimal place) and human-friendly log counts.
+            facts:
+              - LOG-UI-F-000562
+        facts:
+          - LOG-UI-F-000576
+          - LOG-UI-F-000554
+          - LOG-UI-F-000562
+      - code: LOG-API-PR-18
+        id: api-query-service-health
+        surface: api
+        surface_code: API
+        goal: >-
+          Query per-service log counts and severity breakdowns filtered by environment and compared against a baseline
+          window.
+        entry: ServicesQueryRunner (LogsQuery execution in services_query_runner.py)
+        steps:
+          - text: >-
+              Execute a `LogsQuery` through `ServicesQueryRunner` (returning `CachedLogsQueryResponse` or
+              `LogsQueryResponse`), which applies `environment_filter_expr` and `rollup_environment_filter_expr` and
+              returns up to `10000` services (`SERVICES_LIMIT = 10000`).
+            facts:
+              - LOG-API-F-001418
+              - LOG-API-F-001398
+              - LOG-API-F-001417
+          - text: >-
+              Select a `LogsCompareMode` (`COMPARE_MODES`) value—`"none"`, `"previous_period"`, `"previous_day"` (1-day
+              shift), or `"previous_week"` (7-day shift)—so `baseline_bounds` computes the comparison `Window(date_from,
+              date_to)`.
+            facts:
+              - LOG-API-F-001408
+              - LOG-API-F-001406
+              - LOG-API-F-000246
+              - LOG-API-F-000247
+              - LOG-API-F-000248
+          - text: >-
+              Read `_WindowCounts` (`counts`, `total_services`, and `source` in `"rollup"`, `"rollup+raw"`, or `"raw"`),
+              where rollup buckets use 300-second (`5`-minute) intervals and each service reports `log_count`,
+              `error_count`, `debug`, `info`, and `warn` (or `0` counts and `null` `last_seen` when no logs match).
+            facts:
+              - LOG-API-F-001397
+              - LOG-API-F-001409
+              - LOG-API-F-001412
+              - LOG-API-F-001394
+              - LOG-API-F-001395
+        facts:
+          - LOG-API-F-001418
+          - LOG-API-F-001398
+          - LOG-API-F-001417
+          - LOG-API-F-001408
+          - LOG-API-F-001406
+          - LOG-API-F-000246
+          - LOG-API-F-000247
+          - LOG-API-F-000248
+          - LOG-API-F-001397
+          - LOG-API-F-001409
+          - LOG-API-F-001412
+          - LOG-API-F-001394
+          - LOG-API-F-001395
+      - code: LOG-API-PR-19
+        id: api-evaluate-service-baselines
+        surface: api
+        surface_code: API
+        goal: >-
+          Interpret service health status classifications and baseline regression, recovery, or silent-service
+          diagnostics.
+        entry: classify_service and ServicesQueryRunner._calculate in services_query_runner.py
+        steps:
+          - text: >-
+              Read each service's `LogsServiceStatus` (`SERVICE_STATUSES`): when not superseded by baseline comparison
+              changes, `classify_service` returns `"degraded"` if `log_count >= 100` and error rate is at least `5.0%`
+              (`DEGRADED_ERROR_RATE_PCT = 5.0`), and `"ok"` otherwise.
+            facts:
+              - LOG-API-F-001410
+              - LOG-API-F-001416
+              - LOG-API-F-001407
+              - LOG-API-F-001402
+          - text: >-
+              Evaluate baseline changes when both current and baseline windows have at least `100` logs
+              (`MIN_LOGS_FOR_RATE`): `classify_service` marks `"regressed"` or `"recovered"` when error rate shifts by
+              at least `1.0` percentage point (`CHANGE_MIN_DELTA_PP = 1.0`) and at least `2.0x` (`CHANGE_MIN_RATIO =
+              2.0`).
+            facts:
+              - LOG-API-F-001405
+              - LOG-API-F-001400
+              - LOG-API-F-001401
+          - text: >-
+              For silent services with a known `last_seen`, inspect the reason string formatted as `"no logs since
+              {MM-DDTHH:MM}Z (baseline {base_count})"`.
+            facts:
+              - LOG-API-F-001423
+        facts:
+          - LOG-API-F-001410
+          - LOG-API-F-001416
+          - LOG-API-F-001407
+          - LOG-API-F-001402
+          - LOG-API-F-001405
+          - LOG-API-F-001400
+          - LOG-API-F-001401
+          - LOG-API-F-001423
+      - code: LOG-MCP-PR-02
+        id: mcp-query-services-overview
+        surface: mcp
+        surface_code: MCP
+        goal: Retrieve per-service log health metrics and baseline comparisons using the PostHog MCP server.
+        entry: MCP tool logs-services-create
+        steps:
+          - text: >-
+              Call the `logs-services-create` MCP tool, which sends `POST /api/projects/${projectId}/logs/services/`
+              with optional `query` and `baselineDateRange` fields in the JSON body.
+            facts:
+              - LOG-MCP-F-000123
+        facts:
+          - LOG-MCP-F-000123
+    unsupported_surfaces: []
+    refs:
+      - code: LOG-API-F-001423
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: ServicesQueryRunner._calculate
+        lines: 374-517
+        claim_type: fact
+        claim: >-
+          For "silent" services with a known last_seen, reason is formatted as "no logs since {MM-DDTHH:MM}Z (baseline
+          {base_count})".
+        quote: '                reason = f"no logs since {utc_iso(last_seen)[5:16]}Z (baseline {base_count})"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ff96ab061cfb0b10a8d33beaa48beb77
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ff96ab061cfb0b10a8d33beaa48beb77
+      - code: LOG-MCP-F-000123
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsServicesCreate
+        lines: 884-913
+        claim_type: port
+        claim: >-
+          MCP tool `logs-services-create` sends `POST /api/projects/${projectId}/logs/services/` with optional `query`
+          and `baselineDateRange` fields in the JSON body.
+        quote: '            path: `/api/projects/${encodeURIComponent(String(projectId))}/logs/services/`,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-23d99ccd6d5f717f2c93a9c6b35f7df6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-23d99ccd6d5f717f2c93a9c6b35f7df6
+      - code: LOG-UI-F-000554
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsServices/LogsServices.tsx
+        symbol: LogsServices
+        lines: 140-344
+        claim_type: control
+        claim: >-
+          Services table displays columns 'Service name' (`service_name`, sortable), 'Log volume' (`log_count`,
+          sortable), 'Share', 'Severity mix', 'Error rate' (`error_rate`, sortable), 'Rules' (`active_rules`), and
+          'Volume trend' (`sparkline`).
+        quote: '            title: ''Service name'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-68074c3bf5bc759bbbd37f21c87b218a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-68074c3bf5bc759bbbd37f21c87b218a
+      - code: LOG-UI-F-000562
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsServices/LogsServices.tsx
+        symbol: severityMixTooltipBody
+        lines: 27-50
+        claim_type: fact
+        claim: >-
+          The severity mix tooltip displays 'Severity mix' with Debug, Info, Warn, and Error rows showing percentage (1
+          decimal place) and human-friendly log counts.
+        quote: <div className="font-semibold text-muted">Severity mix</div>
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fc9f8c01c25d116f9d4bff05e3049645
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fc9f8c01c25d116f9d4bff05e3049645
+      - code: LOG-UI-F-000576
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsServices/LogsServicesV2.tsx
+        symbol: LogsServicesV2
+        lines: 31-83
+        claim_type: branch
+        claim: >-
+          `LogsServicesV2` renders `ServicesGrid` when `viewMode === 'grid'` and `ServicesList` otherwise inside a
+          container with `data-attr="logs-services-v2"`.
+        quote: '            <div className="flex-1 min-h-0 overflow-y-auto" data-attr="logs-services-v2">'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-67846f320a36c8509d02967730d277d3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-67846f320a36c8509d02967730d277d3
+      - code: LOG-API-F-000227
+        surface: API
+        repo: posthog
+        path: products/logs/backend/anomaly_scan.py
+        symbol: ScanSeries
+        lines: 138-145
+        claim_type: schema
+        claim: >-
+          ScanSeries is a frozen keyword-only dataclass with fields severity: str, stage: BaselineStage | None, tier:
+          TrafficTier | None, history_start: datetime | None, limited_by: SeriesLimit | None, and buckets:
+          list[ScanBucket].
+        quote: 'class ScanSeries:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3c355b171a84421b1ce386c31c93fb84
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3c355b171a84421b1ce386c31c93fb84
+      - code: LOG-API-F-000246
+        surface: API
+        repo: posthog
+        path: products/logs/backend/compare_windows.py
+        symbol: _SHIFTS
+        lines: 5-5
+        claim_type: fact
+        claim: Compare window shift presets support 'previous_day' (1 day) and 'previous_week' (7 days).
+        quote: '_SHIFTS = {"previous_day": dt.timedelta(days=1), "previous_week": dt.timedelta(days=7)}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f82c65d721e31258f67da52e058fca48
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f82c65d721e31258f67da52e058fca48
+      - code: LOG-API-F-000247
+        surface: API
+        repo: posthog
+        path: products/logs/backend/compare_windows.py
+        symbol: baseline_bounds
+        lines: 14-18
+        claim_type: branch
+        claim: >-
+          baseline_bounds(compare, date_from, date_to) returns Window(date_from - (date_to - date_from), date_from) for
+          'previous_period', shifts both bounds by 1 or 7 days for 'previous_day'/'previous_week', and returns None for
+          unknown compare values.
+        quote: 'def baseline_bounds(compare: str, date_from: dt.datetime, date_to: dt.datetime) -> Window | None:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-eafd79f968fe82f15df17eb7d605b9c6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-eafd79f968fe82f15df17eb7d605b9c6
+      - code: LOG-API-F-000248
+        surface: API
+        repo: posthog
+        path: products/logs/backend/compare_windows.py
+        symbol: Window
+        lines: 8-11
+        claim_type: schema
+        claim: 'Window is a frozen dataclass with date_from: dt.datetime and date_to: dt.datetime fields.'
+        quote: '    date_from: dt.datetime'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cd83d9588682f266c94a5eb452efb5f3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cd83d9588682f266c94a5eb452efb5f3
+      - code: LOG-API-F-000523
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: mine_patterns
+        lines: 434-540
+        claim_type: fact
+        claim: >-
+          mine_patterns populates each MinedPattern with pattern, count, volume_share_pct (rounded to 2 decimals),
+          error_count, first_seen, last_seen, examples, services, bucket_counts, severity_counts, match_regex, and
+          match_literal, sorted by (-count, pattern) and capped at max_patterns.
+        quote: 'patterns.sort(key=lambda p: (-p.count, p.pattern))'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7547bb90018713ca267fe806296bff30
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7547bb90018713ca267fe806296bff30
+      - code: LOG-API-F-001000
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: _LogPatternSerializer
+        lines: 1060-1168
+        claim_type: schema
+        claim: >-
+          `sparkline` is a list of integers aligned index-for-index with `sparkline_buckets`, and `severity_counts` maps
+          lowercased severities (`"trace"` through `"fatal"`) to unextrapolated integer counts.
+        quote: '            ''Occurrences keyed by lowercased severity ("trace" through "fatal"). Never extrapolated, '''
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b1f2d756959fcdcf2d852ef89c55563a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b1f2d756959fcdcf2d852ef89c55563a
+      - code: LOG-API-F-001350
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: BandSeries
+        lines: 107-118
+        claim_type: schema
+        claim: >-
+          BandSeries exposes namespace, environment, severity, total_count, baseline_weeks, history_start,
+          band_ready_at, interval_minutes, coarsened_reason, and buckets (list[BandBucket]).
+        quote: '    coarsened_reason: CoarsenedReason | None'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3ed80a52ca6235732cb839c2797b5780
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3ed80a52ca6235732cb839c2797b5780
+      - code: LOG-API-F-001394
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: _COUNT_COLUMNS
+        lines: 224-224
+        claim_type: schema
+        claim: >-
+          _COUNT_COLUMNS defines the five count fields queried for services: log_count, error_count, debug, info, and
+          warn.
+        quote: _COUNT_COLUMNS = ("log_count", "error_count", "debug", "info", "warn")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0f34d2692e87dcc0ccf76eabcd0b2c9a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0f34d2692e87dcc0ccf76eabcd0b2c9a
+      - code: LOG-API-F-001395
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: _NO_LOGS
+        lines: 225-225
+        claim_type: schema
+        claim: >-
+          Services with no matching logs return 0 for log_count, error_count, debug, info, and warn, and null for
+          last_seen.
+        quote: '_NO_LOGS: dict = {**dict.fromkeys(_COUNT_COLUMNS, 0), "last_seen": None}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-858899278859ed33966c850987c4b2e2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-858899278859ed33966c850987c4b2e2
+      - code: LOG-API-F-001397
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: _WindowCounts
+        lines: 238-242
+        claim_type: schema
+        claim: >-
+          _WindowCounts is a frozen dataclass containing counts (dict[str, dict]), total_services (int), and source
+          (str).
+        quote: 'class _WindowCounts:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2d9efd55ea4d4bbb4ab833d557180cf1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2d9efd55ea4d4bbb4ab833d557180cf1
+      - code: LOG-API-F-001398
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: <module>
+        lines: 1-34
+        claim_type: wiring
+        claim: >-
+          services_query_runner uses environment_filter_expr, rollup_environment_filter_expr, baseline_bounds, and
+          window_echo for service query filtering and comparison windows.
+        quote: from products.logs.backend.environment_filter import environment_filter_expr, rollup_environment_filter_expr
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8b3b80453f6b885a2adb286e50a66ad6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8b3b80453f6b885a2adb286e50a66ad6
+      - code: LOG-API-F-001400
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: CHANGE_MIN_DELTA_PP
+        lines: 189-189
+        claim_type: limit
+        claim: >-
+          Baseline error rate comparison requires an absolute change of at least 1.0 percentage point
+          (CHANGE_MIN_DELTA_PP = 1.0) to classify a service as regressed, improved, or recovered.
+        quote: CHANGE_MIN_DELTA_PP = 1.0
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c63bff044bbeb4c4457aee66e2fd6399
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c63bff044bbeb4c4457aee66e2fd6399
+      - code: LOG-API-F-001401
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: CHANGE_MIN_RATIO
+        lines: 190-190
+        claim_type: limit
+        claim: >-
+          Baseline error rate comparison requires at least a 2.0x relative ratio (CHANGE_MIN_RATIO = 2.0) between
+          current and baseline error rates to classify a service as regressed, improved, or recovered.
+        quote: CHANGE_MIN_RATIO = 2.0
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3bdce37da7e3e4c8fe0187f4a68fb75b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3bdce37da7e3e4c8fe0187f4a68fb75b
+      - code: LOG-API-F-001402
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: classify_service
+        lines: 245-264
+        claim_type: branch
+        claim: >-
+          When not superseded by comparison changes, classify_service returns "degraded" if log_count >= 100 and error
+          rate >= 5.0%, otherwise "ok".
+        quote: '    if log_count >= MIN_LOGS_FOR_RATE and rate >= DEGRADED_ERROR_RATE_PCT:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d8de0875a08bac1fbb92b749f730e869
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d8de0875a08bac1fbb92b749f730e869
+      - code: LOG-API-F-001405
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: classify_service
+        lines: 245-264
+        claim_type: branch
+        claim: >-
+          When both current and baseline have at least 100 logs (MIN_LOGS_FOR_RATE), classify_service returns
+          "regressed" if error rate increased by >= 1.0 percentage point and >= 2.0x baseline, "recovered" if it dropped
+          by those thresholds from >= 5.0% to < 5.0%, or "improved" if it dropped by those thresholds otherwise.
+        quote: '                status="recovered" if base_rate >= DEGRADED_ERROR_RATE_PCT > rate else "improved", reason=change'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d8de0875a08bac1fbb92b749f730e869
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d8de0875a08bac1fbb92b749f730e869
+      - code: LOG-API-F-001406
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: COMPARE_MODES
+        lines: 201-201
+        claim_type: fact
+        claim: COMPARE_MODES exposes the list of valid LogsCompareMode string values.
+        quote: COMPARE_MODES = LogsCompareMode.values
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f72195c78d14cb15eaf2d5c38257bfed
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f72195c78d14cb15eaf2d5c38257bfed
+      - code: LOG-API-F-001407
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: DEGRADED_ERROR_RATE_PCT
+        lines: 188-188
+        claim_type: limit
+        claim: >-
+          Services with at least 100 logs and an error rate of 5.0% or higher are classified as degraded
+          (DEGRADED_ERROR_RATE_PCT = 5.0).
+        quote: DEGRADED_ERROR_RATE_PCT = 5.0
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a3dced5bb965b59544434bc823789007
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a3dced5bb965b59544434bc823789007
+      - code: LOG-API-F-001408
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: LogsCompareMode
+        lines: 194-198
+        claim_type: schema
+        claim: >-
+          LogsCompareMode supports four baseline comparison modes: "none" ("No baseline"), "previous_period" ("Previous
+          period"), "previous_day" ("Same window a day earlier"), and "previous_week" ("Same window a week earlier").
+        quote: '    PREVIOUS_WEEK = "previous_week", "Same window a week earlier"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-567305ed0e8b26ce261fee855a7982cc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-567305ed0e8b26ce261fee855a7982cc
+      - code: LOG-API-F-001409
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: LogsServicesSource
+        lines: 214-217
+        claim_type: schema
+        claim: 'LogsServicesSource defines the query data source indicator values: "rollup", "rollup+raw", and "raw".'
+        quote: '    ROLLUP_RAW = "rollup+raw"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a7c148ea698fecd5603276ab587616aa
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a7c148ea698fecd5603276ab587616aa
+      - code: LOG-API-F-001410
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: LogsServiceStatus
+        lines: 204-211
+        claim_type: schema
+        claim: >-
+          LogsServiceStatus defines seven service health statuses: "ok" ("OK"), "degraded" ("Error rate 5% or more"),
+          "regressed" ("Error rate worse than the baseline"), "improved" ("Error rate better than the baseline"),
+          "recovered" ("No longer degraded"), "new" ("No logs in the baseline"), and "silent" ("Logs stopped").
+        quote: '    DEGRADED = "degraded", "Error rate 5% or more"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b94f23080f26832e012c5e0efebe4678
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b94f23080f26832e012c5e0efebe4678
+      - code: LOG-API-F-001412
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: ROLLUP_BUCKET_SECONDS
+        lines: 221-221
+        claim_type: limit
+        claim: Logs volume rollup buckets use 300-second (5-minute) intervals (ROLLUP_BUCKET_SECONDS = 300).
+        quote: ROLLUP_BUCKET_SECONDS = 300
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-99d72529cbaf5f7c65e3733735451e11
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-99d72529cbaf5f7c65e3733735451e11
+      - code: LOG-API-F-001416
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: SERVICE_STATUSES
+        lines: 220-220
+        claim_type: fact
+        claim: SERVICE_STATUSES exposes the list of valid LogsServiceStatus string values.
+        quote: SERVICE_STATUSES = LogsServiceStatus.values
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-64610dff25356752b2905a52cbf99f77
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-64610dff25356752b2905a52cbf99f77
+      - code: LOG-API-F-001417
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: SERVICES_LIMIT
+        lines: 181-181
+        claim_type: limit
+        claim: Services queries return at most 10000 services (SERVICES_LIMIT = 10000).
+        quote: SERVICES_LIMIT = 10000
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f338356ddbf8e126b623ff7624667d03
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f338356ddbf8e126b623ff7624667d03
+      - code: LOG-API-F-001418
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: ServicesQueryRunner
+        lines: 280-539
+        claim_type: port
+        claim: ServicesQueryRunner executes LogsQuery with CachedLogsQueryResponse and LogsQueryResponse.
+        quote: 'class ServicesQueryRunner(AnalyticsQueryRunner[LogsQueryResponse], LogsQueryRunnerMixin):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8ce0fce5a93431f1603f6a48eb8a5794
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8ce0fce5a93431f1603f6a48eb8a5794
+  - key: sec-patterns-mining-diff
+    title: Log Pattern Clustering & Period Diffing
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-sdk-otlp-ingestion
+    summary: >-
+      Cluster log bodies into fingerprinted templates with dominant severities and sampled example lines, compare
+      current patterns against a baseline window (defaulting to 7 days prior), and drill directly into matching logs.
+    procedures:
+      - code: LOG-UI-PR-09
+        id: ui-inspect-patterns-and-drill-down
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Inspect clustered log patterns, review sampled examples, and drill down into matching log records in the
+          PostHog web app.
+        entry: LogsPatterns table (data-attr="logs-patterns") in Logs
+        steps:
+          - text: >-
+              Open the `LogsPatterns` table (`data-attr="logs-patterns"`), which displays `Level`, `Pattern`, `Trend`,
+              `Count`, `Share`, `Errors`, `Services`, and `Last seen` columns (sorted by `estimated_count` by default),
+              highlights recognized placeholder tokens (`<*>`, `<num>`, `<timestamp>`, `<klogtime>`, `<uuid>`, `<ip>`,
+              `<version>`, `<host>`, `<hex>`, ingestion tokens, and `<JSON:...>`) via `PatternTemplate`, and renders
+              dominant severity with `LogTag` or `LemonTag`.
+            facts:
+              - LOG-UI-F-000371
+              - LOG-UI-F-000375
+              - LOG-UI-F-000381
+              - LOG-UI-F-000382
+              - LOG-UI-F-000383
+              - LOG-UI-F-000369
+          - text: >-
+              Update filters, date range, search term, or pinned filters (`setFilters`, `setFilterGroup`,
+              `setDateRange`, `zoomDateRange`, `setSearchTerm`, `setPinnedFilters`) to debounce-reload patterns or diffs
+              by 300 ms while `viewMode === 'patterns'`.
+            facts:
+              - LOG-UI-F-000395
+          - text: >-
+              Expand any row in the single-window or compare table (`data-attr="logs-pattern-expanded"`) to inspect the
+              full `PatternTemplate`, `First seen` and `last seen` timestamps, comma-separated `services`, and sampled
+              `examples` lines.
+            facts:
+              - LOG-UI-F-000370
+              - LOG-UI-F-000377
+              - LOG-UI-F-000379
+          - text: >-
+              Click the `'View matching logs'` button (`data-attr="logs-pattern-view-matching"`) inside the expanded row
+              to switch `viewMode` to `'logs'` and append the pattern filter (exact `pattern` + `pattern_version`,
+              `match_regex`, or `match_literal`) to `filterGroup`.
+            facts:
+              - LOG-UI-F-000378
+              - LOG-UI-F-000390
+        facts:
+          - LOG-UI-F-000371
+          - LOG-UI-F-000375
+          - LOG-UI-F-000381
+          - LOG-UI-F-000382
+          - LOG-UI-F-000383
+          - LOG-UI-F-000369
+          - LOG-UI-F-000395
+          - LOG-UI-F-000370
+          - LOG-UI-F-000377
+          - LOG-UI-F-000379
+          - LOG-UI-F-000378
+          - LOG-UI-F-000390
+      - code: LOG-API-PR-20
+        id: api-mine-log-patterns
+        surface: api
+        surface_code: API
+        goal: Query clustered log patterns with sampled examples, error counts, and match predicates via the Patterns API.
+        entry: PatternsQueryRunner / _LogsPatternsResponseSerializer
+        steps:
+          - text: >-
+              Execute a patterns query via `PatternsQueryRunner._calculate`, which uses stored patterns when
+              `use_stored_patterns` and `_stored_patterns_enabled` are true and at least 99% of rows have a stored
+              pattern version, or falls back to body mining across 12 stratified time slices
+              (`LOGS_PATTERNS_SLICE_COUNT`).
+            facts:
+              - LOG-API-F-000727
+              - LOG-API-F-000720
+              - LOG-API-F-000724
+          - text: >-
+              When body mining runs, `mine_patterns` masks tokens in order (ISO-8601 timestamp, `klogtime`, `uuid`,
+              `ip`, `version`, `host`, `hex`, `num`) using Drain3 settings (`LOGS_PATTERNS_BODY_TRUNCATE=512`,
+              `LOGS_PATTERNS_SIM_TH=0.4`, `LOGS_PATTERNS_DEPTH=4`, `LOGS_PATTERNS_MAX_CLUSTERS=1000`), returning up to
+              200 patterns (`LOGS_PATTERNS_MAX_PATTERNS`), 10 `examples`, and 4 distinct `services`.
+            facts:
+              - LOG-API-F-000497
+              - LOG-API-F-000521
+              - LOG-API-F-000522
+              - LOG-API-F-000997
+              - LOG-API-F-000513
+          - text: >-
+              Use each pattern's RE2-safe `match_regex` (from `compile_match_regex`) or `match_literal` fallback
+              (longest literal run of at least `_MIN_LITERAL_CHARS = 3` characters) to construct follow-up log queries,
+              and read `sampled`, `sample_coverage_pct`, `scanned_count`, `total_count`, and `sparkline_buckets` from
+              the response.
+            facts:
+              - LOG-API-F-000508
+              - LOG-API-F-000511
+              - LOG-API-F-000512
+              - LOG-API-F-000525
+              - LOG-API-F-001060
+        facts:
+          - LOG-API-F-000727
+          - LOG-API-F-000720
+          - LOG-API-F-000724
+          - LOG-API-F-000497
+          - LOG-API-F-000521
+          - LOG-API-F-000522
+          - LOG-API-F-000997
+          - LOG-API-F-000513
+          - LOG-API-F-000508
+          - LOG-API-F-000511
+          - LOG-API-F-000512
+          - LOG-API-F-000525
+          - LOG-API-F-001060
+      - code: LOG-API-PR-21
+        id: api-diff-log-patterns
+        surface: api
+        surface_code: API
+        goal: >-
+          Compare current log pattern frequencies against a baseline time window to detect new, shifted, or disappeared
+          patterns.
+        entry: _LogsPatternsDiffRequestSerializer / run_patterns_diff
+        steps:
+          - text: >-
+              Submit a patterns diff request with `query` (`_LogsPatternsDiffBodySerializer`) and an optional
+              `baselineDateRange` (defaulting to the current window shifted back one week when omitted).
+            facts:
+              - LOG-API-F-001056
+              - LOG-API-F-000041
+          - text: >-
+              Pattern groups are keyed across runs by `pattern_fingerprint` and classified by `diff_patterns` as
+              `"new"`, `"rate_shift"`, `"gone"`, or `"unchanged"`, with `ERROR_SEVERITIES` (`{"error", "fatal"}`) used
+              to track error-severity patterns.
+            facts:
+              - LOG-API-F-000528
+              - LOG-API-F-000692
+              - LOG-API-F-000510
+          - text: >-
+              Read the `_LogsPatternsDiffResponseSerializer` payload containing `entries` (ordered `"new"`,
+              `"rate_shift"`, `"gone"`, `"unchanged"`), `current` and `baseline` window metadata, and any explanatory
+              `notes` appended by `run_patterns_diff` (such as body mining fallback or `baseline total_count == 0`).
+            facts:
+              - LOG-API-F-001057
+              - LOG-API-F-000696
+        facts:
+          - LOG-API-F-001056
+          - LOG-API-F-000041
+          - LOG-API-F-000528
+          - LOG-API-F-000692
+          - LOG-API-F-000510
+          - LOG-API-F-001057
+          - LOG-API-F-000696
+      - code: LOG-MCP-PR-03
+        id: mcp-query-and-diff-patterns
+        surface: mcp
+        surface_code: MCP
+        goal: Cluster log patterns and compare them against a baseline period using PostHog MCP tools.
+        entry: MCP tools logs-patterns and logs-patterns-diff
+        steps:
+          - text: >-
+              Invoke `logs-patterns` (sending `POST /api/projects/${projectId}/logs/patterns/` with an optional `query`
+              field transformed by `hooks_logsPatterns`) to retrieve clustered patterns; note that `examples`,
+              `sparkline`, `count`, `error_count`, and `sparkline_buckets` are omitted from the MCP response.
+            facts:
+              - LOG-MCP-F-000116
+              - LOG-MCP-F-000117
+          - text: >-
+              Invoke `logs-patterns-diff` (sending `POST /api/projects/${projectId}/logs/patterns_diff/` with optional
+              `query` and `baselineDateRange` fields) to compare current patterns against a baseline window; note that
+              `entries.*.pattern.pattern`, `entries.*.pattern.services`, and `entries.*.pattern.examples` are omitted by
+              `hooks_logsPatternsDiff`.
+            facts:
+              - LOG-MCP-F-000118
+              - LOG-MCP-F-000119
+        facts:
+          - LOG-MCP-F-000116
+          - LOG-MCP-F-000117
+          - LOG-MCP-F-000118
+          - LOG-MCP-F-000119
+    unsupported_surfaces: []
+    refs:
+      - code: LOG-API-F-000497
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: _MASKING_INSTRUCTIONS
+        lines: 70-100
+        claim_type: fact
+        claim: >-
+          _MASKING_INSTRUCTIONS masks log body tokens in order: ISO-8601 timestamp, klogtime (after I/W/E/F), uuid, ip
+          (excluding <letter>/ versions), version (dotted numbers after /), host, hex (0x... or 16+ hex chars), and num.
+        quote: '    MaskingInstruction(r"\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?", "timestamp"),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-eff91df6c01775d862ee069d2e64f115
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-eff91df6c01775d862ee069d2e64f115
+      - code: LOG-API-F-000499
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: _PLACEHOLDER_PATTERNS
+        lines: 108-120
+        claim_type: schema
+        claim: >-
+          _PLACEHOLDER_PATTERNS maps the 9 pattern placeholders (<*>, <num>, <timestamp>, <klogtime>, <uuid>, <ip>,
+          <version>, <host>, <hex>) to RE2-safe regex patterns.
+        quote: _PLACEHOLDER_PATTERNS = {
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1e449af0ea38287d78a5cedd186cd843
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1e449af0ea38287d78a5cedd186cd843
+      - code: LOG-API-F-000507
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: compile_match_regex
+        lines: 360-420
+        claim_type: guard
+        claim: >-
+          compile_match_regex returns None when examples or raw_examples is empty, when no literal segment has at least
+          _MIN_LITERAL_CHARS stripped characters, or when regex compilation fails.
+        quote: 'if not any(len(literal.strip()) >= _MIN_LITERAL_CHARS for literal in literals):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8015e060aa482e63266354f8b208ffc3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8015e060aa482e63266354f8b208ffc3
+      - code: LOG-API-F-000508
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: compile_match_regex
+        lines: 360-420
+        claim_type: schema
+        claim: >-
+          compile_match_regex(template, examples, raw_examples, *, truncated=None, mined_from_json=False) returns an
+          RE2-safe regex string or None.
+        quote: def compile_match_regex(
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8015e060aa482e63266354f8b208ffc3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8015e060aa482e63266354f8b208ffc3
+      - code: LOG-API-F-000510
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: ERROR_SEVERITIES
+        lines: 13-13
+        claim_type: fact
+        claim: ERROR_SEVERITIES defines error-level log severities for pattern error counts as {"error", "fatal"}.
+        quote: ERROR_SEVERITIES = {"error", "fatal"}
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8805db32eea06b019f636f4a40309d27
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8805db32eea06b019f636f4a40309d27
+      - code: LOG-API-F-000511
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: extract_match_literal
+        lines: 327-342
+        claim_type: guard
+        claim: >-
+          extract_match_literal(template, raw_examples) returns None if raw_examples is empty or any raw example does
+          not contain the longest literal case-insensitively, returning that literal otherwise.
+        quote: '    if not raw_examples or not all(needle in raw.lower() for raw in raw_examples):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f69b1c4527fdaa0367e9d1ca4e5f1181
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f69b1c4527fdaa0367e9d1ca4e5f1181
+      - code: LOG-API-F-000513
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: group_stored_patterns
+        lines: 543-590
+        claim_type: fact
+        claim: >-
+          group_stored_patterns recomputes volume_share_pct against total_count (0 when total_count is 0), sorts by
+          (-count, pattern), and truncates to LOGS_PATTERNS_MAX_PATTERNS (default 200).
+        quote: replace(pattern, volume_share_pct=round(pattern.count / total_count * 100, 2) if total_count else 0)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-23218fdaf1149b546bb6839cb3afb8ef
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-23218fdaf1149b546bb6839cb3afb8ef
+      - code: LOG-API-F-000521
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: mine_patterns
+        lines: 434-540
+        claim_type: default
+        claim: >-
+          mine_patterns defaults max_patterns to LOGS_PATTERNS_MAX_PATTERNS (200), max_examples to
+          LOGS_PATTERNS_MAX_EXAMPLES (10), and max_services to LOGS_PATTERNS_MAX_SERVICES (4).
+        quote: max_patterns = max_patterns if max_patterns is not None else _env("LOGS_PATTERNS_MAX_PATTERNS", 200, int)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7547bb90018713ca267fe806296bff30
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7547bb90018713ca267fe806296bff30
+      - code: LOG-API-F-000525
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: MinedPattern
+        lines: 152-179
+        claim_type: schema
+        claim: >-
+          MinedPattern.match_regex is an RE2-safe regex validated against raw sampled example bodies (or None if literal
+          content is insufficient or validation fails), while MinedPattern.match_literal provides the longest literal
+          fallback.
+        quote: '    match_regex: str | None'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ec103d2763d67613f3a3e80988dc81f2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ec103d2763d67613f3a3e80988dc81f2
+      - code: LOG-API-F-000528
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: pattern_fingerprint
+        lines: 345-357
+        claim_type: fact
+        claim: >-
+          pattern_fingerprint(template) computes a cross-run pattern identity key by joining the sorted unique literal
+          runs between placeholders with "\x00", or returning template unchanged when no literal runs exist.
+        quote: '    return "\x00".join(literals) if literals else template'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-42d73c4207c455addce7bbc59f8d6698
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-42d73c4207c455addce7bbc59f8d6698
+      - code: LOG-API-F-000692
+        surface: API
+        repo: posthog
+        path: products/logs/backend/pattern_diff.py
+        symbol: diff_patterns
+        lines: 90-174
+        claim_type: fact
+        claim: >-
+          diff_patterns classifies pattern groups as "new" (current-only above novelty floor or with any error-severity
+          template), "rate_shift" (present in both windows with min(raw_count, base_raw) >= min_samples and rate_ratio
+          >= shift_ratio or <= 1/shift_ratio), "gone" (baseline-only above the same floor), or "unchanged"; below-floor
+          baseline-only patterns are omitted.
+        quote: and min(raw_count, base_raw) >= min_samples
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-78fd9892de18408536b94451b84badf9
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-78fd9892de18408536b94451b84badf9
+      - code: LOG-API-F-000696
+        surface: API
+        repo: posthog
+        path: products/logs/backend/pattern_diff.py
+        symbol: run_patterns_diff
+        lines: 194-284
+        claim_type: fact
+        claim: >-
+          run_patterns_diff appends explanatory messages to notes when using body mining fallback, when first_seen_ever
+          hits its read budget, or when baseline total_count == 0.
+        quote: notes.append("The baseline window has no matching logs, so every pattern reads as new.")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-aae6051c8d9fa4a124a60d8c31ceb5b3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-aae6051c8d9fa4a124a60d8c31ceb5b3
+      - code: LOG-API-F-000720
+        surface: API
+        repo: posthog
+        path: products/logs/backend/patterns_query_runner.py
+        symbol: PatternsQueryRunner
+        lines: 54-461
+        claim_type: limit
+        claim: Stratified time-slice sampling defaults to 12 slices via LOGS_PATTERNS_SLICE_COUNT.
+        quote: '        return _env("LOGS_PATTERNS_SLICE_COUNT", 12, int)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-24c8c5aaeec5f7f0ce1d43b99e1498f5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-24c8c5aaeec5f7f0ce1d43b99e1498f5
+      - code: LOG-API-F-000724
+        surface: API
+        repo: posthog
+        path: products/logs/backend/patterns_query_runner.py
+        symbol: PatternsQueryRunner._calculate_body_patterns
+        lines: 199-252
+        claim_type: schema
+        claim: >-
+          Body-mining responses return LogsQueryResponse with source='body_mining', pattern_version=None,
+          fallback_reason, sampled=(scanned < total), sample_coverage_pct, sparkline_buckets, scanned_count,
+          total_count, and null stored-pattern coverage fields.
+        quote: '                "source": "body_mining",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-db4f9e6e278e218cf128e0090bee0aa5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-db4f9e6e278e218cf128e0090bee0aa5
+      - code: LOG-API-F-000727
+        surface: API
+        repo: posthog
+        path: products/logs/backend/patterns_query_runner.py
+        symbol: PatternsQueryRunner._calculate
+        lines: 139-151
+        claim_type: branch
+        claim: >-
+          PatternsQueryRunner._calculate uses stored patterns only when use_stored_patterns and _stored_patterns_enabled
+          are true and at least 99% of rows have a stored pattern version; otherwise it falls back to body mining with
+          fallback_reason 'comparison', 'flag_disabled', 'insufficient_version_coverage', or 'empty_window'.
+        quote: '            if total and covered * 100 >= total * 99:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-10f458e110a84085c229d5291b96994d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-10f458e110a84085c229d5291b96994d
+      - code: LOG-API-F-000997
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: _LogPatternSerializer
+        lines: 1060-1168
+        claim_type: limit
+        claim: Each log pattern includes up to 10 `examples` and up to 4 distinct `services`.
+        quote: '            "Up to 10 distinct sampled log lines that produced this pattern, with severity, "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b1f2d756959fcdcf2d852ef89c55563a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b1f2d756959fcdcf2d852ef89c55563a
+      - code: LOG-API-F-001056
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: _LogsPatternsDiffRequestSerializer
+        lines: 1251-1265
+        claim_type: default
+        claim: >-
+          Patterns diff request takes `query` (`_LogsPatternsDiffBodySerializer`) and optional `baselineDateRange`,
+          which defaults to the current window shifted back one week when omitted.
+        quote: '            "Baseline window to compare against. Omit to default to the current window shifted "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-20c8f422035451bccecd6a3be88d5af4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-20c8f422035451bccecd6a3be88d5af4
+      - code: LOG-API-F-001057
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: _LogsPatternsDiffResponseSerializer
+        lines: 1322-1339
+        claim_type: schema
+        claim: >-
+          Patterns diff response returns `entries` (ordered `"new"`, then `"rate_shift"`, then `"gone"`, then
+          `"unchanged"`), `current`, and `baseline` window metadata.
+        quote: '            ''Classified diff entries, most interesting first: "new" (by estimated count), then '''
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3faa59f59d97f1850c8d6d635ebe084b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3faa59f59d97f1850c8d6d635ebe084b
+      - code: LOG-API-F-001060
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: _LogsPatternsResponseSerializer
+        lines: 1210-1244
+        claim_type: schema
+        claim: >-
+          Patterns response extends source metadata with `patterns` (ordered by count), `scanned_count`, `total_count`,
+          `sampled` (boolean), `sample_coverage_pct` (0–100), and `sparkline_buckets`.
+        quote: 'class _LogsPatternsResponseSerializer(_LogsPatternsSourceSerializer):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3ef00c12eff3c6c425f7a60e04cfb08b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3ef00c12eff3c6c425f7a60e04cfb08b
+      - code: LOG-API-F-001440
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: SILENT_MIN_BASELINE_LOGS
+        lines: 191-191
+        claim_type: limit
+        claim: >-
+          A service with no logs in the current window is reported as silent only if it had at least 10 logs in the
+          baseline window (SILENT_MIN_BASELINE_LOGS = 10).
+        quote: SILENT_MIN_BASELINE_LOGS = 10
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3bfb8da950d9a5db163b45f5c839a625
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3bfb8da950d9a5db163b45f5c839a625
+      - code: LOG-MCP-F-000116
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsPatterns
+        lines: 811-837
+        claim_type: port
+        claim: >-
+          MCP tool `logs-patterns` sends `POST /api/projects/${projectId}/logs/patterns/` with an optional `query` field
+          transformed by `hooks_logsPatterns`.
+        quote: '                path: `/api/projects/${encodeURIComponent(String(projectId))}/logs/patterns/`,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-df8bb729a7d414b5fd74c68ca5f27662
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-df8bb729a7d414b5fd74c68ca5f27662
+      - code: LOG-MCP-F-000117
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsPatterns
+        lines: 811-837
+        claim_type: port
+        claim: >-
+          MCP tool `logs-patterns` is registered with `LogsPatternsSchema`, applies `hooks_logsPatterns`, and omits
+          `patterns.*.examples`, `patterns.*.sparkline`, `patterns.*.count`, `patterns.*.error_count`, and
+          `sparkline_buckets` from the response.
+        quote: '            const filtered = omitResponseFields(result, ['
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-df8bb729a7d414b5fd74c68ca5f27662
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-df8bb729a7d414b5fd74c68ca5f27662
+      - code: LOG-MCP-F-000118
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsPatternsDiff
+        lines: 844-877
+        claim_type: port
+        claim: >-
+          MCP tool `logs-patterns-diff` sends `POST /api/projects/${projectId}/logs/patterns_diff/` with optional
+          `query` and `baselineDateRange` fields in the JSON body.
+        quote: '                path: `/api/projects/${encodeURIComponent(String(projectId))}/logs/patterns_diff/`,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f95029ecdecd47c6f5fbae654a1199d8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f95029ecdecd47c6f5fbae654a1199d8
+      - code: LOG-MCP-F-000119
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsPatternsDiff
+        lines: 844-877
+        claim_type: port
+        claim: >-
+          MCP tool `logs-patterns-diff` is registered with `LogsPatternsDiffSchema`, applies `hooks_logsPatternsDiff`,
+          and omits `entries.*.pattern.pattern`, `entries.*.pattern.services`, `entries.*.pattern.examples`,
+          `entries.*.pattern.sparkline`, `entries.*.pattern.count`, and `entries.*.pattern.error_count` from the
+          response.
+        quote: '            const filtered = omitResponseFields(result, ['
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f95029ecdecd47c6f5fbae654a1199d8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f95029ecdecd47c6f5fbae654a1199d8
+      - code: LOG-UI-F-000365
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsPatterns/LogsPatterns.tsx
+        symbol: INGESTION_TOKEN
+        lines: 141-141
+        claim_type: fact
+        claim: >-
+          `INGESTION_TOKEN` defines recognized ingestion placeholder tokens: `N`, `TIMESTAMP`, `KLOGTIME`, `UUID`, `IP`,
+          `HOST`, `HEX`, `ID`, `EMAIL`, and `JSON_ARRAY`.
+        quote: const INGESTION_TOKEN = 'N|TIMESTAMP|KLOGTIME|UUID|IP|HOST|HEX|ID|EMAIL|JSON_ARRAY'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cb5f08930ec87a6609e8e2d6d55480fe
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cb5f08930ec87a6609e8e2d6d55480fe
+      - code: LOG-UI-F-000369
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsPatterns/LogsPatterns.tsx
+        symbol: LogsPatterns
+        lines: 207-448
+        claim_type: branch
+        claim: >-
+          When `sampled` is true, estimated counts render as `~<humanFriendlyLargeNumber>` with a tooltip showing the
+          sample count (`stored_patterns` JSON estimate or `scanned_count` extrapolation); exact counts use
+          `humanFriendlyNumber`.
+        quote: if (patternsResponse.source === 'stored_patterns') {
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-86ec2632cfad24700dad16cb6ca06610
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-86ec2632cfad24700dad16cb6ca06610
+      - code: LOG-UI-F-000370
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsPatterns/LogsPatterns.tsx
+        symbol: LogsPatterns
+        lines: 207-448
+        claim_type: control
+        claim: >-
+          Both single-window and compare tables support expandable rows rendering `PatternExpandedRow` and invoking
+          `viewMatchingLogs`.
+        quote: <PatternExpandedRow row={row} onViewMatchingLogs={viewMatchingLogs} />
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-86ec2632cfad24700dad16cb6ca06610
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-86ec2632cfad24700dad16cb6ca06610
+      - code: LOG-UI-F-000371
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsPatterns/LogsPatterns.tsx
+        symbol: LogsPatterns
+        lines: 207-448
+        claim_type: default
+        claim: >-
+          Single-window `LogsPatterns` renders a `LemonTable` (`data-attr="logs-patterns"`) with columns `Level`,
+          `Pattern`, `Trend`, `Count`, `Share`, `Errors`, `Services`, and `Last seen`, defaulting to sorting by
+          `estimated_count` descending (`order: -1`).
+        quote: 'defaultSorting={{ columnKey: ''estimated_count'', order: -1 }}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-86ec2632cfad24700dad16cb6ca06610
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-86ec2632cfad24700dad16cb6ca06610
+      - code: LOG-UI-F-000375
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsPatterns/LogsPatterns.tsx
+        symbol: PATTERN_TOKEN
+        lines: 142-142
+        claim_type: schema
+        claim: >-
+          Logs pattern highlighting recognizes angle-bracketed placeholder tokens <*>, <num>, <timestamp>, <klogtime>,
+          <uuid>, <ip>, <version>, <host>, <hex>, ingestion tokens, and <JSON:...> tokens.
+        quote: >-
+          const PATTERN_TOKEN =
+          String.raw`<(?:\*|num|timestamp|klogtime|uuid|ip|version|host|hex|${INGESTION_TOKEN})>|<JSON:(?:<(?:${INGESTION_TOKEN})>|[^<>])*>`
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e139807da970da8751d7ca7e60529235
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e139807da970da8751d7ca7e60529235
+      - code: LOG-UI-F-000377
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsPatterns/LogsPatterns.tsx
+        symbol: PatternExpandedRow
+        lines: 88-138
+        claim_type: branch
+        claim: >-
+          `PatternExpandedRow` displays sampled `row.examples` with the note `'Examples are sampled lines, shown as
+          mined: whitespace-collapsed and truncated, with the message field extracted from JSON bodies.'`, or `'No
+          examples were retained for this pattern.'` when empty.
+        quote: <span className="text-muted text-xs">No examples were retained for this pattern.</span>
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b14a20afde6e3d94a4eee8cfb903e3ff
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b14a20afde6e3d94a4eee8cfb903e3ff
+      - code: LOG-UI-F-000378
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsPatterns/LogsPatterns.tsx
+        symbol: PatternExpandedRow
+        lines: 88-138
+        claim_type: control
+        claim: >-
+          `PatternExpandedRow` shows a `'View matching logs'` button (`data-attr="logs-pattern-view-matching"`) when
+          `match_patterns`, `match_regex`, or `match_literal` is present, calling `onViewMatchingLogs(row)` on click
+          with a tooltip indicating pattern match or literal-text fallback.
+        quote: data-attr="logs-pattern-view-matching"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b14a20afde6e3d94a4eee8cfb903e3ff
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b14a20afde6e3d94a4eee8cfb903e3ff
+      - code: LOG-UI-F-000379
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsPatterns/LogsPatterns.tsx
+        symbol: PatternExpandedRow
+        lines: 88-138
+        claim_type: fact
+        claim: >-
+          `PatternExpandedRow` renders `data-attr="logs-pattern-expanded"` with the `PatternTemplate`, `First seen` and
+          `last seen` timestamps, and comma-separated `row.services` when non-empty.
+        quote: <div className="px-2 py-2 flex flex-col gap-2" data-attr="logs-pattern-expanded">
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b14a20afde6e3d94a4eee8cfb903e3ff
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b14a20afde6e3d94a4eee8cfb903e3ff
+      - code: LOG-UI-F-000381
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsPatterns/LogsPatterns.tsx
+        symbol: PatternTemplate
+        lines: 146-156
+        claim_type: fact
+        claim: >-
+          `PatternTemplate` splits `pattern` on `PATTERN_TOKEN_SPLIT` and highlights tokens matching
+          `PATTERN_TOKEN_MATCH` with accent styling.
+        quote: '<span key={i} className={PATTERN_TOKEN_MATCH.test(part) ? ''text-accent font-semibold'' : undefined}>'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-56b19395df8441bb81d33bfd25392e78
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-56b19395df8441bb81d33bfd25392e78
+      - code: LOG-UI-F-000382
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsPatterns/LogsPatterns.tsx
+        symbol: renderLevelCell
+        lines: 161-168
+        claim_type: branch
+        claim: >-
+          `renderLevelCell(pattern)` renders `LogTag` for canonical dominant severity, `LemonTag` for non-canonical
+          dominant severity, or `-` when no dominant severity exists.
+        quote: 'return canonical ? <LogTag level={canonical} /> : <LemonTag>{severity}</LemonTag>'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-327eb17e400db5c07d4eaadc1c205d27
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-327eb17e400db5c07d4eaadc1c205d27
+      - code: LOG-UI-F-000383
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsPatterns/LogsPatterns.tsx
+        symbol: renderServicesCell
+        lines: 170-176
+        claim_type: branch
+        claim: '`renderServicesCell(pattern)` renders comma-separated `pattern.services` or `-` when `services` is empty.'
+        quote: <span className="text-muted">{pattern.services.join(', ')}</span>
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7dadc6f2c8f0928c2026f46f30c3944b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7dadc6f2c8f0928c2026f46f30c3944b
+      - code: LOG-UI-F-000385
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsPatterns/LogsPatterns.tsx
+        symbol: SEVERITY_RANK
+        lines: 22-22
+        claim_type: fact
+        claim: >-
+          `SEVERITY_RANK` orders canonical log severity levels from highest to lowest: `['fatal', 'error', 'warn',
+          'info', 'debug', 'trace']`.
+        quote: 'const SEVERITY_RANK: LogMessage[''severity_text''][] = [''fatal'', ''error'', ''warn'', ''info'', ''debug'', ''trace'']'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-de1de4a65a68e23a768995874c78bdc2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-de1de4a65a68e23a768995874c78bdc2
+      - code: LOG-UI-F-000387
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsPatterns/logsPatternsLogic.ts
+        symbol: CANONICAL_SEVERITIES
+        lines: 41-41
+        claim_type: schema
+        claim: >-
+          Canonical log severity levels used for pattern drill-down filtering are 'trace', 'debug', 'info', 'warn',
+          'error', and 'fatal'.
+        quote: const CANONICAL_SEVERITIES = ['trace', 'debug', 'info', 'warn', 'error', 'fatal']
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a94597d45c9980bd2ebede23cd424c46
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a94597d45c9980bd2ebede23cd424c46
+      - code: LOG-UI-F-000390
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsPatterns/logsPatternsLogic.ts
+        symbol: logsPatternsLogic
+        lines: 228-520
+        claim_type: control
+        claim: >-
+          viewMatchingLogs switches viewMode to 'logs' and appends visible filters to filterGroup: exact pattern +
+          pattern_version when match_patterns and pattern_version are present, otherwise Regex on message (match_regex),
+          otherwise IContains on message (match_literal).
+        quote: 'viewMatchingLogs: ({ pattern }) => {'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e6492f6478b93e4544a27bef7cbdc0a0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e6492f6478b93e4544a27bef7cbdc0a0
+      - code: LOG-UI-F-000395
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsPatterns/logsPatternsLogic.ts
+        symbol: logsPatternsLogic
+        lines: 228-520
+        claim_type: guard
+        claim: >-
+          Filter, date range, search term, and pinned filter changes (setDateRange, zoomDateRange, setSearchTerm,
+          setFilters, setFilterGroup, setPinnedFilters) debounce-reload patterns or diffs by 300 ms only when viewMode
+          === 'patterns'.
+        quote: actions.loadPatterns(300)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e6492f6478b93e4544a27bef7cbdc0a0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e6492f6478b93e4544a27bef7cbdc0a0
+      - code: LOG-API-F-000041
+        surface: API
+        repo: posthog
+        path: products/logs/backend/agent_window.py
+        symbol: window_echo
+        lines: 12-19
+        claim_type: schema
+        claim: >-
+          window_echo(current, baseline=None) returns {"current": {"from": utc_iso, "to": utc_iso}, "timezone": "UTC"}
+          and adds "baseline": {"from": utc_iso, "to": utc_iso} when baseline is not None.
+        quote: '    window: dict = {"current": {"from": utc_iso(current[0]), "to": utc_iso(current[1])}}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-626b8cc54fa3f36198cb14c059ec2ab8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-626b8cc54fa3f36198cb14c059ec2ab8
+      - code: LOG-API-F-000491
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: _Accumulator
+        lines: 182-203
+        claim_type: fact
+        claim: >-
+          _Accumulator keeps raw_examples for ClickHouse predicate validation and sets raw_examples_from_json = True
+          only while every merged row came from a JSON message field, licensing an unanchored predicate until a non-JSON
+          prose row merges in.
+        quote: '    raw_examples_from_json: bool = True'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-156eb6080736aa0157e73548a3e73c74
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-156eb6080736aa0157e73548a3e73c74
+      - code: LOG-API-F-000492
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: _HOST_LABEL
+        lines: 59-59
+        claim_type: fact
+        claim: _HOST_LABEL matches DNS labels consisting of alphanumeric characters and internal hyphens.
+        quote: _HOST_LABEL = r"[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d1bccead176637d2606cf0eeb7fa2e90
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d1bccead176637d2606cf0eeb7fa2e90
+      - code: LOG-API-F-000493
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: _HOST_MAX_LABELS_BEFORE_SUFFIX
+        lines: 67-67
+        claim_type: limit
+        claim: _HOST_MAX_LABELS_BEFORE_SUFFIX limits matched hostnames to at most 8 labels before the TLD suffix.
+        quote: _HOST_MAX_LABELS_BEFORE_SUFFIX = 8
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-06b02bf3850823176de252249adf87c8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-06b02bf3850823176de252249adf87c8
+      - code: LOG-API-F-000494
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: _HOST_PATTERN
+        lines: 68-68
+        claim_type: fact
+        claim: >-
+          _HOST_PATTERN matches word-bounded hostnames with 1 to _HOST_MAX_LABELS_BEFORE_SUFFIX labels followed by a
+          suffix in _HOST_SUFFIXES.
+        quote: >-
+          _HOST_PATTERN =
+          rf"\b(?:{_HOST_LABEL}\.){{1,{_HOST_MAX_LABELS_BEFORE_SUFFIX}}}(?:{'|'.join(_HOST_SUFFIXES)})\b"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-58ca99955bad108af3e8433346453659
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-58ca99955bad108af3e8433346453659
+      - code: LOG-API-F-000495
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: _HOST_SUFFIXES
+        lines: 32-58
+        claim_type: fact
+        claim: >-
+          _HOST_SUFFIXES restricts host placeholder masking to 25 suffixes: ai, app, bot, cloud, co, com, de, dev, eu,
+          fr, gg, internal, io, jp, local, me, net, nl, org, sh, so, tv, uk, us, and xyz.
+        quote: _HOST_SUFFIXES = (
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ca0884ae79ede61cd181dc76fb161221
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ca0884ae79ede61cd181dc76fb161221
+      - code: LOG-API-F-000496
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: _JSON_MESSAGE_PATHS
+        lines: 221-232
+        claim_type: fact
+        claim: >-
+          _JSON_MESSAGE_PATHS checks JSON log bodies for message text in order across ("message",), ("msg",), ("log",),
+          ("msg_",), ("_msg",), ("content",), ("event",), ("fields", "message"), ("error",), and ("fields", "error").
+        quote: '_JSON_MESSAGE_PATHS: tuple[tuple[str, ...], ...] = ('
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ba53e09cf61d8b6d50a184dda5501b02
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ba53e09cf61d8b6d50a184dda5501b02
+      - code: LOG-API-F-000498
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: _MIN_LITERAL_CHARS
+        lines: 125-125
+        claim_type: limit
+        claim: _MIN_LITERAL_CHARS sets the minimum literal run length for fallback literal matching to 3 characters.
+        quote: _MIN_LITERAL_CHARS = 3
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-eac91c47e95ea92edb30edb7e1352449
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-eac91c47e95ea92edb30edb7e1352449
+      - code: LOG-API-F-000500
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: _PLACEHOLDER_RE
+        lines: 121-121
+        claim_type: fact
+        claim: _PLACEHOLDER_RE matches any placeholder key defined in _PLACEHOLDER_PATTERNS.
+        quote: _PLACEHOLDER_RE = re.compile("|".join(re.escape(p) for p in _PLACEHOLDER_PATTERNS))
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0961efb6412cdaa1b44317e47089f88a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0961efb6412cdaa1b44317e47089f88a
+      - code: LOG-API-F-000501
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: _PreparedBody
+        lines: 206-214
+        claim_type: schema
+        claim: >-
+          _PreparedBody stores text: str, truncated: bool, and from_json: bool indicating whether text was extracted
+          from a JSON body message field.
+        quote: 'class _PreparedBody:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b3a1a3253350861af043d8cd116b3090
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b3a1a3253350861af043d8cd116b3090
+      - code: LOG-API-F-000502
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: _RAW_EXAMPLE_CAP_MULTIPLIER
+        lines: 237-237
+        claim_type: limit
+        claim: _RAW_EXAMPLE_CAP_MULTIPLIER sets the raw example retention cap multiplier to 4.
+        quote: _RAW_EXAMPLE_CAP_MULTIPLIER = 4
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1d5c2bca969c9b1c67367846e8b5e8f8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1d5c2bca969c9b1c67367846e8b5e8f8
+      - code: LOG-API-F-000503
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: _T
+        lines: 128-128
+        claim_type: fact
+        claim: _T constrains numeric pattern helper generics to int or float.
+        quote: _T = TypeVar("_T", int, float)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b1d463b50795e9fe812884223e2d3132
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b1d463b50795e9fe812884223e2d3132
+      - code: LOG-API-F-000504
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: _WHITESPACE_RE
+        lines: 102-102
+        claim_type: fact
+        claim: _WHITESPACE_RE matches whitespace runs using r"\s+".
+        quote: _WHITESPACE_RE = re.compile(r"\s+")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8dfbaa6885aa4c5206bae94bc66cdd11
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8dfbaa6885aa4c5206bae94bc66cdd11
+      - code: LOG-API-F-000505
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: compile_match_regex
+        lines: 360-420
+        claim_type: branch
+        claim: >-
+          compile_match_regex tries the start-anchored pattern (^\s*<core>\s*$, dropping \s*$ when truncated is True or
+          any example is truncated if truncated is None) first and returns it if all raw_examples match.
+        quote: anchored = r"^\s*" + core + ("" if truncated else r"\s*$")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8015e060aa482e63266354f8b208ffc3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8015e060aa482e63266354f8b208ffc3
+      - code: LOG-API-F-000506
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: compile_match_regex
+        lines: 360-420
+        claim_type: branch
+        claim: >-
+          compile_match_regex falls back to the unanchored core regex only when mined_from_json is True and every row in
+          raw_examples matches core_re.
+        quote: 'if mined_from_json and all(core_re.search(raw) for raw in raw_examples):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8015e060aa482e63266354f8b208ffc3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8015e060aa482e63266354f8b208ffc3
+      - code: LOG-API-F-000509
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: encoded_pattern_member_size
+        lines: 20-21
+        claim_type: fact
+        claim: >-
+          encoded_pattern_member_size(pattern) computes a pattern member's encoded byte length as
+          len(quote(json.dumps(pattern, ensure_ascii=False), safe="")) + 3.
+        quote: '    return len(quote(json.dumps(pattern, ensure_ascii=False), safe="")) + 3'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d9fbdc25b0970315a8f5957fd1265657
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d9fbdc25b0970315a8f5957fd1265657
+      - code: LOG-API-F-000512
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: extract_match_literal
+        lines: 327-342
+        claim_type: guard
+        claim: >-
+          extract_match_literal(template, raw_examples) returns None if the longest literal run in template is shorter
+          than _MIN_LITERAL_CHARS (3).
+        quote: '    if len(longest) < _MIN_LITERAL_CHARS:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f69b1c4527fdaa0367e9d1ca4e5f1181
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f69b1c4527fdaa0367e9d1ca4e5f1181
+      - code: LOG-API-F-000514
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: group_stored_patterns
+        lines: 543-590
+        claim_type: limit
+        claim: >-
+          group_stored_patterns skips patterns whose encoded match_patterns byte size plus 3 exceeds
+          STORED_PATTERN_GROUP_MAX_BYTES or would exceed STORED_PATTERN_GROUP_MAX_MEMBERS or
+          STORED_PATTERN_GROUP_MAX_BYTES for a group.
+        quote: 'if member_bytes + 3 > STORED_PATTERN_GROUP_MAX_BYTES:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-23218fdaf1149b546bb6839cb3afb8ef
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-23218fdaf1149b546bb6839cb3afb8ef
+      - code: LOG-API-F-000515
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: group_stored_patterns
+        lines: 543-590
+        claim_type: schema
+        claim: >-
+          group_stored_patterns(patterns, *, total_count) rolls up MinedPattern aggregates without masking or truncating
+          pattern identities and returns [] when patterns is empty.
+        quote: 'def group_stored_patterns(patterns: list[MinedPattern], *, total_count: int) -> list[MinedPattern]:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-23218fdaf1149b546bb6839cb3afb8ef
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-23218fdaf1149b546bb6839cb3afb8ef
+      - code: LOG-API-F-000516
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: is_json_key_set_pattern
+        lines: 280-282
+        claim_type: fact
+        claim: >-
+          is_json_key_set_pattern(pattern) returns True when a stored pattern starts with "<JSON:", identifying
+          ingestion's key-set reduction of a JSON object body.
+        quote: '    return pattern.startswith("<JSON:")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d3a51cb263c690dea977a72ad1f5c750
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d3a51cb263c690dea977a72ad1f5c750
+      - code: LOG-API-F-000517
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: LogSample
+        lines: 141-149
+        claim_type: branch
+        claim: >-
+          When LogSample.truncated is True, body is a prefix of the raw log line and compile_match_regex drops the end
+          anchor.
+        quote: '    # compile_match_regex drops its end anchor for those.'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-64c0dab7cc441dc5d03999bed833e637
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-64c0dab7cc441dc5d03999bed833e637
+      - code: LOG-API-F-000519
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: merge_split_templates
+        lines: 671-708
+        claim_type: branch
+        claim: >-
+          merge_split_templates leaves patterns with non-empty match_patterns unmerged and merges split patterns sharing
+          the same pattern string.
+        quote: 'if pattern.match_patterns:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b385ea54f56f778339a3b62106c050f0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b385ea54f56f778339a3b62106c050f0
+      - code: LOG-API-F-000520
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: merge_split_templates
+        lines: 671-708
+        claim_type: fact
+        claim: >-
+          merge_split_templates sums counts and severity/bucket totals, caps examples at LOGS_PATTERNS_MAX_EXAMPLES
+          (default 10) and services at LOGS_PATTERNS_MAX_SERVICES (default 4), and keeps match_regex only when both
+          merged entries have identical match_regex.
+        quote: match_regex=existing.match_regex if existing.match_regex == pattern.match_regex else None,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b385ea54f56f778339a3b62106c050f0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b385ea54f56f778339a3b62106c050f0
+      - code: LOG-API-F-000522
+        surface: API
+        repo: posthog
+        path: products/logs/backend/log_patterns.py
+        symbol: mine_patterns
+        lines: 434-540
+        claim_type: default
+        claim: >-
+          mine_patterns reads Drain3 and truncation settings from env vars LOGS_PATTERNS_BODY_TRUNCATE (512),
+          LOGS_PATTERNS_SIM_TH (0.4), LOGS_PATTERNS_DEPTH (4), and LOGS_PATTERNS_MAX_CLUSTERS (1000).
+        quote: truncate = _env("LOGS_PATTERNS_BODY_TRUNCATE", 512, int)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7547bb90018713ca267fe806296bff30
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7547bb90018713ca267fe806296bff30
+  - key: sec-anomaly-detection-bands
+    title: Volume Anomaly Scanning & Prediction Bands
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-sdk-otlp-ingestion
+    summary: >-
+      Detect unexpected volume spikes and drops across namespace, environment, and severity series using conformal
+      Poisson and Negative Binomial seasonal prediction bands built from multi-week history.
+    procedures:
+      - code: LOG-API-PR-22
+        id: api-run-anomaly-scan
+        surface: api
+        surface_code: API
+        goal: Run a synchronous just-in-time anomaly scan over a single service's historical log volume.
+        entry: products/logs/backend/anomaly_scan.py
+        steps:
+          - text: >-
+              Run `anomaly_scan` for one service to evaluate 5-minute UTC volume rollups from `logs_volume_buckets`
+              (`logs_volume_buckets_distributed` on `Workload.LOGS`) synchronously per request with no rollup table,
+              scheduled evaluation, persisted issues, or level adjustment.
+            facts:
+              - LOG-API-F-000206
+              - LOG-API-F-000028
+          - text: >-
+              Set `LOGS_ANOMALY_SCAN_LOOKBACK_WEEKS` to override `SCAN_LOOKBACK_WEEKS` (defaults to 6 weeks) when a
+              different lookback window is needed.
+            facts:
+              - LOG-API-F-000218
+        facts:
+          - LOG-API-F-000206
+          - LOG-API-F-000028
+          - LOG-API-F-000218
+      - code: LOG-API-PR-23
+        id: api-query-series-bands
+        surface: api
+        surface_code: API
+        goal: Query per-series seasonal prediction bands from `logs_volume_buckets` and inspect bucket anomaly verdicts.
+        entry: 'products/logs/backend/series_bands.py#fetch_series_slot_rows (HogQL query: logs_series_bands)'
+        steps:
+          - text: >-
+              Call `fetch_series_slot_rows` to run the `logs_series_bands` HogQL query against
+              `posthog.logs_volume_buckets` on `Workload.LOGS` with UTC timestamps (`convertToProjectTimezone=False`),
+              keeping the display window within `MAX_WINDOW_DAYS` (7 days) and `MAX_WINDOW_START_AGE_DAYS` (35 days).
+            facts:
+              - LOG-API-F-001345
+              - LOG-API-F-001358
+              - LOG-API-F-001364
+              - LOG-API-F-001365
+          - text: >-
+              Pass `series_keys` (defaults to `None`) to target specific series, or leave it `None` to rank series by
+              `sum(log_count)` across the 5-week `BASELINE_WEEKS` and display window up to `MAX_SERIES` (100,
+              overridable via `LOGS_SERIES_BANDS_MAX_SERIES`), handling `SeriesBandsFetchTruncated` if
+              `MAX_SELECT_RETURNED_ROWS` is reached.
+            facts:
+              - LOG-API-F-001352
+              - LOG-API-F-001355
+              - LOG-API-F-001356
+              - LOG-API-F-001357
+              - LOG-API-F-001363
+          - text: >-
+              Tune execution and bucketing using `LOGS_SERIES_BANDS_MAX_EXECUTION_SECONDS` (default 30 seconds),
+              `LOGS_SERIES_BANDS_BUCKET_TARGET` (default 168 buckets across `INTERVAL_LADDER_MINUTES` rungs of 5, 15,
+              30, and 60 minutes via `floor_to_interval`), and `LOGS_SERIES_BANDS_MAX_BUCKETS_PER_SERIES` (default 500).
+            facts:
+              - LOG-API-F-001353
+              - LOG-API-F-001359
+              - LOG-API-F-001360
+              - LOG-API-F-001361
+              - LOG-API-F-001362
+          - text: >-
+              Adjust `LOGS_SERIES_BANDS_ALIVE_SLOT_FRACTION` (default 0.2) and
+              `LOGS_SERIES_BANDS_MIN_MEAN_PER_ALIVE_BUCKET` (default 5.0) for the weekly count model calibrated on two
+              preceding complete weeks for 99% marginal coverage, noting `CoarsenedReason` values (`"sparse"`,
+              `"quiet"`).
+            facts:
+              - LOG-API-F-001344
+              - LOG-API-F-001346
+              - LOG-API-F-001354
+              - LOG-API-F-001366
+          - text: >-
+              Read each `BandBucket` (`time`, `observed`, `lower`, `upper`) and check `BandBucket.verdict`
+              (`BandVerdict`), which returns `"above"` if `observed > upper`, `"below"` if `observed < lower`, and
+              `None` when within `[lower, upper]` or when `lower` or `upper` is `None`.
+            facts:
+              - LOG-API-F-001347
+              - LOG-API-F-001348
+              - LOG-API-F-001349
+              - LOG-API-F-001351
+        facts:
+          - LOG-API-F-001345
+          - LOG-API-F-001358
+          - LOG-API-F-001364
+          - LOG-API-F-001365
+          - LOG-API-F-001352
+          - LOG-API-F-001355
+          - LOG-API-F-001356
+          - LOG-API-F-001357
+          - LOG-API-F-001363
+          - LOG-API-F-001353
+          - LOG-API-F-001359
+          - LOG-API-F-001360
+          - LOG-API-F-001361
+          - LOG-API-F-001362
+          - LOG-API-F-001344
+          - LOG-API-F-001346
+          - LOG-API-F-001354
+          - LOG-API-F-001366
+          - LOG-API-F-001347
+          - LOG-API-F-001348
+          - LOG-API-F-001349
+          - LOG-API-F-001351
+      - code: LOG-MCP-PR-04
+        id: mcp-scan-log-anomalies
+        surface: mcp
+        surface_code: MCP
+        goal: Scan logs for volume anomalies using the PostHog MCP tool.
+        entry: logs-anomalies-scan
+        steps:
+          - text: Invoke the `logs-anomalies-scan` MCP tool (`logsAnomaliesScan`) to scan logs for anomalies.
+            facts:
+              - LOG-MCP-F-000084
+        facts:
+          - LOG-MCP-F-000084
+    unsupported_surfaces: []
+    refs:
+      - code: LOG-API-F-001345
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: <module>
+        lines: 1-37
+        claim_type: storage
+        claim: Per-series log volume band charts for one service read from logs_volume_buckets.
+        quote: '"""Per-series log volume band charts for one service, read from logs_volume_buckets.'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4b156cf9802421d4ce10be16245174fc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4b156cf9802421d4ce10be16245174fc
+      - code: LOG-MCP-F-000084
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsAnomaliesScan
+        lines: 526-549
+        claim_type: port
+        claim: MCP tool `logs-anomalies-scan` scans logs for anomalies.
+        quote: 'name: ''logs-anomalies-scan'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5f80d2552aa6a7e7d9f6bd7015f04186
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5f80d2552aa6a7e7d9f6bd7015f04186
+      - code: LOG-API-F-000028
+        surface: API
+        repo: posthog
+        path: posthog/hogql/database/schema/logs.py
+        symbol: LogsVolumeBucketsTable
+        lines: 134-174
+        claim_type: schema
+        claim: >-
+          LogsVolumeBucketsTable exposes the HogQL table `logs_volume_buckets` backed by ClickHouse table
+          `logs_volume_buckets_distributed` on `Workload.LOGS` for 5-minute UTC volume rollups per `(service, namespace,
+          environment, severity)`.
+        quote: '"Log volume rollup on a 5-minute UTC grid, one row per (service, namespace, environment, severity) "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3e3aec8bd09c4e0c3aeab40f0f1615a9
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3e3aec8bd09c4e0c3aeab40f0f1615a9
+      - code: LOG-API-F-000206
+        surface: API
+        repo: posthog
+        path: products/logs/backend/anomaly_scan.py
+        symbol: <module>
+        lines: 1-66
+        claim_type: fact
+        claim: >-
+          anomaly_scan runs a synchronous just-in-time anomaly detector over one service's log volume per request with
+          no rollup table, no scheduled evaluation, no persisted issues, and level adjustment disabled.
+        quote: Runs the APM anomaly detector (imported via the APM facade) synchronously
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-024c19ef7249d2dcb1b5895e615c98c0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-024c19ef7249d2dcb1b5895e615c98c0
+      - code: LOG-API-F-000218
+        surface: API
+        repo: posthog
+        path: products/logs/backend/anomaly_scan.py
+        symbol: SCAN_LOOKBACK_WEEKS
+        lines: 78-78
+        claim_type: default
+        claim: SCAN_LOOKBACK_WEEKS is configured via LOGS_ANOMALY_SCAN_LOOKBACK_WEEKS and defaults to 6 weeks.
+        quote: SCAN_LOOKBACK_WEEKS = int(os.environ.get("LOGS_ANOMALY_SCAN_LOOKBACK_WEEKS", "6"))
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2a65690ead30bb7a678e3835cea2b792
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2a65690ead30bb7a678e3835cea2b792
+      - code: LOG-API-F-001344
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: <module>
+        lines: 1-37
+        claim_type: fact
+        claim: >-
+          Log volume band charts fit a weekly count model on earlier weeks and calibrate ranges on two subsequent
+          complete weeks preceding the displayed window, targeting 99% marginal bucket coverage under stable patterns.
+        quote: on two subsequent complete weeks. Both sets precede the displayed window.
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4b156cf9802421d4ce10be16245174fc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4b156cf9802421d4ce10be16245174fc
+      - code: LOG-API-F-001346
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: ALIVE_SLOT_FRACTION
+        lines: 64-64
+        claim_type: default
+        claim: >-
+          The alive-slot fraction threshold for determining series lifetime start defaults to 0.2, overridable via
+          LOGS_SERIES_BANDS_ALIVE_SLOT_FRACTION.
+        quote: ALIVE_SLOT_FRACTION = float(os.environ.get("LOGS_SERIES_BANDS_ALIVE_SLOT_FRACTION", "0.2"))
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c5070d554ce42a90e61657df9205461e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c5070d554ce42a90e61657df9205461e
+      - code: LOG-API-F-001347
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: BandBucket
+        lines: 89-94
+        claim_type: schema
+        claim: BandBucket exposes fields time (datetime), observed (int), lower (float | None), and upper (float | None).
+        quote: 'class BandBucket:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-88da03cdcb7184639d4923dd780d813f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-88da03cdcb7184639d4923dd780d813f
+      - code: LOG-API-F-001348
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: BandBucket.verdict
+        lines: 96-104
+        claim_type: branch
+        claim: BandBucket.verdict returns None if either lower or upper is None.
+        quote: '        if self.lower is None or self.upper is None:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-51b143ae46540f3f9e65af3d01cb4dea
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-51b143ae46540f3f9e65af3d01cb4dea
+      - code: LOG-API-F-001349
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: BandBucket.verdict
+        lines: 96-104
+        claim_type: branch
+        claim: >-
+          BandBucket.verdict returns "above" when observed > upper, "below" when observed < lower, and None when
+          observed is within [lower, upper].
+        quote: '        if self.observed > self.upper:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-51b143ae46540f3f9e65af3d01cb4dea
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-51b143ae46540f3f9e65af3d01cb4dea
+      - code: LOG-API-F-001351
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: BandVerdict
+        lines: 86-86
+        claim_type: schema
+        claim: BandVerdict is a literal string type with allowed values "above" and "below".
+        quote: BandVerdict = Literal["above", "below"]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7fbf9fea8e4fa73a3bcf97d4e4ca23ef
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7fbf9fea8e4fa73a3bcf97d4e4ca23ef
+      - code: LOG-API-F-001352
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: BASELINE_WEEKS
+        lines: 47-47
+        claim_type: limit
+        claim: Sets `BASELINE_WEEKS` to `5` weeks for folding historical volume buckets onto a UTC week.
+        quote: BASELINE_WEEKS = 5
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-93d3f6635c795f38db89545a989fefc3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-93d3f6635c795f38db89545a989fefc3
+      - code: LOG-API-F-001353
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: BUCKET_TARGET
+        lines: 59-59
+        claim_type: default
+        claim: >-
+          Automatic interval selection for logs series bands targets 168 buckets by default, overridable via the
+          LOGS_SERIES_BANDS_BUCKET_TARGET environment variable.
+        quote: BUCKET_TARGET = int(os.environ.get("LOGS_SERIES_BANDS_BUCKET_TARGET", "168"))
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d79c2b190035abc47bcec48af70ece74
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d79c2b190035abc47bcec48af70ece74
+      - code: LOG-API-F-001354
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: CoarsenedReason
+        lines: 85-85
+        claim_type: schema
+        claim: CoarsenedReason is a literal string type with allowed values "sparse" and "quiet".
+        quote: CoarsenedReason = Literal["sparse", "quiet"]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-14a82bd9ad26c715b2179198bc16b8bf
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-14a82bd9ad26c715b2179198bc16b8bf
+      - code: LOG-API-F-001355
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: fetch_series_slot_rows
+        lines: 164-324
+        claim_type: default
+        claim: fetch_series_slot_rows defaults series_keys to None and max_execution_seconds to MAX_EXECUTION_SECONDS.
+        quote: '    max_execution_seconds: int = MAX_EXECUTION_SECONDS,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-84b253c514a0730ce6d6e598408afa07
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-84b253c514a0730ce6d6e598408afa07
+      - code: LOG-API-F-001356
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: fetch_series_slot_rows
+        lines: 164-324
+        claim_type: error
+        claim: >-
+          fetch_series_slot_rows raises SeriesBandsFetchTruncated when the query result reaches
+          MAX_SELECT_RETURNED_ROWS.
+        quote: '    if len(response.results) >= MAX_SELECT_RETURNED_ROWS:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-84b253c514a0730ce6d6e598408afa07
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-84b253c514a0730ce6d6e598408afa07
+      - code: LOG-API-F-001357
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: fetch_series_slot_rows
+        lines: 164-324
+        claim_type: limit
+        claim: >-
+          When series_keys is None, fetch_series_slot_rows ranks series by sum(log_count) across the full baseline and
+          display window and probes MAX_SERIES + 1 series to detect truncation.
+        quote: '                "max_series_plus_probe": ast.Constant(value=MAX_SERIES + 1),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-84b253c514a0730ce6d6e598408afa07
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-84b253c514a0730ce6d6e598408afa07
+      - code: LOG-API-F-001358
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: fetch_series_slot_rows
+        lines: 164-324
+        claim_type: port
+        claim: >-
+          fetch_series_slot_rows executes the "logs_series_bands" HogQL query against posthog.logs_volume_buckets on
+          Workload.LOGS with UTC timestamps (convertToProjectTimezone=False).
+        quote: '    response = execute_hogql_query('
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-84b253c514a0730ce6d6e598408afa07
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-84b253c514a0730ce6d6e598408afa07
+      - code: LOG-API-F-001359
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: floor_to_interval
+        lines: 159-161
+        claim_type: fact
+        claim: >-
+          floor_to_interval(value, interval_minutes) floors a datetime down to the nearest interval_minutes boundary in
+          UTC.
+        quote: 'def floor_to_interval(value: dt.datetime, interval_minutes: int) -> dt.datetime:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-760a42c01ca738abfa929bcde373ded4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-760a42c01ca738abfa929bcde373ded4
+      - code: LOG-API-F-001360
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: INTERVAL_LADDER_MINUTES
+        lines: 54-54
+        claim_type: schema
+        claim: Logs series bands supports bucket interval rungs of 5, 15, 30, and 60 minutes.
+        quote: INTERVAL_LADDER_MINUTES = (5, 15, 30, 60)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f9d4b6a167736ec43189264446e9162b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f9d4b6a167736ec43189264446e9162b
+      - code: LOG-API-F-001361
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: MAX_BUCKETS_PER_SERIES
+        lines: 55-55
+        claim_type: limit
+        claim: >-
+          Logs series bands caps buckets per series at 500 by default, overridable via the
+          LOGS_SERIES_BANDS_MAX_BUCKETS_PER_SERIES environment variable.
+        quote: MAX_BUCKETS_PER_SERIES = int(os.environ.get("LOGS_SERIES_BANDS_MAX_BUCKETS_PER_SERIES", "500"))
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d55253c07d5abf29d494b6bd60088ef6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d55253c07d5abf29d494b6bd60088ef6
+      - code: LOG-API-F-001362
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: MAX_EXECUTION_SECONDS
+        lines: 74-74
+        claim_type: limit
+        claim: >-
+          Maximum query execution time for logs series bands defaults to 30 seconds, overridable via
+          LOGS_SERIES_BANDS_MAX_EXECUTION_SECONDS.
+        quote: MAX_EXECUTION_SECONDS = int(os.environ.get("LOGS_SERIES_BANDS_MAX_EXECUTION_SECONDS", "30"))
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-696fdaa26a0e0d213b068ba24d561815
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-696fdaa26a0e0d213b068ba24d561815
+      - code: LOG-API-F-001363
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: MAX_SERIES
+        lines: 51-51
+        claim_type: limit
+        claim: >-
+          Logs series bands caps the number of returned series at 100 by default, overridable via the
+          LOGS_SERIES_BANDS_MAX_SERIES environment variable.
+        quote: MAX_SERIES = int(os.environ.get("LOGS_SERIES_BANDS_MAX_SERIES", "100"))
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-99720a9409d48cf70d632601a9b993d4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-99720a9409d48cf70d632601a9b993d4
+      - code: LOG-API-F-001364
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: MAX_WINDOW_DAYS
+        lines: 40-40
+        claim_type: limit
+        claim: Caps `MAX_WINDOW_DAYS` for per-series log volume band charts at `7` days.
+        quote: MAX_WINDOW_DAYS = 7
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e258f28e00a7cb50f6f74f20bd3aa58c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e258f28e00a7cb50f6f74f20bd3aa58c
+      - code: LOG-API-F-001365
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: MAX_WINDOW_START_AGE_DAYS
+        lines: 46-46
+        claim_type: limit
+        claim: Sets `MAX_WINDOW_START_AGE_DAYS` to `VOLUME_BUCKETS_TTL_DAYS - MAX_WINDOW_DAYS` (`35` days).
+        quote: MAX_WINDOW_START_AGE_DAYS = VOLUME_BUCKETS_TTL_DAYS - MAX_WINDOW_DAYS
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5090174e6e108c16511093a953908a3b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5090174e6e108c16511093a953908a3b
+      - code: LOG-API-F-001366
+        surface: API
+        repo: posthog
+        path: products/logs/backend/series_bands.py
+        symbol: MIN_MEAN_PER_ALIVE_BUCKET
+        lines: 69-69
+        claim_type: default
+        claim: >-
+          The minimum mean log count per alive bucket defaults to 5.0, overridable via
+          LOGS_SERIES_BANDS_MIN_MEAN_PER_ALIVE_BUCKET.
+        quote: MIN_MEAN_PER_ALIVE_BUCKET = float(os.environ.get("LOGS_SERIES_BANDS_MIN_MEAN_PER_ALIVE_BUCKET", "5"))
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-172ddb6ed9003b8da858889acbed374e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-172ddb6ed9003b8da858889acbed374e
+  - key: sec-log-metric-rules
+    title: Log & Span Derived Metric Rules
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-sdk-otlp-ingestion
+    summary: >-
+      Create rules that aggregate filtered logs or spans into named metrics with group-by dimensions and optional
+      numeric value attributes, previewing matching volume sparklines before saving.
+    procedures:
+      - code: LOG-UI-PR-10
+        id: ui-create-log-metric-rule
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Create or edit a log-based metric rule with filters, group-by dimensions, an optional numeric value attribute,
+          and a volume sparkline preview.
+        entry: LogsMetricRulesTable ('New log-based metric' button) -> LogsMetricRuleQuickCreateModal
+        steps:
+          - text: >-
+              Open the rule modal from LogsMetricRulesTable by clicking 'New log-based metric' (or use the Edit / Delete
+              row actions on existing rules), which renders the 720px 'New log-based metric' LemonModal
+              (LogsMetricRuleQuickCreateModal) in create mode.
+            facts:
+              - LOG-UI-F-000343
+              - LOG-UI-F-000339
+          - text: >-
+              Enter the 'Metric name' (placeholder 'log.api_errors') and optionally set 'Value attribute (optional)'
+              (placeholder 'attributes.duration_ms'); leaving value_attribute empty counts matching log lines, attribute
+              keys must start with 'attributes.' or 'resource_attributes.', and both metric_name and value_attribute are
+              disabled when editing an existing rule.
+            facts:
+              - LOG-UI-F-000356
+              - LOG-UI-F-000355
+              - LOG-UI-F-000316
+              - LOG-UI-F-000318
+              - LOG-UI-F-000314
+          - text: >-
+              Configure filter_group in the Filters editor, add up to 5 group_by keys (MAX_GROUP_BY_KEYS, prefixed with
+              'attributes.' or 'resource_attributes.'), and use the 'Preview lookback' ToggleGroup to inspect the
+              LogsFilterVolumeSparkline preview.
+            facts:
+              - LOG-UI-F-000354
+              - LOG-UI-F-000331
+              - LOG-UI-F-000318
+          - text: >-
+              Submit the form to call logsMetricRulesCreate with trimmed fields (or null for empty filter_group or
+              value_attribute) and show the 'Log-based metric created' toast, or use submitAndAddAnother to keep the
+              modal open while preserving enabled, filter_group, and group_by.
+            facts:
+              - LOG-UI-F-000330
+              - LOG-UI-F-000326
+        facts:
+          - LOG-UI-F-000343
+          - LOG-UI-F-000339
+          - LOG-UI-F-000356
+          - LOG-UI-F-000355
+          - LOG-UI-F-000316
+          - LOG-UI-F-000318
+          - LOG-UI-F-000314
+          - LOG-UI-F-000354
+          - LOG-UI-F-000331
+          - LOG-UI-F-000330
+          - LOG-UI-F-000326
+      - code: LOG-API-PR-24
+        id: api-create-metric-rule
+        surface: api
+        surface_code: API
+        goal: >-
+          Create a log or span derived metric rule via LogsMetricRuleViewSet with validated metric naming, attribute
+          keys, and project limits.
+        entry: LogsMetricRuleViewSet (create action, feature flag 'metrics')
+        steps:
+          - text: >-
+              Ensure the "metrics" feature flag is enabled, the caller holds logs:write and metrics:write API scopes
+              (plus tracing:read when source is "spans"), and the user has editor access to "metrics" (and "tracing" for
+              span rules) on canonical_team_id.
+            facts:
+              - LOG-API-F-001225
+              - LOG-API-F-001235
+              - LOG-API-F-001234
+              - LOG-API-F-001227
+              - LOG-API-F-001228
+              - LOG-API-F-001233
+          - text: >-
+              Provide name (max 255) and a unique metric_name (max 200, starting with a letter and containing only
+              letters, digits, dots, underscores, and dashes, without reserved prefixes) per (canonical_team_id,
+              source), where source defaults to 'logs' if omitted or null.
+            facts:
+              - LOG-API-F-001212
+              - LOG-API-F-001221
+              - LOG-API-F-001230
+              - LOG-API-F-001213
+              - LOG-API-F-001209
+          - text: >-
+              Optionally set filter_group (omit rather than sending an empty filter group), value_attribute (None to
+              count records, 'duration_ms' for source="spans" only, or a key prefixed with 'attributes.' or
+              'resource_attributes.'), and group_by (up to MAX_METRIC_RULE_GROUP_BY_KEYS valid keys for the chosen
+              source).
+            facts:
+              - LOG-API-F-001218
+              - LOG-API-F-001222
+              - LOG-API-F-001216
+              - LOG-API-F-001220
+              - LOG-API-F-001217
+              - LOG-API-F-001210
+          - text: >-
+              Set enabled (defaults to False; at most MAX_ENABLED_METRIC_RULES enabled rules per project) and submit the
+              create request; the server serializes concurrent writes with pg_advisory_xact_lock, initializes version=1,
+              sets team_id to canonical_team_id and created_by, and emits "logs metric rule created".
+            facts:
+              - LOG-API-F-001231
+              - LOG-API-F-001229
+              - LOG-API-F-001236
+              - LOG-API-F-001237
+              - LOG-API-F-000610
+        facts:
+          - LOG-API-F-001225
+          - LOG-API-F-001235
+          - LOG-API-F-001234
+          - LOG-API-F-001227
+          - LOG-API-F-001228
+          - LOG-API-F-001233
+          - LOG-API-F-001212
+          - LOG-API-F-001221
+          - LOG-API-F-001230
+          - LOG-API-F-001213
+          - LOG-API-F-001209
+          - LOG-API-F-001218
+          - LOG-API-F-001222
+          - LOG-API-F-001216
+          - LOG-API-F-001220
+          - LOG-API-F-001217
+          - LOG-API-F-001210
+          - LOG-API-F-001231
+          - LOG-API-F-001229
+          - LOG-API-F-001236
+          - LOG-API-F-001237
+          - LOG-API-F-000610
+      - code: LOG-API-PR-25
+        id: api-update-delete-metric-rule
+        surface: api
+        surface_code: API
+        goal: Update or delete an existing log or span metric rule while respecting immutable fields and permission checks.
+        entry: LogsMetricRuleViewSet (update, partial_update, and destroy actions, lookup_field='id')
+        steps:
+          - text: >-
+              Target the rule by id (lookup_field = "id") on LogsMetricRuleViewSet, ensuring the "metrics" feature flag
+              is active, logs:write and metrics:write scopes (plus tracing:read if the existing rule targets spans) are
+              present, and queries are scoped to canonical_team_id.
+            facts:
+              - LOG-API-F-001224
+              - LOG-API-F-001225
+              - LOG-API-F-001235
+              - LOG-API-F-001234
+              - LOG-API-F-001232
+              - LOG-API-F-001226
+          - text: >-
+              When updating via PUT or PATCH, keep metric_name, value_attribute, and source unchanged (changing any
+              raises a ValidationError, and omitting source on PUT pins it to the existing rule's source) while
+              modifying mutable fields such as name, enabled (within MAX_ENABLED_METRIC_RULES), filter_group, or
+              group_by.
+            facts:
+              - LOG-API-F-001215
+              - LOG-API-F-001214
+              - LOG-API-F-001223
+              - LOG-API-F-000608
+              - LOG-API-F-001231
+          - text: >-
+              On update, perform_update atomically increments version by 1, refreshes the read-only version and
+              updated_at fields, and emits "logs metric rule updated"; on DELETE, perform_destroy enforces metrics and
+              (for span rules) tracing editor access and emits "logs metric rule deleted".
+            facts:
+              - LOG-API-F-001240
+              - LOG-API-F-001239
+              - LOG-API-F-001238
+              - LOG-API-F-001211
+        facts:
+          - LOG-API-F-001224
+          - LOG-API-F-001225
+          - LOG-API-F-001235
+          - LOG-API-F-001234
+          - LOG-API-F-001232
+          - LOG-API-F-001226
+          - LOG-API-F-001215
+          - LOG-API-F-001214
+          - LOG-API-F-001223
+          - LOG-API-F-000608
+          - LOG-API-F-001231
+          - LOG-API-F-001240
+          - LOG-API-F-001239
+          - LOG-API-F-001238
+          - LOG-API-F-001211
+    unsupported_surfaces: []
+    refs:
+      - code: LOG-AND-F-000011
+        surface: AND
+        repo: posthog-android
+        path: posthog/src/main/java/com/posthog/logs/PostHogBeforeSendLog.kt
+        symbol: <module>
+        lines: 1-41
+        claim_type: fact
+        claim: PostHogBeforeSendLog is exposed as a public Kotlin fun interface in com.posthog.logs.
+        quote: public fun interface PostHogBeforeSendLog {
+        pin: 2096bec469e8d9bb8bbb47d667954a20cc206fdd-a271d0816feccfb3a23c8bd3f658410e
+        affirmed: 2096bec469e8d9bb8bbb47d667954a20cc206fdd-a271d0816feccfb3a23c8bd3f658410e
+      - code: LOG-API-F-000606
+        surface: API
+        repo: posthog
+        path: products/logs/backend/models.py
+        symbol: LogsExclusionRule
+        lines: 589-627
+        claim_type: fact
+        claim: >-
+          LogsExclusionRule drops or excludes matching logs or spans (source: logs or spans, immutable after create)
+          during ingestion before storage when enabled.
+        quote: '    """User-defined rules to drop or exclude log lines before storage (evaluated in ingestion when enabled)."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-04a62d348b015aa8eab9894ff08fc706
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-04a62d348b015aa8eab9894ff08fc706
+      - code: LOG-API-F-000608
+        surface: API
+        repo: posthog
+        path: products/logs/backend/models.py
+        symbol: LogsMetricRule
+        lines: 539-586
+        claim_type: branch
+        claim: >-
+          LogsMetricRule counts matching records when value_attribute is null and aggregates numeric values into a
+          distribution (count + sum) when value_attribute is set; value_attribute is immutable after create.
+        quote: '    the numeric value of that attribute is aggregated into a distribution (count + sum)."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-02daef122f6af13ac7cdf07b99f825e1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-02daef122f6af13ac7cdf07b99f825e1
+      - code: LOG-API-F-000610
+        surface: API
+        repo: posthog
+        path: products/logs/backend/models.py
+        symbol: LogsMetricRule
+        lines: 539-586
+        claim_type: fact
+        claim: >-
+          LogsMetricRule tallies matching logs or spans (source: logs or spans, immutable after create) at ingest time
+          before drop rules and emits OTLP metrics under metric_name (immutable after create, unique per team,
+          metric_name, and source).
+        quote: '    tallied at ingest time (before drop rules) and emitted into the Metrics product under'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-02daef122f6af13ac7cdf07b99f825e1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-02daef122f6af13ac7cdf07b99f825e1
+      - code: LOG-API-F-001210
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleSerializer
+        lines: 90-175
+        claim_type: limit
+        claim: >-
+          Limits enabled metric rules per project to MAX_ENABLED_METRIC_RULES and group_by keys per rule to
+          MAX_METRIC_RULE_GROUP_BY_KEYS.
+        quote: '        help_text=f"When true, ingestion evaluates this rule against every log record. At most {MAX_ENABLED_METRIC_RULES} rules can be enabled per project.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ab005793b5b399d87c58c39135324e83
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ab005793b5b399d87c58c39135324e83
+      - code: LOG-API-F-001215
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleSerializer._validate_immutable_fields
+        lines: 276-282
+        claim_type: error
+        claim: >-
+          `metric_name`, `value_attribute`, and `source` are immutable after creation; sending a changed value in an
+          update raises a ValidationError: `"{field} is immutable after creation — create a new rule to change it."`.
+        quote: '                raise ValidationError({field: f"{field} is immutable after creation — create a new rule to change it."})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-474ccd2fa383dfd2ecf92ac77fd8ea29
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-474ccd2fa383dfd2ecf92ac77fd8ea29
+      - code: LOG-API-F-001221
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleSerializer.validate_metric_name
+        lines: 177-184
+        claim_type: error
+        claim: >-
+          validate_metric_name rejects invalid metric names with 'Metric name must start with a letter and contain only
+          letters, digits, dots, underscores, and dashes.' and reserved prefixes with "Metric names starting with
+          'posthog.derived.' are reserved.".
+        quote: '                "Metric name must start with a letter and contain only letters, digits, dots, underscores, and dashes."'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-99a4df054122fcba9ff9c975736dce85
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-99a4df054122fcba9ff9c975736dce85
+      - code: LOG-API-F-001227
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleViewSet._assert_metrics_editor_access
+        lines: 342-349
+        claim_type: error
+        claim: >-
+          Creating, updating, or deleting a metric rule requires `editor` access to the `"metrics"` resource on the
+          canonical team, otherwise raises `PermissionDenied("Managing metric rules requires editor access to
+          metrics.")`.
+        quote: '            raise PermissionDenied("Managing metric rules requires editor access to metrics.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-234018756193fff2cd4b155fc7583215
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-234018756193fff2cd4b155fc7583215
+      - code: LOG-API-F-001230
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleViewSet._validate_team_limits
+        lines: 362-382
+        claim_type: error
+        claim: >-
+          `metric_name` must be unique per `(canonical_team_id, source)` (defaulting `source` to `LOGS` on create);
+          duplicate raises ValidationError on `metric_name`: `"A rule already emits this metric name in this project."`.
+        quote: '            raise ValidationError({"metric_name": "A rule already emits this metric name in this project."})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c78d408df2916022fab43d968c33a8bc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c78d408df2916022fab43d968c33a8bc
+      - code: LOG-API-F-001231
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleViewSet._validate_team_limits
+        lines: 362-382
+        claim_type: limit
+        claim: >-
+          At most `MAX_ENABLED_METRIC_RULES` metric rules can have `enabled=True` per project; exceeding this raises
+          ValidationError on `enabled`: `"At most {MAX_ENABLED_METRIC_RULES} metric rules can be enabled per project."`.
+        quote: '                {"enabled": f"At most {MAX_ENABLED_METRIC_RULES} metric rules can be enabled per project."}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c78d408df2916022fab43d968c33a8bc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c78d408df2916022fab43d968c33a8bc
+      - code: LOG-API-F-001232
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleViewSet._write_targets_spans
+        lines: 323-337
+        claim_type: branch
+        claim: >-
+          On `create`, a metric rule is treated as targeting spans when `request.data.get("source")` equals
+          `LogsMetricRule.RecordSource.SPANS`; on `update`, `partial_update`, and `destroy`, it checks the existing
+          rule's `source`.
+        quote: '            return data.get("source") == LogsMetricRule.RecordSource.SPANS'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6886aadc6ece33a8f1ba7043637879ed
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6886aadc6ece33a8f1ba7043637879ed
+      - code: LOG-API-F-001235
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleViewSet.dangerously_get_required_scopes
+        lines: 310-321
+        claim_type: guard
+        claim: >-
+          Write actions (`create`, `update`, `partial_update`, `destroy`) on metric rules require `logs:write` and
+          `metrics:write` API scopes.
+        quote: '            scopes = ["logs:write", "metrics:write"]'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e749baa04736b18bf416fe99b9063373
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e749baa04736b18bf416fe99b9063373
+      - code: LOG-API-F-001237
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleViewSet.perform_create
+        lines: 393-414
+        claim_type: port
+        claim: >-
+          Creating a metric rule emits the `"logs metric rule created"` analytics event with `rule_id` and
+          `is_distribution` (`value_attribute is not None`).
+        quote: '            "logs metric rule created",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6dc54a9b39336af4d13ea5146f24da45
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6dc54a9b39336af4d13ea5146f24da45
+      - code: LOG-API-F-002375
+        surface: API
+        repo: posthog
+        path: rust/logs-ingestion/src/metric_rules/tally.rs
+        symbol: MAX_LABEL_VALUE_LENGTH
+        lines: 22-22
+        claim_type: limit
+        claim: MAX_LABEL_VALUE_LENGTH caps resolved label string values at 256 UTF-16 code units.
+        quote: 'pub const MAX_LABEL_VALUE_LENGTH: usize = 256;'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1e8e8f481a6c08695542a7acdaee54be
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1e8e8f481a6c08695542a7acdaee54be
+      - code: LOG-API-F-002376
+        surface: API
+        repo: posthog
+        path: rust/logs-ingestion/src/metric_rules/tally.rs
+        symbol: MAX_RECORD_AGE_MS
+        lines: 25-25
+        claim_type: limit
+        claim: >-
+          MAX_RECORD_AGE_MS sets the maximum log/span record age for metric tallying to 20.0 * 60.0 * 1000.0 ms (20
+          minutes).
+        quote: 'pub const MAX_RECORD_AGE_MS: f64 = 20.0 * 60.0 * 1000.0;'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d01493ab59d7aa2fa5e3924236da4a25
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d01493ab59d7aa2fa5e3924236da4a25
+      - code: LOG-API-F-002379
+        surface: API
+        repo: posthog
+        path: rust/logs-ingestion/src/metric_rules/tally.rs
+        symbol: OVERFLOW_LABEL_KEY
+        lines: 14-14
+        claim_type: default
+        claim: >-
+          OVERFLOW_LABEL_KEY is "__overflow__", used as the shared series key when a metric rule exceeds the label-set
+          limit.
+        quote: 'pub const OVERFLOW_LABEL_KEY: &str = "__overflow__";'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f89447a917c50fa84b4a4d02cb1bb928
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f89447a917c50fa84b4a4d02cb1bb928
+      - code: LOG-API-F-002381
+        surface: API
+        repo: posthog
+        path: rust/logs-ingestion/src/metric_rules/tally.rs
+        symbol: resolve_numeric_value
+        lines: 216-236
+        claim_type: branch
+        claim: >-
+          resolve_numeric_value computes (end - start) / 1000.0 ms for key "duration_ms" (requiring finite non-negative
+          result from timestamp() and end_time()), and otherwise parses LabelValue::String with js_parse_float returning
+          None for empty, non-string, or non-finite values.
+        quote: let duration_ms = (end as f64 - start as f64) / 1000.0;
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f44b419a163b66a618864b70196b083e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f44b419a163b66a618864b70196b083e
+      - code: LOG-UI-F-000314
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsMetricRules/LogsMetricRuleForm.tsx
+        symbol: LogsMetricRuleForm
+        lines: 22-142
+        claim_type: guard
+        claim: >-
+          metric_name and value_attribute inputs are disabled when editing an existing rule (rule !== null), with help
+          text stating they cannot be changed after creation.
+        quote: '                    <LemonInput placeholder="log.api_errors" disabled={isEdit} />'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-eeb99469a9b38e38e964dc3c572e40d7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-eeb99469a9b38e38e964dc3c572e40d7
+      - code: LOG-UI-F-000316
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsMetricRules/LogsMetricRuleForm.tsx
+        symbol: LogsMetricRuleForm
+        lines: 22-142
+        claim_type: input
+        claim: >-
+          Leaving value_attribute empty counts matching log lines, while setting a numeric attribute (e.g.,
+          attributes.duration_ms) aggregates its value.
+        quote: '                            : ''Leave empty to count matching log lines. Set a numeric log attribute (e.g. `attributes.duration_ms`) to aggregate its value instead.'''
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-eeb99469a9b38e38e964dc3c572e40d7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-eeb99469a9b38e38e964dc3c572e40d7
+      - code: LOG-UI-F-000318
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsMetricRules/logsMetricRuleFormLogic.ts
+        symbol: ATTRIBUTE_KEY_PREFIXES
+        lines: 32-32
+        claim_type: schema
+        claim: Attribute keys for value_attribute and group_by must start with 'attributes.' or 'resource_attributes.'.
+        quote: const ATTRIBUTE_KEY_PREFIXES = ['attributes.', 'resource_attributes.']
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-35aa8e18fead9ae0f52ba833daf92d87
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-35aa8e18fead9ae0f52ba833daf92d87
+      - code: LOG-UI-F-000326
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsMetricRules/logsMetricRuleFormLogic.ts
+        symbol: logsMetricRuleFormLogic
+        lines: 195-315
+        claim_type: branch
+        claim: >-
+          After creating a rule via submitAndAddAnother, logsMetricRuleFormLogic keeps the modal open and resets the
+          form while preserving enabled, filter_group, and group_by; otherwise it closes both modals.
+        quote: '                    if (!props.rule && values.addAnotherPending) {'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-815a6b68d692b44a307e41a4d5717d57
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-815a6b68d692b44a307e41a4d5717d57
+      - code: LOG-UI-F-000330
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsMetricRules/logsMetricRuleFormLogic.ts
+        symbol: logsMetricRuleFormLogic
+        lines: 195-315
+        claim_type: port
+        claim: >-
+          On submit when creating a rule, logsMetricRuleFormLogic calls logsMetricRulesCreate with trimmed fields (or
+          null for empty filter_group/value_attribute) and shows toast 'Log-based metric created'.
+        quote: '                        await logsMetricRulesCreate(projectId, {'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-815a6b68d692b44a307e41a4d5717d57
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-815a6b68d692b44a307e41a4d5717d57
+      - code: LOG-UI-F-000331
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsMetricRules/logsMetricRuleFormLogic.ts
+        symbol: MAX_GROUP_BY_KEYS
+        lines: 30-30
+        claim_type: limit
+        claim: MAX_GROUP_BY_KEYS limits group_by to at most 5 keys.
+        quote: export const MAX_GROUP_BY_KEYS = 5
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-37da8c4b21d91416ccb5b8dddc6841c7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-37da8c4b21d91416ccb5b8dddc6841c7
+      - code: LOG-UI-F-000339
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsMetricRules/LogsMetricRuleQuickCreateModal.tsx
+        symbol: LogsMetricRuleQuickCreateModal
+        lines: 9-21
+        claim_type: branch
+        claim: >-
+          LogsMetricRuleQuickCreateModal returns null when seed is falsy, and otherwise renders a 720px LemonModal
+          titled 'New log-based metric' with LogsMetricRuleForm in create mode (rule={null}).
+        quote: '        <LemonModal isOpen onClose={closeQuickCreateModal} title="New log-based metric" width={720} footer={null}>'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bc0108ada660e8232122036fb0a7fecb
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bc0108ada660e8232122036fb0a7fecb
+      - code: LOG-UI-F-000343
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsMetricRules/LogsMetricRulesSection.tsx
+        symbol: LogsMetricRulesTable
+        lines: 55-128
+        claim_type: control
+        claim: >-
+          LogsMetricRulesTable provides Edit and Delete row actions and a primary 'New log-based metric' button that
+          calls openNewRuleModal.
+        quote: '            <LemonButton type="primary" onClick={openNewRuleModal}>'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7c1761c8e8633490b3c1678caa3a61fd
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7c1761c8e8633490b3c1678caa3a61fd
+      - code: LOG-UI-F-000354
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsMetricRules/QuillLogsMetricRuleForm.tsx
+        symbol: QuillLogsMetricRuleForm
+        lines: 40-211
+        claim_type: control
+        claim: >-
+          QuillLogsMetricRuleForm provides a Filters editor, a 'Preview lookback' ToggleGroup, and a
+          LogsFilterVolumeSparkline preview that notes the aggregated value attribute when value_attribute is set.
+        quote: '                            <ToggleGroup'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6ee20c07d6c4c97ef1e415405b7c51a0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6ee20c07d6c4c97ef1e415405b7c51a0
+      - code: LOG-UI-F-000355
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsMetricRules/QuillLogsMetricRuleForm.tsx
+        symbol: QuillLogsMetricRuleForm
+        lines: 40-211
+        claim_type: guard
+        claim: >-
+          In QuillLogsMetricRuleForm, the 'Value attribute (optional)' input (placeholder 'attributes.duration_ms') is
+          disabled when editing an existing rule and defaults to counting matching log lines when left empty.
+        quote: '                                : ''Leave empty to count matching log lines. Set a numeric log attribute (e.g. `attributes.duration_ms`) to aggregate its value instead.'''
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6ee20c07d6c4c97ef1e415405b7c51a0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6ee20c07d6c4c97ef1e415405b7c51a0
+      - code: LOG-UI-F-000356
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsMetricRules/QuillLogsMetricRuleForm.tsx
+        symbol: QuillLogsMetricRuleForm
+        lines: 40-211
+        claim_type: guard
+        claim: >-
+          In QuillLogsMetricRuleForm, the 'Metric name' input (placeholder 'log.api_errors') is disabled when editing an
+          existing rule and explains that metric_name cannot be changed after creation.
+        quote: '                                ? ''The metric name cannot be changed after creation. Create a new rule instead.'''
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6ee20c07d6c4c97ef1e415405b7c51a0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6ee20c07d6c4c97ef1e415405b7c51a0
+      - code: LOG-API-F-000294
+        surface: API
+        repo: posthog
+        path: products/logs/backend/count_query_runner.py
+        symbol: CountQueryRunner
+        lines: 20-28
+        claim_type: fact
+        claim: >-
+          CountQueryRunner accepts a LogsQuery, returns a LogsQueryResponse with a scalar count of matching log entries,
+          and configures ClickHouse settings via fail_fast_aggregate_settings().
+        quote: return fail_fast_aggregate_settings()
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-74c893651e775b88ce8f82ab1321bfac
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-74c893651e775b88ce8f82ab1321bfac
+      - code: LOG-API-F-000305
+        surface: API
+        repo: posthog
+        path: products/logs/backend/data_freshness.py
+        symbol: DATA_SOURCES
+        lines: 4-4
+        claim_type: wiring
+        claim: >-
+          DATA_SOURCES registers DataSourceSpec(product=ProductKey.LOGS, app_metrics_source='logs') for logs data
+          freshness.
+        quote: DATA_SOURCES = [DataSourceSpec(product=ProductKey.LOGS, app_metrics_source="logs")]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-085ab41a2f8dbfb52f6b826671bb9dd5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-085ab41a2f8dbfb52f6b826671bb9dd5
+      - code: LOG-API-F-001209
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleSerializer
+        lines: 90-175
+        claim_type: default
+        claim: >-
+          LogsMetricRuleSerializer defaults enabled to False, filter_group to None, value_attribute to None, group_by to
+          [], and source to 'logs'.
+        quote: '        default=LogsMetricRule.RecordSource.LOGS,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ab005793b5b399d87c58c39135324e83
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ab005793b5b399d87c58c39135324e83
+      - code: LOG-API-F-001211
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleSerializer
+        lines: 90-175
+        claim_type: schema
+        claim: id, version, created_by, created_at, and updated_at are read-only fields on LogsMetricRuleSerializer.
+        quote: '        read_only_fields = ["id", "version", "created_by", "created_at", "updated_at"]'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ab005793b5b399d87c58c39135324e83
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ab005793b5b399d87c58c39135324e83
+      - code: LOG-API-F-001212
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleSerializer
+        lines: 90-175
+        claim_type: schema
+        claim: >-
+          LogsMetricRuleSerializer exposes id, name (max 255), metric_name (max 200, immutable), enabled, filter_group,
+          value_attribute (max 512, immutable), group_by (items max 512), source (immutable), version, created_by,
+          created_at, and updated_at.
+        quote: '    name = serializers.CharField(max_length=255, help_text="User-visible label for this rule.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ab005793b5b399d87c58c39135324e83
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ab005793b5b399d87c58c39135324e83
+      - code: LOG-API-F-001213
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleSerializer._effective_source
+        lines: 242-248
+        claim_type: default
+        claim: >-
+          When creating a LogsMetricRule without specifying source (or passing null), source defaults to
+          LogsMetricRule.RecordSource.LOGS.
+        quote: return source if source is not None else LogsMetricRule.RecordSource.LOGS
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-54c8e7af835a6e9eb674ed2b76bd6e2e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-54c8e7af835a6e9eb674ed2b76bd6e2e
+      - code: LOG-API-F-001214
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleSerializer._effective_source
+        lines: 242-248
+        claim_type: guard
+        claim: >-
+          When updating an existing LogsMetricRule, source is immutable and resolves from the existing instance rather
+          than submitted data.
+        quote: 'if self.instance is not None:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-54c8e7af835a6e9eb674ed2b76bd6e2e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-54c8e7af835a6e9eb674ed2b76bd6e2e
+      - code: LOG-API-F-001216
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleSerializer._validate_source_specific_keys
+        lines: 261-274
+        claim_type: error
+        claim: >-
+          Setting `value_attribute` to `"duration_ms"` is only valid when `source` is `"spans"`; otherwise returns a
+          ValidationError on `value_attribute`: `"duration_ms is a span pseudo-key and only valid for `source=spans`
+          rules."`.
+        quote: '                {"value_attribute": "duration_ms is a span pseudo-key and only valid for `source=spans` rules."}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3ace6f6be4c753503efdc6965e988914
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3ace6f6be4c753503efdc6965e988914
+      - code: LOG-API-F-001217
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleSerializer._validate_source_specific_keys
+        lines: 261-274
+        claim_type: error
+        claim: >-
+          For `source="spans"` rules, specifying a log-only top-level key in `group_by` raises a ValidationError on
+          `group_by`: `"{key!r} is a log-only group-by key; spans carry no such column."`.
+        quote: '                raise ValidationError({"group_by": f"{key!r} is a log-only group-by key; spans carry no such column."})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3ace6f6be4c753503efdc6965e988914
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3ace6f6be4c753503efdc6965e988914
+      - code: LOG-API-F-001218
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleSerializer.validate_filter_group
+        lines: 216-240
+        claim_type: error
+        claim: >-
+          validate_filter_group rejects empty filter groups with an error instructing callers to omit filter_group to
+          match all logs.
+        quote: '                "Every group in filter_group must contain at least one filter — an empty group never matches, "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6d1922a2363fc80665517769fba9ab34
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6d1922a2363fc80665517769fba9ab34
+      - code: LOG-API-F-001220
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleSerializer.validate_group_by
+        lines: 186-203
+        claim_type: error
+        claim: >-
+          validate_group_by rejects more than MAX_METRIC_RULE_GROUP_BY_KEYS keys and restricts keys to
+          METRIC_RULE_GROUP_BY_SPAN_TOP_LEVEL_KEYS (for source=spans), METRIC_RULE_GROUP_BY_TOP_LEVEL_KEYS (for
+          source=logs), or non-empty keys prefixed with attributes. or resource_attributes..
+        quote: '            raise ValidationError(f"At most {MAX_METRIC_RULE_GROUP_BY_KEYS} group-by keys are allowed.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cbc75859f6997c056c75324af3bd8c0e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cbc75859f6997c056c75324af3bd8c0e
+      - code: LOG-API-F-001222
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleSerializer.validate_value_attribute
+        lines: 205-214
+        claim_type: error
+        claim: >-
+          validate_value_attribute allows None, 'duration_ms', or non-empty keys prefixed with 'attributes.' or
+          'resource_attributes.', raising ValidationError('value_attribute must be prefixed with `attributes.` or
+          `resource_attributes.`.') otherwise.
+        quote: '            raise ValidationError("value_attribute must be prefixed with `attributes.` or `resource_attributes.`.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-be06af873f5efcc5d07d414ceda2c922
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-be06af873f5efcc5d07d414ceda2c922
+      - code: LOG-API-F-001223
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleSerializer.validate
+        lines: 250-259
+        claim_type: default
+        claim: >-
+          On update (PUT/PATCH), `source` is pinned to the existing rule's `source` so omitting `source` in a PUT does
+          not overwrite a spans rule with the LOGS default.
+        quote: '            attrs["source"] = self.instance.source'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b64342979703ecbd216dcb25f6852668
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b64342979703ecbd216dcb25f6852668
+      - code: LOG-API-F-001224
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleViewSet
+        lines: 285-340
+        claim_type: fact
+        claim: >-
+          `LogsMetricRuleViewSet` uses `scope_object = "logs"`, `lookup_field = "id"`, and orders metric rules by
+          `created_at`.
+        quote: '    queryset = LogsMetricRule.objects.unscoped().order_by("created_at")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1aa17f629bc018582e361d75f8703057
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1aa17f629bc018582e361d75f8703057
+      - code: LOG-API-F-001225
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleViewSet
+        lines: 285-340
+        claim_type: guard
+        claim: >-
+          Access to `LogsMetricRuleViewSet` is gated behind the `"metrics"` feature flag (`posthog_feature_flag =
+          "metrics"`).
+        quote: '    posthog_feature_flag = "metrics"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1aa17f629bc018582e361d75f8703057
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1aa17f629bc018582e361d75f8703057
+      - code: LOG-API-F-001226
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleViewSet
+        lines: 285-340
+        claim_type: guard
+        claim: '`LogsMetricRuleViewSet` scopes queries to `canonical_team_id` rather than the raw URL team ID.'
+        quote: '        return queryset.filter(team_id=self.canonical_team_id)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1aa17f629bc018582e361d75f8703057
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1aa17f629bc018582e361d75f8703057
+      - code: LOG-API-F-001228
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleViewSet._assert_tracing_access_for_span_rules
+        lines: 351-360
+        claim_type: error
+        claim: >-
+          Creating, updating, or deleting a `spans` metric rule requires `editor` access to the `"tracing"` resource on
+          the canonical team, otherwise raises `PermissionDenied("Managing span metric rules requires editor access to
+          tracing.")`.
+        quote: '            raise PermissionDenied("Managing span metric rules requires editor access to tracing.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-25ef0316c8c91f169da75dccf6a44a28
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-25ef0316c8c91f169da75dccf6a44a28
+      - code: LOG-API-F-001229
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleViewSet._lock_team_rules
+        lines: 384-391
+        claim_type: guard
+        claim: >-
+          Concurrent metric rule writes per canonical team are serialized using a PostgreSQL advisory transaction lock
+          (`pg_advisory_xact_lock`).
+        quote: '                "SELECT pg_advisory_xact_lock(%s, %s)", [_METRIC_RULE_LOCK_NAMESPACE, self.canonical_team_id]'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e9ef56469e19add26436b72d81d8e6a3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e9ef56469e19add26436b72d81d8e6a3
+      - code: LOG-API-F-001233
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleViewSet.canonical_team_id
+        lines: 298-303
+        claim_type: wiring
+        claim: >-
+          `canonical_team_id` resolves the effective (parent) team ID via `resolve_effective_team_id(self.team_id)` so
+          child-environment requests share rules with the parent team.
+        quote: '        return resolve_effective_team_id(self.team_id)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-53acd9f94af8175e770629a3390487e8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-53acd9f94af8175e770629a3390487e8
+      - code: LOG-API-F-001234
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleViewSet.dangerously_get_required_scopes
+        lines: 310-321
+        claim_type: guard
+        claim: Write actions targeting `spans` metric rules additionally require the `tracing:read` API scope.
+        quote: '                scopes.append("tracing:read")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e749baa04736b18bf416fe99b9063373
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e749baa04736b18bf416fe99b9063373
+      - code: LOG-API-F-001236
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleViewSet.perform_create
+        lines: 393-414
+        claim_type: default
+        claim: >-
+          Creating a metric rule initializes `version=1`, sets `team_id` to `canonical_team_id`, and sets `created_by`
+          to the authenticated user (or `None`).
+        quote: '                version=1,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6dc54a9b39336af4d13ea5146f24da45
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6dc54a9b39336af4d13ea5146f24da45
+      - code: LOG-API-F-001238
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleViewSet.perform_destroy
+        lines: 438-451
+        claim_type: port
+        claim: >-
+          Deleting a metric rule enforces metrics editor access and (for span rules) tracing editor access, and emits
+          the `"logs metric rule deleted"` analytics event with `rule_id`.
+        quote: '            "logs metric rule deleted",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-39c2a1e8d44dca3e6966cbc539f5d4b5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-39c2a1e8d44dca3e6966cbc539f5d4b5
+      - code: LOG-API-F-001239
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleViewSet.perform_update
+        lines: 416-436
+        claim_type: port
+        claim: Updating a metric rule emits the `"logs metric rule updated"` analytics event with `rule_id`.
+        quote: '            "logs metric rule updated",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0d1be020af74234294823a4eadd5c46e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0d1be020af74234294823a4eadd5c46e
+      - code: LOG-API-F-001240
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/metric_rules_api.py
+        symbol: LogsMetricRuleViewSet.perform_update
+        lines: 416-436
+        claim_type: storage
+        claim: >-
+          Updating a metric rule atomically increments `version` by 1 and refreshes `version` and `updated_at` on the
+          returned instance.
+        quote: '                version=F("version") + 1'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0d1be020af74234294823a4eadd5c46e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0d1be020af74234294823a4eadd5c46e

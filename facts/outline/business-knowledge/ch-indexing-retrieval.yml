@@ -1,0 +1,2376 @@
+key: ch-indexing-retrieval
+title: Safety, Indexing, and Semantic Retrieval
+status: stable
+prereqs:
+  - ch-setup-access
+intro: >-
+  Transform raw documents into safety-verified, embedded chunks and retrieve accurate answers through semantic search,
+  LLM reranking, and surrounding-context drilldown.
+sections:
+  - key: sec-safety-classification
+    title: Content-Safety Classification
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-ai-data-processing
+      - sec-project-permissions-scopes
+    prereq_codes:
+      - BK-UI-P-06
+      - BK-API-P-06
+    summary: >-
+      Inspects full documents in overlapping 1,000-character windows and fails closed to unknown on errors or missing
+      credentials so unsafe or unclassified content is never searchable.
+    procedures:
+      - code: BK-UI-PR-08
+        id: ui-inspect-unsafe-source-status
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Inspect a knowledge source in the PostHog web app to identify flagged unsafe documents excluded from agent
+          search.
+        entry: Business Knowledge source list and KnowledgeSourceScene (by source id)
+        steps:
+          - text: >-
+              Check the source name cell in the sources list for an `unsafe content` danger tag, which appears when
+              `has_unsafe_documents` is true and indicates flagged documents are excluded from agent search.
+            facts:
+              - BK-UI-F-000303
+          - text: >-
+              Open the source in `KnowledgeSourceScene` (registered under `ProductKey.BUSINESS_KNOWLEDGE` by route `id`)
+              and check for the warning banner when `source.has_unsafe_documents` is true or the error banner showing
+              `source.error_message` when `source.status === 'error'`.
+            facts:
+              - BK-UI-F-000276
+              - BK-UI-F-000272
+        facts:
+          - BK-UI-F-000303
+          - BK-UI-F-000276
+          - BK-UI-F-000272
+      - code: BK-API-PR-14
+        id: api-run-safety-classification
+        surface: api
+        surface_code: API
+        goal: >-
+          Classify pending knowledge documents for content safety across overlapping windows and fail closed to unknown
+          on errors or missing credentials.
+        entry: Temporal activity classify_pending_documents_activity and classify_documents
+        steps:
+          - text: >-
+              Verify `GEMINI_API_KEY` is set; if it is unset or empty, `classify_documents` returns `[]` without calling
+              the LLM and `classify_pending_documents_activity` skips recording attempts, leaving documents as `unknown`
+              and excluded from search.
+            facts:
+              - BK-API-F-000725
+              - BK-API-F-000805
+          - text: >-
+              Run source refresh before `classify_pending_documents_activity(exclude_ids)` so documents with changed
+              content (reset to `unknown`) are classified in the same pass within `CLASSIFY_MAX_ATTEMPTS` (5 attempts)
+              and `_CLASSIFY_MODEL_BUDGET_SECONDS` (1500 seconds).
+            facts:
+              - BK-API-F-000793
+              - BK-API-F-000806
+              - BK-API-F-000274
+              - BK-API-F-000721
+          - text: >-
+              Inspect the full document in overlapping windows (`CLASSIFY_WINDOW_OVERLAP_CHARS` of 1,000 characters)
+              using `GEMINI_MODEL` (`models/gemini-3.5-flash-lite`) with `LLM_CONCURRENCY_LIMIT` of 10,
+              `LLM_CALL_TIMEOUT_SECONDS` of 60 seconds, and up to `LLM_MAX_ATTEMPTS` (3) retries.
+            facts:
+              - BK-API-F-000724
+              - BK-API-F-000277
+              - BK-API-F-000726
+              - BK-API-F-000727
+              - BK-API-F-000728
+              - BK-API-F-000729
+          - text: >-
+              Evaluate each `_WindowVerdict` against `_SAFETY_SYSTEM_INSTRUCTION` (marking `UNSAFE: <reason up to 20
+              words>` for prompt injection/jailbreaks, secret/data exfiltration, user deception/harmful actions, or
+              malware/exploits), retrying with a 5-second initial delay and 2.0 backoff coefficient and failing closed
+              to `unknown` on any non-success path.
+            facts:
+              - BK-API-F-000722
+              - BK-API-F-000723
+              - BK-API-F-000724
+              - BK-API-F-000730
+              - BK-API-F-000731
+        facts:
+          - BK-API-F-000725
+          - BK-API-F-000805
+          - BK-API-F-000793
+          - BK-API-F-000806
+          - BK-API-F-000274
+          - BK-API-F-000721
+          - BK-API-F-000724
+          - BK-API-F-000277
+          - BK-API-F-000726
+          - BK-API-F-000727
+          - BK-API-F-000728
+          - BK-API-F-000729
+          - BK-API-F-000722
+          - BK-API-F-000723
+          - BK-API-F-000730
+          - BK-API-F-000731
+      - code: BK-API-PR-15
+        id: api-persist-verdicts-and-filter-search
+        surface: api
+        surface_code: API
+        goal: >-
+          Persist document safety verdicts atomically and enforce fail-closed filtering so only safe documents and
+          chunks are searchable.
+        entry: logic.set_document_safety, logic.get_chunks_by_ids, and KnowledgeSourceSerializer
+        steps:
+          - text: >-
+              Persist each `SafetyResult` via `logic.set_document_safety` before running `safety_shadow.evaluate_shadow`
+              (which slices UTF-8 content via `shadow_windows` into <= 4096-byte windows stepping by 3840 bytes) so
+              shadow evaluation cannot block verdict writes.
+            facts:
+              - BK-API-F-000804
+              - BK-API-F-000733
+              - BK-API-F-000720
+          - text: >-
+              Gate `set_document_safety` updates on matching `team_id`, `id`, `content_hash`, and
+              `safety_verdict=SafetyVerdict.UNKNOWN` so stale mid-flight writes become no-ops; when the verdict is
+              `SafetyVerdict.UNKNOWN`, keep `unknown` and increment `classification_attempts` by 1 unless
+              `attempt_already_recorded` is True.
+            facts:
+              - BK-API-F-000597
+              - BK-API-F-000596
+          - text: >-
+              Enforce fail-closed retrieval by including only `SafetyVerdict.SAFE` (`'safe'`) documents in agent search
+              (excluding `'unknown'` and `'unsafe'`) and applying `_safe_chunks_qs(team_id)` in `get_chunks_by_ids` to
+              exclude unsafe, tombstoned, or deleted chunks.
+            facts:
+              - BK-API-F-000633
+              - BK-API-F-000536
+          - text: >-
+              Check `has_unsafe_documents` on `KnowledgeSourceSerializer` (true when at least one document in the source
+              was flagged unsafe and excluded from agent search) and inspect `{classified, unsafe, scanned, tried_ids}`
+              returned by `classify_pending_documents_activity`.
+            facts:
+              - BK-API-F-000125
+              - BK-API-F-000803
+              - BK-API-F-000806
+        facts:
+          - BK-API-F-000804
+          - BK-API-F-000733
+          - BK-API-F-000720
+          - BK-API-F-000597
+          - BK-API-F-000596
+          - BK-API-F-000633
+          - BK-API-F-000536
+          - BK-API-F-000125
+          - BK-API-F-000803
+          - BK-API-F-000806
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000125
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeSourceSerializer
+        lines: 88-193
+        claim_type: schema
+        claim: >-
+          has_unsafe_documents is true when at least one document in the source was flagged unsafe by the content
+          classifier and is excluded from agent search.
+        quote: >-
+          help_text="True when at least one document in this source was flagged unsafe by the content classifier and is
+          therefore excluded from agent search.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5c1ff6e04479ebe1429e8a0f5972e011
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5c1ff6e04479ebe1429e8a0f5972e011
+      - code: BK-API-F-000633
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/constants.py
+        symbol: SafetyVerdict
+        lines: 153-164
+        claim_type: guard
+        claim: >-
+          SafetyVerdict defines choices UNKNOWN ('unknown'), SAFE ('safe'), and UNSAFE ('unsafe'); agent search fails
+          closed by including only 'safe' documents and excluding 'unknown'.
+        quote: '    UNKNOWN = "unknown", "Unknown"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-aeabe357e9a1ccae36f1a98f39be681d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-aeabe357e9a1ccae36f1a98f39be681d
+      - code: BK-API-F-000722
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/safety.py
+        symbol: _SAFETY_SYSTEM_INSTRUCTION
+        lines: 62-78
+        claim_type: guard
+        claim: >-
+          Safety classifier flags documents as UNSAFE only for prompt injection/jailbreaks, secret or data exfiltration,
+          user deception/harmful actions, or malware/exploits, returning SAFE or UNSAFE: <reason up to 20 words>.
+        quote: 'UNSAFE: <short reason, max 20 words>"""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cacd300b6850dc53b81f6fd60bb91024
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cacd300b6850dc53b81f6fd60bb91024
+      - code: BK-API-F-000724
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/safety.py
+        symbol: <module>
+        lines: 1-43
+        claim_type: guard
+        claim: >-
+          Content-safety classification inspects the full document in overlapping windows (marking unsafe if any window
+          is) and fails closed to unknown (excluded from search) on any non-success path.
+        quote: 2. **Fail CLOSED.** Any non-success path — a model safety block, an empty /
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7d7b72ac49b8cfe8e9f8139e96a9de4c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7d7b72ac49b8cfe8e9f8139e96a9de4c
+      - code: BK-API-F-000793
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: <module>
+        lines: 1-59
+        claim_type: fact
+        claim: >-
+          Source refresh runs before safety classification so documents whose content changed (reset to unknown) are
+          classified in the same pass before becoming searchable.
+        quote: Refresh runs *before* classification so that documents whose content changed
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5e7872cc8bb907c41e4d136436182211
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5e7872cc8bb907c41e4d136436182211
+      - code: BK-UI-F-000272
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/KnowledgeSourceScene.tsx
+        symbol: KnowledgeSourceScene
+        lines: 45-233
+        claim_type: error
+        claim: >-
+          Displays an error banner with `source.error_message` when `source.status === 'error'`, and a warning banner
+          when `source.has_unsafe_documents` is true noting flagged pages are excluded from search but stay listed.
+        quote: Some pages were flagged and are excluded from search. They stay listed below.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5e5354e9130066ad562226978c6a6801
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5e5354e9130066ad562226978c6a6801
+      - code: BK-UI-F-000303
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/sources/KnowledgeSourceNameCell.tsx
+        symbol: KnowledgeSourceNameCell
+        lines: 18-77
+        claim_type: fact
+        claim: >-
+          Source name cells render a `Learned` tag when `is_generated` is true and an `unsafe content` danger tag when
+          `has_unsafe_documents` is true (indicating flagged documents are excluded from agent search).
+        quote: '                        title="One or more documents were flagged unsafe by the content classifier and are excluded from agent search."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6a2e7331f4a210b0c3e4aab893f795e3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6a2e7331f4a210b0c3e4aab893f795e3
+      - code: BK-API-F-000274
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: CLASSIFY_MAX_ATTEMPTS
+        lines: 110-110
+        claim_type: limit
+        claim: Document classification retries up to 5 attempts.
+        quote: CLASSIFY_MAX_ATTEMPTS = 5
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-865080a1e2e6d7fd5371cf884e0cfe0e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-865080a1e2e6d7fd5371cf884e0cfe0e
+      - code: BK-API-F-000277
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: CLASSIFY_WINDOW_OVERLAP_CHARS
+        lines: 97-97
+        claim_type: default
+        claim: Document classification windows overlap by 1,000 characters.
+        quote: CLASSIFY_WINDOW_OVERLAP_CHARS = 1_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c15e9a3108e572fc8455c199371e8d17
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c15e9a3108e572fc8455c199371e8d17
+      - code: BK-API-F-000536
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: get_chunks_by_ids
+        lines: 3214-3248
+        claim_type: guard
+        claim: >-
+          Applies _safe_chunks_qs(team_id) safety filters so unsafe, tombstoned, or deleted chunks are excluded from
+          rehydration.
+        quote: '        _safe_chunks_qs(team_id)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-effc8a271c54c0dcd867c21493a58752
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-effc8a271c54c0dcd867c21493a58752
+      - code: BK-API-F-000596
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: set_document_safety
+        lines: 3442-3489
+        claim_type: branch
+        claim: >-
+          When verdict is SafetyVerdict.UNKNOWN, leaves safety_verdict as unknown and increments classification_attempts
+          by 1 unless attempt_already_recorded is True.
+        quote: '    if verdict == SafetyVerdict.UNKNOWN:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-80e9b4626ee92c1625a81dd7981963ec
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-80e9b4626ee92c1625a81dd7981963ec
+      - code: BK-API-F-000597
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: set_document_safety
+        lines: 3442-3489
+        claim_type: guard
+        claim: >-
+          Gates safety verdict updates on matching team_id, id, content_hash, and safety_verdict=SafetyVerdict.UNKNOWN
+          so concurrent content changes make stale writes a no-op.
+        quote: '        content_hash=content_hash,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-80e9b4626ee92c1625a81dd7981963ec
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-80e9b4626ee92c1625a81dd7981963ec
+      - code: BK-API-F-000720
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/safety_shadow.py
+        symbol: shadow_windows
+        lines: 97-113
+        claim_type: fact
+        claim: >-
+          shadow_windows(content: str) slices UTF-8 content into overlapping windows of at most SHADOW_WINDOW_BYTES
+          (4096 bytes) stepping by 3840 bytes, returning [content] if <= SHADOW_WINDOW_BYTES and dropping split
+          multi-byte characters via errors="ignore".
+        quote: 'def shadow_windows(content: str) -> list[str]:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-00368f020d0c8751ee1023f3288f3be9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-00368f020d0c8751ee1023f3288f3be9
+      - code: BK-API-F-000721
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/safety.py
+        symbol: _CLASSIFY_MODEL_BUDGET_SECONDS
+        lines: 55-55
+        claim_type: limit
+        claim: Document safety classification model budget is 1500 seconds (25 minutes).
+        quote: _CLASSIFY_MODEL_BUDGET_SECONDS = 25 * 60
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0e50115a1359c6e012b2b6d116d46dad
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0e50115a1359c6e012b2b6d116d46dad
+      - code: BK-API-F-000723
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/safety.py
+        symbol: _WindowVerdict
+        lines: 145-149
+        claim_type: schema
+        claim: >-
+          _WindowVerdict is a frozen dataclass holding verdict (SafetyVerdict.{SAFE, UNSAFE, UNKNOWN}) and reason for a
+          single evaluated window.
+        quote: 'class _WindowVerdict:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ed56eea04dadbc116d99c9656c19fe0b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ed56eea04dadbc116d99c9656c19fe0b
+      - code: BK-API-F-000725
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/safety.py
+        symbol: classify_documents
+        lines: 316-332
+        claim_type: branch
+        claim: >-
+          When GEMINI_API_KEY is unset/empty or no documents are pending, classify_documents returns [] without calling
+          the LLM, keeping documents as unknown and excluded from search.
+        quote: '    if not docs or not api_key:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8d9f28557855887543d336920fa0c972
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8d9f28557855887543d336920fa0c972
+      - code: BK-API-F-000726
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/safety.py
+        symbol: GEMINI_MODEL
+        lines: 47-47
+        claim_type: default
+        claim: Document safety classification defaults to model "models/gemini-3.5-flash-lite".
+        quote: GEMINI_MODEL = "models/gemini-3.5-flash-lite"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-20aedeadf4fe9e5dd6ffa761e9d2fdf3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-20aedeadf4fe9e5dd6ffa761e9d2fdf3
+      - code: BK-API-F-000727
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/safety.py
+        symbol: LLM_CALL_TIMEOUT_SECONDS
+        lines: 50-50
+        claim_type: limit
+        claim: Each document safety classification LLM call has a 60-second timeout.
+        quote: LLM_CALL_TIMEOUT_SECONDS = 60
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4fcc596deded85ff538bccd6f95d1c7c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4fcc596deded85ff538bccd6f95d1c7c
+      - code: BK-API-F-000728
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/safety.py
+        symbol: LLM_CONCURRENCY_LIMIT
+        lines: 48-48
+        claim_type: limit
+        claim: Document safety classification limits concurrent LLM calls to 10.
+        quote: LLM_CONCURRENCY_LIMIT = 10
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4ab144cfa65c27c1fa06eb955335c1ce
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4ab144cfa65c27c1fa06eb955335c1ce
+      - code: BK-API-F-000729
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/safety.py
+        symbol: LLM_MAX_ATTEMPTS
+        lines: 49-49
+        claim_type: limit
+        claim: Document safety classification retries failed LLM calls up to 3 attempts.
+        quote: LLM_MAX_ATTEMPTS = 3
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-21ed4a16abf9a64873872b2d5a44a81e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-21ed4a16abf9a64873872b2d5a44a81e
+      - code: BK-API-F-000730
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/safety.py
+        symbol: LLM_RETRY_BACKOFF_COEFFICIENT
+        lines: 52-52
+        claim_type: default
+        claim: Document safety classification retries use an exponential backoff coefficient of 2.0.
+        quote: LLM_RETRY_BACKOFF_COEFFICIENT = 2.0
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-94de75d424a67310adbebadf989fd6db
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-94de75d424a67310adbebadf989fd6db
+      - code: BK-API-F-000731
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/safety.py
+        symbol: LLM_RETRY_INITIAL_DELAY_SECONDS
+        lines: 51-51
+        claim_type: default
+        claim: Document safety classification retries start with a 5-second initial delay.
+        quote: LLM_RETRY_INITIAL_DELAY_SECONDS = 5
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9a9fdcccd7d9619eaeeb5e57ab84b5e3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9a9fdcccd7d9619eaeeb5e57ab84b5e3
+      - code: BK-API-F-000732
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/safety.py
+        symbol: logger
+        lines: 45-45
+        claim_type: fact
+        claim: Initializes a module-level structlog logger for products.business_knowledge.backend.safety.
+        quote: logger = structlog.get_logger(__name__)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d8be4785d300c301a032ea9e2663f3f1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d8be4785d300c301a032ea9e2663f3f1
+      - code: BK-API-F-000733
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/safety.py
+        symbol: SafetyResult
+        lines: 81-92
+        claim_type: schema
+        claim: >-
+          SafetyResult is a frozen dataclass returning team_id, document_id, verdict (SafetyVerdict.{SAFE, UNSAFE,
+          UNKNOWN}), reason, and content_hash (used to refuse persisting stale verdicts if content changed mid-flight,
+          with UNKNOWN failing closed).
+        quote: 'class SafetyResult:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7da400822fb3e400fd4a72a947424393
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7da400822fb3e400fd4a72a947424393
+      - code: BK-API-F-000803
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: classify_pending_documents_activity
+        lines: 105-149
+        claim_type: branch
+        claim: >-
+          When no pending documents are returned, classify_pending_documents_activity returns {"classified": 0,
+          "unsafe": 0, "scanned": 0, "tried_ids": tried_ids}.
+        quote: '        return {"classified": 0, "unsafe": 0, "scanned": 0, "tried_ids": tried_ids}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-46baa8aeedf63c79bf4c999c66d7a3c5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-46baa8aeedf63c79bf4c999c66d7a3c5
+      - code: BK-API-F-000804
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: classify_pending_documents_activity
+        lines: 105-149
+        claim_type: fact
+        claim: >-
+          Safety verdicts are persisted via logic.set_document_safety before safety_shadow.evaluate_shadow runs so
+          shadow evaluation cannot block verdict writes.
+        quote: '        # The shadow runs after the verdict writes, so a slow decision model cannot cost a pass its verdicts.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-46baa8aeedf63c79bf4c999c66d7a3c5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-46baa8aeedf63c79bf4c999c66d7a3c5
+      - code: BK-API-F-000805
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: classify_pending_documents_activity
+        lines: 105-149
+        claim_type: guard
+        claim: >-
+          Classification attempts are recorded via logic.record_classification_attempts only when
+          settings.GEMINI_API_KEY is truthy.
+        quote: '    recorded = bool(getattr(settings, "GEMINI_API_KEY", ""))'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-46baa8aeedf63c79bf4c999c66d7a3c5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-46baa8aeedf63c79bf4c999c66d7a3c5
+      - code: BK-API-F-000806
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: classify_pending_documents_activity
+        lines: 105-149
+        claim_type: port
+        claim: >-
+          Temporal activity classify_pending_documents_activity(exclude_ids: list[str] | None = None) loads
+          pending-classification documents excluding exclude_ids and returns {classified, unsafe, scanned, tried_ids}.
+        quote: 'async def classify_pending_documents_activity(exclude_ids: list[str] | None = None) -> dict[str, Any]:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-46baa8aeedf63c79bf4c999c66d7a3c5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-46baa8aeedf63c79bf4c999c66d7a3c5
+      - code: BK-API-F-000936
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/evals/offline_config.py
+        symbol: _SCORERS
+        lines: 7-9
+        claim_type: fact
+        claim: >-
+          _SCORERS registers 'retrieval_match' as a boolean OfflineScorer with version UUID
+          '01a15a29-f71a-7bdd-9a8c-c018881f9702'.
+        quote: '    "retrieval_match": OfflineScorer(kind="boolean", version=UUID("01a15a29-f71a-7bdd-9a8c-c018881f9702")),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cf0e2b9c1e702863abc5d90c2b155ca5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cf0e2b9c1e702863abc5d90c2b155ca5
+      - code: BK-UI-F-000271
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/KnowledgeSourceScene.tsx
+        symbol: KnowledgeSourceScene
+        lines: 45-233
+        claim_type: control
+        claim: >-
+          The Save button is disabled with reason 'Loading source content' when `!isSourceTextReady` or 'No changes to
+          save' when there are no unsaved changes.
+        quote: '? ''Loading source content'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5e5354e9130066ad562226978c6a6801
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5e5354e9130066ad562226978c6a6801
+      - code: BK-UI-F-000276
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/KnowledgeSourceScene.tsx
+        symbol: scene
+        lines: 20-25
+        claim_type: wiring
+        claim: >-
+          Registers `KnowledgeSourceScene` with `knowledgeSourceLogic` under `ProductKey.BUSINESS_KNOWLEDGE`, passing
+          the route `id` parameter as props.
+        quote: 'productKey: ProductKey.BUSINESS_KNOWLEDGE,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-105e008cab69fb886b57ed6b8068245c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-105e008cab69fb886b57ed6b8068245c
+  - key: sec-chunking-and-embeddings
+    title: Chunking, Embeddings, and TTL Maintenance
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-ai-data-processing
+      - sec-safety-classification
+    prereq_codes:
+      - BK-API-P-07
+    summary: >-
+      Splits safe documents into deterministic chunks, emits text-embedding-3-small-1536 vectors, reconciles missing
+      ClickHouse embeddings after a 2-hour grace period, and refreshes aging embeddings before TTL expiry.
+    procedures:
+      - code: BK-API-PR-16
+        id: api-chunk-and-embed-safe-documents
+        surface: api
+        surface_code: API
+        goal: >-
+          Chunk safety-approved documents deterministically and emit text-embedding-3-small-1536 vectors with TTL-aware
+          timestamps.
+        entry: products/business_knowledge/backend/temporal/coordinator.py
+        steps:
+          - text: >-
+              Run the coordinator pass to sweep tombstoned documents and call list_documents_pending_embedding /
+              load_documents_pending_embedding for embeddable SAFE documents with embeddings_emitted_at IS NULL, bounded
+              by PENDING_EMBEDDING_SCAN_CAP and COORDINATOR_PASS_CONTENT_BYTES.
+            facts:
+              - BK-API-F-000792
+              - BK-API-F-000564
+              - BK-API-F-000575
+          - text: >-
+              Split each document with chunk_text on blank lines (\n\n after normalizing \r\n), packing paragraphs
+              greedily up to CHUNK_TARGET_CHARS with no overlap and hard-splitting any paragraph over
+              CHUNK_HARD_MAX_CHARS (1600 characters) on whitespace.
+            facts:
+              - BK-API-F-000502
+              - BK-API-F-000272
+          - text: >-
+              Persist chunks in posthog_business_knowledge_knowledgechunk (KnowledgeChunk) using a deterministic uuid5
+              ID from (document.stable_id, f'{heading_path}|{ordinal}'), heading_path (max_length=1024), 0-based
+              ordinal, and unique constraint bk_chunk_unique_position.
+            facts:
+              - BK-API-F-000637
+              - BK-API-F-000638
+          - text: >-
+              Emit ChunkToEmbed payloads using the text-embedding-3-small-1536 model and plain rendering, setting
+              DocumentToEmbed.timestamp to created_at for young documents or to now when created_at is older than now -
+              EMBEDDING_STABLE_TS_MAX_AGE.
+            facts:
+              - BK-API-F-000249
+              - BK-API-F-000251
+              - BK-API-F-000503
+              - BK-API-F-000574
+        facts:
+          - BK-API-F-000792
+          - BK-API-F-000564
+          - BK-API-F-000575
+          - BK-API-F-000502
+          - BK-API-F-000272
+          - BK-API-F-000637
+          - BK-API-F-000638
+          - BK-API-F-000249
+          - BK-API-F-000251
+          - BK-API-F-000503
+          - BK-API-F-000574
+      - code: BK-API-PR-17
+        id: api-reconcile-and-refresh-embeddings
+        surface: api
+        surface_code: API
+        goal: >-
+          Reconcile missing ClickHouse embeddings after the 2-hour grace period, refresh aging embeddings before TTL
+          expiry, and inspect stored chunks.
+        entry: products/business_knowledge/backend/logic.py#list_documents_for_embedding_reconciliation
+        steps:
+          - text: >-
+              Call list_documents_for_embedding_reconciliation to fetch oldest-emitted EmittedDocument records (team_id,
+              document_id, chunk_ids) where embeddings_emitted_at < now - RECONCILE_EMBEDDING_GRACE (2-hour grace
+              period), up to RECONCILE_EMBEDDING_SCAN_CAP.
+            facts:
+              - BK-API-F-000302
+              - BK-API-F-000524
+              - BK-API-F-000560
+          - text: >-
+              Refresh embeddings whose stable timestamp exceeds BK_EMBEDDING_TABLE_TTL minus
+              EMBEDDING_TTL_REFRESH_WINDOW (30 days) so load_documents_pending_embedding resets
+              DocumentToEmbed.timestamp to now on re-emission.
+            facts:
+              - BK-API-F-000284
+              - BK-API-F-000574
+          - text: >-
+              Rehydrate ClickHouse _SemanticCandidate chunk_id values via get_chunks_by_ids into KnowledgeSearchResult /
+              KnowledgeSearchResultSerializer items (or KnowledgeDocumentWindowSerializer windows with ordinal usable as
+              around_ordinal).
+            facts:
+              - BK-API-F-000493
+              - BK-API-F-000535
+              - BK-API-F-000122
+              - BK-API-F-000117
+          - text: >-
+              Inspect chunk and document metadata in Django admin via KnowledgeChunkAdmin (ordered by document_id and
+              ordinal, searchable by id, document__title, and heading_path) and KnowledgeDocumentAdmin (read-only id,
+              stable_id, created_at, updated_at).
+            facts:
+              - BK-API-F-000001
+              - BK-API-F-000002
+              - BK-API-F-000003
+              - BK-API-F-000004
+        facts:
+          - BK-API-F-000302
+          - BK-API-F-000524
+          - BK-API-F-000560
+          - BK-API-F-000284
+          - BK-API-F-000574
+          - BK-API-F-000493
+          - BK-API-F-000535
+          - BK-API-F-000122
+          - BK-API-F-000117
+          - BK-API-F-000001
+          - BK-API-F-000002
+          - BK-API-F-000003
+          - BK-API-F-000004
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000117
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeDocumentWindowSerializer
+        lines: 525-561
+        claim_type: schema
+        claim: >-
+          KnowledgeDocumentWindowSerializer returns read-only chunk_id (UUID), ordinal (zero-based index usable as
+          around_ordinal), content, heading_path, source_name, document_title, and url.
+        quote: >-
+          help_text="Zero-based position of this chunk within its document. Use it as `around_ordinal` to recenter the
+          window.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d523f7ff3cbf8fa28c4beee401a7fb79
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d523f7ff3cbf8fa28c4beee401a7fb79
+      - code: BK-API-F-000122
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeSearchResultSerializer
+        lines: 598-667
+        claim_type: schema
+        claim: >-
+          KnowledgeSearchResultSerializer returns chunk_id, document_id, ordinal, source_id, source_name, source_type,
+          document_title, heading_path, content, is_generated, url, matched_by, and nullable similarity (0 to 1).
+        quote: help_text="True when this chunk comes from a generated source learned from a past support ticket.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9b16120f8a0194e6890fe504be2d0dec
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9b16120f8a0194e6890fe504be2d0dec
+      - code: BK-API-F-000556
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: KnowledgeSearchResult
+        lines: 2747-2764
+        claim_type: schema
+        claim: >-
+          KnowledgeSearchResult contains chunk_id, source_id, source_name, source_type, document_id, document_title,
+          heading_path, ordinal, and content, with defaults is_generated=False, url='', matched_by=SearchMatch.CONTEXT,
+          and similarity=None.
+        quote: '    matched_by: SearchMatch = SearchMatch.CONTEXT'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c09d382a70726abc4d57cbd49d63334c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c09d382a70726abc4d57cbd49d63334c
+      - code: BK-API-F-000792
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/coordinator.py
+        symbol: <module>
+        lines: 1-59
+        claim_type: fact
+        claim: >-
+          Each coordinator run sweeps tombstoned documents past their grace period, refreshes due URL sources, and
+          classifies documents awaiting a safety verdict before emitting embeddings in chunks.
+        quote: '  1. sweeps tombstoned documents past their grace period,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5e7872cc8bb907c41e4d136436182211
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5e7872cc8bb907c41e4d136436182211
+      - code: BK-API-F-000001
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/admin.py
+        symbol: KnowledgeChunkAdmin
+        lines: 29-36
+        claim_type: schema
+        claim: KnowledgeChunkAdmin marks id and created_at as read-only and orders chunks by document_id and ordinal.
+        quote: '    ordering = ("document_id", "ordinal")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-07d4ab2af4a57dea9f5390ba1fe51e45
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-07d4ab2af4a57dea9f5390ba1fe51e45
+      - code: BK-API-F-000002
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/admin.py
+        symbol: KnowledgeChunkAdmin
+        lines: 29-36
+        claim_type: schema
+        claim: >-
+          Django admin for KnowledgeChunk displays id, document, heading_path, ordinal, char_count, and team, and
+          searches by id, document__title, and heading_path.
+        quote: '    list_display = ("id", "document", "heading_path", "ordinal", "char_count", "team")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-07d4ab2af4a57dea9f5390ba1fe51e45
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-07d4ab2af4a57dea9f5390ba1fe51e45
+      - code: BK-API-F-000003
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/admin.py
+        symbol: KnowledgeDocumentAdmin
+        lines: 18-26
+        claim_type: schema
+        claim: KnowledgeDocumentAdmin marks id, stable_id, created_at, and updated_at as read-only and orders by -created_at.
+        quote: '    readonly_fields = ("id", "stable_id", "created_at", "updated_at")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d7769ac5e69d53baaa6c16cb4ccea519
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d7769ac5e69d53baaa6c16cb4ccea519
+      - code: BK-API-F-000004
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/admin.py
+        symbol: KnowledgeDocumentAdmin
+        lines: 18-26
+        claim_type: schema
+        claim: >-
+          Django admin for KnowledgeDocument displays id, source, title, team, and created_at, filters by created_at,
+          and searches by id, title, stable_id, and source__name.
+        quote: '    search_fields = ("id", "title", "stable_id", "source__name")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d7769ac5e69d53baaa6c16cb4ccea519
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d7769ac5e69d53baaa6c16cb4ccea519
+      - code: BK-API-F-000005
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/admin.py
+        symbol: KnowledgeSourceAdmin
+        lines: 6-15
+        claim_type: schema
+        claim: >-
+          KnowledgeSourceAdmin supports searching by id, name, and team__name, marks id, created_at, and updated_at as
+          read-only, and orders by -created_at.
+        quote: '    readonly_fields = ("id", "created_at", "updated_at")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f8843f937d650061f0f22dc4ae108abe
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f8843f937d650061f0f22dc4ae108abe
+      - code: BK-API-F-000006
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/admin.py
+        symbol: KnowledgeSourceAdmin
+        lines: 6-15
+        claim_type: schema
+        claim: >-
+          Django admin for KnowledgeSource displays columns id, name, team, source_type, status, and created_at, and
+          filters by source_type, status, and created_at.
+        quote: '    list_display = ("id", "name", "team", "source_type", "status", "created_at")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f8843f937d650061f0f22dc4ae108abe
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f8843f937d650061f0f22dc4ae108abe
+      - code: BK-API-F-000249
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_EMBEDDING_MODEL
+        lines: 116-116
+        claim_type: default
+        claim: Business Knowledge embeddings use the "text-embedding-3-small-1536" model.
+        quote: BK_EMBEDDING_MODEL = "text-embedding-3-small-1536"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-781f40afda9ccf08e1954ce870c20893
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-781f40afda9ccf08e1954ce870c20893
+      - code: BK-API-F-000251
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_EMBEDDING_RENDERING
+        lines: 122-122
+        claim_type: default
+        claim: Business Knowledge embeddings use "plain" rendering.
+        quote: BK_EMBEDDING_RENDERING = "plain"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7c390a6dfaed13d8383d41a757354496
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7c390a6dfaed13d8383d41a757354496
+      - code: BK-API-F-000272
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: CHUNK_HARD_MAX_CHARS
+        lines: 25-25
+        claim_type: limit
+        claim: Hard maximum chunk size is 1600 characters.
+        quote: CHUNK_HARD_MAX_CHARS = 1600
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1c120e5fe8c878516f2b5849bca18bd5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1c120e5fe8c878516f2b5849bca18bd5
+      - code: BK-API-F-000284
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: EMBEDDING_STABLE_TS_MAX_AGE
+        lines: 163-163
+        claim_type: schedule
+        claim: >-
+          Embeddings are refreshed once their stable timestamp exceeds BK_EMBEDDING_TABLE_TTL minus
+          EMBEDDING_TTL_REFRESH_WINDOW (30 days).
+        quote: EMBEDDING_STABLE_TS_MAX_AGE = BK_EMBEDDING_TABLE_TTL - EMBEDDING_TTL_REFRESH_WINDOW
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f047310350f50f42af856b89550ca76d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f047310350f50f42af856b89550ca76d
+      - code: BK-API-F-000302
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: RECONCILE_EMBEDDING_GRACE
+        lines: 134-134
+        claim_type: schedule
+        claim: Embedding reconciliation allows a 2-hour grace period before flagging missing embeddings.
+        quote: RECONCILE_EMBEDDING_GRACE = datetime.timedelta(hours=2)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7f44564270f7c422071e03584b974215
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7f44564270f7c422071e03584b974215
+      - code: BK-API-F-000491
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: _RERANK_CHUNK_ID_PATTERN
+        lines: 3065-3068
+        claim_type: schema
+        claim: Matches case-insensitive `8-4-4-4-12` UUID strings when extracting reranked `chunk_id` values from LLM output.
+        quote: '    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ac4c711d6e7f85a04bee377fb43fcb3f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ac4c711d6e7f85a04bee377fb43fcb3f
+      - code: BK-API-F-000492
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: _RERANK_SYSTEM_PROMPT
+        lines: 3069-3071
+        claim_type: fact
+        claim: >-
+          Instructs the reranker LLM to return only `chunk_id` UUIDs ordered from most to least relevant, one per line,
+          without extra text.
+        quote: Return ONLY chunk_id UUIDs in order from most to least relevant, one UUID per line.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-43f43e3cf29849e51ea88e1283cecbac
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-43f43e3cf29849e51ea88e1283cecbac
+      - code: BK-API-F-000493
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: _SemanticCandidate
+        lines: 2575-2580
+        claim_type: schema
+        claim: >-
+          _SemanticCandidate is a frozen dataclass holding chunk_id (UUID) and cosine distance (float) returned from
+          ClickHouse vector search.
+        quote: '    """A chunk_id + cosineDistance returned from ClickHouse vector search."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f8916483265aae69a14751ecbbfa8598
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f8916483265aae69a14751ecbbfa8598
+      - code: BK-API-F-000502
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: chunk_text
+        lines: 270-326
+        claim_type: fact
+        claim: >-
+          chunk_text splits input on blank lines (\n\n after normalizing \r\n), packs paragraphs greedily up to
+          CHUNK_TARGET_CHARS with no overlap, and hard-splits any single paragraph exceeding CHUNK_HARD_MAX_CHARS on
+          whitespace (or at CHUNK_HARD_MAX_CHARS if no space exists).
+        quote: '        elif len(current) + len(paragraph) + 2 <= CHUNK_TARGET_CHARS:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6ca7239d88e9ca2858464a19f44b44ef
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6ca7239d88e9ca2858464a19f44b44ef
+      - code: BK-API-F-000503
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: ChunkToEmbed
+        lines: 3517-3520
+        claim_type: schema
+        claim: ChunkToEmbed is a frozen dataclass with chunk_id (UUID) and content (str).
+        quote: 'class ChunkToEmbed:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e0a28a2e0f0d69dc99b7112ae63309a7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e0a28a2e0f0d69dc99b7112ae63309a7
+      - code: BK-API-F-000524
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: EmittedDocument
+        lines: 3542-3548
+        claim_type: schema
+        claim: >-
+          EmittedDocument is a frozen dataclass with team_id (int), document_id (UUID), and chunk_ids (list[UUID]) for
+          ClickHouse-presence reconciliation.
+        quote: '    """An already-emitted SAFE document, for ClickHouse-presence reconciliation."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5340b207d4a15642bf755a276d482723
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5340b207d4a15642bf755a276d482723
+      - code: BK-API-F-000535
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: get_chunks_by_ids
+        lines: 3214-3248
+        claim_type: fact
+        claim: >-
+          Returns [] when chunk_ids is empty; otherwise rehydrates KnowledgeSearchResult items in the exact order of
+          chunk_ids, silently dropping any ID that no longer resolves.
+        quote: '    return [_result_from_chunk(c) for chunk_id in chunk_ids if (c := by_id.get(chunk_id)) is not None]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-effc8a271c54c0dcd867c21493a58752
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-effc8a271c54c0dcd867c21493a58752
+      - code: BK-API-F-000560
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: list_documents_for_embedding_reconciliation
+        lines: 3671-3703
+        claim_type: default
+        claim: >-
+          Returns oldest-emitted EmittedDocument records (with chunk_ids) where embeddings_emitted_at < now - grace
+          (default RECONCILE_EMBEDDING_GRACE), up to limit (default RECONCILE_EMBEDDING_SCAN_CAP).
+        quote: '        .filter(embeddings_emitted_at__isnull=False, embeddings_emitted_at__lt=cutoff)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-153b85fa6cc1bbda12588db646f4765a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-153b85fa6cc1bbda12588db646f4765a
+      - code: BK-API-F-000564
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: list_documents_pending_embedding
+        lines: 3662-3668
+        claim_type: fact
+        claim: >-
+          Delegates to load_documents_pending_embedding(limit=limit, exclude_ids=exclude_ids) (default limit
+          PENDING_EMBEDDING_SCAN_CAP) and returns only list[DocumentToEmbed].
+        quote: '    documents, _has_more = load_documents_pending_embedding(limit=limit, exclude_ids=exclude_ids)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-25d805cc631b70f6d83a0d98ba7fd421
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-25d805cc631b70f6d83a0d98ba7fd421
+      - code: BK-API-F-000574
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: load_documents_pending_embedding
+        lines: 3600-3659
+        claim_type: branch
+        claim: >-
+          Sets DocumentToEmbed.timestamp to created_at for young documents, or to now when created_at is older than now
+          - EMBEDDING_STABLE_TS_MAX_AGE.
+        quote: '            timestamp=now if created_at < ttl_cutoff else created_at,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8b8e140b8902ff646862de2ca14aa65e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8b8e140b8902ff646862de2ca14aa65e
+      - code: BK-API-F-000575
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: load_documents_pending_embedding
+        lines: 3600-3659
+        claim_type: limit
+        claim: >-
+          Loads embeddable SAFE documents with embeddings_emitted_at IS NULL (excluding exclude_ids), bounded by limit
+          (default PENDING_EMBEDDING_SCAN_CAP) and COORDINATOR_PASS_CONTENT_BYTES, returning (documents, has_more).
+        quote: '    pending = _embeddable_documents_qs().filter(embeddings_emitted_at__isnull=True)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8b8e140b8902ff646862de2ca14aa65e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8b8e140b8902ff646862de2ca14aa65e
+      - code: BK-API-F-000637
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_chunk.py
+        symbol: KnowledgeChunk
+        lines: 13-68
+        claim_type: schema
+        claim: >-
+          KnowledgeChunk stores team, source, document, heading_path (max_length=1024, default=''), ordinal (0-based
+          int), content, char_count, nullable content_search_vector, and created_at, with trigram and tsvector GIN
+          indexes.
+        quote: '    heading_path = models.CharField(max_length=1024, blank=True, default="")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9ef63771a7ec06dbb8cfca14f34dd62b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9ef63771a7ec06dbb8cfca14f34dd62b
+      - code: BK-API-F-000638
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_chunk.py
+        symbol: KnowledgeChunk
+        lines: 13-68
+        claim_type: storage
+        claim: >-
+          KnowledgeChunk (table posthog_business_knowledge_knowledgechunk) uses a deterministic uuid5 id from
+          (document.stable_id, f'{heading_path}|{ordinal}') and enforces unique constraint bk_chunk_unique_position on
+          (document, heading_path, ordinal).
+        quote: '        db_table = "posthog_business_knowledge_knowledgechunk"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9ef63771a7ec06dbb8cfca14f34dd62b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9ef63771a7ec06dbb8cfca14f34dd62b
+  - key: sec-semantic-search-reranking
+    title: Semantic Search and Reranking
+    kind: api
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-safety-classification
+      - sec-chunking-and-embeddings
+    prereq_codes:
+      - BK-API-P-08
+      - BK-MCP-P-03
+    summary: >-
+      Runs vector search over safe chunks with 3x overfetching, 5-second query embedding timeouts, and optional library
+      scoping, then reranks candidates with Claude Haiku.
+    procedures:
+      - code: BK-API-PR-18
+        id: api-search-knowledge
+        surface: api
+        surface_code: API
+        goal: >-
+          Run hybrid semantic and full-text search over safe, ready knowledge chunks with optional library scoping and
+          LLM reranking.
+        entry: KnowledgeDocumentViewSet.search / search_knowledge_for_team
+        steps:
+          - text: >-
+              Send a search request with a `query` (up to `BK_SEARCH_MAX_QUERY_CHARS` characters) to
+              `KnowledgeSearchRequestSerializer` to search `SAFE`, `READY` chunks with a default `limit=10`; optionally
+              pass `library_id` (library semantic search is capped at 2,000 documents, and empty libraries meter via
+              `billing.record_query` and return `[]`).
+            facts:
+              - BK-API-F-000120
+              - BK-API-F-000594
+              - BK-API-F-000254
+              - BK-API-F-000593
+          - text: >-
+              Generate the query embedding using `BK_EMBEDDING_MODEL` with a 5.0-second `BK_QUERY_EMBEDDING_TIMEOUT` and
+              overfetch semantic candidates by a factor of 3; if embedding times out or fails, fall back to
+              full-text-only search (`use_semantic=False`).
+            facts:
+              - BK-API-F-000594
+              - BK-API-F-000258
+              - BK-API-F-000271
+              - BK-API-F-000498
+          - text: >-
+              Rerank candidate chunks via `rerank_chunks` using the `claude-haiku-4-5` model (`BK_RERANK_MODEL`) with up
+              to 3 retries (`BK_RERANK_MAX_RETRIES`); on parse failure or exception, `rerank_chunks` logs
+              `bk_rerank_failed` and falls back to the input RRF order trimmed to `top_k`.
+            facts:
+              - BK-API-F-000260
+              - BK-API-F-000259
+              - BK-API-F-000590
+              - BK-API-F-000588
+          - text: >-
+              Monitor search usage via the `"business knowledge searched"` analytics event (with `result_count`,
+              `surface="api"`, `library_scoped`, and `credential_type`) and canonical parent `usage_team_id` metering.
+            facts:
+              - BK-API-F-000185
+              - BK-API-F-000498
+        facts:
+          - BK-API-F-000120
+          - BK-API-F-000594
+          - BK-API-F-000254
+          - BK-API-F-000593
+          - BK-API-F-000258
+          - BK-API-F-000271
+          - BK-API-F-000498
+          - BK-API-F-000260
+          - BK-API-F-000259
+          - BK-API-F-000590
+          - BK-API-F-000588
+          - BK-API-F-000185
+      - code: BK-API-PR-19
+        id: api-run-retrieval-eval
+        surface: api
+        surface_code: API
+        goal: Run the one-shot retrieval evaluation suite against fixture sources and score retrieval matches in PostHog.
+        entry: products/business_knowledge/evals/eval_retrieval.py (eval_retrieval)
+        steps:
+          - text: >-
+              Load `RetrievalSource` and `RetrievalQuery` fixtures from `backend/tests/fixtures/retrieval_eval.yaml`
+              into `CORPUS` and build `BaseEvalCase` items named `'{source_name}|{query}'` with
+              `expected={'retrieval_match': {'found': expect_found}}`.
+            facts:
+              - BK-API-F-000928
+              - BK-API-F-000927
+              - BK-API-F-000932
+              - BK-API-F-000933
+          - text: >-
+              Run `search_case` to provision a `'knowledge-retrieval'` eval team, create text sources from `CORPUS`,
+              mark `KnowledgeDocument` rows `SafetyVerdict.SAFE`, and call `search_knowledge`.
+            facts:
+              - BK-API-F-000926
+              - BK-API-F-000934
+          - text: >-
+              Execute the `'business-knowledge-retrieval'` `OneShotEval` experiment (`SUITE_KIND = SuiteKind.ONE_SHOT`)
+              using `RetrievalMatch` to report `'retrieval_match'` scores to PostHog.
+            facts:
+              - BK-API-F-000929
+              - BK-API-F-000930
+              - BK-API-F-000931
+              - BK-API-F-000935
+        facts:
+          - BK-API-F-000928
+          - BK-API-F-000927
+          - BK-API-F-000932
+          - BK-API-F-000933
+          - BK-API-F-000926
+          - BK-API-F-000934
+          - BK-API-F-000929
+          - BK-API-F-000930
+          - BK-API-F-000931
+          - BK-API-F-000935
+      - code: BK-MCP-PR-03
+        id: mcp-search-business-knowledge
+        surface: mcp
+        surface_code: MCP
+        goal: Search the project's business knowledge base via MCP with optional library scoping and LLM reranking.
+        entry: business-knowledge-documents-search
+        steps:
+          - text: >-
+              Invoke the `business-knowledge-documents-search` MCP tool (`businessKnowledgeDocumentsSearch`), optionally
+              passing `library_id` to restrict search to one library or omitting it to search all ready sources.
+            facts:
+              - BK-MCP-F-000034
+              - BK-MCP-F-000004
+          - text: >-
+              Keep `rerank` at its default `true` to run the LLM reranking pass (falling back to fused rank order if
+              reranking fails), or set `rerank` to `false` for faster search.
+            facts:
+              - BK-MCP-F-000003
+          - text: >-
+              Read the returned `Schemas.KnowledgeSearchResult[]` entries containing ranked chunks with `document_id`,
+              `ordinal`, `matched_by`, and `similarity`.
+            facts:
+              - BK-MCP-F-000006
+              - BK-MCP-F-000034
+        facts:
+          - BK-MCP-F-000034
+          - BK-MCP-F-000004
+          - BK-MCP-F-000003
+          - BK-MCP-F-000006
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000120
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeSearchRequestSerializer
+        lines: 564-595
+        claim_type: limit
+        claim: >-
+          KnowledgeSearchRequestSerializer requires query (max BK_SEARCH_MAX_QUERY_CHARS characters) to run hybrid
+          semantic and full-text search over SAFE, READY chunks.
+        quote: max_length=BK_SEARCH_MAX_QUERY_CHARS,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0e4e9b85c4cf7935cda9b57b71107050
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0e4e9b85c4cf7935cda9b57b71107050
+      - code: BK-API-F-000185
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeDocumentViewSet.search
+        lines: 728-849
+        claim_type: port
+        claim: >-
+          search captures the "business knowledge searched" analytics event with properties result_count, surface="api",
+          library_scoped, and credential_type, grouped by team.
+        quote: event="business knowledge searched",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f1516ec02df4c24b40b51db5228a2398
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f1516ec02df4c24b40b51db5228a2398
+      - code: BK-API-F-000594
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: search_knowledge_for_team
+        lines: 2994-3031
+        claim_type: error
+        claim: >-
+          Embeds the query with `BK_EMBEDDING_MODEL` and `BK_QUERY_EMBEDDING_TIMEOUT` for hybrid search (`default
+          limit=10`), falling back to full-text-only search (`use_semantic=False`) if embedding fails.
+        quote: '        response = generate_embedding(team, query, model=BK_EMBEDDING_MODEL, timeout=BK_QUERY_EMBEDDING_TIMEOUT)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a74bdfa78c553117ebaab7a976f864b9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a74bdfa78c553117ebaab7a976f864b9
+      - code: BK-MCP-F-000004
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-documents-search
+        lines: 24-51
+        claim_type: input
+        claim: Passing library_id restricts document search to that library; omitting library_id searches every ready source.
+        quote: '            search and file read. Omit library_id to search every ready source.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3b4c6e0446f3996359e6a9f138e26a36
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3b4c6e0446f3996359e6a9f138e26a36
+      - code: BK-MCP-F-000006
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-documents-search
+        lines: 24-51
+        claim_type: schema
+        claim: >-
+          Performs hybrid (semantic + full-text) search over the project's business knowledge base, returning ranked
+          chunks with document_id, ordinal, matched_by, and similarity.
+        quote: '            Hybrid (semantic + full-text) search over the project''s business knowledge base. Returns ranked chunks with'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3b4c6e0446f3996359e6a9f138e26a36
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3b4c6e0446f3996359e6a9f138e26a36
+      - code: BK-MCP-F-000034
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/business_knowledge.ts
+        symbol: businessKnowledgeDocumentsSearch
+        lines: 55-75
+        claim_type: port
+        claim: Handles MCP tool `business-knowledge-documents-search` and returns `Schemas.KnowledgeSearchResult[]`.
+        quote: 'name: ''business-knowledge-documents-search'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c31afce8257bebf8c2b77c4c9d02320b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c31afce8257bebf8c2b77c4c9d02320b
+      - code: BK-UI-F-000275
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/KnowledgeSourceScene.tsx
+        symbol: safetyTag
+        lines: 27-43
+        claim_type: fact
+        claim: >-
+          Content check verdicts render as `safe` (success), `unsafe` (danger, tooltip 'Excluded from search.'), or
+          `pending` (warning, tooltip 'Waiting for the content check. Search skips this page until then.').
+        quote: <LemonTag type="warning" title="Waiting for the content check. Search skips this page until then.">
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-38f58668c93b3ddcec22840448a2e846
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-38f58668c93b3ddcec22840448a2e846
+      - code: BK-API-F-000254
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_LIBRARY_SEMANTIC_DOCUMENT_CAP
+        lines: 219-219
+        claim_type: limit
+        claim: Library semantic search is capped at 2,000 documents.
+        quote: BK_LIBRARY_SEMANTIC_DOCUMENT_CAP = 2_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a22c60a6377b2f714ab7c940ec44bc00
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a22c60a6377b2f714ab7c940ec44bc00
+      - code: BK-API-F-000258
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_QUERY_EMBEDDING_TIMEOUT
+        lines: 205-205
+        claim_type: limit
+        claim: Query embedding generation times out after 5.0 seconds.
+        quote: BK_QUERY_EMBEDDING_TIMEOUT = 5.0
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-86b71473597173730cbb6ffdb64ae0e8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-86b71473597173730cbb6ffdb64ae0e8
+      - code: BK-API-F-000259
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_RERANK_MAX_RETRIES
+        lines: 197-197
+        claim_type: limit
+        claim: Reranking retries up to 3 times.
+        quote: BK_RERANK_MAX_RETRIES = 3
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-66aef5ebf5c062b6691931ce2b5fbc83
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-66aef5ebf5c062b6691931ce2b5fbc83
+      - code: BK-API-F-000260
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_RERANK_MODEL
+        lines: 193-193
+        claim_type: default
+        claim: Search result reranking uses the "claude-haiku-4-5" model.
+        quote: BK_RERANK_MODEL = "claude-haiku-4-5"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fdc42ae41f9915d3cdd7ea79fbbc878e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fdc42ae41f9915d3cdd7ea79fbbc878e
+      - code: BK-API-F-000271
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_SEMANTIC_OVERFETCH
+        lines: 179-179
+        claim_type: default
+        claim: Semantic search overfetches candidates by a factor of 3.
+        quote: BK_SEMANTIC_OVERFETCH = 3
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ad5cd95bfb49008bf588617e78be4669
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ad5cd95bfb49008bf588617e78be4669
+      - code: BK-API-F-000498
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: async_search_knowledge_for_team
+        lines: 3034-3062
+        claim_type: error
+        claim: >-
+          Runs async hybrid search on `team.id` while metering usage to the canonical parent `usage_team_id`, falling
+          back to full-text-only search if embedding times out after `BK_QUERY_EMBEDDING_TIMEOUT` or fails.
+        quote: '            timeout=BK_QUERY_EMBEDDING_TIMEOUT,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-aceae0db24ead83e6b701b6b32f79c34
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-aceae0db24ead83e6b701b6b32f79c34
+      - code: BK-API-F-000588
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: rerank_chunks
+        lines: 3100-3163
+        claim_type: error
+        claim: >-
+          On parse failure or any exception, rerank_chunks logs 'bk_rerank_failed' and falls back to the input RRF order
+          trimmed to top_k; valid input chunks omitted by the model are appended in original order before slicing
+          [:top_k].
+        quote: '        logger.warning("bk_rerank_failed", team_id=team.id, exc_info=True)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1069c227032e88ebcd97e81d60d388f2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1069c227032e88ebcd97e81d60d388f2
+      - code: BK-API-F-000590
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: rerank_chunks
+        lines: 3100-3163
+        claim_type: input
+        claim: >-
+          rerank_chunks accepts team, query, results, keyword-only top_k and trace, and optional timeout (default
+          BK_RERANK_TIMEOUT) and max_retries (default BK_RERANK_MAX_RETRIES).
+        quote: '    timeout: httpx.Timeout = BK_RERANK_TIMEOUT,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1069c227032e88ebcd97e81d60d388f2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1069c227032e88ebcd97e81d60d388f2
+      - code: BK-API-F-000593
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: search_knowledge_for_team
+        lines: 2994-3031
+        claim_type: branch
+        claim: >-
+          Resolves `team.id` to its canonical parent team ID and, if a specified `library_id` has no sources for that
+          team, meters the query via `billing.record_query` and returns `[]` without generating an embedding.
+        quote: '            if not _library_has_sources(canonical_team_id, library_id):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a74bdfa78c553117ebaab7a976f864b9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a74bdfa78c553117ebaab7a976f864b9
+      - code: BK-API-F-000740
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: BK_SEARCH_TOOL
+        lines: 32-32
+        claim_type: port
+        claim: Sandbox exposes tool "business-knowledge-documents-search" for searching business knowledge documents.
+        quote: BK_SEARCH_TOOL = "business-knowledge-documents-search"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fc08ae965b9afa189445ca3f977f3a33
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fc08ae965b9afa189445ca3f977f3a33
+      - code: BK-API-F-000859
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/constants.py
+        symbol: LEARNING_MODEL
+        lines: 14-14
+        claim_type: default
+        claim: LEARNING_MODEL defaults to 'claude-haiku-4-5'.
+        quote: LEARNING_MODEL = "claude-haiku-4-5"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-44d8e536407d7a2a1db13f5c91ced840
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-44d8e536407d7a2a1db13f5c91ced840
+      - code: BK-API-F-000926
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/evals/eval_retrieval.py
+        symbol: <module>
+        lines: 1-19
+        claim_type: wiring
+        claim: >-
+          eval_retrieval wires create_text_source, search_knowledge, KnowledgeDocument, and SafetyVerdict into
+          OneShotEval.
+        quote: from products.business_knowledge.backend.logic import create_text_source, search_knowledge
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4095da43fc7287f34761844859fc5909
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4095da43fc7287f34761844859fc5909
+      - code: BK-API-F-000927
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/evals/eval_retrieval.py
+        symbol: CASES
+        lines: 38-47
+        claim_type: fact
+        claim: >-
+          CASES constructs BaseEvalCase items named '{source_name}|{query}' with expected={'retrieval_match': {'found':
+          expect_found}} and metadata={'source_name': source_name}.
+        quote: '        expected={"retrieval_match": {"found": query["expect_found"]}},'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-24b32fe8cec53da27b72ba5db502c543
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-24b32fe8cec53da27b72ba5db502c543
+      - code: BK-API-F-000928
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/evals/eval_retrieval.py
+        symbol: CORPUS
+        lines: 35-37
+        claim_type: fact
+        claim: CORPUS loads retrieval evaluation fixtures from backend/tests/fixtures/retrieval_eval.yaml.
+        quote: '    (Path(__file__).parents[1] / "backend/tests/fixtures/retrieval_eval.yaml").read_text()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-be4025ab615f079c21b3328dbeec56dd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-be4025ab615f079c21b3328dbeec56dd
+      - code: BK-API-F-000929
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/evals/eval_retrieval.py
+        symbol: eval_retrieval
+        lines: 84-98
+        claim_type: fact
+        claim: >-
+          Retrieval evaluation runs the 'business-knowledge-retrieval' OneShotEval experiment with retrieval_match
+          scoring and sends results to PostHog.
+        quote: experiment_name="business-knowledge-retrieval",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-049f6d6df43e9601314397ecc2b22d44
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-049f6d6df43e9601314397ecc2b22d44
+      - code: BK-API-F-000930
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/evals/eval_retrieval.py
+        symbol: RetrievalMatch
+        lines: 50-52
+        claim_type: fact
+        claim: RetrievalMatch scorer reports under the metric name 'retrieval_match'.
+        quote: '        return "retrieval_match"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1e1247e6ad927de8d30e1664d0b8cac6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1e1247e6ad927de8d30e1664d0b8cac6
+      - code: BK-API-F-000931
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/evals/eval_retrieval.py
+        symbol: RetrievalMatch._run_eval_sync
+        lines: 54-64
+        claim_type: fact
+        claim: >-
+          RetrievalMatch._run_eval_sync returns a None score with reason 'Retrieval did not complete' when output is
+          None or expectation is not a dict; otherwise scores float(output['found'] == expectation['found']) with
+          source_names metadata.
+        quote: '            return Score(name=self._name(), score=None, metadata={"reason": "Retrieval did not complete"})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f31b8644cbccc7f100bf802c7842b838
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f31b8644cbccc7f100bf802c7842b838
+      - code: BK-API-F-000932
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/evals/eval_retrieval.py
+        symbol: RetrievalQuery
+        lines: 24-26
+        claim_type: schema
+        claim: RetrievalQuery is a TypedDict with query (str) and expect_found (bool).
+        quote: 'class RetrievalQuery(TypedDict):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c33df4efed2f2c89c9e8728cd95aaf3c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c33df4efed2f2c89c9e8728cd95aaf3c
+      - code: BK-API-F-000933
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/evals/eval_retrieval.py
+        symbol: RetrievalSource
+        lines: 29-32
+        claim_type: schema
+        claim: RetrievalSource is a TypedDict with source_name (str), text (str), and queries (list[RetrievalQuery]).
+        quote: 'class RetrievalSource(TypedDict):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8ae433e575a31d491aee246d510bd368
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8ae433e575a31d491aee246d510bd368
+      - code: BK-API-F-000934
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/evals/eval_retrieval.py
+        symbol: search_case
+        lines: 67-81
+        claim_type: fact
+        claim: >-
+          search_case provisions an eval team labeled 'knowledge-retrieval', creates text sources from CORPUS, marks
+          team KnowledgeDocument rows SafetyVerdict.SAFE, runs search_knowledge, returns {'found': bool(results),
+          'source_names': sorted(...)}, and tears down the team.
+        quote: '        results = search_knowledge(eval_team.team.id, case.prompt)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-75736c90d226e4147734a08a50a40125
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-75736c90d226e4147734a08a50a40125
+      - code: BK-API-F-000935
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/evals/eval_retrieval.py
+        symbol: SUITE_KIND
+        lines: 21-21
+        claim_type: fact
+        claim: eval_retrieval sets SUITE_KIND to SuiteKind.ONE_SHOT.
+        quote: SUITE_KIND = SuiteKind.ONE_SHOT
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b2aa135f318f2223ad1a6f5f40071536
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b2aa135f318f2223ad1a6f5f40071536
+      - code: BK-MCP-F-000003
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-documents-search
+        lines: 24-51
+        claim_type: default
+        claim: >-
+          The rerank parameter defaults to true (LLM reranking pass, falling back to fused rank order if rerank fails)
+          and can be set to false for faster search.
+        quote: '                default: true'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3b4c6e0446f3996359e6a9f138e26a36
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3b4c6e0446f3996359e6a9f138e26a36
+  - key: sec-document-window-drilldown
+    title: Document Context Window Drilldown
+    kind: api
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-project-permissions-scopes
+      - sec-semantic-search-reranking
+    summary: >-
+      Retrieves contiguous safe chunks around a target chunk ordinal with radius clamped up to 15 chunks while enforcing
+      team and library-scoped API key boundaries.
+    procedures:
+      - code: BK-UI-PR-09
+        id: ui-scope-agent-key-to-library
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Create and inspect a library-scoped agent key and manage which sources belong to its library in the PostHog
+          web app.
+        entry: Business Knowledge settings or library page (ConnectAgentKeysTable)
+        steps:
+          - text: >-
+              Create an agent key with a trimmed label and select either all business knowledge (library_id null) or a
+              specific library_id.
+            facts:
+              - BK-UI-F-000205
+          - text: >-
+              Verify the key's read scope in the keys table, which shows 'All business knowledge' for unlimited keys,
+              the library name (or 'One library') for scoped keys, or 'Nothing, its library was deleted' if the library
+              was removed.
+            facts:
+              - BK-UI-F-000200
+          - text: >-
+              Assign or update which sources belong to the library when creating a source or editing a source or
+              library, preserving concurrent edits to library_ids.
+            facts:
+              - BK-UI-F-000092
+              - BK-UI-F-000267
+              - BK-UI-F-000292
+        facts:
+          - BK-UI-F-000205
+          - BK-UI-F-000200
+          - BK-UI-F-000092
+          - BK-UI-F-000267
+          - BK-UI-F-000292
+      - code: BK-API-PR-20
+        id: api-retrieve-document-window
+        surface: api
+        surface_code: API
+        goal: >-
+          Retrieve a contiguous window of safe chunks around a target chunk ordinal while enforcing team and
+          library-scoped API key boundaries.
+        entry: GET /api/projects/{project_id}/business_knowledge/documents/{id}/window/
+        steps:
+          - text: >-
+              Pass the required zero-based integer query parameter around_ordinal and optionally set radius, which
+              defaults to 5 chunks (BK_DRILLDOWN_DEFAULT_RADIUS) and is clamped to [0, 15] (BK_DRILLDOWN_MAX_RADIUS).
+            facts:
+              - BK-API-F-000188
+              - BK-API-F-000246
+              - BK-API-F-000247
+          - text: >-
+              The endpoint queries safe chunks for the team and optional library_id with ordinals in [max(0,
+              center_ordinal - radius), center_ordinal + radius] ordered by ordinal, enforcing the same safety filters
+              as knowledge search.
+            facts:
+              - BK-API-F-000537
+          - text: >-
+              Ensure the request uses a valid project secret API key and, if library-limited, matches the key's assigned
+              library; deleted keys raise AuthenticationFailed, deleted limited libraries raise PermissionDenied, and
+              passing a different library_id or unknown library raises HTTP 404 NotFound.
+            facts:
+              - BK-API-F-000409
+              - BK-API-F-000410
+              - BK-API-F-000411
+              - BK-API-F-000415
+              - BK-API-F-000181
+        facts:
+          - BK-API-F-000188
+          - BK-API-F-000246
+          - BK-API-F-000247
+          - BK-API-F-000537
+          - BK-API-F-000409
+          - BK-API-F-000410
+          - BK-API-F-000411
+          - BK-API-F-000415
+          - BK-API-F-000181
+      - code: BK-API-PR-21
+        id: api-inspect-key-access-and-search
+        surface: api
+        surface_code: API
+        goal: Inspect project and library access boundaries for a project secret API key and run scoped knowledge search.
+        entry: >-
+          GET /api/projects/@current/business_knowledge/access/ and GET
+          /api/projects/{project_id}/business_knowledge/documents/search/
+        steps:
+          - text: >-
+              Call the access endpoint (passing @current as the project ID when using a project secret API key) to
+              inspect project_id, is_limited, and library_id; if is_limited is true and library_id is null, the library
+              was deleted and the key reads nothing.
+            facts:
+              - BK-API-F-000008
+              - BK-API-F-000011
+              - BK-API-F-000014
+          - text: >-
+              Create project-scoped or library-scoped keys with a unique label (up to 40 characters) and nullable
+              library_id; the secret value is returned only once on creation, and invalid library IDs raise a
+              ValidationError.
+            facts:
+              - BK-API-F-000013
+              - BK-API-F-000015
+              - BK-API-F-000016
+              - BK-API-F-000022
+          - text: >-
+              Run hybrid search over SAFE, READY chunks with query, optional limit, rerank (defaults to false), and
+              valid UUID library_id (non-UUID values raise ValidationError), or list libraries where library-limited
+              keys only see their assigned library.
+            facts:
+              - BK-API-F-000038
+              - BK-API-F-000119
+              - BK-API-F-000179
+              - BK-API-F-000183
+              - BK-API-F-000184
+        facts:
+          - BK-API-F-000008
+          - BK-API-F-000011
+          - BK-API-F-000014
+          - BK-API-F-000013
+          - BK-API-F-000015
+          - BK-API-F-000016
+          - BK-API-F-000022
+          - BK-API-F-000038
+          - BK-API-F-000119
+          - BK-API-F-000179
+          - BK-API-F-000183
+          - BK-API-F-000184
+      - code: BK-MCP-PR-04
+        id: mcp-retrieve-document-window
+        surface: mcp
+        surface_code: MCP
+        goal: >-
+          Retrieve a contiguous window of chunks around a target ordinal in a business knowledge document using the MCP
+          tool.
+        entry: business-knowledge-document-window-retrieve
+        steps:
+          - text: >-
+              Optionally search documents first with businessKnowledgeDocumentsSearch (passing query, library_id, limit,
+              and rerank) or list libraries with business-knowledge-libraries-list to locate the target document ID and
+              chunk ordinal.
+            facts:
+              - BK-MCP-F-000035
+              - BK-MCP-F-000046
+          - text: >-
+              Invoke business-knowledge-document-window-retrieve with the document id, around_ordinal, and optional
+              radius; the handler sends GET /api/projects/{project_id}/business_knowledge/documents/{id}/window/ and
+              returns Schemas.KnowledgeDocumentWindow[] centered around the specified ordinal.
+            facts:
+              - BK-MCP-F-000001
+              - BK-MCP-F-000037
+              - BK-MCP-F-000038
+        facts:
+          - BK-MCP-F-000035
+          - BK-MCP-F-000046
+          - BK-MCP-F-000001
+          - BK-MCP-F-000037
+          - BK-MCP-F-000038
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000011
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/access.py
+        symbol: KnowledgeAccessViewSet.access
+        lines: 45-66
+        claim_type: fact
+        claim: >-
+          Returns project_id (parent team ID if in a child environment, otherwise current team ID), is_limited, and
+          library_id; project secret API keys can pass @current as the project ID to discover their project.
+        quote: '"A project secret API key can call this with `@current` as the project ID to learn its own project."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2de1211e01e8ddf5a9a9a0aa1a2c7583
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2de1211e01e8ddf5a9a9a0aa1a2c7583
+      - code: BK-API-F-000014
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/key_serializers.py
+        symbol: KnowledgeKeySerializer
+        lines: 4-25
+        claim_type: fact
+        claim: >-
+          When is_limited is true and library_id is null on a KnowledgeKey, its library was deleted and the key reads
+          nothing.
+        quote: '            "The library a limited key reads. Null on a limited key means its library was deleted, "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-438d3c2c4f2a9a010f5d63d16379055c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-438d3c2c4f2a9a010f5d63d16379055c
+      - code: BK-API-F-000038
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: KnowledgeLibraryViewSet.list
+        lines: 80-96
+        claim_type: branch
+        claim: >-
+          Filters returned libraries to only the key's library_id when called with a library-limited key, and filters
+          visible repositories by the environment's allowlist.
+        quote: libraries = [library for library in list_libraries(self.team_id) if limit is None or library.id == limit]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-352e7184879aa490c2a7077811effb01
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-352e7184879aa490c2a7077811effb01
+      - code: BK-API-F-000121
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeSearchResultSerializer
+        lines: 598-667
+        claim_type: schema
+        claim: >-
+          matched_by uses SearchMatch.choices: 'both', 'semantic', 'keyword', or 'context' (neighbouring chunk returned
+          for context).
+        quote: '"Why this chunk is in the result. `both`: the chunk matched the query words and the query meaning, "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9b16120f8a0194e6890fe504be2d0dec
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9b16120f8a0194e6890fe504be2d0dec
+      - code: BK-API-F-000181
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeDocumentViewSet._search_library_id
+        lines: 860-868
+        claim_type: error
+        claim: Requesting a library_id that does not exist for the team raises HTTP 404 NotFound.
+        quote: raise exceptions.NotFound() from None
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4c3c4c0574071f5e22ef4574575c1291
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4c3c4c0574071f5e22ef4574575c1291
+      - code: BK-API-F-000184
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeDocumentViewSet.search
+        lines: 728-849
+        claim_type: input
+        claim: >-
+          GET search accepts query parameters query (required string, max BK_SEARCH_MAX_QUERY_CHARS), limit (optional
+          int, default BK_SEARCH_DEFAULT_LIMIT, clamped to [1, BK_SEARCH_MAX_LIMIT]), rerank (optional bool, default
+          false), and library_id (optional UUID); POST accepts KnowledgeSearchRequestSerializer in the body.
+        quote: results = results[:limit]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f1516ec02df4c24b40b51db5228a2398
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f1516ec02df4c24b40b51db5228a2398
+      - code: BK-API-F-000188
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeDocumentViewSet.window
+        lines: 666-726
+        claim_type: input
+        claim: >-
+          Requires integer query param `around_ordinal` (zero-based chunk ordinal) and accepts optional integer `radius`
+          defaulting to `BK_DRILLDOWN_DEFAULT_RADIUS` and clamped to `[0, BK_DRILLDOWN_MAX_RADIUS]`.
+        quote: '                    f"Defaults to {BK_DRILLDOWN_DEFAULT_RADIUS}, clamped to [0, {BK_DRILLDOWN_MAX_RADIUS}]."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-762d7410fc7931f169147fb5a199410a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-762d7410fc7931f169147fb5a199410a
+      - code: BK-API-F-000247
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_DRILLDOWN_MAX_RADIUS
+        lines: 254-254
+        claim_type: limit
+        claim: Document drilldown radius is capped at 15 chunks.
+        quote: BK_DRILLDOWN_MAX_RADIUS = 15
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0231ec1cf99f65cdf5121542fbb243ab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0231ec1cf99f65cdf5121542fbb243ab
+      - code: BK-API-F-000396
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: search_repositories
+        lines: 195-227
+        claim_type: error
+        claim: >-
+          search_repositories searches cached file paths and READMEs (optionally scoped by repo and library_id) and
+          raises GithubReposError("Pass file names or identifiers, not a whole sentence.") when no valid search terms
+          are extracted.
+        quote: '        raise GithubReposError("Pass file names or identifiers, not a whole sentence.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f16f975eb1a48d2ab020823d04296f5e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f16f975eb1a48d2ab020823d04296f5e
+      - code: BK-API-F-000409
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/key_libraries.py
+        symbol: KEY_DELETED_DETAIL
+        lines: 22-22
+        claim_type: error
+        claim: >-
+          Requests authenticated with a deleted project secret API key receive the error detail: 'This project secret
+          API key no longer exists.'
+        quote: KEY_DELETED_DETAIL = "This project secret API key no longer exists."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f05f3de9c90a0696bd2014698bb4dda3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f05f3de9c90a0696bd2014698bb4dda3
+      - code: BK-API-F-000410
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/key_libraries.py
+        symbol: key_library_id
+        lines: 25-45
+        claim_type: error
+        claim: >-
+          key_library_id raises AuthenticationFailed if the project secret API key was deleted and PermissionDenied if
+          the key's limited library was deleted.
+        quote: raise exceptions.PermissionDenied(LIBRARY_DELETED_DETAIL)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-24e36d2c4a68ad2beb50d8d43773f0d0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-24e36d2c4a68ad2beb50d8d43773f0d0
+      - code: BK-API-F-000411
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/key_libraries.py
+        symbol: key_library_id
+        lines: 25-45
+        claim_type: guard
+        claim: >-
+          Requests not authenticated via a project secret API key or using an unlimited project secret API key have no
+          library restriction (key_library_id returns None).
+        quote: 'if not is_authenticated_via_project_secret_api_key(request):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-24e36d2c4a68ad2beb50d8d43773f0d0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-24e36d2c4a68ad2beb50d8d43773f0d0
+      - code: BK-API-F-000415
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/key_libraries.py
+        symbol: readable_library_id
+        lines: 48-56
+        claim_type: guard
+        claim: >-
+          A library-limited project secret API key always reads its assigned library and raises HTTP 404 (NotFound) if a
+          different requested library ID is passed.
+        quote: 'if requested is not None and requested != limit:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-12e7fb788e5bb46d04bb417807f64bbe
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-12e7fb788e5bb46d04bb417807f64bbe
+      - code: BK-API-F-000537
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: get_document_window
+        lines: 3171-3211
+        claim_type: guard
+        claim: >-
+          Queries _safe_chunks_qs(team_id, library_id=library_id) for chunks with ordinal in [max(0, center_ordinal -
+          radius), center_ordinal + radius] ordered by ordinal, enforcing the same safety filters as search_knowledge.
+        quote: '        _safe_chunks_qs(team_id, library_id=library_id)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-95a95f686f27013e7802c85ec7f66650
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-95a95f686f27013e7802c85ec7f66650
+      - code: BK-MCP-F-000001
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-document-window-retrieve
+        lines: 10-23
+        claim_type: fact
+        claim: Returns a window of content chunks from a business knowledge document centered around a specified ordinal.
+        quote: '            Returns a window of content chunks from a business knowledge document, centered around a specific ordinal.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7bbb092f2eca6e5a4e954556a9ae9112
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7bbb092f2eca6e5a4e954556a9ae9112
+      - code: BK-MCP-F-000035
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/business_knowledge.ts
+        symbol: businessKnowledgeDocumentsSearch
+        lines: 55-75
+        claim_type: port
+        claim: >-
+          Sends `GET /api/projects/{project_id}/business_knowledge/documents/search/` with query parameters
+          `library_id`, `limit`, `query`, and `rerank`.
+        quote: 'path: `/api/projects/${encodeURIComponent(String(projectId))}/business_knowledge/documents/search/`,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c31afce8257bebf8c2b77c4c9d02320b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c31afce8257bebf8c2b77c4c9d02320b
+      - code: BK-MCP-F-000037
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/business_knowledge.ts
+        symbol: businessKnowledgeDocumentWindowRetrieve
+        lines: 19-40
+        claim_type: port
+        claim: >-
+          Handles MCP tool `business-knowledge-document-window-retrieve` and returns
+          `Schemas.KnowledgeDocumentWindow[]`.
+        quote: 'name: ''business-knowledge-document-window-retrieve'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ec81350db92b2ad3c73385a15e69a1eb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ec81350db92b2ad3c73385a15e69a1eb
+      - code: BK-MCP-F-000038
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/business_knowledge.ts
+        symbol: businessKnowledgeDocumentWindowRetrieve
+        lines: 19-40
+        claim_type: port
+        claim: >-
+          Sends `GET /api/projects/{project_id}/business_knowledge/documents/{id}/window/` with query parameters
+          `around_ordinal` and `radius`.
+        quote: >-
+          path:
+          `/api/projects/${encodeURIComponent(String(projectId))}/business_knowledge/documents/${encodeURIComponent(String(params.id))}/window/`,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ec81350db92b2ad3c73385a15e69a1eb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ec81350db92b2ad3c73385a15e69a1eb
+      - code: BK-MCP-F-000046
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/business_knowledge.ts
+        symbol: businessKnowledgeLibrariesList
+        lines: 126-140
+        claim_type: port
+        claim: >-
+          Handles MCP tool `business-knowledge-libraries-list`, returning `WithPostHogUrl<Schemas.KnowledgeLibrary[]>`
+          enriched with UI path `/business-knowledge`.
+        quote: 'name: ''business-knowledge-libraries-list'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6e3e41176e02411233a3585762804663
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6e3e41176e02411233a3585762804663
+      - code: BK-MCP-F-000052
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/business_knowledge.ts
+        symbol: businessKnowledgeLibrariesRetrieve
+        lines: 188-202
+        claim_type: port
+        claim: Handles MCP tool `business-knowledge-libraries-retrieve` and returns `Schemas.KnowledgeLibrary`.
+        quote: 'name: ''business-knowledge-libraries-retrieve'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c7f2f2325a49153d90d85c5b54ed4b99
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c7f2f2325a49153d90d85c5b54ed4b99
+      - code: BK-MCP-F-000056
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/business_knowledge.ts
+        symbol: businessKnowledgeRepositoriesFileRetrieve
+        lines: 210-232
+        claim_type: port
+        claim: >-
+          Sends `GET /api/projects/{project_id}/business_knowledge/repositories/file/` with query parameters
+          `library_id`, `path`, and `repo`.
+        quote: 'path: `/api/projects/${encodeURIComponent(String(projectId))}/business_knowledge/repositories/file/`,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fc79dc8d6818944430afc482b43553eb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fc79dc8d6818944430afc482b43553eb
+      - code: BK-MCP-F-000059
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/business_knowledge.ts
+        symbol: businessKnowledgeRepositoriesSearch
+        lines: 239-261
+        claim_type: port
+        claim: >-
+          Sends `GET /api/projects/{project_id}/business_knowledge/repositories/search/` with query parameters
+          `library_id`, `query`, and `repo`.
+        quote: 'path: `/api/projects/${encodeURIComponent(String(projectId))}/business_knowledge/repositories/search/`,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-067b85f9dacbaaf2043920cd1a154c48
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-067b85f9dacbaaf2043920cd1a154c48
+      - code: BK-MCP-F-000073
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/business_knowledge.ts
+        symbol: businessKnowledgeSourcesUrlCreate
+        lines: 424-440
+        claim_type: port
+        claim: >-
+          Handles MCP tool `business-knowledge-sources-url-create`, parsing input with
+          `BusinessKnowledgeSourcesUrlCreateSchema()` and returning `Schemas.KnowledgeSource`.
+        quote: 'name: ''business-knowledge-sources-url-create'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e6d90ee705651e5ccc3023f309619951
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e6d90ee705651e5ccc3023f309619951
+      - code: BK-UI-F-000092
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/library/knowledgeLibraryLogic.ts
+        symbol: changeSourceLibraries
+        lines: 266-288
+        claim_type: wiring
+        claim: >-
+          Adding or removing a source re-reads the source via getSource(sourceId) before calling updateSource with the
+          updated library_ids list so concurrent edits are preserved, then reloads library, sources, and projectSources.
+        quote: 'await updateSource(sourceId, { library_ids: libraryIds })'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b8559d0279788d3f87e1cbfa5daa6736
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b8559d0279788d3f87e1cbfa5daa6736
+      - code: BK-UI-F-000095
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/library/knowledgeLibraryLogic.ts
+        symbol: knowledgeLibraryLogic
+        lines: 137-364
+        claim_type: port
+        claim: >-
+          Deleting a library deletes it on the server, emits the 'business knowledge library deleted' analytics event,
+          and navigates to the libraries list URL.
+        quote: posthog.capture('business knowledge library deleted')
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8347057dd9d5f4eebce8b321f310aea1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8347057dd9d5f4eebce8b321f310aea1
+      - code: BK-UI-F-000097
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/library/knowledgeLibraryLogic.ts
+        symbol: knowledgeLibraryLogic
+        lines: 137-364
+        claim_type: port
+        claim: >-
+          Renaming a library updates it on the server, emits the 'business knowledge library renamed' analytics event,
+          and closes the dialog (or shows an error toast).
+        quote: posthog.capture('business knowledge library renamed')
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8347057dd9d5f4eebce8b321f310aea1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8347057dd9d5f4eebce8b321f310aea1
+      - code: BK-UI-F-000200
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/ConnectAgentKeysTable.tsx
+        symbol: KeyReads
+        lines: 15-30
+        claim_type: branch
+        claim: >-
+          KeyReads displays 'All business knowledge' for unlimited keys, a warning 'Nothing, its library was deleted'
+          when is_limited is true without a library_id, or the library name (falling back to 'One library').
+        quote: <Badge variant="warning">Nothing, its library was deleted</Badge>
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-11146119858bce68fdeeafae0e42ab6f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-11146119858bce68fdeeafae0e42ab6f
+      - code: BK-UI-F-000205
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/connectAgentLogic.ts
+        symbol: connectAgentLogic
+        lines: 113-247
+        claim_type: port
+        claim: >-
+          Creating a key calls businessKnowledgeKeysCreate with trimmed label and library_id (null when reads is 'all'),
+          and emits 'business knowledge agent key created' with { surface: 'library' | 'settings' }.
+        quote: '                posthog.capture(''business knowledge agent key created'', {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9f54d49d6f3395569c6731d194ebba0a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9f54d49d6f3395569c6731d194ebba0a
+      - code: BK-UI-F-000267
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/knowledgeSourceLogic.ts
+        symbol: knowledgeSourceLogic
+        lines: 305-622
+        claim_type: port
+        claim: >-
+          Saving source libraries via saveSourceLibraries updates library_ids and emits the 'business knowledge source
+          libraries changed' PostHog event with library_count.
+        quote: 'posthog.capture(''business knowledge source libraries changed'', { library_count: libraryIds.length })'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-94b804f65ea74843b5f9a2fe2dfaa68f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-94b804f65ea74843b5f9a2fe2dfaa68f
+      - code: BK-UI-F-000292
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/sources/businessKnowledgeLogic.ts
+        symbol: fileCreatedSource
+        lines: 46-57
+        claim_type: port
+        claim: >-
+          Filing a newly created source into one or more libraries updates `library_ids` and emits the `business
+          knowledge source libraries changed` PostHog event with `{ library_count }`.
+        quote: '        posthog.capture(''business knowledge source libraries changed'', { library_count: libraryIds.length })'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a95ad022ce898f72bf5778e7cfab7947
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a95ad022ce898f72bf5778e7cfab7947
+      - code: BK-API-F-000008
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/access.py
+        symbol: KnowledgeAccessSerializer
+        lines: 20-27
+        claim_type: schema
+        claim: >-
+          KnowledgeAccessSerializer exposes integer project_id, boolean is_limited (true when reading one library, false
+          when reading all business knowledge in the project), and nullable UUID library_id.
+        quote: '    project_id = serializers.IntegerField(help_text="ID of the project whose business knowledge the caller reads.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-deb8d26da080d99d38d6406bf34db27e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-deb8d26da080d99d38d6406bf34db27e
+      - code: BK-API-F-000013
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/key_serializers.py
+        symbol: KnowledgeKeyCreateSerializer
+        lines: 28-38
+        claim_type: input
+        claim: >-
+          KnowledgeKeyCreateSerializer accepts label (max_length=40, unique in project) and nullable library_id (null
+          grants access to all business knowledge in the project and cannot be changed later).
+        quote: '        max_length=40, help_text="Name for the key. Must be unique in this project."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d57b9d405b66fbbb555338aee2955faa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d57b9d405b66fbbb555338aee2955faa
+      - code: BK-API-F-000015
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/key_serializers.py
+        symbol: KnowledgeKeySerializer
+        lines: 4-25
+        claim_type: schema
+        claim: >-
+          KnowledgeKeySerializer returns id, label (unique in project), nullable mask_value, created_at, nullable
+          last_used_at (rounded to the hour), is_limited, and nullable library_id.
+        quote: '    label = serializers.CharField(help_text="Name of the key. Unique in this project.")  # type: ignore[assignment]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-438d3c2c4f2a9a010f5d63d16379055c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-438d3c2c4f2a9a010f5d63d16379055c
+      - code: BK-API-F-000016
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/key_serializers.py
+        symbol: KnowledgeKeySerializer
+        lines: 4-25
+        claim_type: schema
+        claim: KnowledgeKeySerializer.value returns the secret key once in the creation response and is null everywhere else.
+        quote: '        help_text="The key itself. Returned once, in the response that creates the key. Null everywhere else.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-438d3c2c4f2a9a010f5d63d16379055c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-438d3c2c4f2a9a010f5d63d16379055c
+      - code: BK-API-F-000022
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/keys.py
+        symbol: KnowledgeKeyViewSet.create
+        lines: 64-94
+        claim_type: error
+        claim: >-
+          Raises a ValidationError on library_id ("This library was not found.") if the specified library does not
+          exist.
+        quote: 'raise exceptions.ValidationError({"library_id": "This library was not found."}) from None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a03b7d066295c5f43e49fd5f9de03f8f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a03b7d066295c5f43e49fd5f9de03f8f
+      - code: BK-API-F-000065
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repositories.py
+        symbol: BusinessKnowledgeRepositoriesViewSet._require_library
+        lines: 197-208
+        claim_type: guard
+        claim: >-
+          When `library_id` is supplied, `CanonicalTeamTokenPermission` is enforced before looking up the library and
+          raises `PermissionDenied` for unauthorized child-environment callers or HTTP 404 (`NotFound`) when the library
+          does not exist.
+        quote: '        if not permission.has_permission(request, self):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-39aea831afabf015a7248930f78ee3ab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-39aea831afabf015a7248930f78ee3ab
+      - code: BK-API-F-000077
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repository_serializers.py
+        symbol: RepositoryFileQuerySerializer
+        lines: 50-59
+        claim_type: input
+        claim: >-
+          RepositoryFileQuerySerializer requires selected owner/repo in repo and file path in path, with optional UUID
+          library_id.
+        quote: '    repo = serializers.CharField(help_text="owner/repo to read. It must already be selected.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-47193c6dd3227755e5fa5c6a306ddf13
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-47193c6dd3227755e5fa5c6a306ddf13
+      - code: BK-API-F-000080
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repository_serializers.py
+        symbol: RepositorySearchQuerySerializer
+        lines: 34-47
+        claim_type: input
+        claim: >-
+          RepositorySearchQuerySerializer accepts required query, optional repo (blank allowed), and optional UUID
+          library_id.
+        quote: '    query = serializers.CharField(help_text="File names, path fragments, or identifiers to match. Not a full sentence.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-34eb8519ecacea9c873e74dde5da7ad6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-34eb8519ecacea9c873e74dde5da7ad6
+      - code: BK-API-F-000119
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeSearchRequestSerializer
+        lines: 564-595
+        claim_type: default
+        claim: >-
+          limit defaults to BK_SEARCH_DEFAULT_LIMIT (capped at BK_SEARCH_MAX_LIMIT), rerank defaults to false (falling
+          back to RRF order on rerank failure), and library_id defaults to null.
+        quote: '"Defaults to false (RRF order only). Falls back to RRF order on rerank failure."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0e4e9b85c4cf7935cda9b57b71107050
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0e4e9b85c4cf7935cda9b57b71107050
+      - code: BK-API-F-000132
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeSourceSerializer.get_library_ids
+        lines: 204-217
+        claim_type: schema
+        claim: >-
+          `library_ids` returns a list of UUID strings ordered by `library_id`, or an empty list when the source is not
+          in any library.
+        quote: '        return [str(item) for item in raw]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-182da39959871d02bc66b0e2bd3caee7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-182da39959871d02bc66b0e2bd3caee7
+      - code: BK-API-F-000179
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeDocumentViewSet._library_id_param
+        lines: 851-858
+        claim_type: error
+        claim: 'Passing a non-UUID library_id query parameter raises ValidationError {"library_id": "Must be a library id."}.'
+        quote: 'raise exceptions.ValidationError({"library_id": "Must be a library id."}) from None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7ef165c961ffccced3b596a7fbbaade6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7ef165c961ffccced3b596a7fbbaade6
+      - code: BK-API-F-000183
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeDocumentViewSet.search
+        lines: 728-849
+        claim_type: fact
+        claim: >-
+          search runs hybrid retrieval over SAFE, READY knowledge chunks (optionally scoped to library_id); when rerank
+          is true, it retrieves limit * 2 candidates and applies listwise LLM reranking (falling back to RRF order on
+          failure) before trimming to limit.
+        quote: search_limit = limit * 2 if rerank else limit
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f1516ec02df4c24b40b51db5228a2398
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f1516ec02df4c24b40b51db5228a2398
+      - code: BK-API-F-000210
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet._library_list_filter
+        lines: 380-395
+        claim_type: error
+        claim: Filtering by a `library_id` UUID that does not exist for the team raises HTTP 404 Not Found.
+        quote: raise exceptions.NotFound()
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-065550b9b2eec0c752c79e20aeb725fd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-065550b9b2eec0c752c79e20aeb725fd
+      - code: BK-API-F-000231
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet.partial_update
+        lines: 347-378
+        claim_type: guard
+        claim: >-
+          Including `library_ids` in a `PATCH` request requires `CanonicalTeamTokenPermission` and `editor` access level
+          on the `business_knowledge` resource; otherwise it raises `PermissionDenied` (HTTP 403).
+        quote: detail="You need editor access to business knowledge to change libraries."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cb41674d5aca001cf0c46b221bc433cb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cb41674d5aca001cf0c46b221bc433cb
+      - code: BK-API-F-000246
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_DRILLDOWN_DEFAULT_RADIUS
+        lines: 251-251
+        claim_type: default
+        claim: Document drilldown defaults to a radius of 5 chunks.
+        quote: BK_DRILLDOWN_DEFAULT_RADIUS = 5
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-68ff714c754832d1287ae139db6da8ca
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-68ff714c754832d1287ae139db6da8ca
+      - code: BK-API-F-000328
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/docs_library.py
+        symbol: _DEFAULT_THROTTLE_WAIT_SECONDS
+        lines: 33-33
+        claim_type: default
+        claim: Default throttle backoff after a 429 response from the docs library is 60.0 seconds.
+        quote: _DEFAULT_THROTTLE_WAIT_SECONDS = 60.0
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d92939c7224469505ba224f1d63beb60
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d92939c7224469505ba224f1d63beb60
+      - code: BK-API-F-000329
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/docs_library.py
+        symbol: _MAX_THROTTLE_WAIT_SECONDS
+        lines: 34-34
+        claim_type: limit
+        claim: Maximum throttle backoff after a 429 response from the docs library is capped at 300.0 seconds.
+        quote: _MAX_THROTTLE_WAIT_SECONDS = 300.0
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-70727790355dc5b8e9caa0461d069895
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-70727790355dc5b8e9caa0461d069895
+      - code: BK-API-F-000330
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/docs_library.py
+        symbol: _PUBLIC_DOCS_HOSTS
+        lines: 30-30
+        claim_type: guard
+        claim: Docs library search results are restricted to public docs hosts posthog.com and www.posthog.com.
+        quote: _PUBLIC_DOCS_HOSTS = frozenset({"posthog.com", "www.posthog.com"})
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2e21fc0a841e2d7cf68b5c7177eab411
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2e21fc0a841e2d7cf68b5c7177eab411
+      - code: BK-API-F-000333
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/docs_library.py
+        symbol: DOCS_LIBRARY_RESULT_LIMIT
+        lines: 26-26
+        claim_type: limit
+        claim: Docs library search requests are capped at 10 results (DOCS_LIBRARY_RESULT_LIMIT = 10).
+        quote: DOCS_LIBRARY_RESULT_LIMIT = 10
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-96901588d8cf6ac3f93e90b37c96bc01
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-96901588d8cf6ac3f93e90b37c96bc01
+      - code: BK-API-F-000334
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/docs_library.py
+        symbol: DOCS_LIBRARY_TIMEOUT
+        lines: 25-25
+        claim_type: limit
+        claim: Docs library HTTP requests use a 4.0-second total timeout and a 2.0-second connect timeout.
+        quote: DOCS_LIBRARY_TIMEOUT = httpx.Timeout(4.0, connect=2.0)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-997804aea47005b54966242d47ea8419
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-997804aea47005b54966242d47ea8419
+      - code: BK-API-F-000335
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/docs_library.py
+        symbol: fetch_docs_library_pages
+        lines: 107-131
+        claim_type: branch
+        claim: >-
+          On HTTP 429, fetch_docs_library_pages updates _throttled_until via _throttle_wait_seconds(response) before
+          raising for status.
+        quote: '    if response.status_code == 429:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bd24f80ef38fb24e7a554a3cdcbd0f69
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bd24f80ef38fb24e7a554a3cdcbd0f69
+      - code: BK-API-F-000336
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/docs_library.py
+        symbol: fetch_docs_library_pages
+        lines: 107-131
+        claim_type: error
+        claim: >-
+          fetch_docs_library_pages raises ValueError("The docs library search did not return a list.") if the parsed
+          JSON response is not a list.
+        quote: '        raise ValueError("The docs library search did not return a list.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bd24f80ef38fb24e7a554a3cdcbd0f69
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bd24f80ef38fb24e7a554a3cdcbd0f69
+      - code: BK-API-F-000337
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/docs_library.py
+        symbol: fetch_docs_library_pages
+        lines: 107-131
+        claim_type: port
+        claim: >-
+          fetch_docs_library_pages(query, *, transport=None) sends POST
+          {DOCS_SEARCH_LIBRARY_HOST}/api/projects/{DOCS_SEARCH_LIBRARY_PROJECT_ID}/business_knowledge/documents/search/
+          with Bearer DOCS_SEARCH_LIBRARY_API_KEY and JSON {"query": query, "limit": 10, "library_id":
+          DOCS_SEARCH_LIBRARY_ID}.
+        quote: '        "/business_knowledge/documents/search/"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bd24f80ef38fb24e7a554a3cdcbd0f69
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bd24f80ef38fb24e7a554a3cdcbd0f69
+      - code: BK-API-F-000338
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/docs_library.py
+        symbol: has_docs_library_feature_flag
+        lines: 47-59
+        claim_type: branch
+        claim: has_docs_library_feature_flag(organization_id) unconditionally returns True when settings.DEBUG is enabled.
+        quote: '    if settings.DEBUG:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dbbdddf72e8e67a11ee293f91f74f0b8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dbbdddf72e8e67a11ee293f91f74f0b8

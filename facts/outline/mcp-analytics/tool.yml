@@ -1,0 +1,165 @@
+tool:
+  code: MCPA
+  name: MCP Analytics
+  preface: https://posthog.com/docs/mcp-analytics
+docs_path: /docs/mcp-analytics
+repo_prefixes:
+  posthog:
+    - products/mcp_analytics/
+  posthog-go:
+    - posthogmcp/
+    - posthogmcpgo/
+    - posthogmcpsdk/
+  posthog-js:
+    - packages/mcp/src/
+    - packages/browser/src/extensions/webmcp.ts
+  posthog-python:
+    - posthog/mcp/
+  posthog-rs:
+    - src/mcp/
+  posthog-ruby:
+    - lib/posthog/mcp.rb
+    - lib/posthog/mcp/
+lifecycle:
+  - Install an SDK
+  - Capture MCP events
+  - Identify users
+  - Inspect tools and sessions
+  - Track missing capabilities
+  - Query via HogQL or API
+chapters:
+  - setup-and-instrumentation
+  - event-capture-and-wire-schema
+  - sessions-conversations-and-identity
+  - intent-clustering-and-privacy
+  - missing-capabilities-and-feedback
+  - web-app-analytics-and-monitoring
+  - queries-api-and-mcp-tools
+use_cases:
+  - code: UC-1
+    key: instrument-existing-mcp-server
+    goal: Instrument an existing TypeScript, Python, or Rust MCP server and verify the first $mcp_tool_call in PostHog.
+    home: onboarding-and-setup-wizard
+    path:
+      - onboarding-and-setup-wizard
+      - server-sdk-instrumentation
+      - core-events-and-wire-schema
+      - shared-filters-and-live-activity
+    source: live-docs
+    live_doc_pages: []
+    evidence: []
+  - code: UC-2
+    key: instrument-browser-webmcp
+    goal: Track browser-exposed WebMCP tool calls in a frontend application using posthog-js.
+    home: webmcp-browser-instrumentation
+    path:
+      - webmcp-browser-instrumentation
+      - core-events-and-wire-schema
+      - shared-filters-and-live-activity
+    source: live-docs
+    live_doc_pages: []
+    evidence: []
+  - code: UC-3
+    key: correlate-stateless-multi-pod-sessions
+    goal: >-
+      Correlate multi-turn agent tool calls into sessions across stateless multi-pod HTTP servers on both legacy
+      Mcp-Session-Id and 2026-07-28 MCP clients.
+    home: session-tracking-and-tokens
+    path:
+      - session-tracking-and-tokens
+      - conversation-id-correlation
+      - schema-injection-and-tool-inputs
+      - sessions-playlist-and-replay
+    source: live-docs
+    live_doc_pages: []
+    evidence: []
+  - code: UC-4
+    key: attribute-usage-to-users-and-orgs
+    goal: >-
+      Attribute MCP tool usage to authenticated end users and B2B organizations without leaking auth headers or
+      credentials into person profiles.
+    home: user-and-group-identification
+    path:
+      - user-and-group-identification
+      - privacy-and-pii-redaction
+      - tool-quality-and-fix-workflows
+    source: live-docs
+    live_doc_pages: []
+    evidence: []
+  - code: UC-5
+    key: understand-agent-intents-and-routing
+    goal: Capture agent intent, cluster sessions by goal, and diagnose overlapping or poorly discovered MCP tools.
+    home: intent-capture-and-fallback
+    path:
+      - intent-capture-and-fallback
+      - intent-clustering-and-routing
+      - posthog-mcp-analytics-tools
+    source: live-docs
+    live_doc_pages: []
+    evidence: []
+  - code: UC-6
+    key: enforce-pii-and-secret-redaction
+    goal: >-
+      Verify that PII in free-text intent, API credentials, URL tokens, and oversized binary payloads are redacted or
+      bounded before capture.
+    home: privacy-and-pii-redaction
+    path:
+      - privacy-and-pii-redaction
+      - payload-bounds-and-truncation
+      - core-events-and-wire-schema
+    source: live-docs
+    live_doc_pages: []
+    evidence: []
+  - code: UC-7
+    key: discover-missing-tools-and-feedback
+    goal: >-
+      Let agents report missing capabilities via get_more_tools and collect structured inline feedback via
+      send_feedback.
+    home: missing-capability-reporting
+    path:
+      - missing-capability-reporting
+      - inline-agent-and-ui-feedback
+      - rest-api-endpoints
+    source: live-docs
+    live_doc_pages: []
+    evidence: []
+  - code: UC-8
+    key: monitor-tool-reliability-and-fix-errors
+    goal: >-
+      Monitor tool error rates and p95 latency, inspect failing session timelines, and create GitHub fix tasks directly
+      from failure context.
+    home: error-capture-and-exceptions
+    path:
+      - error-capture-and-exceptions
+      - tool-quality-and-fix-workflows
+      - sessions-playlist-and-replay
+    source: live-docs
+    live_doc_pages: []
+    evidence: []
+  - code: UC-9
+    key: set-up-alerts-and-weekly-digests
+    goal: >-
+      Configure instant alerts for failing MCP tool calls and weekly AI-generated intent roundups and tool health
+      digests.
+    home: alerts-and-recurring-reports
+    path:
+      - alerts-and-recurring-reports
+      - error-capture-and-exceptions
+      - dashboard-overview-and-leaderboard
+    source: live-docs
+    live_doc_pages: []
+    evidence: []
+  - code: UC-10
+    key: build-custom-mcp-queries-and-automations
+    goal: >-
+      Query MCP tool calls, client harnesses, models, and protocol versions programmatically via HogQL, the REST API, or
+      PostHog's MCP server.
+    home: hogql-queries-and-harness-resolution
+    path:
+      - hogql-queries-and-harness-resolution
+      - client-harness-and-model-identity
+      - rest-api-endpoints
+      - posthog-mcp-analytics-tools
+    source: live-docs
+    live_doc_pages: []
+    evidence: []

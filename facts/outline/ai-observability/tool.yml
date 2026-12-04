@@ -1,0 +1,200 @@
+tool:
+  code: AIO
+  name: AI Observability
+  preface: https://posthog.com/docs/ai-observability
+docs_path: /docs/ai-observability
+repo_prefixes:
+  posthog:
+    - products/ai_observability/
+    - nodejs/src/ingestion/pipelines/ai/
+    - posthog/temporal/ai_observability/
+    - posthog/hogql/database/schema/ai_events.py
+    - posthog/rate_limit.py
+    - rust/capture/src/ai_endpoint.rs
+    - rust/capture/src/ai_event_limits.rs
+    - rust/capture/src/ai_event_size_caps.rs
+    - rust/capture/src/ai_rejection.rs
+    - rust/capture/src/events/ai_byte_limit.rs
+    - rust/capture/src/otel/
+    - services/mcp/src/tools/generated/ai_observability.ts
+  posthog-dotnet:
+    - src/PostHog.AI/
+  posthog-go:
+    - ai/evaluations/
+  posthog-js:
+    - packages/ai/src/
+    - packages/node/src/ai-capture/
+  posthog-python:
+    - posthog/ai/
+    - posthog/client.py
+lifecycle:
+  - Instrument an LLM SDK
+  - Capture generations and traces
+  - Track token usage and cost
+  - Inspect traces and spans
+  - Run evaluations and datasets
+  - Monitor errors and clusters
+chapters:
+  - ch-instrumentation-ingestion
+  - ch-trace-session-exploration
+  - ch-costs-metrics-diagnostics
+  - ch-online-evals-reviews
+  - ch-datasets-offline-evals
+  - ch-prompts-playground-surfaces
+use_cases:
+  - code: UC-1
+    key: uc-instrument-agent-verify
+    goal: >-
+      Instrument an LLM or agent application with privacy controls and verify traces arrive linked to sessions and
+      errors.
+    home: sec-provider-sdk-capture
+    path:
+      - sec-provider-sdk-capture
+      - sec-agent-framework-otel
+      - sec-privacy-payload-limits
+      - sec-onboarding-verification
+      - sec-traces-hierarchy-navigation
+    source: live-docs
+    live_doc_pages:
+      - /docs/ai-observability/start-here
+      - /docs/ai-observability/installation
+      - /docs/ai-observability/installation/openai
+      - /docs/ai-observability/installation/opentelemetry
+      - /docs/ai-observability/privacy-mode
+      - /docs/ai-observability/large-events
+      - /docs/ai-observability/instrumentation
+      - /docs/ai-observability/link-session-replay
+      - /docs/ai-observability/link-error-tracking
+    evidence: []
+  - code: UC-2
+    key: uc-debug-trace-session
+    goal: >-
+      Debug a failing multi-turn agent conversation by inspecting normalized messages, tool calls, timelines, and raw
+      trace exports.
+    home: sec-traces-hierarchy-navigation
+    path:
+      - sec-sessions-conversations
+      - sec-traces-hierarchy-navigation
+      - sec-message-normalization-rendering
+      - sec-error-normalization-tracking
+      - sec-ai-events-storage-querying
+    source: live-docs
+    live_doc_pages:
+      - /docs/ai-observability/sessions
+      - /docs/ai-observability/traces
+      - /docs/ai-observability/generations
+      - /docs/ai-observability/spans
+      - /docs/ai-observability/tools
+      - /docs/ai-observability/custom-parser
+      - /docs/ai-observability/errors
+      - /docs/ai-observability/troubleshooting
+    evidence: []
+  - code: UC-3
+    key: uc-audit-llm-spend-latency
+    goal: Investigate spikes in LLM spend, cache token efficiency, and p95 latency across models and high-usage users.
+    home: sec-dashboards-users-metrics
+    path:
+      - sec-dashboards-users-metrics
+      - sec-cost-calculation-spend
+      - sec-ai-events-storage-querying
+      - sec-traces-hierarchy-navigation
+    source: live-docs
+    live_doc_pages:
+      - /docs/ai-observability/dashboard
+      - /docs/ai-observability/calculating-costs
+      - /docs/ai-observability/basics
+      - /docs/ai-observability/custom-properties
+    evidence: []
+  - code: UC-4
+    key: uc-discover-patterns-ai-diagnostics
+    goal: >-
+      Uncover emerging user behaviors and failure modes across large trace volumes using AI summaries, trace clusters,
+      and sentiment analysis.
+    home: sec-summarization-clustering-sentiment
+    path:
+      - sec-summarization-clustering-sentiment
+      - sec-traces-hierarchy-navigation
+      - sec-api-mcp-skills-surfaces
+    source: live-docs
+    live_doc_pages:
+      - /docs/ai-observability/summarization
+      - /docs/ai-observability/clusters
+      - /docs/ai-observability/sentiment
+      - /docs/ai-observability/analyze-traces-ai
+    evidence: []
+  - code: UC-5
+    key: uc-deploy-online-evals-backfills-reports
+    goal: >-
+      Configure BYOK provider keys, launch automated LLM-judge and Hog online evaluations, backfill historical traffic,
+      and track periodic reports.
+    home: sec-online-eval-authoring
+    path:
+      - sec-provider-keys-access-control
+      - sec-online-eval-authoring
+      - sec-eval-backfills
+      - sec-eval-overview-reports
+    source: live-docs
+    live_doc_pages:
+      - /docs/ai-evals
+      - /docs/ai-evals/judge-methods
+      - /docs/ai-evals/backfills
+      - /docs/ai-evals/reports
+    evidence: []
+  - code: UC-6
+    key: uc-triage-human-review-queues
+    goal: >-
+      Route production traces into human review queues, record rubric scores and user feedback, and promote edge cases
+      into datasets.
+    home: sec-human-trace-reviews-queues
+    path:
+      - sec-human-trace-reviews-queues
+      - sec-scorers-composite-formulas
+      - sec-traces-hierarchy-navigation
+      - sec-datasets-revisions
+    source: live-docs
+    live_doc_pages:
+      - /docs/ai-observability/trace-reviews
+      - /docs/ai-observability/collect-user-feedback
+      - /docs/ai-evals/scorers
+      - /docs/ai-evals/datasets
+    evidence: []
+  - code: UC-7
+    key: uc-run-offline-eval-experiments
+    goal: >-
+      Curate a versioned dataset, define reusable and composite scorers, run programmatic offline experiments in CI, and
+      compare candidate models.
+    home: sec-offline-experiments-comparison
+    path:
+      - sec-datasets-revisions
+      - sec-scorers-composite-formulas
+      - sec-offline-experiments-comparison
+      - sec-traces-hierarchy-navigation
+    source: live-docs
+    live_doc_pages:
+      - /docs/ai-evals/datasets
+      - /docs/ai-evals/scorers
+      - /docs/ai-evals/offline-evals
+      - /docs/ai-evals/experiments
+    evidence: []
+  - code: UC-8
+    key: uc-iterate-prompts-playground-mcp
+    goal: >-
+      Iterate on prompts in the playground, ship labeled prompt versions and experiments, and analyze results through
+      REST, MCP tools, and agent skills.
+    home: sec-prompt-management-experiments
+    path:
+      - sec-provider-keys-access-control
+      - sec-playground-llm-proxy
+      - sec-prompt-management-experiments
+      - sec-api-mcp-skills-surfaces
+    source: live-docs
+    live_doc_pages:
+      - /docs/prompt-management
+      - /docs/prompt-management/prompt-experiments
+      - /docs/prompt-management/temporal
+      - /docs/ai-observability/surfaces/web-app
+      - /docs/ai-observability/surfaces/api
+      - /docs/ai-observability/surfaces/mcp
+      - /docs/ai-observability/skills
+      - /docs/ai-observability/self-driving
+    evidence: []

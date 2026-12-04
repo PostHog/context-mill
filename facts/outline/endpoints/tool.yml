@@ -1,0 +1,199 @@
+tool:
+  code: EP
+  name: Endpoints
+  preface: https://posthog.com/docs/endpoints
+docs_path: /docs/endpoints
+repo_prefixes:
+  posthog:
+    - products/endpoints/
+    - services/mcp/src/tools/generated/endpoints.ts
+lifecycle:
+  - Create an endpoint from SQL or insight
+  - Define variables and versioning
+  - Configure materialization and caching
+  - Call the endpoint via REST API
+  - Monitor execution latency and errors
+  - Manage via MCP or Terraform
+chapters:
+  - ch-create-manage
+  - ch-variables-shaping
+  - ch-execution-performance
+  - ch-materialization
+  - ch-surfaces-integration
+  - ch-observability-ops
+use_cases:
+  - code: UC-1
+    key: uc-first-sql-endpoint
+    goal: >-
+      Create a first SQL-backed endpoint from the SQL editor, test it in the playground, and retrieve paginated data
+      over HTTP with an API key.
+    home: sec-create-sql-insight
+    path:
+      - sec-create-sql-insight
+      - sec-playground-auth-snippets
+      - sec-execution-routing
+      - sec-pagination-response-shape
+    source: live-docs
+    live_doc_pages:
+      - /docs/endpoints
+      - /docs/endpoints/start-here
+      - /docs/endpoints/start-here/define-your-data
+      - /docs/endpoints/start-here/create-endpoint
+      - /docs/endpoints/start-here/retrieve-data
+      - /docs/endpoints/start-here/retrieve-data/api
+      - /docs/endpoints/endpoint-types
+      - /docs/endpoints/endpoints-vs-query-api
+      - /docs/endpoints/surfaces/web-app
+      - /docs/endpoints/surfaces/api
+    evidence: []
+  - code: UC-2
+    key: uc-customer-facing-materialized-variables
+    goal: >-
+      Build a low-latency customer-facing analytics endpoint with parameterized HogQL variables, time-range bucketing,
+      and scheduled materialization.
+    home: sec-materialization-eligibility-preview
+    path:
+      - sec-hogql-variables
+      - sec-materialization-eligibility-preview
+      - sec-materialized-bucketing-filtering
+      - sec-materialization-lifecycle-dependencies
+      - sec-freshness-caching
+      - sec-execution-routing
+    source: live-docs
+    live_doc_pages:
+      - /docs/endpoints/customer-facing-analytics
+      - /docs/endpoints/variables
+      - /docs/endpoints/guide-variables
+      - /docs/endpoints/materialization
+      - /docs/endpoints/caching
+      - /docs/endpoints/execution
+      - /docs/endpoints/best-practices
+    evidence: []
+  - code: UC-3
+    key: uc-insight-breakdown-endpoint
+    goal: >-
+      Expose a Trends or Retention insight as a parameterized endpoint, configure optional breakdown filters safely, and
+      migrate off deprecated filters_override.
+    home: sec-insight-breakdowns
+    path:
+      - sec-create-sql-insight
+      - sec-insight-breakdowns
+      - sec-materialization-eligibility-preview
+      - sec-execution-routing
+    source: live-docs
+    live_doc_pages:
+      - /docs/endpoints/endpoint-types
+      - /docs/endpoints/guide-breakdown
+      - /docs/endpoints/variables
+      - /docs/endpoints/execution
+    evidence: []
+  - code: UC-4
+    key: uc-typed-sdk-openapi
+    goal: >-
+      Export a versioned endpoint's OpenAPI 3.0.3 specification and generate typed client SDKs for Python, TypeScript,
+      Node.js, or Go.
+    home: sec-openapi-sdk-generation
+    path:
+      - sec-pagination-response-shape
+      - sec-openapi-sdk-generation
+      - sec-playground-auth-snippets
+      - sec-execution-routing
+    source: live-docs
+    live_doc_pages:
+      - /docs/endpoints/openapi-sdk-generation
+      - /docs/endpoints/start-here/retrieve-data/openapi
+      - /docs/endpoints/start-here/retrieve-data/python
+      - /docs/endpoints/start-here/retrieve-data/typescript
+      - /docs/endpoints/start-here/retrieve-data/nodejs
+      - /docs/endpoints/start-here/retrieve-data/go
+    evidence: []
+  - code: UC-5
+    key: uc-safe-version-rollout
+    goal: >-
+      Evolve an active production endpoint's query without breaking callers by auto-creating a new version, validating
+      version-pinned URLs, and deactivating older versions.
+    home: sec-versioning-history
+    path:
+      - sec-versioning-history
+      - sec-catalog-lifecycle-access
+      - sec-execution-routing
+      - sec-materialization-lifecycle-dependencies
+    source: live-docs
+    live_doc_pages:
+      - /docs/endpoints/versioning
+      - /docs/endpoints/execution
+      - /docs/endpoints/best-practices
+      - /docs/endpoints/changelog
+    evidence: []
+  - code: UC-6
+    key: uc-agent-mcp-automation
+    goal: >-
+      Discover, preview materialization for, update, execute, and inspect execution logs of PostHog Endpoints from an AI
+      agent using MCP tools.
+    home: sec-mcp-agent-tools
+    path:
+      - sec-mcp-agent-tools
+      - sec-materialization-eligibility-preview
+      - sec-execution-routing
+      - sec-execution-logs-audit
+    source: live-docs
+    live_doc_pages:
+      - /docs/endpoints/surfaces/mcp
+      - /docs/endpoints/execution
+      - /docs/endpoints/materialization
+      - /docs/endpoints/internal-tools
+    evidence: []
+  - code: UC-7
+    key: uc-usage-cost-freshness-tuning
+    goal: >-
+      Audit endpoint request volume, bytes read, CPU time, and error rates in Usage Analytics, then tune freshness
+      cadences and plan floors to control query costs.
+    home: sec-usage-analytics
+    path:
+      - sec-usage-analytics
+      - sec-freshness-caching
+      - sec-materialization-lifecycle-dependencies
+      - sec-rate-limits-guardrails
+    source: live-docs
+    live_doc_pages:
+      - /docs/endpoints/usage-analytics
+      - /docs/endpoints/pricing
+      - /docs/endpoints/caching
+      - /docs/endpoints/rate-limits
+      - /docs/endpoints/best-practices
+    evidence: []
+  - code: UC-8
+    key: uc-troubleshoot-errors-fallbacks
+    goal: >-
+      Diagnose 400 query guardrails, 429 inline-fallback rate limits, 503 capacity errors, and materialization failures
+      using execution logs and failed-query diagnostics.
+    home: sec-execution-logs-audit
+    path:
+      - sec-rate-limits-guardrails
+      - sec-execution-routing
+      - sec-execution-logs-audit
+      - sec-materialization-lifecycle-dependencies
+    source: live-docs
+    live_doc_pages:
+      - /docs/endpoints/troubleshooting
+      - /docs/endpoints/rate-limits
+      - /docs/endpoints/execution
+      - /docs/endpoints/materialization
+    evidence: []
+  - code: UC-9
+    key: uc-safe-teardown-dependencies
+    goal: >-
+      Inspect downstream Data Warehouse DAG and endpoint lineage dependents before disabling materialization or
+      soft-deleting an endpoint used by internal tools.
+    home: sec-materialization-lifecycle-dependencies
+    path:
+      - sec-materialization-lifecycle-dependencies
+      - sec-catalog-lifecycle-access
+      - sec-execution-logs-audit
+    source: live-docs
+    live_doc_pages:
+      - /docs/endpoints/materialization
+      - /docs/endpoints/internal-tools
+      - /docs/endpoints/surfaces/web-app
+      - /docs/endpoints/troubleshooting
+    evidence: []

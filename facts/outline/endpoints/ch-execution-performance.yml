@@ -1,0 +1,1779 @@
+key: ch-execution-performance
+title: Execute, cache, and protect endpoints
+status: stable
+prereqs:
+  - ch-create-manage
+intro: >-
+  Serve endpoint runs through materialized or inline execution with automatic fallback, configure data freshness and
+  cache TTLs, and handle rate limits and ClickHouse guardrails.
+sections:
+  - key: sec-execution-routing
+    title: Execution modes, routing, and fallback
+    kind: api
+    status: stable
+    prereqs:
+      - sec-create-sql-insight
+      - sec-catalog-lifecycle-access
+    prereq_codes:
+      - EP-UI-P-03
+      - EP-API-P-03
+    summary: >-
+      Execute POST /api/projects/{team_id}/endpoints/{name}/run across materialized, inline, and materialized_fallback
+      paths; validate refresh=direct and active version state, refresh stale cached results with FORCE_BLOCKING, and
+      stamp last_executed_at on a 30-minute throttle.
+    procedures:
+      - code: EP-UI-PR-08
+        id: ui-inspect-endpoint-execution-and-preview
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Inspect endpoint execution timestamps, copy execution paths, and preview inline versus materialized latency in
+          the PostHog web app.
+        entry: EndpointsTable and empty-state EndpointPreview in the PostHog web app
+        steps:
+          - text: >-
+              In EndpointsTable, inspect the 'Last executed at' and 'Last materialized at' columns alongside Name, Tags,
+              Created at, and Created by, and use the 'Endpoint path' column to copy endpoint_path.
+            facts:
+              - EP-UI-F-000099
+          - text: >-
+              In the empty-state EndpointPreview, toggle 'example-daily-users' between 'Inline' (4.2s) and
+              'Materialized' (180ms, 96% faster) alongside the materialized 'example-revenue' row to compare execution
+              modes.
+            facts:
+              - EP-UI-F-000013
+        facts:
+          - EP-UI-F-000099
+          - EP-UI-F-000013
+      - code: EP-API-PR-10
+        id: api-execute-endpoint-run
+        surface: api
+        surface_code: API
+        goal: >-
+          Execute an active endpoint via the run route across materialized, inline, and materialized_fallback paths with
+          request validation and throttling.
+        entry: GET or POST /api/projects/{team_id}/endpoints/{name}/run
+        steps:
+          - text: >-
+              Send a GET or POST request to /api/projects/{team_id}/endpoints/{name}/run (returned as endpoint_path and
+              url by EndpointResponseSerializer) to execute an active, non-deleted endpoint with object-level access
+              enforcement.
+            facts:
+              - EP-API-F-000417
+              - EP-API-F-000315
+              - EP-API-F-000355
+          - text: >-
+              Ensure the targeted endpoint version is active and pass valid parameters: omit query_override, omit
+              filters_override on HogQLQuery endpoints, omit offset on non-HogQL endpoints, omit refresh="direct" on
+              non-materialized endpoints, and supply all required non-null variables without unknown keys.
+            facts:
+              - EP-API-F-000109
+              - EP-API-F-000110
+              - EP-API-F-000111
+              - EP-API-F-000112
+          - text: >-
+              Execution routes to "materialized" when version.is_materialized is true, version.saved_query and its table
+              exist, and serving_state_for_version(...).serves(data) is true; otherwise it runs "inline", refreshing
+              stale cached results with RefreshType.FORCE_BLOCKING and triggering non-resuming re-materialization on
+              MaterializedSeriesMismatchError.
+            facts:
+              - EP-API-F-000082
+              - EP-API-F-000108
+              - EP-API-F-000088
+              - EP-API-F-000113
+          - text: >-
+              If materialized execution fails for any reason other than ConcurrencyLimitExceeded or
+              APIQueriesBudgetExceeded, the service falls back to inline execution and records "materialized_fallback"
+              when inline succeeds.
+            facts:
+              - EP-API-F-000102
+              - EP-API-F-000089
+              - EP-API-F-000085
+          - text: >-
+              Leave debug false (default) to omit calculation_trigger, cache_key, explain, modifiers,
+              resolved_date_range, timings, and hogql from the response; programmatic requests tag
+              Feature.ENDPOINT_EXECUTION and stamp last_executed_at on Endpoint and EndpointVersion at most once every
+              30 minutes.
+            facts:
+              - EP-API-F-000093
+              - EP-API-F-000094
+              - EP-API-F-000101
+              - EP-API-F-000114
+        facts:
+          - EP-API-F-000417
+          - EP-API-F-000315
+          - EP-API-F-000355
+          - EP-API-F-000109
+          - EP-API-F-000110
+          - EP-API-F-000111
+          - EP-API-F-000112
+          - EP-API-F-000082
+          - EP-API-F-000108
+          - EP-API-F-000088
+          - EP-API-F-000113
+          - EP-API-F-000102
+          - EP-API-F-000089
+          - EP-API-F-000085
+          - EP-API-F-000093
+          - EP-API-F-000094
+          - EP-API-F-000101
+          - EP-API-F-000114
+      - code: EP-API-PR-11
+        id: api-manage-materialized-serving-state
+        surface: api
+        surface_code: API
+        goal: >-
+          Check endpoint version materialization readiness, inspect last execution timestamps, and manage
+          materialization activation and cache state.
+        entry: >-
+          EndpointResponseSerializer and endpoints facade, CRUD, and cache helpers (get_endpoint_version,
+          is_materialization_ready, EndpointCrudService.update)
+        steps:
+          - text: >-
+              Look up a non-deleted endpoint or version via get_endpoint and get_endpoint_version, then call
+              is_materialization_ready or is_materialized_request to check whether the target version (current when
+              version is None) is ready to serve from a materialized table.
+            facts:
+              - EP-API-F-000032
+              - EP-API-F-000031
+              - EP-API-F-000034
+              - EP-API-F-000035
+          - text: >-
+              Inspect last_executed_at in EndpointResponseSerializer or call get_last_execution_times to retrieve (name,
+              last_executed_at) pairs for endpoints with non-null execution timestamps.
+            facts:
+              - EP-API-F-000357
+              - EP-API-F-000033
+          - text: >-
+              Keep the endpoint active (is_active=True) before enabling is_materialized=True (otherwise
+              validate_update_request raises a ValidationError), and note that setting is_active=False at the endpoint
+              level disables materialization on all materialized versions and clears the materialization cache.
+            facts:
+              - EP-API-F-000231
+              - EP-API-F-000070
+          - text: >-
+              Clear or refresh cached serving state using clear_endpoint_materialization_cache (which deletes the
+              "current" key plus any provided version-specific keys) or update_materialization_ready_for_saved_query
+              when a materialization workflow completes or fails.
+            facts:
+              - EP-API-F-000430
+              - EP-API-F-000431
+              - EP-API-F-000432
+              - EP-API-F-000440
+        facts:
+          - EP-API-F-000032
+          - EP-API-F-000031
+          - EP-API-F-000034
+          - EP-API-F-000035
+          - EP-API-F-000357
+          - EP-API-F-000033
+          - EP-API-F-000231
+          - EP-API-F-000070
+          - EP-API-F-000430
+          - EP-API-F-000431
+          - EP-API-F-000432
+          - EP-API-F-000440
+    unsupported_surfaces: []
+    refs:
+      - code: EP-API-F-000031
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/facade/api.py
+        symbol: get_endpoint_version
+        lines: 118-126
+        claim_type: query
+        claim: >-
+          `get_endpoint_version` returns the specified `version` snapshot or the current version when `version` is
+          `None`, returning `None` if the endpoint is deleted/missing or the version does not exist.
+        quote: '    """Get a specific version''s snapshot, or the current version when ``version`` is None."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1b1f85c02bef225b55a13f6f238ada41
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1b1f85c02bef225b55a13f6f238ada41
+      - code: EP-API-F-000034
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/facade/api.py
+        symbol: is_materialization_ready
+        lines: 138-140
+        claim_type: fact
+        claim: >-
+          `is_materialization_ready` checks whether the targeted endpoint version (current when `version` is `None`) is
+          ready for materialized execution.
+        quote: '    return rate_limit.check_materialization_ready(team_id, endpoint_name, version)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-871e9690c25d7ff38d4f0f85d4081a23
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-871e9690c25d7ff38d4f0f85d4081a23
+      - code: EP-API-F-000070
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService.update
+        lines: 183-286
+        claim_type: control
+        claim: >-
+          Setting is_active=False at the endpoint level (when version_number is not targeted) deactivates the endpoint,
+          disables materialization on all materialized versions, and clears the endpoint materialization cache.
+        quote: '                for materialized_version in endpoint.versions.filter(saved_query__isnull=False):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-df9cd6a196bcde4b8181e36fbe91fc06
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-df9cd6a196bcde4b8181e36fbe91fc06
+      - code: EP-API-F-000082
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: can_serve_from_materialized
+        lines: 340-357
+        claim_type: guard
+        claim: >-
+          Serves an endpoint run from a materialized table only when version.is_materialized is true,
+          version.saved_query and version.saved_query.table exist, and serving_state_for_version(...).serves(data) is
+          true.
+        quote: 'if not version.is_materialized or not version.saved_query or not version.saved_query.table:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1941d840306961d96bd6edfdd8c99f5d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1941d840306961d96bd6edfdd8c99f5d
+      - code: EP-API-F-000085
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._execute_inline_endpoint
+        lines: 1028-1110
+        claim_type: error
+        claim: >-
+          On unexpected inline endpoint execution failure, a failure signal is emitted with `materialized=False`,
+          `version`, `query_kind`, and `executed_sql` (for `HogQLQuery`).
+        quote: executed_sql=query.get("query") if query_kind == "HogQLQuery" else None,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e5e4594673d5c24897f92a3909c9d258
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e5e4594673d5c24897f92a3909c9d258
+      - code: EP-API-F-000088
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._execute_materialized_endpoint
+        lines: 843-1008
+        claim_type: branch
+        claim: >-
+          Re-runs the query with RefreshType.FORCE_BLOCKING when a cached result is stale relative to materialized_at,
+          and triggers non-resuming re-materialization on MaterializedSeriesMismatchError before re-raising for inline
+          fallback.
+        quote: query_request_data["refresh"] = RefreshType.FORCE_BLOCKING
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c6d5e31fc525da6698feeab9e929dbdd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c6d5e31fc525da6698feeab9e929dbdd
+      - code: EP-API-F-000093
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._execute_query_and_respond
+        lines: 1125-1192
+        claim_type: schema
+        claim: >-
+          When `debug` is false (default), endpoint execution responses omit `calculation_trigger`, `cache_key`,
+          `explain`, `modifiers`, `resolved_date_range`, `timings`, and `hogql`.
+        quote: debug_fields_to_remove = [
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d6767a14728504d4a5d8ea3ec45d5d16
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d6767a14728504d4a5d8ea3ec45d5d16
+      - code: EP-API-F-000102
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService.execute
+        lines: 534-793
+        claim_type: branch
+        claim: >-
+          Falls back to inline execution if materialized execution fails for any reason other than
+          ConcurrencyLimitExceeded or APIQueriesBudgetExceeded, recording the run as "materialized_fallback" when inline
+          succeeds.
+        quote: execution_type = "materialized_fallback"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1665d92b3215bf35fc5109012fc9244d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1665d92b3215bf35fc5109012fc9244d
+      - code: EP-API-F-000107
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService.log_rejected_run
+        lines: 383-390
+        claim_type: fact
+        claim: >-
+          Logs rejected endpoint run requests at ERROR level with message "Endpoint execution failed · invalid request ·
+          {reason}".
+        quote: message=f"Endpoint execution failed · invalid request · {reason}",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a255df1a7efc51346f86408dcca62a6d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a255df1a7efc51346f86408dcca62a6d
+      - code: EP-API-F-000108
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService.should_use_materialized_table
+        lines: 457-465
+        claim_type: branch
+        claim: >-
+          EndpointExecutionService.should_use_materialized_table(endpoint, data, version, materialized_at) delegates
+          materialized vs inline execution selection to can_serve_from_materialized.
+        quote: '        return can_serve_from_materialized(self.team, endpoint, version, data, materialized_at)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b805f1332a3419812832ad432fdaf05a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b805f1332a3419812832ad432fdaf05a
+      - code: EP-API-F-000110
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService.validate_run_request
+        lines: 392-451
+        claim_type: error
+        claim: >-
+          Rejects offset on non-HogQL endpoints ("offset is only supported for HogQL endpoints") and rejects
+          refresh="direct" on non-materialized endpoints.
+        quote: 'raise ValidationError({"offset": "offset is only supported for HogQL endpoints"})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6d33517ba2da79cca9044a2f837a33ab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6d33517ba2da79cca9044a2f837a33ab
+      - code: EP-API-F-000111
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService.validate_run_request
+        lines: 392-451
+        claim_type: error
+        claim: >-
+          Always rejects query_override with "Not allowed. Use variables instead." and rejects filters_override on
+          HogQLQuery endpoints with "Not allowed for HogQL endpoints. Use variables instead.".
+        quote: 'raise ValidationError({"query_override": "Not allowed. Use variables instead."})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6d33517ba2da79cca9044a2f837a33ab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6d33517ba2da79cca9044a2f837a33ab
+      - code: EP-API-F-000112
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService.validate_run_request
+        lines: 392-451
+        claim_type: guard
+        claim: >-
+          Rejects unknown keys in variables and, for materialized endpoints without a satisfying filters_override,
+          requires all required materialized variables to be provided as non-null values.
+        quote: 'raise ValidationError({"variables": f"Unknown variable(s): {'', ''.join(sorted(unknown_vars))}"})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6d33517ba2da79cca9044a2f837a33ab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6d33517ba2da79cca9044a2f837a33ab
+      - code: EP-API-F-000113
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: ExecutionType
+        lines: 127-127
+        claim_type: schema
+        claim: Endpoint execution types are "materialized", "materialized_fallback", or "inline".
+        quote: ExecutionType = Literal["materialized", "materialized_fallback", "inline"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b9a3dd8f3cf6029a2860a6eaf56801e5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b9a3dd8f3cf6029a2860a6eaf56801e5
+      - code: EP-API-F-000231
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: validate_update_request
+        lines: 317-360
+        claim_type: guard
+        claim: >-
+          Rejects updates setting is_materialized=True when the resulting endpoint state is inactive (is_active=False),
+          raising ValidationError on is_materialized ('Cannot enable materialization on inactive endpoint.').
+        quote: '        raise ValidationError({"is_materialized": "Cannot enable materialization on inactive endpoint."})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-12ae488d0037ab5546cb77b87509e6fa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-12ae488d0037ab5546cb77b87509e6fa
+      - code: EP-API-F-000315
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: Endpoint
+        lines: 414-547
+        claim_type: port
+        claim: Endpoint.endpoint_path returns the execution path /api/projects/{team_id}/endpoints/{name}/run.
+        quote: '        return f"/api/projects/{self.team_id}/endpoints/{self.name}/run"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-62d4cc2780ac1b69b7dea91152ed0012
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-62d4cc2780ac1b69b7dea91152ed0012
+      - code: EP-API-F-000355
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/serializers.py
+        symbol: EndpointResponseSerializer
+        lines: 149-245
+        claim_type: port
+        claim: >-
+          EndpointResponseSerializer returns 'endpoint_path' (/api/projects/{team_id}/endpoints/{name}/run), 'url'
+          (nullable absolute execution URL), and 'ui_url' (nullable absolute UI URL).
+        quote: '        help_text="Relative API path to execute this endpoint (e.g. /api/projects/{team_id}/endpoints/{name}/run).",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f0e104cb59aa3e0fa0ab2696505298a4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f0e104cb59aa3e0fa0ab2696505298a4
+      - code: EP-API-F-000417
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet.run
+        lines: 713-773
+        claim_type: port
+        claim: >-
+          Handles GET and POST requests on the endpoints/{name}/run detail route to execute an active, non-deleted
+          endpoint with object-level access enforcement.
+        quote: '    @action(methods=["GET", "POST"], detail=True)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bf03ea7067f9f325e0863823be48e44c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bf03ea7067f9f325e0863823be48e44c
+      - code: EP-API-F-000440
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/rate_limit.py
+        symbol: update_materialization_ready_for_saved_query
+        lines: 124-144
+        claim_type: storage
+        claim: >-
+          When a data modeling materialization workflow completes or fails for an endpoint's saved query, the cached
+          serving state is refreshed for that version and also for the current version if it matches.
+        quote: Used by the data modeling workflow on materialization completion/failure. Updates the
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c9fa6284d91029a2368ad1ccf6cb0206
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c9fa6284d91029a2368ad1ccf6cb0206
+      - code: EP-UI-F-000013
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/emptyState/EndpointPreview.tsx
+        symbol: EndpointPreview
+        lines: 26-170
+        claim_type: fact
+        claim: >-
+          Provides an interactive empty-state preview toggling 'example-daily-users' between 'Inline' (4.2s) and
+          'Materialized' (180ms, 96% faster), alongside a materialized 'example-revenue' row.
+        quote: '                            <span className="EndpointPreview__when-off">Inline</span>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9a825a01475809439f6552ef1e2eb046
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9a825a01475809439f6552ef1e2eb046
+      - code: EP-UI-F-000099
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/Endpoints.tsx
+        symbol: EndpointsTable
+        lines: 36-249
+        claim_type: default
+        claim: >-
+          EndpointsTable displays columns for Name (with humanized query kind tag and optional description tooltip),
+          Tags (sorted), Created at, Created by, Last executed at, Last materialized at, Endpoint path (copies
+          endpoint_path to clipboard as 'endpoint URL'), and Status ('Active' or 'Inactive'), paginated at pageSize 20,
+          sorted by last_executed_at descending by default, with empty state 'No endpoints matching your filters!'.
+        quote: 'pagination={{ pageSize: 20 }}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1b0eaafd799ef88162b2e44a0aa86428
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1b0eaafd799ef88162b2e44a0aa86428
+      - code: EP-API-F-000004
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/admin.py
+        symbol: EndpointAdmin
+        lines: 71-149
+        claim_type: schema
+        claim: >-
+          EndpointAdmin lists Endpoint records with columns id, name, team_link, is_active, deleted, current_version,
+          versions_count ('Versions'), last_executed_at, and created_at, ordered by descending created_at.
+        quote: '    ordering = ("-created_at",)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-003f3f26dd951928741fd6904b66af01
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-003f3f26dd951928741fd6904b66af01
+      - code: EP-API-F-000016
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/admin.py
+        symbol: EndpointVersionInline
+        lines: 10-61
+        claim_type: schema
+        claim: >-
+          EndpointVersionInline displays read-only fields version, is_active, query_kind, is_materialized_display,
+          saved_query_name, saved_query_status, saved_query_error_preview, created_at, and created_by ordered by
+          descending version.
+        quote: '    ordering = ("-version",)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6cbece4e044dd1a4edde151a6cbf59a0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6cbece4e044dd1a4edde151a6cbf59a0
+      - code: EP-API-F-000029
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/facade/api.py
+        symbol: __all__
+        lines: 158-176
+        claim_type: wiring
+        claim: >-
+          The endpoints facade API exports EndpointCrudService, EndpointExecutionService,
+          EndpointMaterializationService, build_endpoint_hogql, build_materialization_info, generate_openapi_spec,
+          get_endpoint, get_endpoint_version, get_last_execution_times, is_materialization_ready,
+          is_materialized_request, list_endpoints, record_throttled_request, transform_materialized_insight_response,
+          validate_bucket_overrides, validate_endpoint_request, and validate_update_request.
+        quote: '    "generate_openapi_spec",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-315c798870ff4890ffafca9d29e2962a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-315c798870ff4890ffafca9d29e2962a
+      - code: EP-API-F-000030
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/facade/api.py
+        symbol: __getattr__
+        lines: 70-76
+        claim_type: error
+        claim: Accessing an attribute on facade.api not in _LAZY raises AttributeError.
+        quote: '        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-86306e8fe8a1b39cfcc582d5654fda52
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-86306e8fe8a1b39cfcc582d5654fda52
+      - code: EP-API-F-000032
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/facade/api.py
+        symbol: get_endpoint
+        lines: 113-115
+        claim_type: query
+        claim: >-
+          `get_endpoint` looks up a non-deleted (`deleted=False`) endpoint by `team_id` and `name`, returning `None` if
+          absent.
+        quote: '    endpoint = Endpoint.objects.filter(team_id=team_id, name=name, deleted=False).first()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a28b5733f0d224c793b93423cb8c093f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a28b5733f0d224c793b93423cb8c093f
+      - code: EP-API-F-000033
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/facade/api.py
+        symbol: get_last_execution_times
+        lines: 129-135
+        claim_type: query
+        claim: >-
+          `get_last_execution_times` returns `(name, last_executed_at)` pairs only for endpoints in `names` whose
+          `last_executed_at` is non-null.
+        quote: '    rows = Endpoint.objects.filter(team_id=team_id, name__in=names, last_executed_at__isnull=False).values_list('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-66bb88c6aee69dc2fdb3eb310efe6f32
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-66bb88c6aee69dc2fdb3eb310efe6f32
+      - code: EP-API-F-000035
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/facade/api.py
+        symbol: is_materialized_request
+        lines: 143-145
+        claim_type: fact
+        claim: >-
+          `is_materialized_request` determines whether a run request will be served from the targeted version's
+          materialized table.
+        quote: '    return rate_limit.check_materialized_request(team_id, endpoint_name, version, request_data)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fc5e0b3f5189d9801ebc5be797cda201
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fc5e0b3f5189d9801ebc5be797cda201
+      - code: EP-API-F-000036
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/facade/api.py
+        symbol: list_endpoints
+        lines: 108-110
+        claim_type: query
+        claim: >-
+          `list_endpoints` returns non-deleted (`deleted=False`) endpoints for `team_id` ordered alphabetically by
+          `name`.
+        quote: '    endpoints = Endpoint.objects.filter(team_id=team_id, deleted=False).order_by("name")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3f1296e71fe13531f77f48bdb5d1a7eb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3f1296e71fe13531f77f48bdb5d1a7eb
+      - code: EP-API-F-000039
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/facade/contracts.py
+        symbol: EndpointVersionInfo
+        lines: 33-46
+        claim_type: schema
+        claim: >-
+          EndpointVersionInfo is a frozen Pydantic dataclass with fields id (UUID), endpoint_id (UUID), version (int),
+          query (dict), description (str), data_freshness_seconds (int), is_active (bool), is_materialized (bool),
+          created_at (datetime), and last_executed_at (datetime | None).
+        quote: '    data_freshness_seconds: int'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-931cf95885517136bdf25e626e44f36e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-931cf95885517136bdf25e626e44f36e
+      - code: EP-API-F-000078
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: _CONNECTION_LOSS_SQLSTATES
+        lines: 174-180
+        claim_type: error
+        claim: >-
+          Endpoint execution classifies PostgreSQL SQLSTATE codes 57P01 (admin_shutdown), 57P02 (crash_shutdown), and
+          57P03 (cannot_connect_now) as connection-loss errors.
+        quote: '        "57P01",  # admin_shutdown'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4fd9bac16e4c69250d2c6a28622d641c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4fd9bac16e4c69250d2c6a28622d641c
+      - code: EP-API-F-000079
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: _ENDPOINT_USER_QUERY_ERRORS
+        lines: 154-156
+        claim_type: guard
+        claim: >-
+          Endpoint execution treats USER_QUERY_ERRORS except CHQueryErrorUnknownIdentifier and
+          CHQueryErrorUnsupportedMethod as non-reportable user query errors.
+        quote: '    error for error in USER_QUERY_ERRORS if error not in (CHQueryErrorUnknownIdentifier, CHQueryErrorUnsupportedMethod)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3e538f910cbf8f0a8b46133df02cd69c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3e538f910cbf8f0a8b46133df02cd69c
+      - code: EP-API-F-000083
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService
+        lines: 360-1198
+        claim_type: port
+        claim: >-
+          EndpointExecutionService._tag_client_query_id tags executed queries with client_query_id when query_id is
+          provided.
+        quote: '        tag_queries(client_query_id=query_id)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fa640742766626d3bba7463b7e737309
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fa640742766626d3bba7463b7e737309
+      - code: EP-API-F-000089
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._execute_materialized_endpoint
+        lines: 843-1008
+        claim_type: error
+        claim: Raises ValidationError("No materialized query found for this endpoint") if version.saved_query is missing.
+        quote: raise ValidationError("No materialized query found for this endpoint")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c6d5e31fc525da6698feeab9e929dbdd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c6d5e31fc525da6698feeab9e929dbdd
+      - code: EP-API-F-000094
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._execute_query_and_respond
+        lines: 1125-1192
+        claim_type: wiring
+        claim: >-
+          Interactive UI sessions tag endpoint queries with `Feature.ENDPOINT_PLAYGROUND`, whereas programmatic requests
+          tag them with `Feature.ENDPOINT_EXECUTION`.
+        quote: >-
+          endpoint_feature = Feature.ENDPOINT_PLAYGROUND if self._is_interactive_session() else
+          Feature.ENDPOINT_EXECUTION
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d6767a14728504d4a5d8ea3ec45d5d16
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d6767a14728504d4a5d8ea3ec45d5d16
+      - code: EP-API-F-000101
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._track_last_executed
+        lines: 827-837
+        claim_type: limit
+        claim: >-
+          Stamps last_executed_at on both Endpoint and EndpointVersion only for programmatic access methods
+          (access_method_stamps_execution), throttled by LAST_EXECUTED_THROTTLE (30-minute granularity).
+        quote: 'if not access_method_stamps_execution(get_query_tag_value("access_method")):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-263ce04aedf38261d2f159c35f10ed58
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-263ce04aedf38261d2f159c35f10ed58
+      - code: EP-API-F-000106
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService.format_validation_detail
+        lines: 371-381
+        claim_type: fact
+        claim: >-
+          EndpointExecutionService.format_validation_detail flattens DRF ValidationError details (dicts as 'field: ...'
+          and lists joined by '; ') into a single log line.
+        quote: '    def format_validation_detail(detail: object) -> str:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-75151b4551cd8e87f543a252425699c7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-75151b4551cd8e87f543a252425699c7
+      - code: EP-API-F-000109
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService.validate_run_request
+        lines: 392-451
+        claim_type: error
+        claim: >-
+          Rejects execution of inactive endpoint versions with a ValidationError stating the version is inactive and
+          cannot be executed.
+        quote: raise ValidationError(f"Version {version.version} is inactive and cannot be executed.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6d33517ba2da79cca9044a2f837a33ab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6d33517ba2da79cca9044a2f837a33ab
+      - code: EP-API-F-000114
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: LAST_EXECUTED_THROTTLE
+        lines: 113-113
+        claim_type: limit
+        claim: Throttles last_executed_at updates for endpoint executions to at most once every 30 minutes.
+        quote: LAST_EXECUTED_THROTTLE = timedelta(minutes=30)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8c165f03907a06d8e53112b2f9ede96d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8c165f03907a06d8e53112b2f9ede96d
+      - code: EP-API-F-000154
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialized_serving.py
+        symbol: MaterializedServingState.from_cache
+        lines: 67-97
+        claim_type: guard
+        claim: >-
+          Cached MaterializedServingState payloads with mismatched types (including booleans for freshness_seconds or
+          invalid ISO timestamps) are treated as cache misses returning None.
+        quote: or isinstance(freshness_seconds, bool)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c750e26f97578d7f6ba864e773d51ac3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c750e26f97578d7f6ba864e773d51ac3
+      - code: EP-API-F-000357
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/serializers.py
+        symbol: EndpointResponseSerializer
+        lines: 149-245
+        claim_type: schema
+        claim: >-
+          EndpointResponseSerializer returns core fields 'id' (UUID), 'name', 'description' (nullable/blankable),
+          'query' (JSON object with 'kind' key), 'is_active', 'created_at', 'updated_at', 'created_by', and
+          'last_executed_at' (nullable).
+        quote: '        help_text="The HogQL or insight query definition (JSON object with ''kind'' key).",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f0e104cb59aa3e0fa0ab2696505298a4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f0e104cb59aa3e0fa0ab2696505298a4
+      - code: EP-API-F-000430
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/rate_limit.py
+        symbol: clear_endpoint_materialization_cache
+        lines: 102-109
+        claim_type: storage
+        claim: >-
+          clear_endpoint_materialization_cache(team_id, endpoint_name, versions=None) deletes the "current"
+          materialization cache key plus any provided version-specific keys.
+        quote: cache.delete_many(keys)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4fb47746bece3f322d2c5a2635ef49b5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4fb47746bece3f322d2c5a2635ef49b5
+      - code: EP-API-F-000431
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/rate_limit.py
+        symbol: CURRENT_VERSION_LABEL
+        lines: 33-33
+        claim_type: default
+        claim: >-
+          The default version label in materialized endpoint cache keys when no specific version is targeted is
+          "current".
+        quote: CURRENT_VERSION_LABEL = "current"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fbb71c90851734e724bad097cf56672c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fbb71c90851734e724bad097cf56672c
+      - code: EP-API-F-000432
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/rate_limit.py
+        symbol: get_endpoint_materialization_cache_key
+        lines: 40-43
+        claim_type: fact
+        claim: >-
+          get_endpoint_materialization_cache_key(team_id, endpoint_name, version=None) builds the cache key using
+          team_id, endpoint_name, and _version_label(version).
+        quote: >-
+          def get_endpoint_materialization_cache_key(team_id: int, endpoint_name: str, version: int | None = None) ->
+          str:
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bbf1529e7a780145c5059443374d7f79
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bbf1529e7a780145c5059443374d7f79
+      - code: EP-API-F-000433
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/rate_limit.py
+        symbol: get_endpoint_materialization_state
+        lines: 46-53
+        claim_type: storage
+        claim: >-
+          get_endpoint_materialization_state(team_id, endpoint_name, version=None) reads the cached
+          MaterializedServingState dict and returns None on a cache miss or non-dict value.
+        quote: payload = cache.get(get_endpoint_materialization_cache_key(team_id, endpoint_name, version))
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a37878063ede39a73b366b069b92ffb1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a37878063ede39a73b366b069b92ffb1
+  - key: sec-freshness-caching
+    title: Data freshness buckets, caching, and plan floors
+    kind: setting
+    status: stable
+    prereqs:
+      - sec-create-sql-insight
+      - sec-execution-routing
+    summary: >-
+      Configure the seven allowed data_freshness_seconds buckets (15min, 30min, 1hour, 6hour, 12hour, 24hour default,
+      7day) driving inline cache_ttl_seconds and materialized sync schedules, surface plan refresh floor clamps, and
+      record cache hit/miss metrics.
+    procedures:
+      - code: EP-UI-PR-09
+        id: ui-configure-freshness
+        surface: ui
+        surface_code: UI
+        goal: Configure the data freshness cadence for an endpoint and review any plan floor clamps in the PostHog web app.
+        entry: Endpoint scene configuration tab (EndpointConfiguration)
+        steps:
+          - text: >-
+              Open EndpointConfiguration to view the current freshness setting, which defaults to 86400 seconds (24
+              hours) via DEFAULT_DATA_FRESHNESS_SECONDS when neither local dataFreshness,
+              viewingVersion.data_freshness_seconds, nor endpoint.data_freshness_seconds is set.
+            facts:
+              - EP-UI-F-000023
+              - EP-UI-F-000119
+          - text: >-
+              Ensure you have AccessControlLevel.Editor on AccessControlResourceType.Endpoint, then choose a bucket in
+              the 'Refresh every' control mapped by cadenceForDataFreshness to a matching DataModelingSyncInterval in
+              ENDPOINT_REFRESH_CADENCES.
+            facts:
+              - EP-UI-F-000024
+              - EP-UI-F-000092
+          - text: >-
+              For materialized endpoints bounded by plan_refresh_floor_seconds, check the PlanFloorClampBanner rendered
+              when plan_clamp is present on the viewing version or endpoint to inspect previous_data_freshness_seconds
+              and plan_floor_seconds.
+            facts:
+              - EP-UI-F-000024
+              - EP-UI-F-000025
+        facts:
+          - EP-UI-F-000023
+          - EP-UI-F-000119
+          - EP-UI-F-000024
+          - EP-UI-F-000092
+          - EP-UI-F-000025
+      - code: EP-API-PR-12
+        id: api-configure-freshness
+        surface: api
+        surface_code: API
+        goal: >-
+          Set and validate data_freshness_seconds buckets, manage inline versus materialized cache TTLs, and inspect
+          plan-floor clamps via the REST API.
+        entry: EndpointRequestSerializer and EndpointResponseSerializer (EndpointCrudService / EndpointViewSet)
+        steps:
+          - text: >-
+              Send data_freshness_seconds in EndpointRequestSerializer using one of the seven
+              VALID_DATA_FRESHNESS_SECONDS buckets (900 / 15min, 1800 / 30min, 3600 / 1hour, 21600 / 6hour, 43200 /
+              12hour, 86400 / 24hour default, or 604800 / 7day), or null to fall back to 86400 seconds; invalid values
+              fail validate_data_freshness with a ValidationError.
+            facts:
+              - EP-API-F-000020
+              - EP-API-F-000023
+              - EP-API-F-000026
+              - EP-API-F-000222
+              - EP-API-F-000351
+          - text: >-
+              When creating an endpoint via EndpointCrudService.create or updating an unmaterialized version
+              (saved_query_id is None), data_freshness_seconds updates EndpointVersion.cache_ttl_seconds (defaulting to
+              86400 seconds); when materialized, EndpointVersion.data_freshness_seconds returns the declared
+              materialization target on the saved query node.
+            facts:
+              - EP-API-F-000053
+              - EP-API-F-000065
+              - EP-API-F-000321
+              - EP-API-F-000330
+          - text: >-
+              To disable materialization and revert to direct query caching, pass is_materialized=False in
+              EndpointRequestSerializer; EndpointCrudService._reconcile_materialization and
+              EndpointVersion.disable_materialization soft-delete the saved_query and set cache_ttl_seconds to the
+              requested value, previous plan-floor clamp target, or data_freshness_seconds.
+            facts:
+              - EP-API-F-000059
+              - EP-API-F-000331
+              - EP-API-F-000354
+          - text: >-
+              Read data_freshness_seconds, plan_refresh_floor_seconds, and plan_clamp from EndpointResponseSerializer;
+              when a version has a plan_floor_clamp, plan_clamp returns previous_data_freshness_seconds,
+              plan_floor_seconds, and at, and a faster freshness than the plan floor cannot be saved while materialized.
+            facts:
+              - EP-API-F-000347
+              - EP-API-F-000356
+              - EP-API-F-000389
+        facts:
+          - EP-API-F-000020
+          - EP-API-F-000023
+          - EP-API-F-000026
+          - EP-API-F-000222
+          - EP-API-F-000351
+          - EP-API-F-000053
+          - EP-API-F-000065
+          - EP-API-F-000321
+          - EP-API-F-000330
+          - EP-API-F-000059
+          - EP-API-F-000331
+          - EP-API-F-000354
+          - EP-API-F-000347
+          - EP-API-F-000356
+          - EP-API-F-000389
+      - code: EP-API-PR-13
+        id: api-monitor-cache-freshness
+        surface: api
+        surface_code: API
+        goal: >-
+          Execute cached inline or materialized endpoints, verify cache staleness and materialization status, and
+          monitor cache and freshness SLA metrics.
+        entry: EndpointExecutionService and EndpointMaterializationSerializer
+        steps:
+          - text: >-
+              Execute inline endpoints via EndpointExecutionService._execute_inline_endpoint to cache results using
+              version.data_freshness_seconds, or materialized endpoints via _execute_materialized_endpoint to return
+              endpoint_materialized: true and endpoint_materialized_at with cache TTL set to max(1, int(remaining))
+              seconds until data_freshness_seconds expires.
+            facts:
+              - EP-API-F-000086
+              - EP-API-F-000090
+          - text: >-
+              Inspect EndpointMaterializationSerializer fields (name, enabled, ready, can_materialize, and optional
+              status, reason, last_materialized_at, and error) for sync state, noting that _is_cache_stale marks a
+              cached response (is_cached truthy) stale only when both last_refresh and materialized_at are present and
+              last_refresh < materialized_at.
+            facts:
+              - EP-API-F-000095
+              - EP-API-F-000345
+              - EP-API-F-000346
+          - text: >-
+              Track cache hits/misses, execution latency, HogQL row counts, and materialized freshness SLAs via
+              posthog_endpoint_cache_result_total (labeled by execution_type, query_kind as hogql or insight, and
+              outcome hit/miss), posthog_endpoint_execution_duration_seconds, posthog_endpoint_hogql_result_rows, and
+              posthog_endpoint_materialized_freshness_ratio (values > 1.0 indicate serving behind SLA).
+            facts:
+              - EP-API-F-000098
+              - EP-API-F-000297
+              - EP-API-F-000298
+              - EP-API-F-000300
+              - EP-API-F-000302
+              - EP-API-F-000305
+        facts:
+          - EP-API-F-000086
+          - EP-API-F-000090
+          - EP-API-F-000095
+          - EP-API-F-000345
+          - EP-API-F-000346
+          - EP-API-F-000098
+          - EP-API-F-000297
+          - EP-API-F-000298
+          - EP-API-F-000300
+          - EP-API-F-000302
+          - EP-API-F-000305
+    unsupported_surfaces: []
+    refs:
+      - code: EP-API-F-000020
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/constants.py
+        symbol: DATA_FRESHNESS_BUCKET_SPECS
+        lines: 11-19
+        claim_type: schema
+        claim: >-
+          Endpoints support seven data freshness buckets: `900` (`15min` / `15 minutes`), `1800` (`30min` / `30
+          minutes`), `3600` (`1hour` / `1 hour`), `21600` (`6hour` / `6 hours`), `43200` (`12hour` / `12 hours`),
+          `86400` (`24hour` / `24 hours`), and `604800` (`7day` / `7 days`).
+        quote: '    DataFreshnessBucket(900, "15min", "15 minutes"),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d7f63baec99bda117d186b5715556b66
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d7f63baec99bda117d186b5715556b66
+      - code: EP-API-F-000023
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/constants.py
+        symbol: DEFAULT_DATA_FRESHNESS_SECONDS
+        lines: 23-23
+        claim_type: default
+        claim: Default `data_freshness_seconds` for endpoints is `86400` seconds (24 hours).
+        quote: DEFAULT_DATA_FRESHNESS_SECONDS = 86400
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-33052fd23967dccbf882c59e1ac432fc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-33052fd23967dccbf882c59e1ac432fc
+      - code: EP-API-F-000086
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._execute_inline_endpoint
+        lines: 1028-1110
+        claim_type: storage
+        claim: Inline endpoint execution caches query results using `version.data_freshness_seconds`.
+        quote: cache_age = version.data_freshness_seconds
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e5e4594673d5c24897f92a3909c9d258
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e5e4594673d5c24897f92a3909c9d258
+      - code: EP-API-F-000090
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._execute_materialized_endpoint
+        lines: 843-1008
+        claim_type: schema
+        claim: >-
+          Includes "endpoint_materialized": true and "endpoint_materialized_at" (ISO 8601 or null) in materialized
+          responses, with cache TTL set to max(1, int(remaining)) seconds until data_freshness_seconds expires.
+        quote: '"endpoint_materialized_at": materialized_at.isoformat() if materialized_at else None,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c6d5e31fc525da6698feeab9e929dbdd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c6d5e31fc525da6698feeab9e929dbdd
+      - code: EP-API-F-000098
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._record_result_metrics
+        lines: 795-814
+        claim_type: fact
+        claim: >-
+          Classifies response cache outcome as "hit" when result.data["is_cached"] is truthy and "miss" otherwise, and
+          counts list items in "results" for HogQL row metrics.
+        quote: cache_outcome = "hit" if bool(result.data.get("is_cached")) else "miss"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d0af3b447cd12bd9f02bdb2468c77c07
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d0af3b447cd12bd9f02bdb2468c77c07
+      - code: EP-API-F-000321
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: EndpointVersion
+        lines: 184-373
+        claim_type: default
+        claim: >-
+          EndpointVersion.cache_ttl_seconds defaults to 86400 seconds (stored in DB column data_freshness_seconds) for
+          direct query cache duration.
+        quote: '        default=86400,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-eaccf57a5f1e270d623ffa5a8fc35605
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-eaccf57a5f1e270d623ffa5a8fc35605
+      - code: EP-API-F-000346
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/serializers.py
+        symbol: EndpointMaterializationSerializer
+        lines: 88-126
+        claim_type: schema
+        claim: >-
+          EndpointMaterializationSerializer exposes optional fields 'status' (e.g. 'Completed', 'Running'), 'reason'
+          (nullable, set when can_materialize is false), 'last_materialized_at' (nullable ISO 8601 string), 'error'
+          (blankable string), and 'saved_query_id' (nullable UUID, populated when materialized).
+        quote: '        help_text="UUID of the underlying saved query backing this materialization. Only populated when the version is materialized.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3461976ecb8aa24e9857df0f861540f9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3461976ecb8aa24e9857df0f861540f9
+      - code: EP-API-F-000351
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/serializers.py
+        symbol: EndpointRequestSerializer
+        lines: 14-85
+        claim_type: input
+        claim: >-
+          EndpointRequestSerializer accepts optional nullable 'data_freshness_seconds' restricted to 900, 1800, 3600,
+          21600, 43200, 86400 (default), or 604800 seconds, controlling cache TTL and materialization sync frequency.
+        quote: '            "900 (15 min), 1800 (30 min), 3600 (1 h), 21600 (6 h), 43200 (12 h), "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d6b2a6ceff3ccc22e578f51b55cf20c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d6b2a6ceff3ccc22e578f51b55cf20c
+      - code: EP-API-F-000356
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/serializers.py
+        symbol: EndpointResponseSerializer
+        lines: 149-245
+        claim_type: schema
+        claim: >-
+          EndpointResponseSerializer returns 'data_freshness_seconds', 'plan_refresh_floor_seconds' (nullable), and
+          'plan_clamp' (nullable EndpointPlanClampSerializer); a faster freshness than the plan floor cannot be saved
+          while materialized, and saving a different freshness clears plan_clamp.
+        quote: '            "endpoint. A faster value can''t be saved while the endpoint is materialized. Null when the "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f0e104cb59aa3e0fa0ab2696505298a4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f0e104cb59aa3e0fa0ab2696505298a4
+      - code: EP-UI-F-000023
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointConfiguration.tsx
+        symbol: EndpointConfiguration
+        lines: 75-256
+        claim_type: default
+        claim: >-
+          EndpointConfiguration defaults data freshness to 86400 seconds when neither local dataFreshness,
+          viewingVersion.data_freshness_seconds, nor endpoint.data_freshness_seconds is set.
+        quote: '        dataFreshness ?? viewingVersion?.data_freshness_seconds ?? endpoint.data_freshness_seconds ?? 86400'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-79527c2d36dd658de6f7b4027d2a1f6a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-79527c2d36dd658de6f7b4027d2a1f6a
+      - code: EP-UI-F-000024
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointConfiguration.tsx
+        symbol: EndpointConfiguration
+        lines: 75-256
+        claim_type: guard
+        claim: >-
+          Changing the 'Refresh every' data freshness cadence in EndpointConfiguration requires
+          AccessControlLevel.Editor on AccessControlResourceType.Endpoint; materialized endpoints are bounded by
+          plan_refresh_floor_seconds while direct endpoints only cache responses.
+        quote: '                                        minAccessLevel={AccessControlLevel.Editor}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-79527c2d36dd658de6f7b4027d2a1f6a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-79527c2d36dd658de6f7b4027d2a1f6a
+      - code: EP-UI-F-000119
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointSceneLogic.tsx
+        symbol: DEFAULT_DATA_FRESHNESS_SECONDS
+        lines: 19-19
+        claim_type: default
+        claim: DEFAULT_DATA_FRESHNESS_SECONDS defaults endpoint data freshness to 86400 seconds (24 hours).
+        quote: const DEFAULT_DATA_FRESHNESS_SECONDS = 86400
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e170d9350c3c89df5d7e0632c45ed9b0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e170d9350c3c89df5d7e0632c45ed9b0
+      - code: EP-API-F-000009
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/admin.py
+        symbol: EndpointVersionAdmin
+        lines: 152-299
+        claim_type: schema
+        claim: >-
+          EndpointVersionAdmin lists EndpointVersion records with id, endpoint_link, version, is_active, query_kind,
+          is_materialized_display, saved_query_name, saved_query_status, saved_query_error_preview,
+          data_freshness_seconds, and created_at, ordered by descending created_at.
+        quote: '    list_filter = ("is_active",)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4e9c92f29dae41987a1458c916deb414
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4e9c92f29dae41987a1458c916deb414
+      - code: EP-API-F-000021
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/constants.py
+        symbol: DATA_FRESHNESS_BUCKETS
+        lines: 21-21
+        claim_type: schema
+        claim: DATA_FRESHNESS_BUCKETS maps each freshness bucket's seconds integer to its sync_label string.
+        quote: 'DATA_FRESHNESS_BUCKETS: dict[int, str] = {b.seconds: b.sync_label for b in DATA_FRESHNESS_BUCKET_SPECS}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c2d4119acecf29af89b2589be875a756
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c2d4119acecf29af89b2589be875a756
+      - code: EP-API-F-000022
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/constants.py
+        symbol: DataFreshnessBucket
+        lines: 4-8
+        claim_type: schema
+        claim: DataFreshnessBucket is a frozen dataclass with fields seconds (int), sync_label (str), and human (str).
+        quote: '    sync_label: str  # key understood by sync_frequency_to_sync_frequency_interval'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c623497dc1250a1c4bbf833bc43814ec
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c623497dc1250a1c4bbf833bc43814ec
+      - code: EP-API-F-000026
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/constants.py
+        symbol: VALID_DATA_FRESHNESS_SECONDS
+        lines: 22-22
+        claim_type: guard
+        claim: >-
+          Valid `data_freshness_seconds` values are restricted to the keys of `DATA_FRESHNESS_BUCKETS` (`900`, `1800`,
+          `3600`, `21600`, `43200`, `86400`, `604800`).
+        quote: 'VALID_DATA_FRESHNESS_SECONDS: frozenset[int] = frozenset(DATA_FRESHNESS_BUCKETS)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-013f4159507d5073073199328b257066
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-013f4159507d5073073199328b257066
+      - code: EP-API-F-000053
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService._apply_version_field_updates
+        lines: 351-387
+        claim_type: input
+        claim: >-
+          data_freshness_seconds updates cache_ttl_seconds only when the target version is not materialized
+          (saved_query_id is None), falling back to DEFAULT_DATA_FRESHNESS_SECONDS when explicitly null.
+        quote: '        if "data_freshness_seconds" in raw_data and target_version.saved_query_id is None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4268ead7539b101c5fe5acc540d706cf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4268ead7539b101c5fe5acc540d706cf
+      - code: EP-API-F-000059
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService._reconcile_materialization
+        lines: 389-492
+        claim_type: control
+        claim: >-
+          Setting is_materialized=False disables materialization on the target version and applies any requested
+          data_freshness_seconds to cache_ttl_seconds.
+        quote: '        if data.is_materialized is False:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-45c73a9ba4ffb58a41fcd017377007d4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-45c73a9ba4ffb58a41fcd017377007d4
+      - code: EP-API-F-000065
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService.create
+        lines: 91-177
+        claim_type: default
+        claim: >-
+          New endpoints default to is_active=True when omitted, start at current_version=1, and default
+          cache_ttl_seconds to DEFAULT_DATA_FRESHNESS_SECONDS when data_freshness_seconds is None.
+        quote: '                    is_active=data.is_active if data.is_active is not None else True,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3da2f07977eebe05c0ffe462e90bbd29
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3da2f07977eebe05c0ffe462e90bbd29
+      - code: EP-API-F-000095
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService._is_cache_stale
+        lines: 1010-1022
+        claim_type: guard
+        claim: >-
+          Considers a cached response (is_cached truthy) stale only when both last_refresh and materialized_at are
+          present and last_refresh < materialized_at.
+        quote: return last_refresh < materialized_at
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5ca7b06682b2cda31247b0033c76b0f2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5ca7b06682b2cda31247b0033c76b0f2
+      - code: EP-API-F-000222
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: validate_data_freshness
+        lines: 45-54
+        claim_type: guard
+        claim: >-
+          Allows data_freshness_seconds to be None or a value in VALID_DATA_FRESHNESS_SECONDS; otherwise raises
+          ValidationError on data_freshness_seconds listing the allowed second values and human-readable bucket labels.
+        quote: '            {"data_freshness_seconds": f"Data freshness must be one of: {allowed} seconds ({human})."}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f6c8e8fd93047e67e70a7a9f53f3ee22
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f6c8e8fd93047e67e70a7a9f53f3ee22
+      - code: EP-API-F-000297
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/metrics.py
+        symbol: ENDPOINT_CACHE_RESULT_TOTAL
+        lines: 42-46
+        claim_type: fact
+        claim: >-
+          Records endpoint responses by query-result cache outcome (hit or miss) in Prometheus counter
+          `posthog_endpoint_cache_result_total` with labels `execution_type`, `query_kind`, and `outcome`.
+        quote: '"posthog_endpoint_cache_result_total",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bf3260b4e67e8b3c21b4c091c26653b2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bf3260b4e67e8b3c21b4c091c26653b2
+      - code: EP-API-F-000298
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/metrics.py
+        symbol: ENDPOINT_EXECUTION_DURATION_SECONDS
+        lines: 20-25
+        claim_type: fact
+        claim: >-
+          End-to-end endpoint execution duration (excluding concurrency rejections) is recorded in Prometheus histogram
+          posthog_endpoint_execution_duration_seconds with labels execution_type and query_kind.
+        quote: '    "posthog_endpoint_execution_duration_seconds",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3f32fe5aa7c32f52fe524de6666b477b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3f32fe5aa7c32f52fe524de6666b477b
+      - code: EP-API-F-000300
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/metrics.py
+        symbol: ENDPOINT_HOGQL_RESULT_ROWS
+        lines: 48-53
+        claim_type: fact
+        claim: >-
+          Records HogQL endpoint response row counts in Prometheus histogram `posthog_endpoint_hogql_result_rows`
+          labeled by `execution_type` with buckets at 10, 100, 1,000, 10,000, 100,000, 1,000,000, and +Inf.
+        quote: buckets=(10, 100, 1_000, 10_000, 100_000, 1_000_000, float("inf")),
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-366e44c3c343dcd17e2df0867581468a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-366e44c3c343dcd17e2df0867581468a
+      - code: EP-API-F-000302
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/metrics.py
+        symbol: ENDPOINT_MATERIALIZED_FRESHNESS_RATIO
+        lines: 61-65
+        claim_type: fact
+        claim: >-
+          Tracks the ratio of served materialized data age to `data_freshness_seconds` in
+          `posthog_endpoint_materialized_freshness_ratio`, where values > 1.0 indicate serving behind SLA.
+        quote: '"Age of the served materialized data relative to its data_freshness_seconds target; >1.0 means behind SLA",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-473a1d361257648382782d5de3b3d97c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-473a1d361257648382782d5de3b3d97c
+      - code: EP-API-F-000305
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/metrics.py
+        symbol: query_kind_label
+        lines: 4-7
+        claim_type: fact
+        claim: Endpoint metrics classify queries with kind == "HogQLQuery" as "hogql" and all other queries as "insight".
+        quote: '    if query and query.get("kind") == "HogQLQuery":'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5dd39fa8dda32c438a16d809dc8359a1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5dd39fa8dda32c438a16d809dc8359a1
+      - code: EP-API-F-000330
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: EndpointVersion.data_freshness_seconds
+        lines: 317-331
+        claim_type: default
+        claim: >-
+          Returns the declared materialization target in seconds when `saved_query_id` has a declared target on its
+          node, falling back to `cache_ttl_seconds` otherwise.
+        quote: return self.cache_ttl_seconds
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a956a5f2acec0f5f6ef4d9470e8f3723
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a956a5f2acec0f5f6ef4d9470e8f3723
+      - code: EP-API-F-000331
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: EndpointVersion.disable_materialization
+        lines: 342-356
+        claim_type: control
+        claim: >-
+          Disabling materialization reverts and soft-deletes the `saved_query`, clears `saved_query` on the
+          `EndpointVersion`, and sets `cache_ttl_seconds` to the provided value, previous plan-floor clamp target, or
+          `data_freshness_seconds`.
+        quote: self.saved_query.revert_materialization()
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8e4ab6d7336fe29deb840293b3600c14
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8e4ab6d7336fe29deb840293b3600c14
+      - code: EP-API-F-000345
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/serializers.py
+        symbol: EndpointMaterializationSerializer
+        lines: 88-126
+        claim_type: schema
+        claim: >-
+          EndpointMaterializationSerializer exposes required fields 'name' (string), 'enabled' (bool), 'ready' (bool),
+          and 'can_materialize' (bool).
+        quote: '    can_materialize = serializers.BooleanField('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3461976ecb8aa24e9857df0f861540f9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3461976ecb8aa24e9857df0f861540f9
+      - code: EP-API-F-000347
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/serializers.py
+        symbol: EndpointPlanClampSerializer
+        lines: 138-146
+        claim_type: schema
+        claim: >-
+          EndpointPlanClampSerializer returns 'previous_data_freshness_seconds' (nullable int), 'plan_floor_seconds'
+          (int), and 'at' (datetime).
+        quote: '    plan_floor_seconds = serializers.IntegerField('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f8a8e043643293fe2b8b6d8be7f85f3d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f8a8e043643293fe2b8b6d8be7f85f3d
+      - code: EP-API-F-000350
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/serializers.py
+        symbol: EndpointRequestSerializer
+        lines: 14-85
+        claim_type: input
+        claim: >-
+          EndpointRequestSerializer accepts optional nullable 'name' (must start with a letter, only
+          letters/numbers/hyphens/underscores, max 128 chars).
+        quote: '        help_text="Unique URL-safe name. Must start with a letter, only letters/numbers/hyphens/underscores, max 128 chars.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d6b2a6ceff3ccc22e578f51b55cf20c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d6b2a6ceff3ccc22e578f51b55cf20c
+      - code: EP-API-F-000353
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/serializers.py
+        symbol: EndpointRequestSerializer
+        lines: 14-85
+        claim_type: input
+        claim: EndpointRequestSerializer accepts optional nullable 'tags' (list of strings that replaces any existing tags).
+        quote: '        help_text="List of tag names to associate with this endpoint. Replaces any existing tags.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d6b2a6ceff3ccc22e578f51b55cf20c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d6b2a6ceff3ccc22e578f51b55cf20c
+      - code: EP-API-F-000354
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/serializers.py
+        symbol: EndpointRequestSerializer
+        lines: 14-85
+        claim_type: input
+        claim: >-
+          EndpointRequestSerializer accepts optional nullable booleans 'is_active', 'is_materialized' (S3
+          materialization), and 'deleted' (set true to soft-delete).
+        quote: '        help_text="Set to true to soft-delete this endpoint.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d6b2a6ceff3ccc22e578f51b55cf20c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d6b2a6ceff3ccc22e578f51b55cf20c
+      - code: EP-API-F-000389
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet._plan_clamp
+        lines: 403-414
+        claim_type: schema
+        claim: >-
+          When a version has a plan_floor_clamp, plan_clamp is serialized with previous_data_freshness_seconds,
+          plan_floor_seconds, and at (otherwise null).
+        quote: '            "plan_floor_seconds": int(clamp.plan_floor.total_seconds()),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-39eaaa2493909dd30e779ed8f5ffaa0f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-39eaaa2493909dd30e779ed8f5ffaa0f
+      - code: EP-UI-F-000025
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointConfiguration.tsx
+        symbol: EndpointConfiguration
+        lines: 75-256
+        claim_type: limit
+        claim: >-
+          EndpointConfiguration renders a PlanFloorClampBanner showing previous_data_freshness_seconds and
+          plan_floor_seconds when plan_clamp is present on the viewing version or endpoint.
+        quote: '                        previousSeconds={planClamp.previous_data_freshness_seconds}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-79527c2d36dd658de6f7b4027d2a1f6a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-79527c2d36dd658de6f7b4027d2a1f6a
+      - code: EP-UI-F-000092
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointRefreshCadence.ts
+        symbol: cadenceForDataFreshness
+        lines: 23-25
+        claim_type: fact
+        claim: >-
+          cadenceForDataFreshness returns the matching DataModelingSyncInterval cadence for an exact seconds bucket in
+          ENDPOINT_REFRESH_CADENCES, or null when no bucket matches.
+        quote: return ENDPOINT_REFRESH_CADENCES.find((bucket) => bucket.seconds === seconds)?.cadence ?? null
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7c0d4b4242109bc0dc52a5bf493d1802
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7c0d4b4242109bc0dc52a5bf493d1802
+  - key: sec-rate-limits-guardrails
+    title: Rate limits, budgets, and query error guardrails
+    kind: limit
+    status: stable
+    prereqs:
+      - sec-create-sql-insight
+      - sec-execution-routing
+    summary: >-
+      Classify materialized vs. inline requests for rate limiting, charge inline throttles on fallback (429 Throttled),
+      propagate ConcurrencyLimitExceeded and APIQueriesBudgetExceeded without fallback, and return structured 400/503
+      guardrail errors (query_timeout, query_memory_limit, query_too_large, query_estimated_too_slow, query_capacity).
+    procedures:
+      - code: EP-UI-PR-10
+        id: ui-monitor-endpoint-usage
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Monitor endpoint execution volume, materialization split, error rates, and query duration in the Endpoints
+          Usage view.
+        entry: /endpoints?tab=usage
+        steps:
+          - text: >-
+              Navigate to /endpoints?tab=usage and optionally filter the view using the endpointFilter (comma-joined),
+              dateFrom, dateTo, materializationType ('materialized' or 'inline'), interval, and breakdownBy query
+              parameters.
+            facts:
+              - EP-UI-F-000295
+          - text: >-
+              Inspect the read-only Overview panel tiles—including Total executions (total_requests), Materialized
+              executions (materialized_requests), Direct executions (inline_requests), Error rate (error_rate), and Avg
+              query duration (avg_query_duration_ms)—where downward trends in error_rate, avg_query_duration_ms, and
+              p95_query_duration_ms are marked as good.
+            facts:
+              - EP-UI-F-000150
+              - EP-UI-F-000190
+              - EP-UI-F-000189
+          - text: >-
+              Review the read-only trend panels (requestsTrendsQuery, errorRateTrendsQuery, queryDurationTrendsQuery)
+              powered by EndpointsUsageTrendsQuery to track requests, bytes read, CPU seconds, query duration, and error
+              rate over time.
+            facts:
+              - EP-UI-F-000150
+              - EP-UI-F-000171
+        facts:
+          - EP-UI-F-000295
+          - EP-UI-F-000150
+          - EP-UI-F-000190
+          - EP-UI-F-000189
+          - EP-UI-F-000171
+      - code: EP-API-PR-14
+        id: api-handle-rate-limits-and-guardrails
+        surface: api
+        surface_code: API
+        goal: >-
+          Execute endpoint runs within materialized or inline rate-limit budgets and handle 400, 429, and 503 guardrail
+          responses.
+        entry: EndpointViewSet.run (endpoints run API)
+        steps:
+          - text: >-
+              Send a valid EndpointRunRequest to the endpoints run API; invalid payloads are classified as inline for
+              rate limiting and raise a DRF ValidationError keyed by dot-joined field paths (or "body"), incrementing
+              posthog_endpoint_validation_error_total by reason.
+            facts:
+              - EP-API-F-000429
+              - EP-API-F-000386
+              - EP-API-F-000304
+              - EP-API-F-000416
+          - text: >-
+              To qualify for the higher materialized_rate and materialized_scope budget (backed by a read-through cache
+              with a 3600-second fallback TTL), avoid refresh=direct (EndpointRefreshMode.DIRECT), unservable variables,
+              or stale materializations, which classify the request under inline rate limits.
+            facts:
+              - EP-API-F-000363
+              - EP-API-F-000362
+              - EP-API-F-000427
+              - EP-API-F-000429
+              - EP-API-F-000436
+          - text: >-
+              Handle HTTP 429 (Throttled) responses—either from exceeding the initial rate limit or when a materialized
+              run falls back to inline execution and charge_inline_rate re-checks with inline_only = True—by waiting for
+              the returned maximum wait time; throttled runs are recorded as MATERIALIZED_RATE or INLINE_RATE and
+              deduplicated in 'endpoint rate limited' events over a 60-second window.
+            facts:
+              - EP-API-F-000364
+              - EP-API-F-000416
+              - EP-API-F-000361
+              - EP-API-F-000037
+              - EP-API-F-000164
+          - text: >-
+              Handle structured query guardrail errors by retrying after wait seconds or materializing the endpoint on
+              HTTP 503 Service Unavailable (query_capacity from EndpointAtCapacity), and by adjusting the query when
+              ClickHouse performance limits return query_timeout, query_memory_limit, query_too_large, or
+              query_estimated_too_slow.
+            facts:
+              - EP-API-F-000027
+              - EP-API-F-000080
+        facts:
+          - EP-API-F-000429
+          - EP-API-F-000386
+          - EP-API-F-000304
+          - EP-API-F-000416
+          - EP-API-F-000363
+          - EP-API-F-000362
+          - EP-API-F-000427
+          - EP-API-F-000436
+          - EP-API-F-000364
+          - EP-API-F-000361
+          - EP-API-F-000037
+          - EP-API-F-000164
+          - EP-API-F-000027
+          - EP-API-F-000080
+    unsupported_surfaces: []
+    refs:
+      - code: EP-API-F-000027
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/exceptions.py
+        symbol: EndpointAtCapacity
+        lines: 13-26
+        claim_type: error
+        claim: >-
+          EndpointAtCapacity returns HTTP 503 Service Unavailable with error code 'query_capacity', a required
+          keyword-only wait (int) attribute, and detail advising callers to retry shortly or materialize the endpoint.
+        quote: '    default_code = "query_capacity"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5250b26e2f86766bf01de78acf44706b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5250b26e2f86766bf01de78acf44706b
+      - code: EP-API-F-000080
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: _QUERY_PERFORMANCE_ERRORS
+        lines: 131-152
+        claim_type: error
+        claim: >-
+          Maps ClickHouseQueryTimeOut, ClickHouseQueryMemoryLimitExceeded, ClickHouseQuerySizeExceeded, and
+          ClickHouseEstimatedQueryExecutionTimeTooLong to "query_timeout", "query_memory_limit", "query_too_large", and
+          "query_estimated_too_slow" error codes with remediation hints.
+        quote: 'ClickHouseQueryTimeOut: ('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-26f96c0fd90622d172896aaa413b4c69
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-26f96c0fd90622d172896aaa413b4c69
+      - code: EP-API-F-000362
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/throttles.py
+        symbol: _MaterializedRateMixin.allow_request
+        lines: 79-93
+        claim_type: limit
+        claim: >-
+          Applies `materialized_rate` and `materialized_scope` instead of the inline rate limit when a request is served
+          from a materialized table and `inline_only` is not set; records throttled requests via
+          `record_throttled_request`.
+        quote: materialized = not self.inline_only and _is_materialized_endpoint_request(request, view)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0801b35501dff39d66f8a42ad26b18fe
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0801b35501dff39d66f8a42ad26b18fe
+      - code: EP-API-F-000363
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/throttles.py
+        symbol: <module>
+        lines: 1-18
+        claim_type: limit
+        claim: >-
+          The endpoints run API gives requests served from a materialized table a higher rate-limit budget than inline
+          queries.
+        quote: Requests served from a materialized table get a higher rate budget than inline
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-77bc21357aae6c66df2701976dc8dcad
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-77bc21357aae6c66df2701976dc8dcad
+      - code: EP-API-F-000364
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/throttles.py
+        symbol: charge_inline_rate
+        lines: 140-154
+        claim_type: limit
+        claim: >-
+          When a materialized endpoint run falls back to inline execution, re-checks throttles that granted the
+          materialized budget using `inline_only = True` and raises `429` (`Throttled`) with the maximum wait time if
+          exceeded.
+        quote: raise Throttled(wait=max((wait for wait in waits if wait is not None), default=None))
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-71a501238b0dfb3db945bf16985816e9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-71a501238b0dfb3db945bf16985816e9
+      - code: EP-API-F-000416
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet.run
+        lines: 713-773
+        claim_type: guard
+        claim: >-
+          Charges inline rate limiting via charge_inline_rate before falling back to inline execution, and logs rejected
+          runs on validation, parameter, or version errors.
+        quote: '            before_inline_fallback=lambda: charge_inline_rate(request, self),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bf03ea7067f9f325e0863823be48e44c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bf03ea7067f9f325e0863823be48e44c
+      - code: EP-API-F-000427
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/rate_limit.py
+        symbol: <module>
+        lines: 1-26
+        claim_type: limit
+        claim: >-
+          Endpoint requests served from a materialized table receive a higher rate-limit budget, backed by a
+          read-through cache that expires with the table's freshness window and is cleared when materialization or
+          freshness settings change.
+        quote: a higher rate budget). The DRF throttle classes themselves live in
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-969123fc365b7280f58368de888dd6cf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-969123fc365b7280f58368de888dd6cf
+      - code: EP-API-F-000429
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/rate_limit.py
+        symbol: check_materialized_request
+        lines: 195-214
+        claim_type: branch
+        claim: >-
+          Run requests with refresh=direct (EndpointRefreshMode.DIRECT), invalid EndpointRunRequest payloads, unservable
+          variables, or stale materializations are classified as inline rather than materialized for rate limiting.
+        quote: '    if data.refresh == EndpointRefreshMode.DIRECT:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-696f40d88f1e29981340281718512445
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-696f40d88f1e29981340281718512445
+      - code: EP-UI-F-000150
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointsUsage.tsx
+        symbol: EndpointsUsage
+        lines: 18-132
+        claim_type: port
+        claim: >-
+          EndpointsUsage renders read-only Query panels for Overview (overviewQuery), Executions over time
+          (requestsTrendsQuery), Error rate over time (errorRateTrendsQuery), Query duration over time
+          (queryDurationTrendsQuery), CPU time over time (cpuSecondsTrendsQuery), Bytes read over time
+          (bytesReadTrendsQuery), and an Endpoints breakdown DataTableNode (endpointTableQuery).
+        quote: <Query key={`overview-${refreshKey}`} query={overviewQuery} readOnly />
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7a1d24e2ed91a7ad587165956084f45b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7a1d24e2ed91a7ad587165956084f45b
+      - code: EP-UI-F-000171
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointsUsageLogic.tsx
+        symbol: endpointsUsageLogicMeta.__keaTypeGenInternalSelectorTypes
+        lines: 87-162
+        claim_type: port
+        claim: >-
+          Endpoints usage logic constructs `EndpointsUsageTrendsQuery` queries for requests, bytes read, CPU seconds,
+          query duration, and error rate trends.
+        quote: '        ) => EndpointsUsageTrendsQuery'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-82326bb4b2edeef414d7c496abc9cc95
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-82326bb4b2edeef414d7c496abc9cc95
+      - code: EP-UI-F-000190
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/nodes/endpointsUsageOverviewFormat.ts
+        symbol: ENDPOINTS_USAGE_OVERVIEW_LABELS
+        lines: 6-15
+        claim_type: schema
+        claim: >-
+          Overview tiles map keys to UI labels: total_requests ('Total executions'), materialized_requests
+          ('Materialized executions'), inline_requests ('Direct executions'), error_rate ('Error rate'),
+          avg_query_duration_ms ('Avg duration'), p95_query_duration_ms ('P95 duration'), total_bytes_read ('Total bytes
+          read'), total_cpu_seconds ('CPU seconds').
+        quote: 'total_requests: ''Total executions'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9a6d870e2116cd62d6886f144d1aa443
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9a6d870e2116cd62d6886f144d1aa443
+      - code: EP-API-F-000037
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/facade/api.py
+        symbol: record_throttled_request
+        lines: 148-155
+        claim_type: branch
+        claim: >-
+          `record_throttled_request` records rate-limited endpoint runs with `EndpointRateLimitReason.MATERIALIZED_RATE`
+          when `materialized=True` and `EndpointRateLimitReason.INLINE_RATE` when `materialized=False`.
+        quote: '    reason = EndpointRateLimitReason.MATERIALIZED_RATE if materialized else EndpointRateLimitReason.INLINE_RATE'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2a0e5f442cda91617d823cc95a94f3b1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2a0e5f442cda91617d823cc95a94f3b1
+      - code: EP-API-F-000061
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService._reconcile_materialization.refresh_materialization
+        lines: 459-469
+        claim_type: port
+        claim: >-
+          Triggers materialize_saved_query with MaterializationRunTrigger.ENDPOINT on the saved query, logging a warning
+          without failing if the trigger errors.
+        quote: '                        materialize_saved_query(saved_query, trigger=MaterializationRunTrigger.ENDPOINT)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b0574a3eeadcb59f8373d5196edeb960
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b0574a3eeadcb59f8373d5196edeb960
+      - code: EP-API-F-000164
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/rate_limit_signal.py
+        symbol: RATE_LIMITED_EVENT_WINDOW_SECONDS
+        lines: 21-21
+        claim_type: limit
+        claim: The 'endpoint rate limited' analytics event is deduplicated with a 60-second window.
+        quote: RATE_LIMITED_EVENT_WINDOW_SECONDS = 60
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e4b76b05e537c26ae2044e8989fa8fd1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e4b76b05e537c26ae2044e8989fa8fd1
+      - code: EP-API-F-000304
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/metrics.py
+        symbol: ENDPOINT_VALIDATION_ERROR_TOTAL
+        lines: 55-59
+        claim_type: fact
+        claim: >-
+          Counts endpoint requests rejected at validation time in `posthog_endpoint_validation_error_total` labeled by
+          `reason`.
+        quote: '"posthog_endpoint_validation_error_total",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dae1710cb31587920f8c24daa6dfddeb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dae1710cb31587920f8c24daa6dfddeb
+      - code: EP-API-F-000361
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/throttles.py
+        symbol: _MaterializedRateMixin
+        lines: 67-77
+        claim_type: limit
+        claim: >-
+          _MaterializedRateMixin sets inline_only = False and swaps in materialized_rate and materialized_scope for
+          materialized endpoints while recording 429 responses.
+        quote: '    inline_only = False'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-47ff5ba190609c44af40adcbe786022c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-47ff5ba190609c44af40adcbe786022c
+      - code: EP-API-F-000386
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet._parse_run_request
+        lines: 695-704
+        claim_type: error
+        claim: >-
+          Invalid EndpointRunRequest payloads raise a DRF ValidationError keyed by dot-joined field paths (or "body")
+          instead of raw Pydantic validation errors.
+        quote: '                ".".join(str(part) for part in error["loc"]) or "body": error["msg"] for error in exc.errors()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-79c25b11b0be1562b8b1d3f95e09a23d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-79c25b11b0be1562b8b1d3f95e09a23d
+      - code: EP-API-F-000402
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet.destroy
+        lines: 596-603
+        claim_type: port
+        claim: >-
+          Deleting an endpoint cleans up its materialized query and returns HTTP 204 No Content, or raises
+          EndpointDependentsValidationError if dependents exist.
+        quote: '        return Response(status=status.HTTP_204_NO_CONTENT)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-033cb4fb5549c38c11cdfb727d95d8d0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-033cb4fb5549c38c11cdfb727d95d8d0
+      - code: EP-API-F-000436
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/rate_limit.py
+        symbol: MATERIALIZED_ENDPOINT_CACHE_TTL
+        lines: 29-29
+        claim_type: limit
+        claim: Fallback cache TTL for materialized endpoint serving state is 3600 seconds (1 hour).
+        quote: 'MATERIALIZED_ENDPOINT_CACHE_TTL = 3600  # 1 hour fallback TTL'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2497737fec15b43d78c36dc5d7ce98dc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2497737fec15b43d78c36dc5d7ce98dc
+      - code: EP-UI-F-000189
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/nodes/endpointsUsageOverviewFormat.ts
+        symbol: ENDPOINTS_USAGE_OVERVIEW_GOOD_DIRECTION
+        lines: 26-35
+        claim_type: fact
+        claim: >-
+          Decreases ('down') are marked as good for error_rate, avg_query_duration_ms, and p95_query_duration_ms, while
+          total_requests, materialized_requests, inline_requests, total_bytes_read, and total_cpu_seconds have no good
+          direction (null).
+        quote: 'error_rate: ''down'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4744ac74ce9c3ee7682e66cf3a6e8aa5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4744ac74ce9c3ee7682e66cf3a6e8aa5
+      - code: EP-UI-F-000295
+        surface: UI
+        repo: posthog
+        path: products/endpoints/manifest.tsx
+        symbol: manifest.urls.endpointsUsage
+        lines: 48-79
+        claim_type: port
+        claim: >-
+          Generates '/endpoints?tab=usage' by default, or includes optional endpointFilter (comma-joined), dateFrom,
+          dateTo, materializationType ('materialized' | 'inline'), interval, and breakdownBy query parameters.
+        quote: '                return ''/endpoints?tab=usage'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f0d6a600fa25e54fc34b22c8a3e81ec9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f0d6a600fa25e54fc34b22c8a3e81ec9

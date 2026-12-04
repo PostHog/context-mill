@@ -1,0 +1,327 @@
+site:
+  repo: PostHog/posthog.com
+  commit: df6dfd15f13f31223ba3e00e1a267ffcf026d047
+  source: src/hooks/productData
+tools:
+  - slug: product-analytics
+    name: Product Analytics
+    site_handle: product_analytics
+    source_file: src/hooks/productData/product_analytics.tsx
+    docs_path: /docs/product-analytics
+    status: unknown
+    scopes:
+      - slug: product-analytics
+        match: exact
+    note: ''
+  - slug: session-replay
+    name: Session Replay
+    site_handle: session_replay
+    source_file: src/hooks/productData/session_replay.tsx
+    docs_path: /docs/session-replay
+    status: unknown
+    scopes:
+      - slug: replay
+        match: provisional
+    note: Names differ; site teamSlug is "replay", which matches products/replay.
+  - slug: feature-flags
+    name: Feature Flags
+    site_handle: feature_flags
+    source_file: src/hooks/productData/feature_flags.tsx
+    docs_path: /docs/feature-flags
+    status: unknown
+    scopes:
+      - slug: feature-flags
+        match: exact
+    note: ''
+  - slug: surveys
+    name: Surveys
+    site_handle: surveys
+    source_file: src/hooks/productData/surveys.tsx
+    docs_path: /docs/surveys
+    status: unknown
+    scopes:
+      - slug: surveys
+        match: exact
+    note: ''
+  - slug: data-warehouse
+    name: Warehouse
+    site_handle: data_warehouse
+    source_file: src/hooks/productData/data_warehouse.tsx
+    docs_path: /docs/context-warehouse/warehouse
+    status: beta
+    scopes:
+      - slug: data-warehouse
+        match: exact
+      - slug: managed-warehouse
+        match: provisional
+    note: managed-warehouse is the likely managed-storage half of the Warehouse tool; judged from the name only.
+  - slug: realtime-destinations
+    name: Realtime destinations
+    site_handle: realtime_destinations
+    source_file: src/hooks/productData/realtime_destinations.tsx
+    docs_path: null
+    status: unknown
+    scopes: []
+    note: No monorepo scope named for it; batch-exports and cdp look adjacent but were not forced.
+  - slug: error-tracking
+    name: Error Tracking
+    site_handle: error_tracking
+    source_file: src/hooks/productData/error_tracking.tsx
+    docs_path: /docs/error-tracking
+    status: unknown
+    scopes:
+      - slug: error-tracking
+        match: exact
+    note: ''
+  - slug: cdp
+    name: CDP
+    site_handle: cdp
+    source_file: src/hooks/productData/cdp.tsx
+    docs_path: /docs/cdp
+    status: unknown
+    scopes:
+      - slug: cdp
+        match: exact
+    note: ''
+  - slug: web-analytics
+    name: Web Analytics
+    site_handle: web_analytics
+    source_file: src/hooks/productData/web_analytics.tsx
+    docs_path: /docs/web-analytics
+    status: unknown
+    scopes:
+      - slug: web-analytics
+        match: exact
+    note: ''
+  - slug: experiments
+    name: Experiments
+    site_handle: experiments
+    source_file: src/hooks/productData/experiments.tsx
+    docs_path: /docs/experiments
+    status: unknown
+    scopes:
+      - slug: experiments
+        match: exact
+    note: ''
+  - slug: posthog-ai
+    name: PostHog AI
+    site_handle: posthog_ai
+    source_file: src/hooks/productData/posthog_ai.tsx
+    docs_path: /docs/ai
+    status: unknown
+    scopes:
+      - slug: posthog-ai
+        match: exact
+    note: ''
+  - slug: ai-observability
+    name: AI Observability
+    site_handle: ai_observability
+    source_file: src/hooks/productData/ai_observability.tsx
+    docs_path: /docs/ai-observability
+    status: unknown
+    scopes:
+      - slug: ai-observability
+        match: exact
+      - slug: llm-analytics
+        match: provisional
+    note: llm-analytics is the vestigial old name; the site lists "LLM analytics" as an alias and bills under llm_analytics.
+  - slug: llm-evals
+    name: Evaluations
+    site_handle: llm_evals
+    source_file: src/hooks/productData/ai_evals.tsx
+    docs_path: /docs/ai-observability
+    status: beta
+    scopes: []
+    note: Billed with AI Observability and uses its slug; no separate scope found, code likely sits under ai-observability.
+  - slug: logs
+    name: Logs
+    site_handle: logs
+    source_file: src/hooks/productData/logs.tsx
+    docs_path: /docs/logs
+    status: unknown
+    scopes:
+      - slug: logs
+        match: exact
+      - slug: apm
+        match: provisional
+    note: Site sets teamSlug "apm" for Logs; apm may also cover tracing.
+  - slug: workflows
+    name: Workflows
+    site_handle: workflows_emails
+    source_file: src/hooks/productData/workflows.tsx
+    docs_path: /docs/workflows
+    status: unknown
+    scopes:
+      - slug: workflows
+        match: exact
+    note: ''
+  - slug: inbox
+    name: Inbox
+    site_handle: inbox
+    source_file: src/hooks/productData/inbox.tsx
+    docs_path: null
+    status: beta
+    scopes:
+      - slug: inbox
+        match: exact
+      - slug: signals
+        match: provisional
+    note: >-
+      Site describes Inbox as reviewing signals; signals is the likely backend. No slug on the site, so docs_path is
+      null.
+  - slug: posthog-desktop
+    name: PostHog Desktop
+    site_handle: posthog_code
+    source_file: src/hooks/productData/posthog_desktop.tsx
+    docs_path: /docs/desktop
+    status: beta
+    scopes:
+      - slug: desktop
+        match: exact
+    note: Matched on site slug "desktop"; the handle is posthog_code.
+  - slug: endpoints
+    name: Endpoints
+    site_handle: endpoints
+    source_file: src/hooks/productData/endpoints.tsx
+    docs_path: /docs/endpoints
+    status: beta
+    scopes:
+      - slug: endpoints
+        match: exact
+    note: ''
+  - slug: replay-vision
+    name: Replay Vision
+    site_handle: replay_vision
+    source_file: src/hooks/productData/replay_vision.tsx
+    docs_path: /docs/replay-vision
+    status: unknown
+    scopes:
+      - slug: replay-vision
+        match: exact
+    note: ''
+  - slug: tracing
+    name: Tracing
+    site_handle: traces
+    source_file: src/hooks/productData/traces.tsx
+    docs_path: /docs/distributed-tracing
+    status: unknown
+    scopes:
+      - slug: tracing
+        match: exact
+    note: Not in useProducts.tsx; added via useProduct.ts extended list. Docs live at /docs/distributed-tracing (docsSlug).
+  - slug: support
+    name: Support
+    site_handle: support
+    source_file: src/hooks/productData/support.tsx
+    docs_path: /docs/support
+    status: unknown
+    scopes:
+      - slug: conversations
+        match: provisional
+    note: Not in useProducts.tsx; extended list. Site teamSlug is "conversations".
+  - slug: mcp-analytics
+    name: MCP Analytics
+    site_handle: mcp_analytics
+    source_file: src/hooks/productData/mcp_analytics.tsx
+    docs_path: /docs/mcp-analytics
+    status: beta
+    scopes:
+      - slug: mcp-analytics
+        match: exact
+    note: Not in useProducts.tsx; extended list. Site comment says it is gated behind early access.
+  - slug: business-knowledge
+    name: Business Knowledge
+    site_handle: business_knowledge
+    source_file: null # No productData file in PostHog/posthog.com yet (monorepo metadata lives at products/business_knowledge/product.yaml)
+    docs_path: /docs/business-knowledge
+    status: beta
+    scopes:
+      - slug: business-knowledge
+        match: exact
+    note: Customer knowledge-base product powering Business Knowledge, Support, and PostHog AI.
+  - slug: group-analytics
+    name: Group Analytics
+    site_handle: group_analytics
+    source_file: src/hooks/productData/group_analytics.tsx
+    docs_path: /docs/group-analytics
+    status: unknown
+    scopes:
+      - slug: groups
+        match: provisional
+    note: Not in useProducts.tsx; extended list. Matched by meaning (groups).
+unlisted_scopes:
+  - access-control
+  - account-audits
+  - actions
+  - aeo
+  - ai-gateway
+  - ai-training
+  - alerts
+  - alerts-platform
+  - analytics-platform
+  - annotations
+  - approvals
+  - authorization
+  - autoresearch
+  - batch-exports
+  - billing
+  - billing-alerts
+  - business-intelligence
+  - canvas
+  - cohorts
+  - commands
+  - context-layer
+  - core-events
+  - cross-project-dashboards
+  - customer-analytics
+  - dashboards
+  - data-catalog
+  - data-modeling
+  - data-quality
+  - data-tools
+  - demo
+  - early-access-features
+  - engineering-analytics
+  - event-definitions
+  - exports
+  - field-notes
+  - games
+  - growth
+  - knowledge-writer
+  - legal-documents
+  - links
+  - live-debugger
+  - managed-migrations
+  - marketing-analytics
+  - mcp-registry
+  - mcp-store
+  - messaging
+  - metrics
+  - ml-inference
+  - mobile
+  - notebooks
+  - notifications
+  - persons
+  - platform-features
+  - product-tours
+  - pulse
+  - reminders
+  - revenue-analytics
+  - review-hog
+  - security
+  - skills
+  - slack-app
+  - stamphog
+  - streamlit-apps
+  - subscriptions
+  - tasks
+  - today
+  - toolbar
+  - uptime-monitoring
+  - user-interviews
+  - visual-review
+  - warehouse-sources
+  - warehouse-sources-queue
+  - warehouse-suggestions
+  - webmcp
+  - wizard

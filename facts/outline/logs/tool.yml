@@ -1,0 +1,198 @@
+tool:
+  code: LOG
+  name: Logs
+  preface: https://posthog.com/docs/logs
+docs_path: /docs/logs
+repo_prefixes:
+  posthog:
+    - products/logs/
+    - frontend/src/scenes/settings/environment/LogsCaptureSettings.tsx
+    - posthog/hogql/database/schema/logs.py
+    - posthog/hogql/database/schema/spans.py
+    - rust/capture-logs/src/
+    - rust/logs-ingestion/src/
+    - services/mcp/src/hono/guidance/rules/logs.ts
+    - services/mcp/src/tools/generated/logs.ts
+  posthog-android:
+    - posthog/src/main/java/com/posthog/internal/logs/
+    - posthog/src/main/java/com/posthog/logs/
+    - posthog/src/main/java/com/posthog/PostHog.kt
+    - posthog/src/main/java/com/posthog/PostHogConfig.kt
+  posthog-flutter:
+    - posthog_flutter/lib/src/logs/
+    - posthog_flutter/lib/src/posthog.dart
+    - posthog_flutter/lib/src/posthog_config.dart
+  posthog-ios:
+    - PostHog/Logs/
+    - PostHog/PostHogConfig.swift
+    - PostHog/PostHogSDK.swift
+  posthog-js:
+    - packages/browser-common/src/console-logs.ts
+    - packages/browser-common/src/logs-config.ts
+    - packages/browser-common/src/logs-types.ts
+    - packages/browser-common/src/logs.ts
+    - packages/browser/src/entrypoints/logs.ts
+    - packages/browser/src/logs-defaults.ts
+    - packages/browser/src/logs-types.ts
+    - packages/browser/src/posthog-logs.ts
+    - packages/core/src/logs/
+    - packages/node/src/logs-config.ts
+    - packages/react-native/src/logs-defaults.ts
+    - packages/react-native/src/posthog-rn.ts
+    - packages/react-native/src/types.ts
+  posthog-ruby:
+    - posthog-rails/lib/posthog/rails/logs/
+lifecycle:
+  - Instrument OpenTelemetry logs
+  - Configure OTLP log exporter
+  - Ingest and scrub PII
+  - Search and filter logs
+  - Configure log alerts and patterns
+  - Correlate with traces and replay
+chapters:
+  - ch-ingestion-enrichment
+  - ch-search-exploration
+  - ch-services-patterns-anomalies
+  - ch-alerting
+  - ch-ingestion-governance
+  - ch-programmatic-surfaces
+use_cases:
+  - code: UC-1
+    key: uc-instrument-and-verify-logs
+    goal: >-
+      Instrument an application with a PostHog SDK or OTLP collector, scrub sensitive PII fields, and confirm structured
+      logs and attributes arrive properly in the explorer.
+    home: sec-sdk-otlp-ingestion
+    path:
+      - sec-sdk-otlp-ingestion
+      - sec-log-schema-attributes
+      - sec-filter-bar-facets
+      - sec-person-session-correlation
+    source: live-docs
+    live_doc_pages:
+      - /docs/logs/start-here
+      - /docs/logs/installation
+      - /docs/logs/installation/nodejs
+      - /docs/logs/installation/javascript
+      - /docs/logs/pii-scrubbing
+      - /docs/logs/troubleshooting
+    evidence: []
+  - code: UC-2
+    key: uc-triage-production-incident
+    goal: >-
+      Investigate a live production error spike using natural language and faceted search, sparkline zoom, individual
+      log details with AI explanation, and surrounding trace spans.
+    home: sec-filter-bar-facets
+    path:
+      - sec-filter-bar-facets
+      - sec-natural-language-search
+      - sec-sparkline-grouping
+      - sec-log-details-ai-explain
+      - sec-trace-span-context
+    source: live-docs
+    live_doc_pages:
+      - /docs/logs/search
+      - /docs/logs/explain-logs-ai
+      - /docs/logs/surfaces/web-app
+      - /docs/logs/basics
+    evidence: []
+  - code: UC-3
+    key: uc-correlate-user-session-errors
+    goal: >-
+      Configure distinct ID and session ID attribute keys so engineers can pivot seamlessly between a user's Session
+      Replay, person profile, related error events, and customized log views.
+    home: sec-person-session-correlation
+    path:
+      - sec-person-session-correlation
+      - sec-trace-span-context
+      - sec-viewer-columns-views
+      - sec-log-details-ai-explain
+    source: live-docs
+    live_doc_pages:
+      - /docs/logs/link-person
+      - /docs/logs/link-session-replay
+      - /docs/logs/best-practices
+    evidence: []
+  - code: UC-4
+    key: uc-detect-regressions-patterns-anomalies
+    goal: >-
+      Spot post-deploy regressions by comparing service error rates against prior baselines, diffing new or increased
+      log patterns, and reviewing seasonal volume anomaly bands.
+    home: sec-services-overview
+    path:
+      - sec-services-overview
+      - sec-patterns-mining-diff
+      - sec-anomaly-detection-bands
+      - sec-filter-bar-facets
+    source: live-docs
+    live_doc_pages:
+      - /docs/logs/patterns
+      - /docs/logs/basics
+      - /docs/logs/surfaces/web-app
+    evidence: []
+  - code: UC-5
+    key: uc-create-simulate-route-alerts
+    goal: >-
+      Create a threshold or grouped log alert, simulate historical firing behavior to tune N-of-M noise reduction and
+      cooldowns, wire PagerDuty or signed webhook destinations, and monitor alert state history.
+    home: sec-alert-configuration
+    path:
+      - sec-alert-configuration
+      - sec-alert-simulation-tuning
+      - sec-alert-destinations-signing
+      - sec-alert-lifecycle-history
+    source: live-docs
+    live_doc_pages:
+      - /docs/logs/alerts
+      - /docs/logs/surfaces/web-app
+      - /docs/logs/surfaces/api
+    evidence: []
+  - code: UC-6
+    key: uc-derive-metrics-from-logs
+    goal: >-
+      Convert filtered log and span streams into aggregated time-series metric rules and analyze long-term trends using
+      sparklines and HogQL visualizations.
+    home: sec-log-metric-rules
+    path:
+      - sec-log-metric-rules
+      - sec-sparkline-grouping
+      - sec-hogql-loki-querying
+    source: live-docs
+    live_doc_pages:
+      - /docs/logs/metrics
+      - /docs/logs/best-practices
+      - /docs/logs/surfaces/web-app
+    evidence: []
+  - code: UC-7
+    key: uc-control-log-volume-retention-cost
+    goal: >-
+      Control ingestion and storage spend by dropping noisy logs or rate-limiting bursts before storage, defining tiered
+      retention rules with storage projections, and managing plan entitlements.
+    home: sec-sampling-drop-rules
+    path:
+      - sec-sampling-drop-rules
+      - sec-retention-rules-projections
+      - sec-entitlements-pricing-quotas
+    source: live-docs
+    live_doc_pages:
+      - /docs/logs/pricing
+      - /docs/logs/best-practices
+      - /docs/logs/pii-scrubbing
+    evidence: []
+  - code: UC-8
+    key: uc-automate-logs-via-api-mcp-sql
+    goal: >-
+      Query logs, diff patterns, scan anomalies, and simulate alerts programmatically from AI coding agents via MCP,
+      custom scripts via REST API, HogQL SQL, or Grafana/Loki while respecting rate and byte budgets.
+    home: sec-mcp-ai-tools
+    path:
+      - sec-mcp-ai-tools
+      - sec-rest-api-endpoints
+      - sec-hogql-loki-querying
+      - sec-query-limits-throttling
+    source: live-docs
+    live_doc_pages:
+      - /docs/logs/surfaces/mcp
+      - /docs/logs/surfaces/api
+      - /docs/logs/troubleshooting
+    evidence: []

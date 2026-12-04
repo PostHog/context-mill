@@ -1,0 +1,2033 @@
+key: ch-libraries-github
+title: Libraries and GitHub Repositories
+status: stable
+prereqs:
+  - ch-setup-access
+intro: >-
+  Group sources into scoped knowledge libraries and connect GitHub repositories so agents can search file paths,
+  READMEs, and cached code files alongside documents.
+sections:
+  - key: sec-knowledge-libraries
+    title: Knowledge Libraries Management
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-project-permissions-scopes
+    prereq_codes:
+      - BK-UI-P-07
+      - BK-API-P-09
+      - BK-MCP-P-04
+    summary: >-
+      Creates, renames, and manages uniquely named project libraries, designates the Default library for support-learned
+      sources, and assigns or removes knowledge sources safely.
+    procedures:
+      - code: BK-UI-PR-10
+        id: ui-manage-knowledge-libraries
+        surface: ui
+        surface_code: UI
+        goal: Create, rename, configure, and delete knowledge libraries in the PostHog Business Knowledge UI.
+        entry: Business Knowledge Libraries tab (BusinessKnowledgeLibrariesScene)
+        steps:
+          - text: >-
+              Open the 'libraries' tab to view existing libraries and their 'Agent keys' counts (or the empty state
+              message when none exist), then click 'New library' (data-attr='business-knowledge-library-new') to open
+              the creation modal, which prevents closing while creation is in flight.
+            facts:
+              - BK-UI-F-000074
+              - BK-UI-F-000083
+              - BK-UI-F-000084
+              - BK-UI-F-000087
+          - text: >-
+              Open a library in KnowledgeLibraryScene and use LibraryEditModal to rename it via 'Rename library'
+              (LibraryNameForm) or assign repositories via 'Repositories in <library.name>' (LibraryRepoForm).
+            facts:
+              - BK-UI-F-000108
+          - text: >-
+              Click 'New source' (data-attr='business-knowledge-library-new-source') to navigate to businessKnowledge()
+              with query param library=<id> and hash new=1, or switch the selected library scope in the sources view.
+            facts:
+              - BK-UI-F-000101
+              - BK-UI-F-000288
+          - text: >-
+              To delete a library without removing its underlying sources or repositories, click delete
+              (data-attr='business-knowledge-library-delete') and confirm the dialog.
+            facts:
+              - BK-UI-F-000099
+        facts:
+          - BK-UI-F-000074
+          - BK-UI-F-000083
+          - BK-UI-F-000084
+          - BK-UI-F-000087
+          - BK-UI-F-000108
+          - BK-UI-F-000101
+          - BK-UI-F-000288
+          - BK-UI-F-000099
+      - code: BK-API-PR-22
+        id: api-create-and-list-libraries
+        surface: api
+        surface_code: API
+        goal: Create uniquely named project knowledge libraries and list or retrieve them via the REST API.
+        entry: >-
+          KnowledgeLibraryViewSet (business_knowledge_libraries_create, business_knowledge_libraries_list,
+          business_knowledge_libraries_retrieve)
+        steps:
+          - text: >-
+              Call business_knowledge_libraries_create with a required name string (up to 255 characters) to receive 201
+              Created; case-insensitive name duplicates within the project (bk_library_team_name_ci) or exceeding
+              MAX_LIBRARIES_PER_TEAM are rejected with ValidationError (LibraryRejected).
+            facts:
+              - BK-API-F-000032
+              - BK-API-F-000033
+              - BK-API-F-000045
+              - BK-API-F-000438
+              - BK-API-F-000439
+              - BK-API-F-000656
+          - text: >-
+              Call business_knowledge_libraries_list to list canonical project libraries annotated with source_count and
+              ordered by -is_default, name, id (default library first), returning id, name, is_default, source_count,
+              and repos.
+            facts:
+              - BK-API-F-000026
+              - BK-API-F-000039
+              - BK-API-F-000046
+              - BK-API-F-000449
+          - text: >-
+              Call business_knowledge_libraries_retrieve with a library UUID to fetch a single library; requests for
+              nonexistent libraries or IDs outside a library-limited key's allowed limit return 404 Not Found.
+            facts:
+              - BK-API-F-000028
+              - BK-API-F-000043
+              - BK-API-F-000044
+              - BK-API-F-000444
+              - BK-API-F-000447
+          - text: >-
+              When learned support sources are filed via file_new_learned_source, ensure_learned_libraries links them to
+              existing is_default libraries or creates/marks DEFAULT_LIBRARY_NAME unless the team is already at
+              MAX_LIBRARIES_PER_TEAM.
+            facts:
+              - BK-API-F-000441
+              - BK-API-F-000442
+              - BK-API-F-000443
+        facts:
+          - BK-API-F-000032
+          - BK-API-F-000033
+          - BK-API-F-000045
+          - BK-API-F-000438
+          - BK-API-F-000439
+          - BK-API-F-000656
+          - BK-API-F-000026
+          - BK-API-F-000039
+          - BK-API-F-000046
+          - BK-API-F-000449
+          - BK-API-F-000028
+          - BK-API-F-000043
+          - BK-API-F-000044
+          - BK-API-F-000444
+          - BK-API-F-000447
+          - BK-API-F-000441
+          - BK-API-F-000442
+          - BK-API-F-000443
+      - code: BK-API-PR-23
+        id: api-update-and-delete-libraries
+        surface: api
+        surface_code: API
+        goal: >-
+          Update a knowledge library's name, assigned sources, repositories, or default status, and delete libraries
+          safely via the REST API.
+        entry: KnowledgeLibraryViewSet (business_knowledge_libraries_partial_update, business_knowledge_libraries_destroy)
+        steps:
+          - text: >-
+              Send a PATCH request to business_knowledge_libraries_partial_update with at least one of name
+              (max_length=255), source_ids (UUID list replacing all sources; empty removes all), repos (string list
+              replacing this environment's repos while preserving other environments' repos), or is_default; omitting
+              all fields raises a ValidationError.
+            facts:
+              - BK-API-F-000027
+              - BK-API-F-000041
+              - BK-API-F-000042
+              - BK-API-F-000047
+              - BK-API-F-000048
+          - text: >-
+              Handle HTTP 404 NotFound (LibraryNotFound) or HTTP 400 ValidationError (LibraryRejected), including when
+              disabling is_default on the last library receiving learned sources; external writes acquire lock_libraries
+              inside transaction.atomic().
+            facts:
+              - BK-API-F-000040
+              - BK-API-F-000448
+              - BK-API-F-000450
+              - BK-API-F-000461
+          - text: >-
+              Call business_knowledge_libraries_destroy to delete a library and receive 204 No Content (or 404 Not Found
+              if missing); deletion logs activity and removes only links to sources and repositories without deleting
+              the underlying sources or repositories.
+            facts:
+              - BK-API-F-000037
+              - BK-API-F-000437
+              - BK-API-F-000656
+        facts:
+          - BK-API-F-000027
+          - BK-API-F-000041
+          - BK-API-F-000042
+          - BK-API-F-000047
+          - BK-API-F-000048
+          - BK-API-F-000040
+          - BK-API-F-000448
+          - BK-API-F-000450
+          - BK-API-F-000461
+          - BK-API-F-000037
+          - BK-API-F-000437
+          - BK-API-F-000656
+      - code: BK-MCP-PR-05
+        id: mcp-list-knowledge-libraries
+        surface: mcp
+        surface_code: MCP
+        goal: List all knowledge libraries in the project using the PostHog MCP tool.
+        entry: MCP tool business-knowledge-libraries-list
+        steps:
+          - text: >-
+              Invoke the business-knowledge-libraries-list MCP tool to list libraries in the project with the default
+              library ordered first.
+            facts:
+              - BK-MCP-F-000011
+        facts:
+          - BK-MCP-F-000011
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000043
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: KnowledgeLibraryViewSet.retrieve
+        lines: 111-120
+        claim_type: guard
+        claim: Returns 404 Not Found when a library-limited key requests a library ID different from its allowed limit.
+        quote: 'if limit is not None and _parse_library_id(pk) != limit:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1d9ffa63d4224357cbc24b0753ab2e78
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1d9ffa63d4224357cbc24b0753ab2e78
+      - code: BK-API-F-000046
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/library_serializers.py
+        symbol: KnowledgeLibrarySerializer
+        lines: 4-14
+        claim_type: schema
+        claim: >-
+          KnowledgeLibrarySerializer returns UUID id, case-insensitively unique name, boolean is_default (whether
+          learned support ticket sources join this library), integer source_count, and string list repos.
+        quote: '    name = serializers.CharField(help_text="Library name. Unique in this project, ignoring case.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-93ebf79650b4948c9ad8cb4bb542b434
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-93ebf79650b4948c9ad8cb4bb542b434
+      - code: BK-API-F-000437
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: <module>
+        lines: 1-25
+        claim_type: fact
+        claim: >-
+          Deleting a knowledge library only removes its links to sources and repositories; it does not delete the
+          underlying sources or repositories.
+        quote: '"""Library membership. A library does not own sources or repositories. Deleting it drops the links only."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ac18931ae08aade90d7af51bdccb7441
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ac18931ae08aade90d7af51bdccb7441
+      - code: BK-API-F-000461
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: set_receives_learned_sources
+        lines: 153-168
+        claim_type: error
+        claim: >-
+          set_receives_learned_sources raises LibraryRejected with {"is_default": "At least one library must receive
+          learned sources."} when disabling is_default on the last library receiving learned sources.
+        quote: '            raise LibraryRejected({"is_default": "At least one library must receive learned sources."})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-517a8f67d15bdc8973996c66987f3414
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-517a8f67d15bdc8973996c66987f3414
+      - code: BK-API-F-000656
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_library.py
+        symbol: KnowledgeLibrary
+        lines: 9-35
+        claim_type: storage
+        claim: >-
+          KnowledgeLibrary (table posthog_business_knowledge_knowledgelibrary) enforces case-insensitive unique
+          constraint bk_library_team_name_ci on (team, Lower('name')), logs activity on delete
+          (activity_logging_on_delete=True), and defaults is_default to False (new learned sources join every library
+          with is_default=True).
+        quote: '            models.UniqueConstraint("team", Lower("name"), name="bk_library_team_name_ci"),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2f8e03403415522b3e5aee9d555b8c9f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2f8e03403415522b3e5aee9d555b8c9f
+      - code: BK-MCP-F-000011
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-libraries-list
+        lines: 80-95
+        claim_type: fact
+        claim: Lists libraries in the project with the default library ordered first.
+        quote: '            members. Pass the same library id to all three. The default library is first. Omit a library id on those'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-add7b85c380046d8930de7879d19df52
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-add7b85c380046d8930de7879d19df52
+      - code: BK-UI-F-000074
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/libraries/BusinessKnowledgeLibrariesScene.tsx
+        symbol: BusinessKnowledgeLibrariesScene
+        lines: 27-83
+        claim_type: fact
+        claim: >-
+          The Libraries scene renders the 'libraries' tab with a 'New library' action button
+          (data-attr='business-knowledge-library-new'), switching between Button and LemonButton based on the
+          TODAY_RAIL_NAV feature flag.
+        quote: '                            data-attr="business-knowledge-library-new"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-146c36305ef113105a41a9e7fabeb489
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-146c36305ef113105a41a9e7fabeb489
+      - code: BK-UI-F-000083
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/libraries/LibrariesTable.tsx
+        symbol: LibrariesTable
+        lines: 17-79
+        claim_type: branch
+        claim: >-
+          The 'Agent keys' column is shown only when keys are loaded, displaying each library's key count or a link to
+          CONNECT_AGENT_SETTING_URL on the All row.
+        quote: 'tooltip: ''Keys an agent uses to read this library through the PostHog MCP server.'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-54a1f352fae281a3e4596aa4ccc24e3f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-54a1f352fae281a3e4596aa4ccc24e3f
+      - code: BK-UI-F-000084
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/libraries/LibrariesTable.tsx
+        symbol: LibrariesTable
+        lines: 17-79
+        claim_type: default
+        claim: >-
+          When no libraries exist, the libraries table renders the empty state message 'No libraries yet. Create one to
+          give an agent part of your business knowledge.'
+        quote: emptyState="No libraries yet. Create one to give an agent part of your business knowledge."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-54a1f352fae281a3e4596aa4ccc24e3f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-54a1f352fae281a3e4596aa4ccc24e3f
+      - code: BK-UI-F-000087
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/libraries/LibraryCreateModal.tsx
+        symbol: LibraryCreateModal
+        lines: 8-36
+        claim_type: control
+        claim: >-
+          The 'New library' modal explains that an agent key for a library reads only what is in it, and disables
+          closing while creation is in flight (closable={!creating}).
+        quote: description="A library groups sources and repositories. An agent key for a library reads only what is in it."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-58f95ab11f400ca4ad3d021ec1f91ed6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-58f95ab11f400ca4ad3d021ec1f91ed6
+      - code: BK-UI-F-000099
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/library/KnowledgeLibraryScene.tsx
+        symbol: KnowledgeLibraryScene
+        lines: 31-147
+        claim_type: control
+        claim: >-
+          Deleting a library opens a confirmation dialog stating 'Sources and repositories stay. Only this library is
+          removed. A key for this library stops reading anything.' and uses data-attr
+          'business-knowledge-library-delete'.
+        quote: '''Sources and repositories stay. Only this library is removed. A key for this library stops reading anything.'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b9f9f1fd48473145482f54c5ff8fec58
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b9f9f1fd48473145482f54c5ff8fec58
+      - code: BK-UI-F-000101
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/library/KnowledgeLibraryScene.tsx
+        symbol: KnowledgeLibraryScene
+        lines: 31-147
+        claim_type: port
+        claim: >-
+          The 'New source' button (data-attr 'business-knowledge-library-new-source') navigates to businessKnowledge()
+          with query param library=<id> and hash new=1.
+        quote: 'const newSourceUrl = combineUrl(urls.businessKnowledge(), { library: library.id }, { new: 1 }).url'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b9f9f1fd48473145482f54c5ff8fec58
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b9f9f1fd48473145482f54c5ff8fec58
+      - code: BK-UI-F-000108
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/library/LibraryEditModal.tsx
+        symbol: LibraryEditModal
+        lines: 9-50
+        claim_type: branch
+        claim: >-
+          LibraryEditModal renders either 'Rename library' (with LibraryNameForm) or 'Repositories in <library.name>'
+          (with LibraryRepoForm and description 'Searching this library reads only these repositories. Choose from the
+          repositories selected in settings.').
+        quote: '? ''Searching this library reads only these repositories. Choose from the repositories selected in settings.'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5b8f4c06ad9aad56188960ebccd65e08
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5b8f4c06ad9aad56188960ebccd65e08
+      - code: BK-UI-F-000288
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/sources/businessKnowledgeLogic.ts
+        symbol: businessKnowledgeLogic
+        lines: 373-730
+        claim_type: port
+        claim: >-
+          Changing the library scope emits the 'business knowledge library selected' analytics event with boolean
+          properties is_default and unfiled.
+        quote: '            posthog.capture(''business knowledge library selected'', {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-20babac54acaf82b10af4dbd2ff0bb74
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-20babac54acaf82b10af4dbd2ff0bb74
+      - code: BK-API-F-000026
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: _READ_ACTIONS
+        lines: 46-46
+        claim_type: fact
+        claim: Library read actions are list and retrieve.
+        quote: _READ_ACTIONS = frozenset({"list", "retrieve"})
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a69cc3f2f36e932c35148443b04686e3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a69cc3f2f36e932c35148443b04686e3
+      - code: BK-API-F-000027
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: _WRITE_ACTIONS
+        lines: 47-47
+        claim_type: fact
+        claim: Library write actions are create, partial_update, and destroy.
+        quote: _WRITE_ACTIONS = frozenset({"create", "partial_update", "destroy"})
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-55464f8d4bb332d56044245389fcff16
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-55464f8d4bb332d56044245389fcff16
+      - code: BK-API-F-000028
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: KnowledgeLibraryViewSet
+        lines: 50-183
+        claim_type: error
+        claim: KnowledgeLibraryViewSet raises HTTP 404 NotFound when a requested library does not exist.
+        quote: '            raise exceptions.NotFound() from None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8bb105d42a91b2af4e193f15e1cc9c48
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8bb105d42a91b2af4e193f15e1cc9c48
+      - code: BK-API-F-000032
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: KnowledgeLibraryViewSet.create
+        lines: 98-109
+        claim_type: error
+        claim: Raises a ValidationError with the rejection errors if library creation is rejected (LibraryRejected).
+        quote: raise exceptions.ValidationError(exc.errors) from exc
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-afbb8713b66f9be14891387796316a9b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-afbb8713b66f9be14891387796316a9b
+      - code: BK-API-F-000033
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: KnowledgeLibraryViewSet.create
+        lines: 98-109
+        claim_type: port
+        claim: Exposes business_knowledge_libraries_create to create a library by name and return 201 Created.
+        quote: operation_id="business_knowledge_libraries_create",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-afbb8713b66f9be14891387796316a9b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-afbb8713b66f9be14891387796316a9b
+      - code: BK-API-F-000037
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: KnowledgeLibraryViewSet.destroy
+        lines: 158-169
+        claim_type: port
+        claim: >-
+          Exposes business_knowledge_libraries_destroy returning 204 No Content on deletion (or 404 Not Found if
+          missing).
+        quote: operation_id="business_knowledge_libraries_destroy",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1eb099a452658147acda19a57bd95ae3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1eb099a452658147acda19a57bd95ae3
+      - code: BK-API-F-000039
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: KnowledgeLibraryViewSet.list
+        lines: 80-96
+        claim_type: port
+        claim: >-
+          Exposes business_knowledge_libraries_list to list business knowledge libraries in the project with the default
+          library first.
+        quote: operation_id="business_knowledge_libraries_list",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-352e7184879aa490c2a7077811effb01
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-352e7184879aa490c2a7077811effb01
+      - code: BK-API-F-000040
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: KnowledgeLibraryViewSet.partial_update
+        lines: 122-156
+        claim_type: error
+        claim: partial_update returns HTTP 404 NotFound on LibraryNotFound and HTTP 400 ValidationError on LibraryRejected.
+        quote: '        except LibraryRejected as exc:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2499b95e893b8299717dc715c06a5b0d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2499b95e893b8299717dc715c06a5b0d
+      - code: BK-API-F-000041
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: KnowledgeLibraryViewSet.partial_update
+        lines: 122-156
+        claim_type: input
+        claim: >-
+          partial_update selectively updates name, replaces all sources via source_ids, updates is_default, and replaces
+          this environment's repos while preserving repositories allowed only by other environments.
+        quote: '            "`repos` replaces this environment''s repositories and leaves repositories that only another environment allows."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2499b95e893b8299717dc715c06a5b0d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2499b95e893b8299717dc715c06a5b0d
+      - code: BK-API-F-000042
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: KnowledgeLibraryViewSet.partial_update
+        lines: 122-156
+        claim_type: port
+        claim: >-
+          PATCH endpoint (operation_id business_knowledge_libraries_partial_update) accepts
+          KnowledgeLibraryUpdateSerializer and returns 200 with KnowledgeLibrarySerializer.
+        quote: '        operation_id="business_knowledge_libraries_partial_update",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2499b95e893b8299717dc715c06a5b0d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2499b95e893b8299717dc715c06a5b0d
+      - code: BK-API-F-000044
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: KnowledgeLibraryViewSet.retrieve
+        lines: 111-120
+        claim_type: port
+        claim: Exposes business_knowledge_libraries_retrieve to get a single business knowledge library.
+        quote: operation_id="business_knowledge_libraries_retrieve",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1d9ffa63d4224357cbc24b0753ab2e78
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1d9ffa63d4224357cbc24b0753ab2e78
+      - code: BK-API-F-000045
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/library_serializers.py
+        symbol: KnowledgeLibraryCreateSerializer
+        lines: 17-18
+        claim_type: input
+        claim: KnowledgeLibraryCreateSerializer requires a name string up to 255 characters.
+        quote: '    name = serializers.CharField(max_length=255, help_text="Name for the new library.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-482faf1bb7fec48b74d5b36bdfb5a714
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-482faf1bb7fec48b74d5b36bdfb5a714
+      - code: BK-API-F-000047
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/library_serializers.py
+        symbol: KnowledgeLibraryUpdateSerializer
+        lines: 21-47
+        claim_type: error
+        claim: >-
+          KnowledgeLibraryUpdateSerializer raises a ValidationError if none of name, source_ids, repos, or is_default
+          are provided.
+        quote: '            raise serializers.ValidationError("Provide at least one of `name`, `source_ids`, `repos`, or `is_default`.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7611077e5c08f75a8dc5252962b29137
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7611077e5c08f75a8dc5252962b29137
+      - code: BK-API-F-000048
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/library_serializers.py
+        symbol: KnowledgeLibraryUpdateSerializer
+        lines: 21-47
+        claim_type: input
+        claim: >-
+          KnowledgeLibraryUpdateSerializer accepts optional name (max_length=255), source_ids (UUID list replacing all
+          sources; empty removes all), repos (string list replacing this environment's repos), and is_default.
+        quote: '        help_text="Replaces every source in this library. Omit to leave sources unchanged. An empty list removes them all.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7611077e5c08f75a8dc5252962b29137
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7611077e5c08f75a8dc5252962b29137
+      - code: BK-API-F-000438
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: create_library
+        lines: 114-130
+        claim_type: guard
+        claim: >-
+          create_library enforces case-insensitive uniqueness on library names within a project, raising LibraryRejected
+          on duplicates.
+        quote: 'if KnowledgeLibrary.objects.filter(team_id=team_id, name__iexact=cleaned).exists():'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-385fee925825f0641909e01c44501ebe
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-385fee925825f0641909e01c44501ebe
+      - code: BK-API-F-000439
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: create_library
+        lines: 114-130
+        claim_type: limit
+        claim: >-
+          create_library rejects creation with LibraryRejected if the project already has MAX_LIBRARIES_PER_TEAM
+          libraries.
+        quote: 'if KnowledgeLibrary.objects.filter(team_id=team_id).count() >= MAX_LIBRARIES_PER_TEAM:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-385fee925825f0641909e01c44501ebe
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-385fee925825f0641909e01c44501ebe
+      - code: BK-API-F-000441
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: ensure_learned_libraries
+        lines: 361-382
+        claim_type: fact
+        claim: >-
+          ensure_learned_libraries(team_id: int) returns existing default learned libraries, or marks an existing
+          library named DEFAULT_LIBRARY_NAME (case-insensitive) as is_default=True, or creates one named
+          DEFAULT_LIBRARY_NAME with is_default=True.
+        quote: 'def ensure_learned_libraries(team_id: int) -> list[KnowledgeLibrary]:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b28322c088577691d7e72573ad9806fb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b28322c088577691d7e72573ad9806fb
+      - code: BK-API-F-000442
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: ensure_learned_libraries
+        lines: 361-382
+        claim_type: limit
+        claim: >-
+          When a team already has at least MAX_LIBRARIES_PER_TEAM libraries and no default or DEFAULT_LIBRARY_NAME
+          library exists, ensure_learned_libraries logs business_knowledge.default_library_skipped_at_cap and returns
+          [].
+        quote: '        if KnowledgeLibrary.objects.filter(team_id=team_id).count() >= MAX_LIBRARIES_PER_TEAM:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b28322c088577691d7e72573ad9806fb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b28322c088577691d7e72573ad9806fb
+      - code: BK-API-F-000443
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: file_new_learned_source
+        lines: 385-403
+        claim_type: fact
+        claim: >-
+          file_new_learned_source(*, team_id: int, source_id: UUID) links a newly inserted learned source via
+          KnowledgeLibrarySource to every library returned by ensure_learned_libraries(team_id) that is not already
+          linked.
+        quote: 'def file_new_learned_source(*, team_id: int, source_id: UUID) -> None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6ba72cc9f0f68557a46132ddfd33b927
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6ba72cc9f0f68557a46132ddfd33b927
+      - code: BK-API-F-000444
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: get_library
+        lines: 85-91
+        claim_type: error
+        claim: get_library raises LibraryNotFound when the library ID does not exist on the canonical project team.
+        quote: raise LibraryNotFound() from None
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-de68ff2efb3089743f60384a9f173075
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-de68ff2efb3089743f60384a9f173075
+      - code: BK-API-F-000447
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: LibraryNotFound
+        lines: 30-31
+        claim_type: error
+        claim: LibraryNotFound is raised when a library id is missing on the project.
+        quote: '    """The library id is missing on this project."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-098efbe7c7f5017aa6ff8ad6631b13c1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-098efbe7c7f5017aa6ff8ad6631b13c1
+      - code: BK-API-F-000448
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: LibraryRejected
+        lines: 34-39
+        claim_type: error
+        claim: >-
+          LibraryRejected stores a DRF validation map on self.errors (dict[str, str]) and defaults its exception message
+          to "Invalid library." when errors is empty.
+        quote: '        super().__init__(next(iter(errors.values()), "Invalid library."))'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4df88a10834a7bcd319cdd8e3b05a366
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4df88a10834a7bcd319cdd8e3b05a366
+      - code: BK-API-F-000449
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: list_libraries
+        lines: 75-82
+        claim_type: fact
+        claim: >-
+          list_libraries returns canonical project libraries annotated with source_count and ordered by -is_default,
+          name, id.
+        quote: .order_by("-is_default", "name", "id")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bd1b309c21f8368c0fdd285819147d14
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bd1b309c21f8368c0fdd285819147d14
+      - code: BK-API-F-000450
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: lock_libraries
+        lines: 65-67
+        claim_type: guard
+        claim: >-
+          lock_libraries(team_id: int) acquires the project's library lock for external writes and must be called inside
+          transaction.atomic().
+        quote: '    """Take the project''s library lock for a write outside this module. Call it inside `transaction.atomic()`."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9fe4ace947b5d24ebd741980dd251c5b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9fe4ace947b5d24ebd741980dd251c5b
+  - key: sec-github-repo-connection
+    title: GitHub App Connection and Repository Selection
+    kind: integration
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-project-permissions-scopes
+    prereq_codes:
+      - BK-UI-P-08
+      - BK-API-P-10
+    summary: >-
+      Connects a GitHub App installation per environment, selects up to 100 repositories, warms and caches their
+      default-branch file lists and READMEs, and supports disconnecting without uninstalling the app.
+    procedures:
+      - code: BK-UI-PR-11
+        id: ui-connect-github-repos
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Connect a GitHub App installation, select up to 100 repositories for Business Knowledge, and disconnect when
+          needed.
+        entry: Business Knowledge settings (GithubReposSetting / QuillGithubReposSetting)
+        steps:
+          - text: >-
+              If no GitHub App installations exist, follow the link to settings('project-integrations') to install the
+              PostHog GitHub App; otherwise click 'Connect <name>' (data-attr="business-knowledge-github-connect",
+              calling businessKnowledgeRepositoriesConnectCreate with integration_id) until the 'Connected' badge
+              appears.
+            facts:
+              - BK-UI-F-000210
+              - BK-UI-F-000217
+              - BK-UI-F-000243
+              - BK-UI-F-000245
+          - text: >-
+              Select up to MAX_GITHUB_REPOS (100) repositories in the repository combobox; names are normalized to
+              lowercase, duplicates and empty names are ignored, and reaching 100 disables the combobox with 'You can
+              select up to <MAX_GITHUB_REPOS> repositories'.
+            facts:
+              - BK-UI-F-000209
+              - BK-UI-F-000213
+              - BK-UI-F-000216
+              - BK-UI-F-000244
+          - text: >-
+              Click 'Save repositories' (data-attr="business-knowledge-github-save-repos") to save draftRepos via
+              businessKnowledgeRepositoriesSelectionCreate.
+            facts:
+              - BK-UI-F-000211
+              - BK-UI-F-000216
+              - BK-UI-F-000244
+          - text: >-
+              To disconnect, click 'Disconnect' (data-attr="business-knowledge-github-disconnect") and confirm the
+              'Disconnect GitHub?' dialog, which calls businessKnowledgeRepositoriesDisconnectCreate and clears
+              draftRepos to [] while keeping the GitHub App installed.
+            facts:
+              - BK-UI-F-000212
+              - BK-UI-F-000215
+        facts:
+          - BK-UI-F-000210
+          - BK-UI-F-000217
+          - BK-UI-F-000243
+          - BK-UI-F-000245
+          - BK-UI-F-000209
+          - BK-UI-F-000213
+          - BK-UI-F-000216
+          - BK-UI-F-000244
+          - BK-UI-F-000211
+          - BK-UI-F-000212
+          - BK-UI-F-000215
+      - code: BK-API-PR-24
+        id: api-manage-github-repos
+        surface: api
+        surface_code: API
+        goal: >-
+          Connect a GitHub App installation, select up to 100 repositories, inspect connection state, and disconnect via
+          the repositories API.
+        entry: POST /api/.../business_knowledge/repositories/connect (BusinessKnowledgeRepositoriesViewSet)
+        steps:
+          - text: >-
+              Call POST connect (business_knowledge_repositories_connect_create) with business_knowledge:write
+              permission and an integer integration_id (RepositoryConnectSerializer) to link the GitHub integration to
+              TeamBusinessKnowledgeConfig for the environment; switching installations clears github_repos, and invalid
+              installations raise GithubReposError (HTTP 400 ValidationError).
+            facts:
+              - BK-API-F-000063
+              - BK-API-F-000066
+              - BK-API-F-000076
+              - BK-API-F-000375
+              - BK-API-F-000380
+              - BK-API-F-000417
+          - text: >-
+              Update the environment's repository allowlist via RepositorySelectionSerializer (select_github_repos) with
+              an owner/repo string list (empty allowed, maximum MAX_GITHUB_REPOS = 100), replacing the current list
+              after validating against the active installation.
+            facts:
+              - BK-API-F-000082
+              - BK-API-F-000374
+              - BK-API-F-000382
+              - BK-API-F-000398
+          - text: >-
+              Inspect the current state via connection_status (RepositoryConnectionSerializer) or selected_repositories
+              to read connected, integration_id, integration_name, and the lowercased owner/repo list (or
+              connected=False and (None, []) when unconfigured).
+            facts:
+              - BK-API-F-000075
+              - BK-API-F-000376
+              - BK-API-F-000400
+          - text: >-
+              Call disconnect_github to clear github_integration_id and github_repos on TeamBusinessKnowledgeConfig and
+              return the updated connection_status.
+            facts:
+              - BK-API-F-000377
+        facts:
+          - BK-API-F-000063
+          - BK-API-F-000066
+          - BK-API-F-000076
+          - BK-API-F-000375
+          - BK-API-F-000380
+          - BK-API-F-000417
+          - BK-API-F-000082
+          - BK-API-F-000374
+          - BK-API-F-000382
+          - BK-API-F-000398
+          - BK-API-F-000075
+          - BK-API-F-000376
+          - BK-API-F-000400
+          - BK-API-F-000377
+      - code: BK-API-PR-25
+        id: api-search-read-github-repos
+        surface: api
+        surface_code: API
+        goal: Warm repository caches, search cached default-branch file paths and READMEs, and read repository files.
+        entry: BusinessKnowledgeRepositoriesViewSet search and file read endpoints (github_repos.py)
+        steps:
+          - text: >-
+              Ensure repository_tools_enabled is True (a configured github_integration_id and at least one selected
+              repository) and queue cache warming via enqueue_repository_warm, which enqueues
+              warm_business_knowledge_github_repo debounced by business_knowledge:github_warm:{team_id}:{full_name} for
+              WARM_DEBOUNCE_SECONDS unless force=True (deleting the debounce key if enqueueing fails).
+            facts:
+              - BK-API-F-000378
+              - BK-API-F-000379
+              - BK-API-F-000389
+          - text: >-
+              Search cached file trees and READMEs using 2-to-64 character terms matching [A-Za-z0-9_./-] (excluding
+              _STOP_TERMS); results return RepositorySearchResponseSerializer with hits capped at MAX_SEARCH_HITS (20)
+              path hits and MAX_README_HITS (5) README hits plus RepositoryCacheStateSerializer entries.
+            facts:
+              - BK-API-F-000074
+              - BK-API-F-000081
+              - BK-API-F-000372
+              - BK-API-F-000373
+              - BK-API-F-000383
+              - BK-API-F-000384
+          - text: >-
+              Process up to MAX_SEARCH_TERMS (8) extracted terms and inspect RepositorySearchHit (repo, path, url, kind
+              "path" or "readme", excerpt capped at README_EXCERPT_CHARS = 240) and RepositoryCacheState (repo,
+              tree_truncated, cache_status "ready" or "warming", description).
+            facts:
+              - BK-API-F-000385
+              - BK-API-F-000388
+              - BK-API-F-000390
+              - BK-API-F-000391
+              - BK-API-F-000393
+              - BK-API-F-000394
+          - text: >-
+              Read a single path present in the cached tree via read_repository_file, which fetches the file from GitHub
+              by its cached blob sha and returns a RepositoryFile (repo, path, url, content, truncated) capped at
+              MAX_FILE_TEXT_CHARS (32,000 characters).
+            facts:
+              - BK-API-F-000374
+              - BK-API-F-000381
+              - BK-API-F-000386
+              - BK-API-F-000392
+        facts:
+          - BK-API-F-000378
+          - BK-API-F-000379
+          - BK-API-F-000389
+          - BK-API-F-000074
+          - BK-API-F-000081
+          - BK-API-F-000372
+          - BK-API-F-000373
+          - BK-API-F-000383
+          - BK-API-F-000384
+          - BK-API-F-000385
+          - BK-API-F-000388
+          - BK-API-F-000390
+          - BK-API-F-000391
+          - BK-API-F-000393
+          - BK-API-F-000394
+          - BK-API-F-000374
+          - BK-API-F-000381
+          - BK-API-F-000386
+          - BK-API-F-000392
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000066
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repositories.py
+        symbol: BusinessKnowledgeRepositoriesViewSet.connect
+        lines: 84-101
+        claim_type: port
+        claim: >-
+          Exposes POST connect (operation_id business_knowledge_repositories_connect_create) requiring
+          business_knowledge:write to store a GitHub integration_id for this environment; switching installations clears
+          selected repositories.
+        quote: >-
+          description="Stores the installation for this environment. Switching installations clears the selected
+          repositories.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-285b5f905989f46db0203d9b7d1a087a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-285b5f905989f46db0203d9b7d1a087a
+      - code: BK-API-F-000081
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repository_serializers.py
+        symbol: RepositorySearchResponseSerializer
+        lines: 88-92
+        claim_type: schema
+        claim: >-
+          RepositorySearchResponseSerializer returns results (list of RepositorySearchHitSerializer) and repositories
+          (list of RepositoryCacheStateSerializer).
+        quote: '    results = RepositorySearchHitSerializer(many=True, help_text="Path matches, then README excerpts.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4ec5eab3bdb45cdcdb7e9607a865e739
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4ec5eab3bdb45cdcdb7e9607a865e739
+      - code: BK-API-F-000374
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: <module>
+        lines: 1-42
+        claim_type: storage
+        claim: >-
+          GitHub repository allowlist is stored per environment; search reads the cached file tree and README while file
+          reads fetch a single path from GitHub that is already in that tree.
+        quote: The allowlist lives on this environment. Search reads the cached file tree and README.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-be6e0d75d448507c294340e7f5cbe626
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-be6e0d75d448507c294340e7f5cbe626
+      - code: BK-API-F-000375
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: connect_github
+        lines: 157-166
+        claim_type: error
+        claim: >-
+          connect_github links integration_id to TeamBusinessKnowledgeConfig, clears github_repos if switching
+          integrations, and raises GithubReposError if the installation is not found on the project.
+        quote: '        raise GithubReposError("GitHub installation not found on this project.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0fc8f30c5199dd04224158a512fb0842
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0fc8f30c5199dd04224158a512fb0842
+      - code: BK-API-F-000382
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: MAX_GITHUB_REPOS
+        lines: 46-46
+        claim_type: limit
+        claim: At most 100 GitHub repositories (MAX_GITHUB_REPOS) can be attached to business knowledge.
+        quote: MAX_GITHUB_REPOS = 100
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3c3c1c28930bd6610cd851cadb419843
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3c3c1c28930bd6610cd851cadb419843
+      - code: BK-API-F-000386
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: read_repository_file
+        lines: 230-253
+        claim_type: fact
+        claim: read_repository_file fetches the file from GitHub by its cached blob sha and returns a RepositoryFile.
+        quote: '        loaded = _fetch_file(team, integration, full_name, safe_path, sha)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d227bcb2f9b8c04da5178c4a99da30a3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d227bcb2f9b8c04da5178c4a99da30a3
+      - code: BK-API-F-000398
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: select_github_repos
+        lines: 178-192
+        claim_type: error
+        claim: >-
+          select_github_repos requires an active GitHub integration (raising GithubReposError("Connect GitHub before
+          choosing repositories.") otherwise) and validates repos against the installation.
+        quote: '        raise GithubReposError("Connect GitHub before choosing repositories.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c225b648ce6ad5606007a82b985d0370
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c225b648ce6ad5606007a82b985d0370
+      - code: BK-API-F-000400
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: selected_repositories
+        lines: 129-137
+        claim_type: storage
+        claim: >-
+          Selected GitHub repositories for a team are read from `TeamBusinessKnowledgeConfig` (`github_integration_id`
+          and `github_repos`), returning `(None, [])` when unconfigured.
+        quote: TeamBusinessKnowledgeConfig.objects.filter(team_id=team.id)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-215369c73db6ef847d6aee14c9fd1aab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-215369c73db6ef847d6aee14c9fd1aab
+      - code: BK-API-F-000417
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning_settings.py
+        symbol: get_environment_business_knowledge_config
+        lines: 40-42
+        claim_type: fact
+        claim: >-
+          GitHub repository configuration is stored per environment on TeamBusinessKnowledgeConfig, while support
+          learning configuration is stored on the parent project.
+        quote: return get_or_create_team_extension(team, TeamBusinessKnowledgeConfig)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-04f558892ac55d0f302a849d9739db95
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-04f558892ac55d0f302a849d9739db95
+      - code: BK-UI-F-000209
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/githubReposLogic.ts
+        symbol: githubReposLogic
+        lines: 86-194
+        claim_type: limit
+        claim: >-
+          addRepo normalizes repository full names to lowercase and ignores empty names, duplicates, or additions once
+          draftRepos reaches MAX_GITHUB_REPOS (100).
+        quote: '                    if (!name || repos.includes(name) || repos.length >= MAX_GITHUB_REPOS) {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cc71b3c3ffc09837431b598353b98272
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cc71b3c3ffc09837431b598353b98272
+      - code: BK-UI-F-000210
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/githubReposLogic.ts
+        symbol: githubReposLogic
+        lines: 86-194
+        claim_type: port
+        claim: >-
+          Connecting GitHub calls businessKnowledgeRepositoriesConnectCreate with integration_id and emits 'business
+          knowledge repos connected', or shows error toast 'Could not connect GitHub. Try again.' (or error.detail).
+        quote: '                posthog.capture(''business knowledge repos connected'')'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cc71b3c3ffc09837431b598353b98272
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cc71b3c3ffc09837431b598353b98272
+      - code: BK-UI-F-000211
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/githubReposLogic.ts
+        symbol: githubReposLogic
+        lines: 86-194
+        claim_type: port
+        claim: >-
+          Saving repository selection calls businessKnowledgeRepositoriesSelectionCreate with draftRepos and emits
+          'business knowledge repos selected' with { repo_count }, or shows error toast 'Could not save repositories.
+          Try again.' (or error.detail).
+        quote: '                posthog.capture(''business knowledge repos selected'', { repo_count: connection.repos.length })'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cc71b3c3ffc09837431b598353b98272
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cc71b3c3ffc09837431b598353b98272
+      - code: BK-UI-F-000212
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/githubReposLogic.ts
+        symbol: githubReposLogic
+        lines: 86-194
+        claim_type: port
+        claim: >-
+          Disconnecting GitHub calls businessKnowledgeRepositoriesDisconnectCreate, clears draftRepos to [], and emits
+          'business knowledge repos disconnected', or shows error toast 'Could not disconnect GitHub. Try again.' (or
+          error.detail).
+        quote: '                posthog.capture(''business knowledge repos disconnected'')'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cc71b3c3ffc09837431b598353b98272
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cc71b3c3ffc09837431b598353b98272
+      - code: BK-UI-F-000213
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/githubReposLogic.ts
+        symbol: MAX_GITHUB_REPOS
+        lines: 12-12
+        claim_type: limit
+        claim: At most 100 GitHub repositories can be selected (MAX_GITHUB_REPOS).
+        quote: export const MAX_GITHUB_REPOS = 100
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b9608d20f07407e86fd78c6d8263bb9c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b9608d20f07407e86fd78c6d8263bb9c
+      - code: BK-UI-F-000215
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/GithubReposSetting.tsx
+        symbol: GithubReposSetting
+        lines: 13-151
+        claim_type: control
+        claim: >-
+          Clicking 'Disconnect' (data-attr="business-knowledge-github-disconnect") opens a 'Disconnect GitHub?'
+          confirmation dialog warning that Business knowledge will stop reading the repositories while the GitHub App
+          stays installed.
+        quote: 'description: ''Business knowledge will stop reading these repositories. The GitHub App stays installed.'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a4d3cc6144416084935290d310b7edd0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a4d3cc6144416084935290d310b7edd0
+      - code: BK-UI-F-000216
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/GithubReposSetting.tsx
+        symbol: GithubReposSetting
+        lines: 13-151
+        claim_type: limit
+        claim: >-
+          Allows selecting up to MAX_GITHUB_REPOS repositories; reaching the cap disables the repository combobox with
+          'You can select up to <MAX_GITHUB_REPOS> repositories' and 'Save repositories'
+          (data-attr="business-knowledge-github-save-repos") is disabled when no changes exist.
+        quote: 'disabledReason={atCap ? `You can select up to ${MAX_GITHUB_REPOS} repositories` : undefined}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a4d3cc6144416084935290d310b7edd0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a4d3cc6144416084935290d310b7edd0
+      - code: BK-UI-F-000217
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/GithubReposSetting.tsx
+        symbol: GithubReposSetting
+        lines: 13-151
+        claim_type: port
+        claim: >-
+          When GitHub is not connected and no GitHub App installations exist, links to settings('project-integrations')
+          with 'Install the PostHog GitHub App'.
+        quote: <Link to={urls.settings('project-integrations')}>Install the PostHog GitHub App</Link>, then come
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a4d3cc6144416084935290d310b7edd0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a4d3cc6144416084935290d310b7edd0
+      - code: BK-UI-F-000243
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/QuillGithubReposSetting.tsx
+        symbol: QuillGithubReposSetting
+        lines: 13-138
+        claim_type: fact
+        claim: >-
+          When connected, displays a 'Connected' badge, a 'Disconnect' button
+          (data-attr="business-knowledge-github-disconnect"), and states that Business knowledge searches file names and
+          the README before reading a file.
+        quote: >-
+          {`Choose up to ${MAX_GITHUB_REPOS} repositories. Business knowledge searches file names and the README, then
+          reads a file.`}
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dd8332d6e38308b544f19fbcc64b9264
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dd8332d6e38308b544f19fbcc64b9264
+      - code: BK-UI-F-000244
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/QuillGithubReposSetting.tsx
+        symbol: QuillGithubReposSetting
+        lines: 13-138
+        claim_type: limit
+        claim: >-
+          Caps selected repositories at MAX_GITHUB_REPOS (disabling the combobox with 'You can select up to
+          <MAX_GITHUB_REPOS> repositories') and disables 'Save repositories'
+          (data-attr="business-knowledge-github-save-repos") when there are no unsaved changes.
+        quote: 'disabledReason={atCap ? `You can select up to ${MAX_GITHUB_REPOS} repositories` : undefined}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dd8332d6e38308b544f19fbcc64b9264
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dd8332d6e38308b544f19fbcc64b9264
+      - code: BK-UI-F-000245
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/QuillGithubReposSetting.tsx
+        symbol: QuillGithubReposSetting
+        lines: 13-138
+        claim_type: port
+        claim: >-
+          When not connected and no GitHub App installations exist, links to settings('project-integrations') to install
+          the PostHog GitHub App; otherwise renders a 'Connect <name>' button
+          (data-attr="business-knowledge-github-connect") per installation.
+        quote: render={<LinkPrimitive to={urls.settings('project-integrations')} />}
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dd8332d6e38308b544f19fbcc64b9264
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dd8332d6e38308b544f19fbcc64b9264
+      - code: BK-API-F-000063
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repositories.py
+        symbol: BusinessKnowledgeRepositoriesViewSet
+        lines: 48-213
+        claim_type: error
+        claim: >-
+          BusinessKnowledgeRepositoriesViewSet converts GithubReposError exceptions into HTTP 400 ValidationError
+          responses.
+        quote: '        if isinstance(exc, GithubReposError):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f8a9aca0f0f10b5d0315030dba3af157
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f8a9aca0f0f10b5d0315030dba3af157
+      - code: BK-API-F-000074
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repository_serializers.py
+        symbol: RepositoryCacheStateSerializer
+        lines: 73-85
+        claim_type: schema
+        claim: >-
+          RepositoryCacheStateSerializer returns lowercased repo, boolean tree_truncated, cache_status (ready or
+          warming), and description (blank allowed).
+        quote: '        help_text="ready means the file list was cached recently. warming means a refresh was just queued.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0670e5f323417eafb64bfd6804a6641b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0670e5f323417eafb64bfd6804a6641b
+      - code: BK-API-F-000075
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repository_serializers.py
+        symbol: RepositoryConnectionSerializer
+        lines: 6-18
+        claim_type: schema
+        claim: >-
+          RepositoryConnectionSerializer returns boolean connected, nullable integer integration_id, string
+          integration_name, and lowercased owner/repo list repos.
+        quote: '    connected = serializers.BooleanField(help_text="True when a GitHub installation is connected for this environment.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0a40679644f475c9acd18dc2e225ec80
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0a40679644f475c9acd18dc2e225ec80
+      - code: BK-API-F-000076
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repository_serializers.py
+        symbol: RepositoryConnectSerializer
+        lines: 21-22
+        claim_type: input
+        claim: RepositoryConnectSerializer requires an integer integration_id for a GitHub integration on the environment.
+        quote: '    integration_id = serializers.IntegerField(help_text="Id of a GitHub integration on this environment.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-97f5f5e7c8ec89e4a7a5e412a4ffdedc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-97f5f5e7c8ec89e4a7a5e412a4ffdedc
+      - code: BK-API-F-000082
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repository_serializers.py
+        symbol: RepositorySelectionSerializer
+        lines: 25-31
+        claim_type: limit
+        claim: >-
+          RepositorySelectionSerializer accepts an owner/repo string list (empty allowed) with a maximum length of
+          MAX_GITHUB_REPOS, replacing the current list.
+        quote: '        max_length=MAX_GITHUB_REPOS,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bbd95fa83914d5ed0598945765ea4d6d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bbd95fa83914d5ed0598945765ea4d6d
+      - code: BK-API-F-000372
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: _STOP_TERMS
+        lines: 55-75
+        claim_type: guard
+        claim: >-
+          GitHub repository search excludes common stop words (`a`, `an`, `and`, `do`, `does`, `for`, `how`, `in`, `is`,
+          `of`, `on`, `or`, `our`, `the`, `this`, `to`, `what`).
+        quote: _STOP_TERMS = frozenset(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7926d3c95c328aa6db7d5379bfbd75a7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7926d3c95c328aa6db7d5379bfbd75a7
+      - code: BK-API-F-000373
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: _TERM_RE
+        lines: 54-54
+        claim_type: input
+        claim: GitHub repository search terms are tokenized as 2 to 64 character sequences matching `[A-Za-z0-9_./-]`.
+        quote: _TERM_RE = re.compile(r"[A-Za-z0-9_./-]{2,64}")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-02d027ae1d9d75f59f8951a2fa09bec4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-02d027ae1d9d75f59f8951a2fa09bec4
+      - code: BK-API-F-000376
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: connection_status
+        lines: 140-154
+        claim_type: schema
+        claim: >-
+          connection_status returns {connected, integration_id, integration_name, repos}, with connected=False and empty
+          integration_name/repos when no valid GitHub integration is linked.
+        quote: '        return {"connected": False, "integration_id": None, "integration_name": "", "repos": []}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-33e62519a72c0f90d82df825324f45dc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-33e62519a72c0f90d82df825324f45dc
+      - code: BK-API-F-000377
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: disconnect_github
+        lines: 169-175
+        claim_type: storage
+        claim: >-
+          disconnect_github clears github_integration_id and github_repos on TeamBusinessKnowledgeConfig and returns the
+          updated connection_status.
+        quote: '        config.github_integration_id = None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7a866587a2c5816d38e431d302987474
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7a866587a2c5816d38e431d302987474
+      - code: BK-API-F-000378
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: enqueue_repository_warm
+        lines: 311-327
+        claim_type: branch
+        claim: >-
+          enqueue_repository_warm queues the warm_business_knowledge_github_repo task, debouncing by
+          business_knowledge:github_warm:{team_id}:{full_name} for WARM_DEBOUNCE_SECONDS unless force=True.
+        quote: warm_business_knowledge_github_repo.delay(team_id, integration_id, full_name)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-239186904667a79cfeb72eeeb88f5a37
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-239186904667a79cfeb72eeeb88f5a37
+      - code: BK-API-F-000379
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: enqueue_repository_warm
+        lines: 311-327
+        claim_type: error
+        claim: >-
+          If enqueueing warm_business_knowledge_github_repo fails, enqueue_repository_warm deletes the debounce cache
+          key and returns False so the next search retries immediately.
+        quote: cache.delete(key)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-239186904667a79cfeb72eeeb88f5a37
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-239186904667a79cfeb72eeeb88f5a37
+      - code: BK-API-F-000380
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: GithubReposError
+        lines: 78-79
+        claim_type: error
+        claim: GithubReposError is a user-safe exception whose message is shown directly to the caller.
+        quote: '    """User-safe failure. The message is shown to the caller."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-56f2e32eaa46a0738767f16fbd32f606
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-56f2e32eaa46a0738767f16fbd32f606
+      - code: BK-API-F-000381
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: MAX_FILE_TEXT_CHARS
+        lines: 49-49
+        claim_type: limit
+        claim: GitHub repository file reads are capped at 32,000 characters (MAX_FILE_TEXT_CHARS).
+        quote: MAX_FILE_TEXT_CHARS = 32_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a2dd98493bc0954ea1fa40f3d33da283
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a2dd98493bc0954ea1fa40f3d33da283
+      - code: BK-API-F-000383
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: MAX_README_HITS
+        lines: 48-48
+        claim_type: limit
+        claim: GitHub repository README search is capped at 5 hits (MAX_README_HITS).
+        quote: MAX_README_HITS = 5
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-66d47c53ff505da9345645b77a6d62f5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-66d47c53ff505da9345645b77a6d62f5
+      - code: BK-API-F-000384
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: MAX_SEARCH_HITS
+        lines: 47-47
+        claim_type: limit
+        claim: GitHub repository path search is capped at 20 hits (MAX_SEARCH_HITS).
+        quote: MAX_SEARCH_HITS = 20
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5ee438f369243f02e3e3d201c1e2656e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5ee438f369243f02e3e3d201c1e2656e
+      - code: BK-API-F-000385
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: MAX_SEARCH_TERMS
+        lines: 52-52
+        claim_type: limit
+        claim: GitHub repository search extracts at most 8 search terms (MAX_SEARCH_TERMS).
+        quote: MAX_SEARCH_TERMS = 8
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5c3b247f27506c144a8916ea5614eefa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5c3b247f27506c144a8916ea5614eefa
+      - code: BK-API-F-000388
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: README_EXCERPT_CHARS
+        lines: 50-50
+        claim_type: limit
+        claim: GitHub repository README search excerpts are capped at 240 characters (README_EXCERPT_CHARS).
+        quote: README_EXCERPT_CHARS = 240
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fcaca6ea40327d6697de8fc03dbb914b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fcaca6ea40327d6697de8fc03dbb914b
+      - code: BK-API-F-000389
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: repository_tools_enabled
+        lines: 124-126
+        claim_type: guard
+        claim: >-
+          repository_tools_enabled returns True only when the team has a configured github_integration_id and at least
+          one selected repository.
+        quote: '    return integration_id is not None and bool(repos)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e4299b461a8abf902f6868b853708419
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e4299b461a8abf902f6868b853708419
+      - code: BK-API-F-000390
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: RepositoryCacheState
+        lines: 101-106
+        claim_type: schema
+        claim: >-
+          RepositoryCacheState is a frozen class with fields repo (str), tree_truncated (bool), cache_status (str), and
+          description (str).
+        quote: 'class RepositoryCacheState:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-514169f1ce4a15693c0093a1cf546a38
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-514169f1ce4a15693c0093a1cf546a38
+      - code: BK-API-F-000391
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: RepositoryCacheStatus
+        lines: 87-89
+        claim_type: schema
+        claim: RepositoryCacheStatus is a TextChoices enum with values "ready" ("Ready") and "warming" ("Warming").
+        quote: 'class RepositoryCacheStatus(models.TextChoices):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7ba732cfb4b3095dc57be6bb946dca31
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7ba732cfb4b3095dc57be6bb946dca31
+      - code: BK-API-F-000392
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: RepositoryFile
+        lines: 115-121
+        claim_type: schema
+        claim: >-
+          RepositoryFile is a frozen class with fields repo (str), path (str), url (str), content (str), and truncated
+          (bool).
+        quote: 'class RepositoryFile:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-78b45f15db202c435d2f401ede827dd5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-78b45f15db202c435d2f401ede827dd5
+      - code: BK-API-F-000393
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: RepositoryHitKind
+        lines: 82-84
+        claim_type: schema
+        claim: RepositoryHitKind is a TextChoices enum with values "path" ("Path") and "readme" ("Readme").
+        quote: 'class RepositoryHitKind(models.TextChoices):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-aed099c167820fdd761571de461267a3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-aed099c167820fdd761571de461267a3
+      - code: BK-API-F-000394
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: RepositorySearchHit
+        lines: 92-98
+        claim_type: schema
+        claim: >-
+          RepositorySearchHit is a frozen class with fields repo (str), path (str), url (str), kind (str), and excerpt
+          (str).
+        quote: 'class RepositorySearchHit:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-63c56a78fbcd39fa69913eff49ca2fad
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-63c56a78fbcd39fa69913eff49ca2fad
+      - code: BK-API-F-000395
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/github_repos.py
+        symbol: RepositorySearchOutcome
+        lines: 109-112
+        claim_type: schema
+        claim: >-
+          RepositorySearchOutcome is a frozen class with fields hits (list[RepositorySearchHit]) and repositories
+          (list[RepositoryCacheState]).
+        quote: 'class RepositorySearchOutcome:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9eaa8121f168d32b67b3a2a7e6f7f1ae
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9eaa8121f168d32b67b3a2a7e6f7f1ae
+  - key: sec-library-repo-scoping
+    title: Library Repository Scoping
+    kind: setting
+    status: stable
+    prereqs:
+      - sec-knowledge-libraries
+      - sec-github-repo-connection
+    prereq_codes:
+      - BK-UI-P-09
+      - BK-API-P-11
+      - BK-MCP-P-05
+    summary: >-
+      Links selected repositories to specific libraries while preserving allowlisted links from other environments and
+      pruning stale links when repositories are deselected.
+    procedures:
+      - code: BK-UI-PR-12
+        id: ui-scope-library-repositories
+        surface: ui
+        surface_code: UI
+        goal: Scope selected GitHub repositories to a knowledge library in the PostHog web app.
+        entry: >-
+          Library detail page -> LibraryRepositoriesSection ('Edit repositories' button,
+          data-attr='business-knowledge-library-repos')
+        steps:
+          - text: >-
+              Ensure GitHub repositories are selected under the 'business-knowledge-github-repos' setting in Business
+              Knowledge settings; otherwise LibraryRepoForm displays 'Select repositories in business knowledge settings
+              before adding them here.' and disables Save.
+            facts:
+              - BK-UI-F-000037
+              - BK-UI-F-000110
+              - BK-UI-F-000191
+          - text: >-
+              Open a loaded library (LibraryRepositoriesSection renders null when no library is loaded) and click the
+              'Edit repositories' button (data-attr='business-knowledge-library-repos') to open the 'repos' edit dialog.
+            facts:
+              - BK-UI-F-000112
+              - BK-UI-F-000114
+          - text: >-
+              Wait for 'Loading repositories…' to clear in LibraryRepoForm, update the library's repository selection,
+              and submit once saving completes (submission is prevented while saving is true).
+            facts:
+              - BK-UI-F-000111
+        facts:
+          - BK-UI-F-000037
+          - BK-UI-F-000110
+          - BK-UI-F-000191
+          - BK-UI-F-000112
+          - BK-UI-F-000114
+          - BK-UI-F-000111
+      - code: BK-API-PR-26
+        id: api-scope-library-repositories
+        surface: api
+        surface_code: API
+        goal: Inspect, replace, and prune environment-allowlisted repository links on a knowledge library.
+        entry: >-
+          products/business_knowledge/backend/libraries.py (library_repo_names, replace_library_repos,
+          prune_repository_links)
+        steps:
+          - text: >-
+              Call library_repo_names with the library UUID in the effective team's scope to read the set of linked
+              repository names (raises LibraryNotFound if the UUID does not exist in scope).
+            facts:
+              - BK-API-F-000446
+          - text: >-
+              Call replace_library_repos with non-empty repository names (up to 255 characters) present in
+              environment_allowlist—empty or non-allowlisted repositories raise LibraryRejected—to replace the current
+              environment's links while preserving links for repos allowed only in other environments under the
+              bk_lib_repo_unique (library, repo) constraint.
+            facts:
+              - BK-API-F-000454
+              - BK-API-F-000455
+              - BK-API-F-000653
+          - text: >-
+              Call prune_repository_links with allowed_repos to delete KnowledgeLibraryRepository links in the effective
+              team's scope whose repo is not in allowed_repos (or all links if empty); deleting a library via
+              KnowledgeLibraryViewSet.destroy also removes its links while keeping selected repositories.
+            facts:
+              - BK-API-F-000036
+              - BK-API-F-000452
+        facts:
+          - BK-API-F-000446
+          - BK-API-F-000454
+          - BK-API-F-000455
+          - BK-API-F-000653
+          - BK-API-F-000036
+          - BK-API-F-000452
+      - code: BK-MCP-PR-06
+        id: mcp-scope-library-repositories
+        surface: mcp
+        surface_code: MCP
+        goal: Inspect and update the repositories scoped to a knowledge library for the current environment via MCP tools.
+        entry: business-knowledge-libraries-retrieve and business-knowledge-libraries-partial-update
+        steps:
+          - text: >-
+              Call business-knowledge-libraries-retrieve with the library id to inspect its source count and the
+              selected repositories included for the current environment.
+            facts:
+              - BK-MCP-F-000016
+          - text: >-
+              Call business-knowledge-libraries-partial-update with repos set to the repositories allowed by the current
+              environment to replace current-environment links while leaving repositories allowed only by other
+              environments intact.
+            facts:
+              - BK-MCP-F-000013
+        facts:
+          - BK-MCP-F-000016
+          - BK-MCP-F-000013
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000455
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: replace_library_repos
+        lines: 247-301
+        claim_type: guard
+        claim: >-
+          replace_library_repos rejects any repository that is empty or not in environment_allowlist with
+          LibraryRejected.
+        quote: 'raise LibraryRejected({"repos": "Choose repositories that are selected for this environment."})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fbc1bf00a03da6ee1e36ff705c56cae5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fbc1bf00a03da6ee1e36ff705c56cae5
+      - code: BK-MCP-F-000016
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-libraries-retrieve
+        lines: 111-124
+        claim_type: schema
+        claim: >-
+          Retrieves one library by id, including its source count and the selected repositories included for the current
+          environment.
+        quote: '            Get one library by id, including how many sources it has and which selected repositories it includes for'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e8c36c0dec410a0ef8c37062def09efe
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e8c36c0dec410a0ef8c37062def09efe
+      - code: BK-UI-F-000037
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/BusinessKnowledgeSetupCard/businessKnowledgeSetupCardLogic.ts
+        symbol: SETTING_BY_SOURCE
+        lines: 23-26
+        claim_type: wiring
+        claim: >-
+          Picking 'github' or 'support' maps to settings IDs 'business-knowledge-github-repos' and
+          'business-knowledge-learn-from-support'.
+        quote: '    github: ''business-knowledge-github-repos'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-62f85afe06999abb0fd305bea09a4cc4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-62f85afe06999abb0fd305bea09a4cc4
+      - code: BK-API-F-000036
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: KnowledgeLibraryViewSet.destroy
+        lines: 158-169
+        claim_type: fact
+        claim: >-
+          Deleting a library removes only the library and its links while keeping sources, documents, and selected
+          repositories.
+        quote: description="Removes the library and its links. Sources, documents, and selected repositories stay.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1eb099a452658147acda19a57bd95ae3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1eb099a452658147acda19a57bd95ae3
+      - code: BK-API-F-000446
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: library_repo_names
+        lines: 406-413
+        claim_type: error
+        claim: >-
+          library_repo_names raises LibraryNotFound if the library UUID does not exist in the effective team's scope;
+          otherwise it returns the set of linked repository names.
+        quote: '        raise LibraryNotFound()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-43fc99da04a8e9eec3c8557f7ff098da
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-43fc99da04a8e9eec3c8557f7ff098da
+      - code: BK-API-F-000452
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: prune_repository_links
+        lines: 438-444
+        claim_type: storage
+        claim: >-
+          prune_repository_links deletes KnowledgeLibraryRepository links in the effective team's scope whose repo is
+          not in allowed_repos (or all links when allowed_repos is empty).
+        quote: '        stale = stale.exclude(repo__in=allowed_repos)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fb65924f767b145ebaa467e953f9c156
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fb65924f767b145ebaa467e953f9c156
+      - code: BK-API-F-000454
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: replace_library_repos
+        lines: 247-301
+        claim_type: fact
+        claim: >-
+          replace_library_repos replaces only the current environment's allowlisted repository links on the library
+          while preserving links for repos allowed only in other environments.
+        quote: repo__in=environment_allowlist,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fbc1bf00a03da6ee1e36ff705c56cae5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fbc1bf00a03da6ee1e36ff705c56cae5
+      - code: BK-API-F-000459
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: replace_source_libraries
+        lines: 322-354
+        claim_type: default
+        claim: >-
+          replace_source_libraries defaults skip_missing to False, validating all requested library IDs via
+          require_libraries; when skip_missing=True, libraries deleted since validation are silently dropped.
+        quote: '    team_id: int, source: KnowledgeSource, library_ids: list[UUID], *, skip_missing: bool = False'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-de79955ba0d176399fcb0eb43be3eeed
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-de79955ba0d176399fcb0eb43be3eeed
+      - code: BK-API-F-000653
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_library_repository.py
+        symbol: KnowledgeLibraryRepository
+        lines: 9-29
+        claim_type: storage
+        claim: >-
+          KnowledgeLibraryRepository (table posthog_business_knowledge_knowledgelibraryrepository) links library and
+          repo (max_length=255) with unique constraint bk_lib_repo_unique on (library, repo).
+        quote: '            models.UniqueConstraint(fields=["library", "repo"], name="bk_lib_repo_unique"),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b7cd52b00c7a886182bf7dafb2895f0a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b7cd52b00c7a886182bf7dafb2895f0a
+      - code: BK-API-F-000654
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_library_source.py
+        symbol: KnowledgeLibrarySource
+        lines: 10-30
+        claim_type: guard
+        claim: >-
+          Enforces uniqueness per (library, source) pair via UniqueConstraint "bk_lib_source_unique" in table
+          "posthog_business_knowledge_knowledgelibrarysource".
+        quote: models.UniqueConstraint(fields=["library", "source"], name="bk_lib_source_unique"),
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d3e300decd8c276bac65117e5bdb5da
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d3e300decd8c276bac65117e5bdb5da
+      - code: BK-API-F-000655
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_library_source.py
+        symbol: KnowledgeLibrarySource
+        lines: 10-30
+        claim_type: schema
+        claim: >-
+          KnowledgeLibrarySource links one KnowledgeLibrary (related_name="source_links") and one KnowledgeSource
+          (related_name="library_links") within a team; deleting either side cascades and deletes the link while leaving
+          the other in place.
+        quote: >-
+          """Membership of one source in one library. Deleting either side deletes this row and leaves the other in
+          place."""
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d3e300decd8c276bac65117e5bdb5da
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d3e300decd8c276bac65117e5bdb5da
+      - code: BK-MCP-F-000013
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-libraries-partial-update
+        lines: 96-110
+        claim_type: input
+        claim: >-
+          Partial update accepts only fields to change: renaming a library, replacing all sources via source_ids, or
+          replacing repositories allowed by the current environment via repos while leaving repositories allowed only by
+          other environments unchanged.
+        quote: '            fields to change. source_ids replaces every source. repos replaces repositories this environment allows and'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-129a554261981c903b7142df3527b9e9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-129a554261981c903b7142df3527b9e9
+      - code: BK-UI-F-000089
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/libraries/LibraryNameForm.tsx
+        symbol: LibraryNameForm
+        lines: 5-46
+        claim_type: guard
+        claim: >-
+          The submit button in LibraryNameForm is disabled with reason 'Enter a name' when the trimmed name is empty,
+          and Cancel is disabled with reason 'Saving' while saving.
+        quote: 'disabledReason={!name.trim() ? ''Enter a name'' : undefined}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d1d8c2478be3fb213f34cd75660b1ef
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d1d8c2478be3fb213f34cd75660b1ef
+      - code: BK-UI-F-000110
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/library/LibraryRepoForm.tsx
+        symbol: LibraryRepoForm
+        lines: 8-62
+        claim_type: branch
+        claim: >-
+          When no repositories are selected in business knowledge settings (options.length === 0), LibraryRepoForm shows
+          'Select repositories in business knowledge settings before adding them here.' and disables Save with reason
+          'No repositories selected'.
+        quote: <p className="m-0">Select repositories in business knowledge settings before adding them here.</p>
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-920b67419c15c96146218107b8e01b66
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-920b67419c15c96146218107b8e01b66
+      - code: BK-UI-F-000111
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/library/LibraryRepoForm.tsx
+        symbol: LibraryRepoForm
+        lines: 8-62
+        claim_type: guard
+        claim: >-
+          LibraryRepoForm shows 'Loading repositories…' while connectionLoading && !connection, and prevents submission
+          while saving is true.
+        quote: <p className="m-0 text-muted">Loading repositories…</p>
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-920b67419c15c96146218107b8e01b66
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-920b67419c15c96146218107b8e01b66
+      - code: BK-UI-F-000112
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/library/LibraryRepositoriesSection.tsx
+        symbol: LibraryRepositoriesSection
+        lines: 10-47
+        claim_type: control
+        claim: >-
+          Clicking the 'Edit repositories' button (data-attr='business-knowledge-library-repos') opens the 'repos' edit
+          dialog.
+        quote: onClick={() => openDialog('repos')}
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-49e88f9e8a5b66629e39f33c0299492b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-49e88f9e8a5b66629e39f33c0299492b
+      - code: BK-UI-F-000114
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/library/LibraryRepositoriesSection.tsx
+        symbol: LibraryRepositoriesSection
+        lines: 10-47
+        claim_type: guard
+        claim: LibraryRepositoriesSection renders nothing (null) when no library is loaded.
+        quote: if (!library) {
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-49e88f9e8a5b66629e39f33c0299492b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-49e88f9e8a5b66629e39f33c0299492b
+      - code: BK-UI-F-000191
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/BusinessKnowledgeSettingsScene.tsx
+        symbol: SETTING_IDS
+        lines: 18-22
+        claim_type: fact
+        claim: >-
+          Supported Business Knowledge setting IDs are 'business-knowledge-connect-agent',
+          'business-knowledge-learn-from-support', and 'business-knowledge-github-repos'.
+        quote: '''business-knowledge-connect-agent'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-345fc9f15a64befd1894c920573a8581
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-345fc9f15a64befd1894c920573a8581
+      - code: BK-UI-F-000277
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/SourceLibraries.tsx
+        symbol: SourceLibraries
+        lines: 5-34
+        claim_type: input
+        claim: >-
+          Renders a multi-select 'Libraries' `LemonInputSelect` with placeholder 'No library', ignoring `onChange`
+          events while `saving` is true.
+        quote: placeholder="No library"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8850831837542c6eb6f1da3288a247d1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8850831837542c6eb6f1da3288a247d1
+  - key: sec-repo-search-and-read
+    title: Repository Path Search and File Retrieval
+    kind: api
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-github-repo-connection
+      - sec-library-repo-scoping
+    summary: >-
+      Searches cached default-branch file paths and 240-character README excerpts using extracted identifier terms and
+      reads individual cached files scoped by repository and library.
+    procedures:
+      - code: BK-UI-PR-13
+        id: ui-inspect-repo-reads-in-playground
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Verify a library's configured GitHub repositories and inspect repository search and file read calls in
+          playground traces.
+        entry: Library Repositories section and Playground trace display
+        steps:
+          - text: >-
+              Open the library's Repositories section to confirm which GitHub repositories are configured as tags (or
+              'No repositories in this library.' when empty), since an agent with a key for the library reads only those
+              repositories.
+            facts:
+              - BK-UI-F-000113
+          - text: >-
+              In the playground trace display, inspect folded trace summaries where repository file retrieves and
+              document window retrieves are counted as reads and all other tool calls are counted as searches.
+            facts:
+              - BK-UI-F-000163
+          - text: >-
+              Inspect individual repository file read entries, which display 'Read file' with 'repo/path' as the
+              subtitle instead of 'Read document context'.
+            facts:
+              - BK-UI-F-000156
+        facts:
+          - BK-UI-F-000113
+          - BK-UI-F-000163
+          - BK-UI-F-000156
+      - code: BK-API-PR-27
+        id: api-search-and-read-repo-files
+        surface: api
+        surface_code: API
+        goal: >-
+          Search cached repository paths and READMEs and retrieve individual cached files via the Business Knowledge
+          Repositories API.
+        entry: GET file (business_knowledge_repositories_file_retrieve) on BusinessKnowledgeRepositoriesViewSet
+        steps:
+          - text: >-
+              Use the repository read actions (status, search, and read_file) or set repo_tools=True in
+              build_sandbox_prompt so the sandbox exposes BK_REPO_SEARCH_TOOL and BK_REPO_FILE_TOOL
+              ("business-knowledge-repositories-file-retrieve") and instructs the agent to search repositories by file
+              names or identifiers after searching documents.
+            facts:
+              - BK-API-F-000061
+              - BK-API-F-000742
+              - BK-API-F-000738
+          - text: >-
+              Inspect search results from RepositorySearchHitSerializer, which return lowercased repo, path (empty for
+              README hits), permalink url, kind (path or readme), and excerpt (empty for path hits).
+            facts:
+              - BK-API-F-000079
+          - text: >-
+              Call GET file (business_knowledge_repositories_file_retrieve) with query parameters repo, path, and
+              optional library_id to read one cached file at the cached commit.
+            facts:
+              - BK-API-F-000070
+          - text: >-
+              Read the RepositoryFileSerializer response containing repo, path, permalink url, content truncated at
+              32,000 characters, and the truncated boolean.
+            facts:
+              - BK-API-F-000078
+        facts:
+          - BK-API-F-000061
+          - BK-API-F-000742
+          - BK-API-F-000738
+          - BK-API-F-000079
+          - BK-API-F-000070
+          - BK-API-F-000078
+      - code: BK-MCP-PR-07
+        id: mcp-search-and-retrieve-repo-files
+        surface: mcp
+        surface_code: MCP
+        goal: >-
+          Search repository file paths and READMEs and retrieve a cached file with its permalink using PostHog MCP
+          tools.
+        entry: business-knowledge-repositories-search and business-knowledge-repositories-file-retrieve
+        steps:
+          - text: >-
+              Call business-knowledge-repositories-search (optionally scoped by library_id) to search file paths and
+              README text in selected GitHub repositories and retrieve matching paths along with each repository's
+              GitHub description.
+            facts:
+              - BK-MCP-F-000019
+          - text: >-
+              Pass a path from the search results to business-knowledge-repositories-file-retrieve (optionally scoped by
+              library_id) to read the file text and its permalink.
+            facts:
+              - BK-MCP-F-000018
+        facts:
+          - BK-MCP-F-000019
+          - BK-MCP-F-000018
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000070
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repositories.py
+        symbol: BusinessKnowledgeRepositoriesViewSet.read_file
+        lines: 168-195
+        claim_type: port
+        claim: >-
+          GET `file` (`business_knowledge_repositories_file_retrieve`) reads one cached file from a selected GitHub
+          repository at the cached commit using `repo`, `path`, and optional `library_id` query parameters
+          (`RepositoryFileQuerySerializer`), returning `RepositoryFileSerializer` without pagination.
+        quote: '        url_path="file",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-99601630f98656aeeb7e74ec9b0542d3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-99601630f98656aeeb7e74ec9b0542d3
+      - code: BK-API-F-000078
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repository_serializers.py
+        symbol: RepositoryFileSerializer
+        lines: 95-102
+        claim_type: limit
+        claim: >-
+          RepositoryFileSerializer returns repo, path, permalink url, content truncated at 32,000 characters, and
+          boolean truncated.
+        quote: '    content = serializers.CharField(help_text="File text, cut off at 32,000 characters.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f8b14e15e5f8cd99513f281d4536a1d8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f8b14e15e5f8cd99513f281d4536a1d8
+      - code: BK-API-F-000079
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repository_serializers.py
+        symbol: RepositorySearchHitSerializer
+        lines: 62-70
+        claim_type: schema
+        claim: >-
+          RepositorySearchHitSerializer returns lowercased repo, path (empty for README hits), permalink url, kind (path
+          or readme), and excerpt (empty for path hits).
+        quote: '        help_text="path is a file name match. readme is a short excerpt of the repository README.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4ee3613d0d1a1ca18c655a1f1a901043
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4ee3613d0d1a1ca18c655a1f1a901043
+      - code: BK-API-F-000742
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: build_sandbox_prompt
+        lines: 112-143
+        claim_type: branch
+        claim: >-
+          When repo_tools=True, build_sandbox_prompt adds BK_REPO_SEARCH_TOOL and BK_REPO_FILE_TOOL and instructs the
+          agent to search documents first, then search repositories by file names or identifiers and cite permalinks.
+        quote: 'if repo_tools:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-507713dae03e355ffba47a8bfecd1b7e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-507713dae03e355ffba47a8bfecd1b7e
+      - code: BK-MCP-F-000018
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-repositories-file-retrieve
+        lines: 125-140
+        claim_type: schema
+        claim: >-
+          Reads one file from a selected GitHub repository using a path from business-knowledge-repositories-search,
+          returning the file text and a permalink (optionally scoped by library_id).
+        quote: '            business-knowledge-repositories-search. Returns the file text and a permalink. Does not search file'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f55e2efc808688ee0418bc77fb19f5a4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f55e2efc808688ee0418bc77fb19f5a4
+      - code: BK-MCP-F-000019
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-repositories-search
+        lines: 141-159
+        claim_type: fact
+        claim: >-
+          Searches file paths and README text (not file contents or GitHub code search) in selected GitHub repositories,
+          returning each repository's GitHub description; optionally scoped by library_id.
+        quote: '            the file. Does not search inside file contents and does not call GitHub code search. Pass library_id to'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b341a6e88bf6117b35a3212f71b47a17
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b341a6e88bf6117b35a3212f71b47a17
+      - code: BK-UI-F-000113
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/library/LibraryRepositoriesSection.tsx
+        symbol: LibraryRepositoriesSection
+        lines: 10-47
+        claim_type: fact
+        claim: >-
+          The Repositories section states that an agent with a key for the library reads only the configured GitHub
+          repositories, showing 'No repositories in this library.' when empty or one tag per repository.
+        quote: description="An agent with a key for this library reads only these GitHub repositories."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-49e88f9e8a5b66629e39f33c0299492b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-49e88f9e8a5b66629e39f33c0299492b
+      - code: BK-API-F-000061
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repositories.py
+        symbol: _READ_ACTIONS
+        lines: 44-44
+        claim_type: fact
+        claim: Repository read actions are status, search, and read_file.
+        quote: _READ_ACTIONS = frozenset({"status", "search", "read_file"})
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-33874166d032a063fcef581f9004cff9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-33874166d032a063fcef581f9004cff9
+      - code: BK-API-F-000738
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: BK_REPO_FILE_TOOL
+        lines: 35-35
+        claim_type: port
+        claim: Sandbox exposes tool "business-knowledge-repositories-file-retrieve" for retrieving repository files.
+        quote: BK_REPO_FILE_TOOL = "business-knowledge-repositories-file-retrieve"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0646ec1e12edb0474a68a6a85e4c8641
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0646ec1e12edb0474a68a6a85e4c8641
+      - code: BK-UI-F-000156
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/playground/playgroundDisplay.ts
+        symbol: describeSearch
+        lines: 97-114
+        claim_type: fact
+        claim: >-
+          Repository file reads display 'Read file' with 'repo/path' as subtitle, while other tool reads display 'Read
+          document context'.
+        quote: 'return { title: ''Read file'', subtitle: subtitle ?? (args ? null : search.input) }'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-758fe49c3b4782c3c3b64e1a473be053
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-758fe49c3b4782c3c3b64e1a473be053
+      - code: BK-UI-F-000163
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/playground/playgroundDisplay.ts
+        symbol: summarizeSearches
+        lines: 117-129
+        claim_type: fact
+        claim: >-
+          Folded trace summaries count document window and repository file retrieves as reads and all other tool calls
+          as searches, returning null when empty.
+        quote: 'return parts.length > 0 ? parts.join('', '') : null'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6526507ae83fbe4efa00c02461d183ab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6526507ae83fbe4efa00c02461d183ab

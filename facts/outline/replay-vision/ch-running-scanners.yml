@@ -1,0 +1,2622 @@
+key: ch-running-scanners
+title: Running scanners and video analysis
+status: stable
+prereqs:
+  - ch-creating-scanners
+intro: >-
+  Evaluate recordings automatically through continuous sweeps, process historical windows via spend-capped backfills,
+  trigger on-demand or bulk scans, and follow the video rendering and multimodal analysis pipeline.
+sections:
+  - key: sec-continuous-sweeps
+    title: Continuous sweeps, scheduling, and cadence throttling
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-setup-and-drafting
+    summary: >-
+      Describes how enabled scanners discover new candidate sessions on Temporal schedules, reset watermarks when
+      re-enabled to avoid gap backfills, stretch sweep intervals under read-meter pressure, and surface running,
+      throttled, or no-matches states.
+    procedures:
+      - code: RV-API-PR-09
+        id: api-manage-sweep-cadence-and-status
+        surface: api
+        surface_code: API
+        goal: >-
+          Inspect a scanner's sweep interval, throttle factor, and usage fields, and manage its enabled or paused state
+          via the ReplayScanner API.
+        entry: ReplayScannerSerializer (products/replay_vision/backend/api/scanners.py)
+        steps:
+          - text: >-
+              Inspect the schedule, throttle, and billing fields exposed by ReplayScannerSerializer, including
+              sweep_interval_minutes (null when enabled is false or no interval is set, otherwise floored to integer
+              minutes) and sweep_throttle_factor (computed from fast_read_bytes_by_hour, sweep_read_bytes_by_hour, and
+              sweep_throttle_factor_override).
+            facts:
+              - RV-API-F-000407
+              - RV-API-F-000449
+              - RV-API-F-000450
+              - RV-API-F-000451
+          - text: >-
+              Treat read_only_fields (such as scanner_version and monthly credit/observation counters) and the 19
+              _MACHINE_OWNED_FIELDS (including last_swept_at, last_seen_session_id, deep_swept_through, and
+              filter_error) as system-managed; machine-managed sweep fields are also excluded from ReplayScanner
+              activity logs.
+            facts:
+              - RV-API-F-000452
+              - RV-API-F-001103
+              - RV-API-F-000004
+          - text: >-
+              Save the ReplayScanner to clear sweep_paused_until so a paused sweep can resume, or disable an enabled
+              scanner without an explicit disabled_reason to default disabled_reason to ScannerDisabledReason.MANUAL.
+            facts:
+              - RV-API-F-001110
+              - RV-API-F-001113
+        facts:
+          - RV-API-F-000407
+          - RV-API-F-000449
+          - RV-API-F-000450
+          - RV-API-F-000451
+          - RV-API-F-000452
+          - RV-API-F-001103
+          - RV-API-F-000004
+          - RV-API-F-001110
+          - RV-API-F-001113
+      - code: RV-API-PR-10
+        id: api-run-and-meter-candidate-sweeps
+        surface: api
+        surface_code: API
+        goal: >-
+          Understand how Temporal candidate sweeps filter, batch, throttle, and meter ClickHouse read bytes for enabled
+          scanners.
+        entry: find_scanner_candidates (products/replay_vision/backend/temporal/activities/find_scanner_candidates.py)
+        steps:
+          - text: >-
+              Ensure the scanner has enabled=True, valid AI consent and creator recording access, and a valid targeted
+              recordings filter; disabled scanners short-circuit, missing consent or access turns the scanner off, and
+              malformed filters record 'The filter is malformed and cannot be read.' and raise a non-retryable
+              ApplicationError.
+            facts:
+              - RV-API-F-001902
+              - RV-API-F-001903
+              - RV-API-F-001901
+          - text: >-
+              Account for linked experiment lifecycle changes: deleting a linked experiment disables the scanner with
+              EXPERIMENT_DELETED, while pausing, ending, or archiving past end_date pauses the sweep with
+              EXPERIMENT_NOT_RUNNING and pauses variant analysis scouts via stop_variant_analysis without failing the
+              tick.
+            facts:
+              - RV-API-F-001900
+              - RV-API-F-001904
+          - text: >-
+              Expect build_candidate_batch and advance_scanner_watermark_activity to paginate and persist watermarks:
+              batches mark saturated=True and advance the keyset cursor when matched sessions exceed dispatch_limit or
+              considered sessions reach scan_limit, while deep sweeps require at least 60 seconds remaining (reserving
+              60 seconds) and cap exclusions at 20,000 sessions.
+            facts:
+              - RV-API-F-001262
+              - RV-API-F-001263
+              - RV-API-F-001264
+              - RV-API-F-001789
+              - RV-API-F-001897
+              - RV-API-F-001899
+          - text: >-
+              Monitor cadence throttling and ClickHouse read metering: when in_flight_headroom(scanner, team) <= 0, the
+              sweep records a "throttled" outcome while updating last_found_candidates_at, and
+              meter_scanner_read_bytes_activity rescans the previous 2 full UTC hours of system.query_log (tagged
+              'replay_vision') to persist 25-hour fast/total buckets and recalculate sweep throttle factors.
+            facts:
+              - RV-API-F-002548
+              - RV-API-F-001840
+              - RV-API-F-001906
+              - RV-API-F-001907
+              - RV-API-F-001908
+        facts:
+          - RV-API-F-001902
+          - RV-API-F-001903
+          - RV-API-F-001901
+          - RV-API-F-001900
+          - RV-API-F-001904
+          - RV-API-F-001262
+          - RV-API-F-001263
+          - RV-API-F-001264
+          - RV-API-F-001789
+          - RV-API-F-001897
+          - RV-API-F-001899
+          - RV-API-F-002548
+          - RV-API-F-001840
+          - RV-API-F-001906
+          - RV-API-F-001907
+          - RV-API-F-001908
+      - code: RV-MCP-PR-05
+        id: mcp-configure-scanner-sweep-limits
+        surface: mcp
+        surface_code: MCP
+        goal: Create an enabled scanner via MCP with a per-billing-period credit limit for continuous sweeps.
+        entry: vision-scanners-create
+        steps:
+          - text: >-
+              Call vision-scanners-create with credit_limit set to cap per-billing-period spend; creation does not check
+              quota, and an enabled scanner sweeps matching recordings as often as every 5 minutes until remaining
+              credits cannot cover another run.
+            facts:
+              - RV-MCP-F-000087
+        facts:
+          - RV-MCP-F-000087
+    unsupported_surfaces: []
+    refs:
+      - code: RV-API-F-001900
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/find_scanner_candidates.py
+        symbol: find_scanner_candidates
+        lines: 181-396
+        claim_type: branch
+        claim: >-
+          When a linked experiment is deleted, the scanner is automatically disabled with reason EXPERIMENT_DELETED;
+          when paused, ended, or archived past its end_date, the sweep pauses with EXPERIMENT_NOT_RUNNING and advances
+          watermarks to initial_watermark() to avoid billing the gap.
+        quote: '        return _turn_off_unrunnable_scanner(scanner, ScannerDisabledReason.EXPERIMENT_DELETED)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1534c8b6696451144e83f84ab742af6d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1534c8b6696451144e83f84ab742af6d
+      - code: RV-API-F-001902
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/find_scanner_candidates.py
+        symbol: find_scanner_candidates
+        lines: 181-396
+        claim_type: guard
+        claim: Disabled scanners (enabled=False) short-circuit candidate sweeps and return no candidates.
+        quote: '        ReplayScanner.objects.filter(pk=inputs.scanner_id, team_id=inputs.team_id, enabled=True)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1534c8b6696451144e83f84ab742af6d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1534c8b6696451144e83f84ab742af6d
+      - code: RV-API-F-002548
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/sweep_cadence.py
+        symbol: <module>
+        lines: 1-12
+        claim_type: schedule
+        claim: >-
+          Scanner sweep cadence is governed by the Temporal schedule interval: scanners that rarely find sessions or
+          exceed their ClickHouse read budget are swept less often, and scanners that cannot scan are not swept.
+        quote: over their ClickHouse read budget are swept less often, and scanners that cannot scan are not swept.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f87567af06415025df5de4e87c35c4c8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f87567af06415025df5de4e87c35c4c8
+      - code: RV-MCP-F-000087
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-create
+        lines: 562-622
+        claim_type: limit
+        claim: >-
+          Creation does not check quota, and an enabled scanner sweeps matching recordings as often as every 5 minutes;
+          `credit_limit` caps per-billing-period spend, stopping the scanner when remaining credits cannot cover another
+          observation and resuming on period reset.
+        quote: often as every 5 minutes, and creation itself does not check quota, so a too-broad scanner can exhaust the
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ceb4e93cdc704b925527b34045c8424a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ceb4e93cdc704b925527b34045c8424a
+      - code: RV-UI-F-001571
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/scannerStatus.ts
+        symbol: SWEEP_SETTLE_MINUTES
+        lines: 11-11
+        claim_type: limit
+        claim: SWEEP_SETTLE_MINUTES is 35 minutes, added to last_swept_at (capped at now) to compute lastCheckedAt.
+        quote: const SWEEP_SETTLE_MINUTES = 35
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fbe0d529402422580c4da336af3961c5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fbe0d529402422580c4da336af3961c5
+      - code: RV-API-F-000004
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/activity_log_config.py
+        symbol: replay_scanner_machine_fields
+        lines: 2-33
+        claim_type: fact
+        claim: >-
+          Activity logs for ReplayScanner exclude machine-managed fields including scanner_version, origin, inline_key,
+          sweep timestamps and byte counters, sweep_throttle_factor, sweep_paused_until, sweep_pause_reason,
+          estimated_monthly_observations, filter_error, prompt_question, prompt_valence, limit_notified_period_start,
+          and admission_budget_* fields.
+        quote: replay_scanner_machine_fields = [
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8f1f3d0adb7cae2dfcd8d387ca9395b5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8f1f3d0adb7cae2dfcd8d387ca9395b5
+      - code: RV-API-F-000407
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerSerializer
+        lines: 589-1543
+        claim_type: schema
+        claim: >-
+          Read-only billing and schedule fields expose `estimated_monthly_observations`, `estimated_at`,
+          `estimated_monthly_credits`, `credits_this_month`, `observations_this_month`, `credits_used_against_limit`,
+          `limit_from_free_credits`, `limit_reached`, `sweep_throttle_factor`, and `sweep_interval_minutes`.
+        quote: '            "Credits counted against `credit_limit` for the current billing period: settled receipts plus "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-85ef78583f4f00f031ced3d4c402357f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-85ef78583f4f00f031ced3d4c402357f
+      - code: RV-API-F-000449
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerSerializer.get_sweep_interval_minutes
+        lines: 996-1014
+        claim_type: fact
+        claim: >-
+          `sweep_interval_minutes` returns `null` when `scanner.enabled` is `false` or `sweep_interval` returns `None`,
+          and otherwise returns the scheduled sweep interval floored to integer minutes.
+        quote: 'if not scanner.enabled:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6fadd326c63effc17739be41fbce1b8b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6fadd326c63effc17739be41fbce1b8b
+      - code: RV-API-F-000450
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerSerializer.get_sweep_throttle_factor
+        lines: 987-994
+        claim_type: fact
+        claim: >-
+          `sweep_throttle_factor` returns the live integer throttle factor computed from `fast_read_bytes_by_hour`,
+          `sweep_read_bytes_by_hour`, and `sweep_throttle_factor_override`.
+        quote: return current_sweep_throttle_factor(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dee6711808c2fbb361597a3c96114a75
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dee6711808c2fbb361597a3c96114a75
+      - code: RV-API-F-000451
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerSerializer.Meta.fields
+        lines: 849-893
+        claim_type: schema
+        claim: >-
+          `ReplayScannerSerializer` exposes `id`, `name`, `description`, `tags`, `scanner_type`, `goal`,
+          `creation_method`, `entry_point`, `take_over_as_creator`, `scanner_config`, `prompt_question`, `query`,
+          `sampling_rate`, `credit_limit`, `free_only`, `provider`, `model`, `enabled`, `emits_signals`,
+          `experiment_targeting`, `scope`, `scope_summary`, `scanner_version`, monthly estimates and credit/observation
+          usage fields, `limit_from_free_credits`, `limit_reached`, `sweep_throttle_factor`, `sweep_interval_minutes`,
+          `dashboard_id`, `dashboard_suggested`, `last_swept_at`, `filter_error`, `disabled_reason`, `created_at`,
+          `created_by`, `updated_at`, and `user_access_level`.
+        quote: '"experiment_targeting",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-09f12fbf57cab36fb941b279e8175441
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-09f12fbf57cab36fb941b279e8175441
+      - code: RV-API-F-000452
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerSerializer.Meta.read_only_fields
+        lines: 894-917
+        claim_type: schema
+        claim: >-
+          `ReplayScannerSerializer` marks `id`, `prompt_question`, `scanner_version`, `estimated_monthly_observations`,
+          `estimated_at`, `credits_per_observation`, `estimated_monthly_credits`, `credits_this_month`,
+          `observations_this_month`, `credits_used_against_limit`, `limit_from_free_credits`, `limit_reached`,
+          `sweep_throttle_factor`, `sweep_interval_minutes`, `dashboard_id`, `dashboard_suggested`, `last_swept_at`,
+          `filter_error`, `created_at`, `created_by`, `updated_at`, and `user_access_level` as read-only.
+        quote: '"estimated_monthly_observations",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f2c2f0756ac1f9c11c96fbcb4d38c4f3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f2c2f0756ac1f9c11c96fbcb4d38c4f3
+      - code: RV-API-F-001103
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/replay_scanner.py
+        symbol: ReplayScanner._MACHINE_OWNED_FIELDS
+        lines: 521-541
+        claim_type: schema
+        claim: >-
+          ReplayScanner._MACHINE_OWNED_FIELDS designates 19 scanner runtime fields (estimate_attempted_at, filter_error,
+          filter_error_at, last_swept_at, last_seen_session_id, deep_swept_through, deep_seen_session_id,
+          deep_attempted_at, sweep_read_bytes_by_hour, fast_read_bytes_by_hour, deep_read_bytes_by_hour,
+          sweep_throttle_factor, last_found_candidates_at, sweep_pause_reason, limit_notified_period_start,
+          admission_budget_used, admission_budget_refreshed_at, admission_budget_period_start,
+          admission_credits_since_refresh) as machine-owned.
+        quote: '    _MACHINE_OWNED_FIELDS = ('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2ef0bd5ad00229687dd67f0807ab709e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2ef0bd5ad00229687dd67f0807ab709e
+      - code: RV-API-F-001110
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/replay_scanner.py
+        symbol: ReplayScanner.save
+        lines: 543-622
+        claim_type: default
+        claim: >-
+          Disabling an enabled ReplayScanner without an explicit disabled_reason sets disabled_reason to
+          ScannerDisabledReason.MANUAL.
+        quote: self.disabled_reason = ScannerDisabledReason.MANUAL
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-796f03bcb0d13d0a88f5617dcaf0f89b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-796f03bcb0d13d0a88f5617dcaf0f89b
+      - code: RV-API-F-001113
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/replay_scanner.py
+        symbol: ReplayScanner.save
+        lines: 543-622
+        claim_type: fact
+        claim: Saving a ReplayScanner clears sweep_paused_until so a paused sweep can resume.
+        quote: self.sweep_paused_until = None
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-796f03bcb0d13d0a88f5617dcaf0f89b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-796f03bcb0d13d0a88f5617dcaf0f89b
+      - code: RV-API-F-001262
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_candidate_query.py
+        symbol: build_candidate_batch
+        lines: 417-436
+        claim_type: branch
+        claim: >-
+          Returns CandidateBatch with no keyset cursor and saturated=False when considered is empty and matched does not
+          exceed dispatch_limit.
+        quote: '    if not considered:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b4ffad22b000483137f45c8f6882eda8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b4ffad22b000483137f45c8f6882eda8
+      - code: RV-API-F-001263
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_candidate_query.py
+        symbol: build_candidate_batch
+        lines: 417-436
+        claim_type: limit
+        claim: >-
+          Truncates matched candidate sessions to dispatch_limit when len(matched) > dispatch_limit, setting
+          saturated=True and advancing the keyset cursor to the last matched session.
+        quote: '        matched = matched[:dispatch_limit]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b4ffad22b000483137f45c8f6882eda8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b4ffad22b000483137f45c8f6882eda8
+      - code: RV-API-F-001264
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_candidate_query.py
+        symbol: build_candidate_batch
+        lines: 417-436
+        claim_type: limit
+        claim: >-
+          Marks the batch saturated when len(considered) >= scan_limit and advances the keyset cursor to the last
+          considered session.
+        quote: '        saturated=len(considered) >= scan_limit,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b4ffad22b000483137f45c8f6882eda8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b4ffad22b000483137f45c8f6882eda8
+      - code: RV-API-F-001789
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/advance_scanner_watermark.py
+        symbol: advance_scanner_watermark_activity
+        lines: 8-11
+        claim_type: port
+        claim: Temporal activity advance_scanner_watermark_activity persists scanner sweep watermarks.
+        quote: 'def advance_scanner_watermark_activity(inputs: AdvanceScannerWatermarkInputs) -> None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-639acbb7a3c405b8dd729e04fe654281
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-639acbb7a3c405b8dd729e04fe654281
+      - code: RV-API-F-001840
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/count_in_flight_applies.py
+        symbol: count_in_flight_applies
+        lines: 47-62
+        claim_type: limit
+        claim: >-
+          When in-flight headroom (`in_flight_headroom(scanner, team) <= 0`) is exhausted, the sweep records a
+          `"throttled"` outcome and updates `ReplayScanner.last_found_candidates_at` when `scanner > 0` so throttling
+          does not slow the scanner's schedule cadence.
+        quote: 'if in_flight_headroom(scanner, team) <= 0:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c009a7f4d664c96fbbada97e383fad5b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c009a7f4d664c96fbbada97e383fad5b
+      - code: RV-API-F-001897
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/find_scanner_candidates.py
+        symbol: _DEEP_QUERY_MIN_SECONDS
+        lines: 437-437
+        claim_type: limit
+        claim: Deep sweep queries require at least 60 seconds remaining to run.
+        quote: _DEEP_QUERY_MIN_SECONDS = 60
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cc63de3b7e0c59cdfaa147f8a2c59c4d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cc63de3b7e0c59cdfaa147f8a2c59c4d
+      - code: RV-API-F-001898
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/find_scanner_candidates.py
+        symbol: _DEEP_QUERY_RESERVE_SECONDS
+        lines: 435-435
+        claim_type: limit
+        claim: Deep sweep queries reserve 60 seconds of execution budget.
+        quote: _DEEP_QUERY_RESERVE_SECONDS = 60
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-476232147c9846895aee6f75271e0946
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-476232147c9846895aee6f75271e0946
+      - code: RV-API-F-001899
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/find_scanner_candidates.py
+        symbol: _DEEP_SWEEP_MAX_EXCLUSIONS
+        lines: 401-401
+        claim_type: limit
+        claim: Deep sweep exclusion checks are capped at 20,000 excluded sessions.
+        quote: _DEEP_SWEEP_MAX_EXCLUSIONS = 20_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-03ca817bfa6117440d9ed4fa3d336714
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-03ca817bfa6117440d9ed4fa3d336714
+      - code: RV-API-F-001901
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/find_scanner_candidates.py
+        symbol: find_scanner_candidates
+        lines: 181-396
+        claim_type: error
+        claim: >-
+          A malformed targeted recordings filter records the error 'The filter is malformed and cannot be read.' on the
+          scanner and raises a non-retryable ApplicationError.
+        quote: '        record_filter_error(scanner, "The filter is malformed and cannot be read.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1534c8b6696451144e83f84ab742af6d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1534c8b6696451144e83f84ab742af6d
+      - code: RV-API-F-001903
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/find_scanner_candidates.py
+        symbol: find_scanner_candidates
+        lines: 181-396
+        claim_type: guard
+        claim: >-
+          If a scanner lacks AI consent or the creator's recording access, the sweep automatically turns off the
+          scanner.
+        quote: '    if reason := unrunnable_reason(scanner):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1534c8b6696451144e83f84ab742af6d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1534c8b6696451144e83f84ab742af6d
+      - code: RV-API-F-001904
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/find_scanner_candidates.py
+        symbol: stop_variant_analysis
+        lines: 127-139
+        claim_type: error
+        claim: Pauses the scanner's variant analysis scouts and returns `False` on exception without failing the sweep tick.
+        quote: '    """Pause the scanner''s variant analysis scouts and return whether that worked.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-27c83001aeb4440055732fb7d964a2f3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-27c83001aeb4440055732fb7d964a2f3
+      - code: RV-API-F-001906
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/meter_scanner_reads.py
+        symbol: _FULL_HOURS_RESCANNED
+        lines: 27-27
+        claim_type: default
+        claim: Hourly read-byte metering rescans the previous 2 full UTC hours from ClickHouse query logs.
+        quote: _FULL_HOURS_RESCANNED = 2
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-32485fcd77c415ebb520f0217dc01018
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-32485fcd77c415ebb520f0217dc01018
+      - code: RV-API-F-001907
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/meter_scanner_reads.py
+        symbol: _READ_BYTES_BY_SCANNER_HOUR_SQL
+        lines: 29-47
+        claim_type: fact
+        claim: >-
+          ClickHouse read metering aggregates total, deep-sweep, and fast-sweep read_bytes per scanner_id and UTC hour
+          from system.query_log entries tagged with product 'replay_vision'.
+        quote: '  AND JSONExtractString(log_comment, ''product'') = ''replay_vision'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1d30948dd5e6bf20da3a9726acd0a0b5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1d30948dd5e6bf20da3a9726acd0a0b5
+      - code: RV-API-F-001908
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/meter_scanner_reads.py
+        symbol: meter_scanner_read_bytes_activity
+        lines: 50-123
+        claim_type: storage
+        claim: >-
+          The meter_scanner_read_bytes_activity Temporal task persists hourly fast and total read-byte buckets for 25
+          hours, deep read-byte buckets for DEEP_SPEND_WINDOW_DAYS (omitting zero-byte hours), and recalculates
+          sweep_throttle_factor including decaying previously throttled scanners.
+        quote: 'def meter_scanner_read_bytes_activity() -> MeterScannerReadsResult:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7b332a0348178d03b4385277424a5486
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7b332a0348178d03b4385277424a5486
+      - code: RV-API-F-001909
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/observation_media.py
+        symbol: _EDGE_MARGIN_S
+        lines: 39-39
+        claim_type: default
+        claim: Observation media frame selection applies a 3.0-second edge margin.
+        quote: _EDGE_MARGIN_S = 3.0
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d75d7e91f0da0bf4ca97116273ba36a6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d75d7e91f0da0bf4ca97116273ba36a6
+  - key: sec-backfills
+    title: Historical backfills and spend-capped execution
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-setup-and-drafting
+    summary: >-
+      Covers estimating and launching historical backfill windows, server-side max_total_credits validation, per-tick
+      quota and concurrency admission, pausing on quota exhaustion, resuming or cancelling schedules, and inspecting
+      backfill spend history.
+    procedures:
+      - code: RV-API-PR-11
+        id: api-launch-backfill
+        surface: api
+        surface_code: API
+        goal: >-
+          Estimate candidate session volume and launch a spend-capped historical backfill for a configured scanner via
+          the REST API.
+        entry: POST .../estimate and POST .../ on ReplayScannerBackfillViewSet
+        steps:
+          - text: >-
+              Estimate the backfill cost by calling `POST .../estimate` with `window_start` (inclusive) and `window_end`
+              (exclusive, clamped to now and experiment end); windows must satisfy `window_start < window_end`, span at
+              most 365 days, finish enumeration within 30 seconds, and respect the 20/minute
+              `replay_vision_backfill_enumeration` rate limit.
+            facts:
+              - RV-API-F-000071
+              - RV-API-F-000052
+              - RV-API-F-000053
+              - RV-API-F-000055
+              - RV-API-F-000054
+              - RV-API-F-000050
+          - text: >-
+              Account for candidate selection rules during enumeration: `WindowedCandidateQuery` applies
+              `targeted_recordings_query()`, deterministic sampling salted by `scanner.id` (minimum non-zero rate
+              `0.0001`), optional exclusion of already-observed sessions, and session duration/active-seconds
+              eligibility bounds.
+            facts:
+              - RV-API-F-000061
+              - RV-API-F-001271
+              - RV-API-F-001277
+          - text: >-
+              Create the backfill on a configured scanner (`ReplayScanner.objects`) by submitting `window_start`,
+              `window_end`, and required integer `max_total_credits` (1 credit = $0.01); requests require AI data
+              processing consent, are throttled at 20/minute, and are rejected from scout sandboxes or for
+              inline/missing scanner UUIDs.
+            facts:
+              - RV-API-F-000048
+              - RV-API-F-000049
+              - RV-API-F-000057
+              - RV-API-F-000065
+              - RV-API-F-000072
+          - text: >-
+              Verify server-side admission constraints: creation fails if the recomputed `total *
+              credits_per_observation` exceeds `max_total_credits` or if the scanner already has an active backfill in
+              `running` or `paused_quota` status (`rvb_one_active_per_scanner`).
+            facts:
+              - RV-API-F-000069
+              - RV-API-F-000068
+              - RV-API-F-001073
+              - RV-API-F-001076
+        facts:
+          - RV-API-F-000071
+          - RV-API-F-000052
+          - RV-API-F-000053
+          - RV-API-F-000055
+          - RV-API-F-000054
+          - RV-API-F-000050
+          - RV-API-F-000061
+          - RV-API-F-001271
+          - RV-API-F-001277
+          - RV-API-F-000048
+          - RV-API-F-000049
+          - RV-API-F-000057
+          - RV-API-F-000065
+          - RV-API-F-000072
+          - RV-API-F-000069
+          - RV-API-F-000068
+          - RV-API-F-001073
+          - RV-API-F-001076
+      - code: RV-API-PR-12
+        id: api-manage-backfills
+        surface: api
+        surface_code: API
+        goal: >-
+          Monitor backfill progress and credit commitments, resume quota-paused runs, or cancel active backfills via the
+          REST API.
+        entry: GET .../, POST .../<id>/resume, and POST .../<id>/cancel on ReplayScannerBackfillViewSet
+        steps:
+          - text: >-
+              List or retrieve backfills (ordered by `-created_at`, `id`) to inspect `status` (`running`,
+              `paused_quota`, `completed`, `cancelled`) and observation counts (`total_count`, `dispatched_count`,
+              `skipped_count`, `succeeded_count`, `failed_count`, `ineligible_count`, `in_flight_count`).
+            facts:
+              - RV-API-F-000056
+              - RV-API-F-000075
+              - RV-API-F-001075
+          - text: >-
+              Track organization spend and enqueue state via `VisionQuotaSerializer` (`projected_monthly_credits`,
+              `scanners_monthly_credits`, `scanners_period_credits`, `backfills_committed_credits`), noting that Redis
+              backfill enqueue slot claims (`@posthog/replay-vision/enqueued-backfill`) expire after 900 seconds.
+            facts:
+              - RV-API-F-000283
+              - RV-API-F-000685
+              - RV-API-F-000687
+          - text: >-
+              When a backfill stops in `paused_quota` because monthly credits ran out, call `POST .../<id>/resume`
+              (requires AI consent and non-scout context); if resuming the Temporal schedule fails, the status rolls
+              back to `paused_quota` with an API error.
+            facts:
+              - RV-API-F-001074
+              - RV-API-F-000074
+              - RV-API-F-000073
+          - text: >-
+              Call `POST .../<id>/cancel` to transition an active backfill to `BackfillStatus.CANCELLED`, set
+              `finished_at`, and delete its Temporal backfill schedule while allowing already-dispatched observations to
+              finish.
+            facts:
+              - RV-API-F-000067
+        facts:
+          - RV-API-F-000056
+          - RV-API-F-000075
+          - RV-API-F-001075
+          - RV-API-F-000283
+          - RV-API-F-000685
+          - RV-API-F-000687
+          - RV-API-F-001074
+          - RV-API-F-000074
+          - RV-API-F-000073
+          - RV-API-F-000067
+      - code: RV-MCP-PR-06
+        id: mcp-run-and-resume-backfill
+        surface: mcp
+        surface_code: MCP
+        goal: Launch a spend-capped historical backfill and resume it after quota exhaustion using PostHog MCP tools.
+        entry: vision-scanners-backfills-create and vision-scanners-backfills-resume
+        steps:
+          - text: >-
+              Invoke `vision-scanners-backfills-create` with `window_start`, `window_end` (up to 365 days), and
+              `max_total_credits` to run a backfill that skips already-observed sessions and enforces at most one active
+              backfill per scanner.
+            facts:
+              - RV-MCP-F-000070
+          - text: >-
+              If the backfill pauses with status `paused_quota` after monthly credits run out, invoke
+              `vision-scanners-backfills-resume` to restart it (it will immediately pause again if no credits remain).
+            facts:
+              - RV-MCP-F-000078
+        facts:
+          - RV-MCP-F-000070
+          - RV-MCP-F-000078
+    unsupported_surfaces: []
+    refs:
+      - code: RV-API-F-000055
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: MAX_BACKFILL_WINDOW_DAYS
+        lines: 54-54
+        claim_type: limit
+        claim: Historical backfill windows are limited to a maximum span of 365 days.
+        quote: MAX_BACKFILL_WINDOW_DAYS = 365
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1c18214e8eaf63dd51e85f86bbacdc42
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1c18214e8eaf63dd51e85f86bbacdc42
+      - code: RV-API-F-000061
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: ReplayScannerBackfillViewSet._enumerate
+        lines: 276-298
+        claim_type: fact
+        claim: >-
+          Backfill candidate enumeration runs `WindowedCandidateQuery` with the scanner's `targeted_recordings_query()`,
+          deterministic sampling salted by `scanner.id`, and optional exclusion of sessions already observed by that
+          scanner.
+        quote: '        return WindowedCandidateQuery('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b776b0278f8d161fd6b4bdc93e941071
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b776b0278f8d161fd6b4bdc93e941071
+      - code: RV-API-F-001271
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_candidate_query.py
+        symbol: eligibility_predicates
+        lines: 81-104
+        claim_type: guard
+        claim: >-
+          Candidate queries pre-filter sessions by duration >= MIN_SESSION_DURATION_FOR_VIDEO_SCANNER_S, active_seconds
+          >= MIN_ACTIVE_SECONDS_FOR_VIDEO_SCANNER_S, and active_seconds <= MAX_ACTIVE_SECONDS_FOR_VIDEO_SCANNER_S.
+        quote: '            right=ast.Constant(value=MAX_ACTIVE_SECONDS_FOR_VIDEO_SCANNER_S),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-069fd8fb8e48a3638dd11e209c176bcc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-069fd8fb8e48a3638dd11e209c176bcc
+      - code: RV-API-F-001277
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_candidate_query.py
+        symbol: MIN_SAMPLING_RATE
+        lines: 68-68
+        claim_type: limit
+        claim: Minimum non-zero scanner sampling rate is 1 / 10,000 (0.0001).
+        quote: MIN_SAMPLING_RATE = 1 / SAMPLE_RATE_PRECISION
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bc19dac08311caa587e0e0b1f21a0a18
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bc19dac08311caa587e0e0b1f21a0a18
+      - code: RV-MCP-F-000070
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-backfills-create
+        lines: 469-488
+        claim_type: limit
+        claim: >-
+          Runs a backfill over `window_start` to `window_end` (at most 365 days), skipping already-observed sessions,
+          allowing at most one active backfill per scanner, rejecting creation if cost exceeds `max_total_credits`, and
+          pausing with status `paused_quota` when monthly quota runs out.
+        quote: '            Run a scanner over recordings from a past window (`window_start` to `window_end`, at most 365 days), using'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d46289d5dc2b119775153ed0defd891
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d46289d5dc2b119775153ed0defd891
+      - code: RV-MCP-F-000078
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-backfills-resume
+        lines: 534-548
+        claim_type: branch
+        claim: >-
+          Resumes a backfill paused with status `paused_quota` after monthly quota ran out; if no credits remain, it
+          immediately pauses again.
+        quote: Resume a backfill paused with status `paused_quota` after the monthly quota ran out. Check `remaining` with
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e40ad2a226839dab4db0137dc147ad69
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e40ad2a226839dab4db0137dc147ad69
+      - code: RV-API-F-000048
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: <module>
+        lines: 1-45
+        claim_type: fact
+        claim: >-
+          The historical backfills API supports estimating, creating, monitoring, canceling, and resuming scanner
+          backfills while enforcing AI data processing consent (AI_CONSENT_REQUIRED_CODE), quota limits, and scout
+          sandbox write restrictions.
+        quote: '"""API for historical backfills: estimate, create, monitor, cancel, resume."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cabd91f2f06b886aa0028c17427dd68d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cabd91f2f06b886aa0028c17427dd68d
+      - code: RV-API-F-000049
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: BackfillCreateSerializer
+        lines: 107-112
+        claim_type: input
+        claim: >-
+          BackfillCreateSerializer extends BackfillWindowSerializer with required integer max_total_credits
+          (min_value=0, 1 credit = $0.01) and rejects creation if the window now costs more.
+        quote: '    max_total_credits = serializers.IntegerField('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-56a75aeb073130778bb937826c015eac
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-56a75aeb073130778bb937826c015eac
+      - code: RV-API-F-000050
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: BackfillEnumerationThrottle
+        lines: 77-85
+        claim_type: limit
+        claim: >-
+          BackfillEnumerationThrottle rate-limits personal API key or session-authenticated backfill estimate and create
+          requests at 20/minute under scope replay_vision_backfill_enumeration.
+        quote: '    scope = "replay_vision_backfill_enumeration"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a8541dcb154d74de11082f183826f389
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a8541dcb154d74de11082f183826f389
+      - code: RV-API-F-000052
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: BackfillWindowSerializer
+        lines: 88-95
+        claim_type: schema
+        claim: >-
+          BackfillWindowSerializer requires window_start (inclusive DateTime) and window_end (exclusive DateTime,
+          clamped server-side to now and to the experiment's end date for experiment scanners).
+        quote: '    window_start = serializers.DateTimeField(help_text="Inclusive lower bound of the historical window to scan.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-23e4c162ef6550215bc4161dce459540
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-23e4c162ef6550215bc4161dce459540
+      - code: RV-API-F-000053
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: BackfillWindowSerializer.validate
+        lines: 97-104
+        claim_type: error
+        claim: >-
+          Backfill window validation rejects requests with 'window_start must be before window_end.' when window_start
+          >= window_end, and rejects windows exceeding 365 days.
+        quote: '            raise ValidationError("window_start must be before window_end.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1747b942aac72637b43337238555ef17
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1747b942aac72637b43337238555ef17
+      - code: RV-API-F-000054
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: ENUMERATION_MAX_EXECUTION_SECONDS
+        lines: 50-50
+        claim_type: limit
+        claim: Backfill candidate enumeration queries are limited to a maximum execution time of 30 seconds.
+        quote: ENUMERATION_MAX_EXECUTION_SECONDS = 30
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6c8aebd4754f82f3a8a498ea092349b6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6c8aebd4754f82f3a8a498ea092349b6
+      - code: RV-API-F-000056
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: ReplayScannerBackfillSerializer
+        lines: 138-170
+        claim_type: schema
+        claim: >-
+          ReplayScannerBackfillSerializer exposes read-only fields id, status, window_start, window_end, total_count,
+          dispatched_count, skipped_count, credits_per_observation, succeeded_count, failed_count, ineligible_count,
+          in_flight_count, created_by (nullable UserBasicSerializer), created_at, and finished_at.
+        quote: '            "in_flight_count",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-66227abb2763e89cc36c8942da998f99
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-66227abb2763e89cc36c8942da998f99
+      - code: RV-API-F-000057
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: ReplayScannerBackfillViewSet
+        lines: 173-205
+        claim_type: guard
+        claim: >-
+          ReplayScannerBackfillViewSet refuses scout sandbox requests on create and resume actions via
+          refuse_scout_scanner_scan.
+        quote: '            refuse_scout_scanner_scan(is_scout_sandbox_request(request))'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1cb91a7c8c19d206c526235da997615b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1cb91a7c8c19d206c526235da997615b
+      - code: RV-API-F-000065
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: ReplayScannerBackfillViewSet._scanner_for_url
+        lines: 207-232
+        claim_type: guard
+        claim: >-
+          Backfill endpoints only resolve configured scanners (`ReplayScanner.objects`), returning 404 (`NotFound`) for
+          inline scans or invalid/missing `parent_lookup_scanner_id` UUIDs.
+        quote: '        scanner = ReplayScanner.objects.filter(team_id=self.team_id, pk=scanner_id).first()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-072fb7d6415ca43355cea4e922f575cc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-072fb7d6415ca43355cea4e922f575cc
+      - code: RV-API-F-000067
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: ReplayScannerBackfillViewSet.cancel
+        lines: 413-431
+        claim_type: port
+        claim: >-
+          `POST .../<id>/cancel` transitions an active backfill to `BackfillStatus.CANCELLED`, sets `finished_at`, and
+          deletes its Temporal backfill schedule while letting already-dispatched observations finish.
+        quote: '    @action(detail=True, methods=["post"], pagination_class=None)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c56fdb08667415706034c5448db30783
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c56fdb08667415706034c5448db30783
+      - code: RV-API-F-000068
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: ReplayScannerBackfillViewSet.create
+        lines: 356-411
+        claim_type: guard
+        claim: >-
+          Only one active backfill is allowed per scanner; creating another while one is in `ACTIVE_BACKFILL_STATUSES`
+          raises `ValidationError("This scanner already has an active backfill.")`.
+        quote: '        if ReplayScannerBackfill.objects.filter(scanner=scanner, status__in=ACTIVE_BACKFILL_STATUSES).exists():'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2dfb10a3456245e361d867ad5047313f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2dfb10a3456245e361d867ad5047313f
+      - code: RV-API-F-000069
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: ReplayScannerBackfillViewSet.create
+        lines: 356-411
+        claim_type: guard
+        claim: >-
+          Backfill creation recomputes `total * credits_per_observation` server-side and rejects with a
+          `max_total_credits` `ValidationError` if it exceeds the caller's `max_total_credits`.
+        quote: '        if cost > max_total_credits:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2dfb10a3456245e361d867ad5047313f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2dfb10a3456245e361d867ad5047313f
+      - code: RV-API-F-000071
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: ReplayScannerBackfillViewSet.estimate
+        lines: 325-346
+        claim_type: port
+        claim: >-
+          `POST .../estimate` accepts `BackfillWindowSerializer` (`window_start`, `window_end`) and returns
+          `total_sessions`, `total_credits`, `credits_per_observation`, `credits_remaining`, `window_start`, and
+          `window_end`.
+        quote: '    @action(detail=False, methods=["post"], pagination_class=None)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d3f48d936e7eac1e94089553c7d46fa9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d3f48d936e7eac1e94089553c7d46fa9
+      - code: RV-API-F-000072
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: ReplayScannerBackfillViewSet.get_throttles
+        lines: 194-199
+        claim_type: guard
+        claim: >-
+          The estimate and create actions on ReplayScannerBackfillViewSet enforce BackfillEnumerationThrottle in
+          addition to the default API throttles.
+        quote: '            return [*super().get_throttles(), BackfillEnumerationThrottle()]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c43ab4e53816dda614f5853ca0cbc7e5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c43ab4e53816dda614f5853ca0cbc7e5
+      - code: RV-API-F-000073
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: ReplayScannerBackfillViewSet.resume
+        lines: 433-457
+        claim_type: error
+        claim: >-
+          If resuming the Temporal schedule fails, `resume` rolls the backfill status back to
+          `BackfillStatus.PAUSED_QUOTA` and raises `APIException("Couldn't resume the backfill. Try again.")`.
+        quote: '            raise APIException("Couldn''t resume the backfill. Try again.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-10956d8b3c5657d3c3f54b0eb58445af
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-10956d8b3c5657d3c3f54b0eb58445af
+      - code: RV-API-F-000074
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: ReplayScannerBackfillViewSet.resume
+        lines: 433-457
+        claim_type: guard
+        claim: >-
+          `POST .../<id>/resume` requires AI consent and only resumes backfills in `BackfillStatus.PAUSED_QUOTA`,
+          raising `ValidationError("Only a backfill paused on quota can be resumed.")` otherwise.
+        quote: '        if not updated:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-10956d8b3c5657d3c3f54b0eb58445af
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-10956d8b3c5657d3c3f54b0eb58445af
+      - code: RV-API-F-000075
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/backfills.py
+        symbol: ReplayScannerBackfillViewSet.safely_get_queryset
+        lines: 234-245
+        claim_type: fact
+        claim: >-
+          Backfill queries annotate each backfill with `succeeded_count`, `failed_count`, `ineligible_count`, and
+          `in_flight_count` from its observations, ordered by `-created_at`, `id`.
+        quote: '                succeeded_count=Count("observations", filter=Q(observations__status=ObservationStatus.SUCCEEDED)),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-874bc5c81dadf187dcf155439464573b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-874bc5c81dadf187dcf155439464573b
+      - code: RV-API-F-000283
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/quota.py
+        symbol: VisionQuotaSerializer
+        lines: 17-109
+        claim_type: schema
+        claim: >-
+          VisionQuotaSerializer exposes `projected_monthly_credits` (`scanners_monthly_credits +
+          backfills_committed_credits`), `scanners_monthly_credits`, `scanners_period_credits`, and
+          `backfills_committed_credits`.
+        quote: '            "`scanners_monthly_credits` plus `backfills_committed_credits`. Kept as the single headline number; "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a7b46c9a68f57bc8d0740b170fb79fc2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a7b46c9a68f57bc8d0740b170fb79fc2
+      - code: RV-API-F-000685
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/enqueue_claims.py
+        symbol: _BACKFILL_KEY_PREFIX
+        lines: 35-35
+        claim_type: storage
+        claim: Backfill-level enqueue claims use the Redis key prefix "@posthog/replay-vision/enqueued-backfill".
+        quote: _BACKFILL_KEY_PREFIX = "@posthog/replay-vision/enqueued-backfill"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0b668397490ee6b789f96e0f51c7f2e4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0b668397490ee6b789f96e0f51c7f2e4
+      - code: RV-API-F-000687
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/enqueue_claims.py
+        symbol: _CLAIM_TTL_SECONDS
+        lines: 28-28
+        claim_type: limit
+        claim: On-demand and backfill enqueue slot claims expire after 15 minutes (900 seconds) in Redis.
+        quote: _CLAIM_TTL_SECONDS = 15 * 60
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2010041eda4ce70ae262090539afb5f1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2010041eda4ce70ae262090539afb5f1
+      - code: RV-API-F-001073
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/replay_scanner_backfill.py
+        symbol: ACTIVE_BACKFILL_STATUSES
+        lines: 15-15
+        claim_type: fact
+        claim: Active backfill statuses are BackfillStatus.RUNNING and BackfillStatus.PAUSED_QUOTA.
+        quote: ACTIVE_BACKFILL_STATUSES = (BackfillStatus.RUNNING, BackfillStatus.PAUSED_QUOTA)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c80c0ce479ba4a395c590c7f0b6e1c0e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c80c0ce479ba4a395c590c7f0b6e1c0e
+      - code: RV-API-F-001074
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/replay_scanner_backfill.py
+        symbol: BackfillStatus
+        lines: 7-12
+        claim_type: control
+        claim: >-
+          When a backfill enters paused_quota because the organization's monthly credit quota ran out, dispatch stops
+          and requires an explicit user resume to restart.
+        quote: '    # Dispatch stopped because the org''s monthly credit quota ran out; an explicit user resume restarts it.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-89fa25f4e430081a674efdd7656a546c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-89fa25f4e430081a674efdd7656a546c
+      - code: RV-API-F-001075
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/replay_scanner_backfill.py
+        symbol: BackfillStatus
+        lines: 7-12
+        claim_type: schema
+        claim: >-
+          BackfillStatus defines four status values: running ('Running'), paused_quota ('Paused (quota)'), completed
+          ('Completed'), and cancelled ('Cancelled').
+        quote: '    PAUSED_QUOTA = "paused_quota", "Paused (quota)"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-89fa25f4e430081a674efdd7656a546c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-89fa25f4e430081a674efdd7656a546c
+      - code: RV-API-F-001076
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/replay_scanner_backfill.py
+        symbol: ReplayScannerBackfill
+        lines: 18-94
+        claim_type: default
+        claim: >-
+          ReplayScannerBackfill.status defaults to 'running' (BackfillStatus.RUNNING), and unique constraint
+          rvb_one_active_per_scanner allows at most one active ('running' or 'paused_quota') backfill per scanner.
+        quote: '    status = models.CharField(max_length=16, choices=BackfillStatus.choices, default=BackfillStatus.RUNNING)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4e4703f21db3185ccca900feb9501c0f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4e4703f21db3185ccca900feb9501c0f
+  - key: sec-on-demand-and-inline-scans
+    title: On-demand recording scans, summarization, and bulk runs
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-setup-and-drafting
+    summary: >-
+      Covers scanning or summarizing individual recordings from the player dock, resolving built-in vs. custom
+      summarizers, bulk running against session lists, invoking inline scans without a saved scanner, and retrying
+      failed observations.
+    procedures:
+      - code: RV-UI-PR-07
+        id: ui-scan-and-manage-observations
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Run on-demand or bulk recording scans, inspect observation results, and retry unsuccessful scans in the
+          PostHog web app.
+        entry: >-
+          Session recording player observations dock (SessionRecordingSidebarTab.OBSERVATIONS) or batch scan recordings
+          list
+        steps:
+          - text: >-
+              Open the observations tab in the watch panel or player sidebar (SessionRecordingSidebarTab.OBSERVATIONS)
+              to view existing recording moments or the host's empty and loading states.
+            facts:
+              - RV-UI-F-000249
+              - RV-UI-F-000109
+          - text: >-
+              Start a single-recording scan or summary from the scanner picker; the dock blocks concurrent scans of the
+              same recording, duplicate runs for the same scannerId, and scans disabled by scanBlock?.reason ??
+              quotaDisabledReason.
+            facts:
+              - RV-UI-F-000197
+              - RV-UI-F-000248
+          - text: >-
+              Run bulk scans from the batch scan recordings list by selecting eligible rows not marked 'Already scanned'
+              or blocked by recordingScanBlock, then clicking 'Scan {selectedCount} selected' (capped at
+              BULK_SCAN_CONCURRENCY = 10 concurrent requests).
+            facts:
+              - RV-UI-F-000473
+              - RV-UI-F-000475
+              - RV-UI-F-000231
+          - text: >-
+              Filter observations by status (Succeeded, Failed, Ineligible, Running, Pending), inspect failure or skip
+              explanations (skipped_quota, skipped_scanner_limit, skipped_limit), and click ObservationRetryButton when
+              offered for failed or ineligible scans.
+            facts:
+              - RV-UI-F-000800
+              - RV-UI-F-000394
+              - RV-UI-F-000397
+              - RV-UI-F-000093
+              - RV-UI-F-000442
+        facts:
+          - RV-UI-F-000249
+          - RV-UI-F-000109
+          - RV-UI-F-000197
+          - RV-UI-F-000248
+          - RV-UI-F-000473
+          - RV-UI-F-000475
+          - RV-UI-F-000231
+          - RV-UI-F-000800
+          - RV-UI-F-000394
+          - RV-UI-F-000397
+          - RV-UI-F-000093
+          - RV-UI-F-000442
+      - code: RV-API-PR-13
+        id: api-run-bulk-and-inline-scans
+        surface: api
+        surface_code: API
+        goal: Trigger on-demand, bulk, and inline recording scans against eligible sessions via the Replay Vision REST API.
+        entry: POST /vision/scanners/{id}/bulk_observe/ or POST /vision/scanners/inline_scan/
+        steps:
+          - text: >-
+              Ensure the caller has replay_scanner editor access, session_recording viewer access, organization
+              is_ai_data_processing_approved enabled (Scout sandbox requests are rejected), and target sessions lasting
+              at least 15 seconds with 10 to 3600 active seconds.
+            facts:
+              - RV-API-F-000505
+              - RV-API-F-000504
+              - RV-API-F-001780
+              - RV-API-F-001782
+              - RV-API-F-001783
+          - text: >-
+              For saved scanners, call POST /vision/scanners/{id}/bulk_observe/ with up to MAX_SESSIONS_PER_SCAN = 200
+              session_ids; the endpoint starts scans within team/scanner in-flight and quota limits and returns started
+              plus deduplicated per-session results.
+            facts:
+              - RV-API-F-000321
+              - RV-API-F-000323
+              - RV-API-F-001617
+              - RV-API-F-001626
+              - RV-API-F-001628
+          - text: >-
+              For one-off questions without a saved scanner, call POST /vision/scanners/inline_scan/ with up to 200
+              session_ids and an optional model (defaulting to ScannerModel.GEMINI_3_FLASH_PREVIEW); identical configs
+              reuse an existing ScannerOrigin.INLINE scanner and return its nullable scan_id UUID.
+            facts:
+              - RV-API-F-000373
+              - RV-API-F-000379
+              - RV-API-F-000380
+              - RV-API-F-000830
+              - RV-API-F-000831
+          - text: >-
+              For the built-in summarize action, invoke the built-in inline scan by name so callers share the predefined
+              question 'What did the user do in this session?' without invoking an AI model.
+            facts:
+              - RV-API-F-000666
+              - RV-API-F-000668
+              - RV-API-F-001224
+        facts:
+          - RV-API-F-000505
+          - RV-API-F-000504
+          - RV-API-F-001780
+          - RV-API-F-001782
+          - RV-API-F-001783
+          - RV-API-F-000321
+          - RV-API-F-000323
+          - RV-API-F-001617
+          - RV-API-F-001626
+          - RV-API-F-001628
+          - RV-API-F-000373
+          - RV-API-F-000379
+          - RV-API-F-000380
+          - RV-API-F-000830
+          - RV-API-F-000831
+          - RV-API-F-000666
+          - RV-API-F-000668
+          - RV-API-F-001224
+      - code: RV-API-PR-14
+        id: api-inspect-and-retry-observations
+        surface: api
+        surface_code: API
+        goal: Read, filter, and retry Replay Vision observations for saved and inline scanners via the REST API.
+        entry: ReplayObservationViewSet (/vision/scanners/{scan_id}/observations/) and retry_replay_vision_observation
+        steps:
+          - text: >-
+              Read observations from /vision/scanners/{scan_id}/ with object-level scanner permission and at least
+              viewer access on session_recording, optionally filtering scorer runs with min_score and max_score.
+            facts:
+              - RV-API-F-000230
+              - RV-API-F-000195
+              - RV-API-F-000380
+          - text: >-
+              Inspect serialized observation fields including id, scanner_id, scanner_origin (configured vs inline),
+              session_id, status (pending, running, succeeded, failed, ineligible), error_reason, scanner_snapshot, and
+              scanner_result.
+            facts:
+              - RV-API-F-000215
+              - RV-API-F-000224
+              - RV-API-F-001120
+          - text: >-
+              Retry failed or ineligible observations via retry_replay_vision_observation, which deletes the
+              unsuccessful result and starts a fresh scan with credit spend after user confirmation (succeeded
+              observations cannot be retried).
+            facts:
+              - RV-API-F-000969
+              - RV-API-F-000565
+        facts:
+          - RV-API-F-000230
+          - RV-API-F-000195
+          - RV-API-F-000380
+          - RV-API-F-000215
+          - RV-API-F-000224
+          - RV-API-F-001120
+          - RV-API-F-000969
+          - RV-API-F-000565
+      - code: RV-MCP-PR-07
+        id: mcp-inline-scan-and-list-observations
+        surface: mcp
+        surface_code: MCP
+        goal: >-
+          Run an inline scan on session recordings and poll observation statuses and summaries through PostHog MCP
+          tools.
+        entry: vision-scanners-inline-scan -> vision-scanners-observations-list / vision-observations-list
+        steps:
+          - text: >-
+              Call vision-scanners-inline-scan to start an asynchronous scan; it returns a scan_id (a scanner ID) rather
+              than inline results and reuses persisted observations on repeat calls (already_scanned) without
+              double-charging.
+            facts:
+              - RV-MCP-F-000112
+          - text: >-
+              Poll vision-scanners-observations-list to check each observation's status (pending, running, succeeded,
+              failed, or ineligible) and any error_reason on terminal non-success statuses such as too_short or
+              no_recording.
+            facts:
+              - RV-MCP-F-000123
+          - text: >-
+              List narrowed observation fields (id, session_id, status, summary_line, created_at, scanner_id, and
+              _posthogUrl) across scans using vision-observations-list.
+            facts:
+              - RV-MCP-F-000048
+        facts:
+          - RV-MCP-F-000112
+          - RV-MCP-F-000123
+          - RV-MCP-F-000048
+    unsupported_surfaces: []
+    refs:
+      - code: RV-API-F-000215
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: ReplayObservationSerializer
+        lines: 282-464
+        claim_type: schema
+        claim: >-
+          ReplayObservationSerializer exposes scanner_id, scanner_origin (configured vs inline, where inline scanners
+          are not addressable), session_id, status (pending, running, succeeded, failed, ineligible), error_reason, and
+          workflow_id.
+        quote: '    status = serializers.ChoiceField('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-53bb13666b7b50599cd74fe6fde9d06f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-53bb13666b7b50599cd74fe6fde9d06f
+      - code: RV-API-F-000565
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/trigger.py
+        symbol: start_apply_scanner_workflow
+        lines: 164-240
+        claim_type: port
+        claim: >-
+          Starts the APPLY_SCANNER_WORKFLOW_NAME Temporal workflow on settings.REPLAY_VISION_TASK_QUEUE with on-demand
+          priority and returns ALREADY_SCANNED, CAPPED, ALREADY_RUNNING, FAILED, or STARTED.
+        quote: '            APPLY_SCANNER_WORKFLOW_NAME,  # type: ignore[arg-type]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-acf647e63a74226b25d2c0aa1017b2c9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-acf647e63a74226b25d2c0aa1017b2c9
+      - code: RV-API-F-000747
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/facade/api.py
+        symbol: workflow_scan_editor_error
+        lines: 377-397
+        claim_type: guard
+        claim: >-
+          Requires workflow step editors to have session recording access, `replay_scanner` `editor` access for inline
+          scans, or edit access to the non-experiment saved scanner.
+        quote: '        return "You need access to session recordings to use the Replay Vision step."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d4d2ecc9a781e8405214387d7e226c0d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d4d2ecc9a781e8405214387d7e226c0d
+      - code: RV-API-F-000969
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/max_tools.py
+        symbol: RETRY_OBSERVATION_TOOL_DESCRIPTION
+        lines: 1151-1161
+        claim_type: guard
+        claim: >-
+          `retry_replay_vision_observation` deletes the failed or ineligible result and starts a fresh scan with credit
+          spend and user confirmation; succeeded observations cannot be retried.
+        quote: observations can be retried; a succeeded one already has its answer.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8a190df48904929e691d3aef7a2c35ce
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8a190df48904929e691d3aef7a2c35ce
+      - code: RV-API-F-001120
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/models/replay_scanner.py
+        symbol: ScannerOrigin
+        lines: 98-105
+        claim_type: schema
+        claim: >-
+          ScannerOrigin defines "configured" (user-saved, named, editable, listed, and scheduled) and "inline" (minted
+          for one-off scans, never swept or listed, not editable, and reaped when empty).
+        quote: '    CONFIGURED = "configured", "Configured"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d4ab48198a0e1af91df25a5c254be2e8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d4ab48198a0e1af91df25a5c254be2e8
+      - code: RV-API-F-001258
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_candidate_query.py
+        symbol: <module>
+        lines: 1-33
+        claim_type: fact
+        claim: >-
+          Scanner candidate queries select session recordings that ended past the watermark and have been quiet for 35+
+          minutes.
+        quote: '"""Find session recordings a scanner should observe: ended past the watermark and quiet for 35+ minutes."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8c9ab54be231333643e29e44a0c98e66
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8c9ab54be231333643e29e44a0c98e66
+      - code: RV-API-F-001617
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scanning.py
+        symbol: MAX_SESSIONS_PER_SCAN
+        lines: 39-39
+        claim_type: limit
+        claim: At most 200 sessions can be requested in a single scan batch (MAX_SESSIONS_PER_SCAN = 200).
+        quote: MAX_SESSIONS_PER_SCAN = 200
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e03afc975f48498b92b5d07d9909d505
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e03afc975f48498b92b5d07d9909d505
+      - code: RV-API-F-001624
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scanning.py
+        symbol: scan_existing_scanner
+        lines: 230-240
+        claim_type: fact
+        claim: >-
+          scan_existing_scanner computes current headroom and finished sessions for a saved ReplayScanner and starts
+          observations for the requested session_ids.
+        quote: '        headroom=scan_headroom(team=scanner.team, model=scanner.model, scanner=scanner),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-12db1363bfaa487b5449d85d6d5d6186
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-12db1363bfaa487b5449d85d6d5d6186
+      - code: RV-API-F-001626
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scanning.py
+        symbol: scan_headroom
+        lines: 93-146
+        claim_type: limit
+        claim: >-
+          scan_headroom caps new scan starts at the tightest of MAX_IN_FLIGHT_APPLIES_PER_SCANNER,
+          MAX_IN_FLIGHT_APPLIES_PER_TEAM, org credit quota, and per-scanner budget, reporting 'skipped_scanner_limit',
+          'skipped_quota', or 'skipped_limit'.
+        quote: '            MAX_IN_FLIGHT_APPLIES_PER_SCANNER - scanner_in_flight - scanner_claims,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-34b069d66914530731aae281d9336fba
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-34b069d66914530731aae281d9336fba
+      - code: RV-API-F-001628
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scanning.py
+        symbol: SCAN_OUTCOMES
+        lines: 43-51
+        claim_type: schema
+        claim: >-
+          Per-session scan outcomes are one of: 'started', 'already_running', 'already_scanned', 'skipped_limit',
+          'skipped_quota', 'skipped_scanner_limit', or 'failed'.
+        quote: '    "skipped_scanner_limit",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f8bf01451da18e30e075944b6f190314
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f8bf01451da18e30e075944b6f190314
+      - code: RV-API-F-001780
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/session_limits.py
+        symbol: MAX_ACTIVE_SECONDS_FOR_VIDEO_SCANNER_S
+        lines: 17-17
+        claim_type: limit
+        claim: >-
+          Sessions with more than 3600 active seconds (MAX_ACTIVE_SECONDS_FOR_VIDEO_SCANNER_S = 3600) are ineligible for
+          video scanning.
+        quote: MAX_ACTIVE_SECONDS_FOR_VIDEO_SCANNER_S = 3600
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-176898684e381f236a4b9c734d200803
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-176898684e381f236a4b9c734d200803
+      - code: RV-API-F-001782
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/session_limits.py
+        symbol: MIN_ACTIVE_SECONDS_FOR_VIDEO_SCANNER_S
+        lines: 14-14
+        claim_type: limit
+        claim: >-
+          Sessions with fewer than 10 active seconds (MIN_ACTIVE_SECONDS_FOR_VIDEO_SCANNER_S = 10) are ineligible for
+          video scanning.
+        quote: MIN_ACTIVE_SECONDS_FOR_VIDEO_SCANNER_S = 10
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-eb0da5599580ee01688dc28cd55f5b66
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-eb0da5599580ee01688dc28cd55f5b66
+      - code: RV-API-F-001783
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/session_limits.py
+        symbol: MIN_SESSION_DURATION_FOR_VIDEO_SCANNER_S
+        lines: 11-11
+        claim_type: limit
+        claim: >-
+          Sessions shorter than 15 seconds (MIN_SESSION_DURATION_FOR_VIDEO_SCANNER_S = 15) are ineligible for video
+          scanning.
+        quote: MIN_SESSION_DURATION_FOR_VIDEO_SCANNER_S = 15
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a3b5840e9cf7b8dd0a4dd83c14e45192
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a3b5840e9cf7b8dd0a4dd83c14e45192
+      - code: RV-MCP-F-000048
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-observations-list
+        lines: 274-314
+        claim_type: schema
+        claim: >-
+          Returns narrowed fields per observation (`id`, `session_id`, `status` as
+          `pending`/`running`/`succeeded`/`failed`/`ineligible`, `summary_line`, `created_at`, `scanner_id`, and
+          `_posthogUrl`).
+        quote: '            it, the observation `status` (pending/running/succeeded/failed/ineligible), and `summary_line` — one line'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6c29ec7259bdbd799266ba6dfdae0ff4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6c29ec7259bdbd799266ba6dfdae0ff4
+      - code: RV-MCP-F-000072
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-backfills-estimate
+        lines: 489-505
+        claim_type: error
+        claim: >-
+          Estimates a backfill over `window_start` to `window_end` without starting it, returning `total_sessions`,
+          `total_credits` (1 credit = $0.01), `credits_per_observation`, `credits_remaining` (`null` when uncapped), and
+          the clamped window, or 400 when there are no matching recordings or all are already scanned.
+        quote: '            when uncapped) and the clamped window. A 400 says why nothing would run (no matching recordings, or all'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-750b96f5b3b21fcfa729b3999f5994f4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-750b96f5b3b21fcfa729b3999f5994f4
+      - code: RV-MCP-F-000112
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-inline-scan
+        lines: 787-819
+        claim_type: branch
+        claim: >-
+          Returns a `scan_id` (a scanner ID) rather than inline results; observations are read asynchronously,
+          persisted, and reused on repeat calls (`already_scanned` without double-charging).
+        quote: 'replay player and shares its results. Results are not returned inline: the response gives a `scan_id`, which'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-26e71e9ecb3279fd635b84c979a8e4f2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-26e71e9ecb3279fd635b84c979a8e4f2
+      - code: RV-MCP-F-000123
+        surface: MCP
+        repo: posthog
+        path: products/replay_vision/mcp/tools.yaml
+        symbol: vision-scanners-observations-list
+        lines: 871-914
+        claim_type: schema
+        claim: >-
+          Observation `status` values are `pending`, `running`, `succeeded`, `failed`, and `ineligible`, with
+          `error_reason` set on terminal non-success statuses (e.g., `too_short`/`no_recording` for ineligible,
+          `provider_rejected`/`validation_failed` for failed).
+        quote: its `status` (pending/running/succeeded/failed/ineligible), `error_reason` (set on terminal non-success
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ce85bd26bfb50a10eba6d0467fed088f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ce85bd26bfb50a10eba6d0467fed088f
+      - code: RV-UI-F-000093
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/components/QuillObservationRetryButton.tsx
+        symbol: <module>
+        lines: 1-10
+        claim_type: guard
+        claim: >-
+          The observation retry button renders nothing when a retry is not offered for the observation's status and
+          kind.
+        quote: >-
+          /** Renders nothing when a retry isn't offered for the observation's status and kind (see
+          `observationRetryOffer`). */
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9e574edc6ce67e9479ba916ac2f0d4b6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9e574edc6ce67e9479ba916ac2f0d4b6
+      - code: RV-UI-F-000109
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/components/QuillRecordingMoments.tsx
+        symbol: <module>
+        lines: 1-43
+        claim_type: fact
+        claim: >-
+          The Replay Vision observations tab renders recording moments once observations exist, while the host component
+          renders the empty and loading states.
+        quote: /** The observations tab body once observations exist; the host shows the empty and loading states. */
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b00d5a3d36a0217d2893e8cc6edd5909
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b00d5a3d36a0217d2893e8cc6edd5909
+      - code: RV-UI-F-000197
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/components/ScannerPicker.tsx
+        symbol: ScannerPicker
+        lines: 16-111
+        claim_type: guard
+        claim: >-
+          Disables the 'Scan this recording' button with scanBlock?.reason ?? quotaDisabledReason and disables
+          individual scanner rows with 'Starting an observation…' while observing is true.
+        quote: '                disabledReason={scanBlock?.reason ?? quotaDisabledReason}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e3606d671adc76facab3001139111f3f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e3606d671adc76facab3001139111f3f
+      - code: RV-UI-F-000231
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/logics/bulkScanLogic.ts
+        symbol: BULK_SCAN_CONCURRENCY
+        lines: 20-20
+        claim_type: limit
+        claim: Bulk recording scans cap concurrent observe requests at 10 (BULK_SCAN_CONCURRENCY = 10).
+        quote: const BULK_SCAN_CONCURRENCY = 10
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bba63b94624e74dd1a18e31e3e46108f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bba63b94624e74dd1a18e31e3e46108f
+      - code: RV-UI-F-000248
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/logics/observationsDockLogic.ts
+        symbol: observationsDockLogic
+        lines: 182-649
+        claim_type: port
+        claim: >-
+          observe({ scannerId, forSummary }) rejects concurrent scans ('A scan of this recording is already starting.')
+          and duplicate runs for the same scannerId ('This scanner has already been run on this recording.'), calls
+          visionScannersObserveCreate(String(teamId), scannerId, { session_id: props.sessionId }), shows 'Observation
+          started' on success, or increments replay_vision_frontend_observe_failures and shows 'Failed to start
+          observation' on error.
+        quote: '                    await visionScannersObserveCreate(String(teamId), scannerId, { session_id: props.sessionId })'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-68a339bd81b90027306c2f9cf097afb1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-68a339bd81b90027306c2f9cf097afb1
+      - code: RV-UI-F-000249
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/logics/observationsDockLogic.ts
+        symbol: observationsDockLogic
+        lines: 182-649
+        claim_type: port
+        claim: >-
+          showObservations({ inWatchLayout }) opens the 'observations' watch panel section when inWatchLayout is true;
+          otherwise opens the player sidebar and switches to SessionRecordingSidebarTab.OBSERVATIONS.
+        quote: '                actions.setTab(SessionRecordingSidebarTab.OBSERVATIONS)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-68a339bd81b90027306c2f9cf097afb1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-68a339bd81b90027306c2f9cf097afb1
+      - code: RV-UI-F-000372
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/observations/ObservationRecordingUnavailable.tsx
+        symbol: ObservationRecordingUnavailable
+        lines: 9-44
+        claim_type: fact
+        claim: >-
+          Displays 'This recording is no longer available' with an explanation that recordings are deleted past the
+          project's retention period while scan results remain readable and ratable.
+        quote: '                <span className="text-base font-semibold">This recording is no longer available</span>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-125807f708f027bae933f6e5f9483fc8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-125807f708f027bae933f6e5f9483fc8
+      - code: RV-UI-F-000394
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/observations/ObservationUnsuccessfulScan.tsx
+        symbol: <module>
+        lines: 1-9
+        claim_type: error
+        claim: >-
+          Unsuccessful observation scans render failure or ineligibility descriptions alongside a retry action
+          (ObservationRetryButton).
+        quote: import { ObservationRetryButton } from '../components/ObservationRetryButton'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2986cfe91e20dd5f66367fe2b3cafe76
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2986cfe91e20dd5f66367fe2b3cafe76
+      - code: RV-UI-F-000397
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/observations/ObservationUnsuccessfulScan.tsx
+        symbol: ObservationUnsuccessfulScan
+        lines: 11-60
+        claim_type: error
+        claim: >-
+          Displays 'Scan failed' (for 'failed') or 'Not scanned' (for 'ineligible'), a parsed failure or ineligible
+          description (falling back to error_reason or 'No reason was recorded for this scan.'), and an optional 'Error'
+          or 'More info' detail row.
+        quote: '                    {failed ? ''Scan failed'' : ''Not scanned''}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4991874e598c30152624a2327baf3042
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4991874e598c30152624a2327baf3042
+      - code: RV-UI-F-000442
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/posthogAi/ReplayVisionScanWidget.tsx
+        symbol: SKIP_MESSAGES
+        lines: 19-25
+        claim_type: error
+        claim: >-
+          Maps skipped scan reason codes to user-facing explanations: skipped_quota (monthly Replay Vision credits used
+          up), skipped_scanner_limit (scanner credit limit reached), skipped_limit (too many scans running),
+          no_recording (recording not found), and failed (scan could not be started).
+        quote: '    skipped_quota: "this project''s monthly Replay Vision credits are used up",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f894fd6db24e69565d600386fb18fa38
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f894fd6db24e69565d600386fb18fa38
+      - code: RV-UI-F-000462
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/BackfillCostEstimate.tsx
+        symbol: BackfillCostEstimate
+        lines: 26-141
+        claim_type: guard
+        claim: >-
+          Shows a warning banner when total_credits exceeds credits_remaining, stating that the backfill scans most
+          recent recordings first, pauses when quota runs out, and can be resumed next period.
+        quote: '                    This backfill costs more than your remaining credits{onFreePlan ? '' on the free plan'' : ''''}. It'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f410bebede4839d9b638cc2be0d133b1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f410bebede4839d9b638cc2be0d133b1
+      - code: RV-UI-F-000473
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/BatchScanRecordings.tsx
+        symbol: RecordingsList
+        lines: 32-248
+        claim_type: branch
+        claim: >-
+          The Status column displays ObservationStatusTag for existing or pending observations, 'Skipped' with the
+          recordingScanBlock label and reason tooltip when ineligible, or 'Not scanned' otherwise.
+        quote: <LemonTag type="muted">Skipped</LemonTag>
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fb62997a985be4b8295bb715faee7f75
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fb62997a985be4b8295bb715faee7f75
+      - code: RV-UI-F-000475
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/BatchScanRecordings.tsx
+        symbol: RecordingsList
+        lines: 32-248
+        claim_type: guard
+        claim: >-
+          Bulk selection disables rows that already have an observation or pending scan ('Already scanned') or fail
+          recordingScanBlock, and the bulk scan button displays 'Scan {selectedCount} selected' with total credits
+          (selectedCount * credits_per_observation) gated by editDisabledReason.
+        quote: 'return { disabledReason: ''Already scanned'' }'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fb62997a985be4b8295bb715faee7f75
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fb62997a985be4b8295bb715faee7f75
+      - code: RV-UI-F-000526
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/HighlightFeedCustomizeButton.tsx
+        symbol: CATEGORY_COPY
+        lines: 9-16
+        claim_type: fact
+        claim: >-
+          The 'failure' highlight feed category is labeled 'Failures' with description 'Errors, failed requests, clicks
+          that did nothing, dead ends.'.
+        quote: 'failure: { label: ''Failures'', description: ''Errors, failed requests, clicks that did nothing, dead ends.'' },'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3baec26bfb57e1721f7e39c9ede9bc1b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3baec26bfb57e1721f7e39c9ede9bc1b
+      - code: RV-UI-F-000527
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/HighlightFeedCustomizeButton.tsx
+        symbol: CATEGORY_COPY
+        lines: 9-16
+        claim_type: fact
+        claim: >-
+          The 'revenue' highlight feed category is labeled 'Payment or checkout problems' with description 'Failed
+          payments, cancellations and downgrades, usage limits.'.
+        quote: 'label: ''Payment or checkout problems'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3baec26bfb57e1721f7e39c9ede9bc1b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3baec26bfb57e1721f7e39c9ede9bc1b
+      - code: RV-UI-F-000800
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/components/ScannerObservationsTable.tsx
+        symbol: STATUS_OPTIONS
+        lines: 49-55
+        claim_type: input
+        claim: >-
+          The Status filter in the scanner observations table offers five options: Succeeded (succeeded), Failed
+          (failed), Ineligible (ineligible), Running (running), and Pending (pending).
+        quote: '    { value: ''succeeded'', label: ''Succeeded'' },'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-654c2d567d0a873f1a92a5822aaba7cf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-654c2d567d0a873f1a92a5822aaba7cf
+      - code: RV-UI-F-001097
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/replay_scanners/highlightPicksLogic.ts
+        symbol: highlightPicksLogic
+        lines: 171-407
+        claim_type: port
+        claim: >-
+          Clicking a highlight pick replaces the URL query params with t (when a key moment exists),
+          sidebarTab=SessionRecordingSidebarTab.OBSERVATIONS, and showInspector=true, selects the session recording,
+          opens the 'observations' watch panel section, and marks unviewed observations via
+          visionObservationsViewedCreate.
+        quote: router.actions.replace(location.pathname, { ...searchParams, ...playerParams }, hashParams)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-716d4189aa75b85b472602e9b36a72c0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-716d4189aa75b85b472602e9b36a72c0
+      - code: RV-API-F-000195
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: ReplayObservationFilter
+        lines: 726-954
+        claim_type: input
+        claim: >-
+          ReplayObservationFilter accepts `min_score` and `max_score` numeric filters for scorer observations, excluding
+          rows without a numeric score (other scanner types, failed, or in-flight runs).
+        quote: '    min_score = django_filters.NumberFilter('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-26b50fffb58b42992a4dc59bda60d3dc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-26b50fffb58b42992a4dc59bda60d3dc
+      - code: RV-API-F-000224
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: ReplayObservationSerializer.Meta.fields
+        lines: 465-491
+        claim_type: schema
+        claim: >-
+          Serialized observations include `id`, `scanner_id`, `scanner_origin`, `session_id`, `status`, `error_reason`,
+          `workflow_id`, `scanner_snapshot`, `scanner_result`, `prompt_question`, `prompt_valence`, `triggered_by`,
+          `triggered_by_user`, `backfill_id`, `distinct_id`, `recording_subject_email`, `previous_observation_id`,
+          `next_observation_id`, `label`, `viewed`, `media`, `summary_line`, `started_at`, `completed_at`, and
+          `created_at`.
+        quote: '"recording_subject_email",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b1610b56c5128fb1eb3124c5b45dce92
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b1610b56c5128fb1eb3124c5b45dce92
+      - code: RV-API-F-000230
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/observations.py
+        symbol: ReplayObservationViewSet._scanner_for_url
+        lines: 1105-1127
+        claim_type: guard
+        claim: >-
+          Reading replay observations requires object-level permission on the scanner and at least `viewer` access on
+          `session_recording`, otherwise raising 403 PermissionDenied.
+        quote: '        if not self.user_access_control.check_access_level_for_resource("session_recording", required_level="viewer"):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0759d6ea9c5e95827ddc6d7839c91089
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0759d6ea9c5e95827ddc6d7839c91089
+      - code: RV-API-F-000321
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: BulkObserveRequestSerializer
+        lines: 1905-1917
+        claim_type: branch
+        claim: >-
+          `bulk_observe` starts scans until the in-flight limit or monthly credit quota is reached, reports remaining
+          sessions as skipped instead of failing the batch, and treats already-running sessions as a no-op.
+        quote: '            "Scans start until the in-flight limit or monthly credit quota is reached; the rest are "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b104a576227d782cbe13e3094e21c7f3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b104a576227d782cbe13e3094e21c7f3
+      - code: RV-API-F-000323
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: BulkObserveResponseSerializer
+        lines: 1962-1969
+        claim_type: schema
+        claim: >-
+          `POST /vision/scanners/{id}/bulk_observe/` returns `started` (count of new scans started) and `results`
+          (deduplicated per-session outcomes in request order).
+        quote: '    """Result of POST /vision/scanners/{id}/bulk_observe/ — partial success by design."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ad60d7964e565613a078f3c16dc9bdb7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ad60d7964e565613a078f3c16dc9bdb7
+      - code: RV-API-F-000373
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: InlineScanConfigSerializer
+        lines: 1972-2015
+        claim_type: default
+        claim: >-
+          `model` defaults to `ScannerModel.GEMINI_3_FLASH_PREVIEW` and sets per-observation credit cost; inline scans
+          are keyed by their full config so identical questions reuse prior answers.
+        quote: '        default=ScannerModel.GEMINI_3_FLASH_PREVIEW,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c3761b7b450b0cb043ac8ff9bce9686a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c3761b7b450b0cb043ac8ff9bce9686a
+      - code: RV-API-F-000379
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: InlineScanRequestSerializer
+        lines: 2054-2066
+        claim_type: limit
+        claim: >-
+          `POST /vision/scanners/inline_scan/` extends `InlineScanConfigSerializer` with a non-empty `session_ids` list
+          of at most `MAX_SESSIONS_PER_SCAN` strings (each max length `MAX_SESSION_ID_LENGTH`), skipping sessions once
+          the in-flight limit or monthly quota is reached.
+        quote: '    """Body of POST /vision/scanners/inline_scan/ - a prompt or built-in scan plus the sessions to point it at."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bb2f6ed48992800d629f879bf3417184
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bb2f6ed48992800d629f879bf3417184
+      - code: RV-API-F-000380
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: InlineScanResponseSerializer
+        lines: 2069-2079
+        claim_type: schema
+        claim: >-
+          `InlineScanResponseSerializer` adds a nullable `scan_id` UUID (stable for a given prompt and model; null when
+          nothing started and nothing existed, e.g. when quota is exhausted) for reading results at
+          `/vision/scanners/{scan_id}/observations/`.
+        quote: '            "Read results from `/vision/scanners/{scan_id}/observations/`. Stable for a given prompt and "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-993bd66e06af9a399737633c8256ead8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-993bd66e06af9a399737633c8256ead8
+      - code: RV-API-F-000469
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerViewSet
+        lines: 2732-3733
+        claim_type: guard
+        claim: >-
+          ReplayScannerViewSet maps `list`, `retrieve`, `creators`, `stats`, `self_driving_stats`, and `highlight_feed`
+          to read scope, and `create`, `update`, `partial_update`, `destroy`, `duplicate`, `observe`, `bulk_observe`,
+          and `inline_scan` to write scope.
+        quote: '    scope_object_read_actions = ['
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f835a1ed55621e7923e9276fa8c8a49b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f835a1ed55621e7923e9276fa8c8a49b
+      - code: RV-API-F-000492
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerViewSet.estimate
+        lines: 3648-3727
+        claim_type: default
+        claim: >-
+          estimate defaults an omitted query to RecordingsQuery (kind="RecordingsQuery") and validates query references
+          against the authenticator scopes.
+        quote: query_dict.setdefault("kind", "RecordingsQuery")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-57286f80c32391a84d7a4708039e6682
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-57286f80c32391a84d7a4708039e6682
+      - code: RV-API-F-000504
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerViewSet.initial
+        lines: 2788-2795
+        claim_type: guard
+        claim: >-
+          The observe, bulk_observe, and inline_scan actions reject Scout sandbox requests via
+          refuse_scout_scanner_scan.
+        quote: '        if self.action in {"observe", "bulk_observe", "inline_scan"}:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7d15570b69649331b0713e71f1724323
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7d15570b69649331b0713e71f1724323
+      - code: RV-API-F-000505
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerViewSet.inline_scan
+        lines: 3345-3442
+        claim_type: guard
+        claim: >-
+          inline_scan requires replay_scanner editor access, session_recording viewer access (PermissionDenied), and
+          organization is_ai_data_processing_approved (ValidationError).
+        quote: 'if not self.user_access_control.check_access_level_for_resource("replay_scanner", required_level="editor"):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dec3d0266cb89c2fa2d24e4d6b2f5b14
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dec3d0266cb89c2fa2d24e4d6b2f5b14
+      - code: RV-API-F-000515
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/api/scanners.py
+        symbol: ReplayScannerViewSet.safely_get_queryset
+        lines: 2810-2826
+        claim_type: default
+        claim: >-
+          List, retrieve, update, and destroy actions are scoped to team_id, exclude inline scans, and order scanners by
+          name then id.
+        quote: '            .order_by("name", "id")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8007cc245c8ff84ef841963ce367cfe7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8007cc245c8ff84ef841963ce367cfe7
+      - code: RV-API-F-000666
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/built_in_scans.py
+        symbol: <module>
+        lines: 1-13
+        claim_type: fact
+        claim: >-
+          Built-in inline scans (including the app's Summarize button) are invoked by name rather than a caller's
+          prompt, so all callers asking by name share the same inline scanner and written question.
+        quote: The app's Summarize button is one. Because the backend owns its prompt and question, every caller that
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-87fe8528ad5e33ef52201532fb1b27c4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-87fe8528ad5e33ef52201532fb1b27c4
+      - code: RV-API-F-000668
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/built_in_scans.py
+        symbol: BUILT_IN_SCANS
+        lines: 33-43
+        claim_type: default
+        claim: The built-in summarize recording scan uses the fixed question 'What did the user do in this session?'.
+        quote: '        question="What did the user do in this session?",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-368a5b17c5285a46655c19f31323b0d0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-368a5b17c5285a46655c19f31323b0d0
+      - code: RV-API-F-000697
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/enqueue_claims.py
+        symbol: try_claim_enqueue_slot
+        lines: 78-119
+        claim_type: branch
+        claim: >-
+          try_claim_enqueue_slot fails open (returns True) and logs 'replay_vision.enqueue_claim.failed_open' if the
+          Redis claim check errors.
+        quote: '        logger.warning("replay_vision.enqueue_claim.failed_open", team_id=team_id, exc_info=True)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-38787c9e4cb460f81bab74e184af91e9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-38787c9e4cb460f81bab74e184af91e9
+      - code: RV-API-F-000742
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/facade/api.py
+        symbol: start_workflow_observation_request
+        lines: 195-301
+        claim_type: guard
+        claim: >-
+          Requires the workflow owner to have edit access to the selected saved scanner or `editor` access on
+          `replay_scanner` for inline scans (which run on `ScannerModel.GEMINI_3_FLASH_PREVIEW`).
+        quote: '        if not access.check_access_level_for_resource("replay_scanner", required_level="editor"):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ab4ffb15b2560e34f20ab48b7edccd8d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ab4ffb15b2560e34f20ab48b7edccd8d
+      - code: RV-API-F-000829
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/inline_scan.py
+        symbol: <module>
+        lines: 1-21
+        claim_type: guard
+        claim: >-
+          Inline scanners are unnamed, have no candidate query or schedule, and are excluded from ReplayScanner.objects
+          so they are not listed, counted, edited, or swept.
+        quote: and no schedule, and `ReplayScanner.objects` excludes them so nothing lists, counts, edits, or
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3f65c3700995c7d74f88ea2017dd6d84
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3f65c3700995c7d74f88ea2017dd6d84
+      - code: RV-API-F-000830
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/inline_scan.py
+        symbol: create_inline_scanner
+        lines: 40-77
+        claim_type: storage
+        claim: >-
+          create_inline_scanner creates or reuses a ReplayScanner with origin=ScannerOrigin.INLINE, name="",
+          created_by=None, enabled=False, and sampling_rate=0.0.
+        quote: scanner, _ = ReplayScanner.all_origins.get_or_create(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-268b6290bd53455d044b91a6dc27d80a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-268b6290bd53455d044b91a6dc27d80a
+      - code: RV-API-F-000831
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/inline_scan.py
+        symbol: find_inline_scanner
+        lines: 35-37
+        claim_type: fact
+        claim: >-
+          Inline scans deduplicate repeated questions per team by reusing an existing ReplayScanner with
+          origin=ScannerOrigin.INLINE and matching inline_key.
+        quote: '    return ReplayScanner.all_origins.filter(team=team, origin=ScannerOrigin.INLINE, inline_key=key).first()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-830dcd4e61b35bfa3e0258d9480f0665
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-830dcd4e61b35bfa3e0258d9480f0665
+      - code: RV-API-F-001224
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/prompt_questions.py
+        symbol: built_in_question
+        lines: 172-177
+        claim_type: branch
+        claim: Built-in inline scans use their predefined question and valence without invoking an AI model.
+        quote: '"""The written question for a built-in inline scan, or None for any other config. Needs no model call."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-271a59618be024fd482cdc2e35ebdcf5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-271a59618be024fd482cdc2e35ebdcf5
+      - code: RV-API-F-001240
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/event_volume.py
+        symbol: recent_event_sessions
+        lines: 20-78
+        claim_type: port
+        claim: >-
+          recent_event_sessions runs ReplayVisionEventVolumeQuery against events with timeout_overflow_mode='throw',
+          counting distinct non-empty $session_id values per exact event name (omitting events with zero sessions) and
+          raising on query failure.
+        quote: query_type="ReplayVisionEventVolumeQuery",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cdeb6272ee14106fca0cea2c2ed15d45
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cdeb6272ee14106fca0cea2c2ed15d45
+      - code: RV-API-F-001279
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/queries/scanner_candidate_query.py
+        symbol: run_correlated_batch
+        lines: 308-349
+        claim_type: branch
+        claim: >-
+          When no event subqueries are present, run_correlated_batch runs a single query limited to dispatch_limit; when
+          event subqueries are present, it scans up to 2,000 candidates without event filters and then restricts both
+          event subqueries and the outer query to those session IDs.
+        quote: _restrict_outer_to_sessions(matching, session_ids)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c26a0358271b9ab170fdf32a7ca671ca
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c26a0358271b9ab170fdf32a7ca671ca
+      - code: RV-API-F-001616
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/scanning.py
+        symbol: InlineScanResult
+        lines: 84-90
+        claim_type: schema
+        claim: >-
+          InlineScanResult is a frozen keyword-only dataclass with fields scanner (ReplayScanner | None, None when
+          nothing could start and none existed), started (int), and results (list[dict[str, str]]).
+        quote: 'class InlineScanResult:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4eec9c8db7835f7f4171188b42aed080
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4eec9c8db7835f7f4171188b42aed080
+  - key: sec-analysis-pipeline
+    title: Video rendering, multimodal analysis, and PII protection
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-setup-and-drafting
+    summary: >-
+      Details the Temporal ApplyScannerWorkflow stages (fetching, rendering, uploading, analyzing, finalizing), 8x video
+      rasterization, session event/network/path lookup tools, Gemini file uploads and cleanup sweeps, chapter snapping,
+      and unrequested PII scrubbing.
+    procedures:
+      - code: RV-UI-PR-08
+        id: ui-monitor-observation-progress
+        surface: ui
+        surface_code: UI
+        goal: Track the sequential analysis stages of an in-progress observation in the PostHog web app.
+        entry: Observation progress indicator in Replay Vision
+        steps:
+          - text: >-
+              Watch the observation progress indicator step through the four sequential UI phases: Preparing recording
+              (weight 20, tau 20s), Rendering video (weight 25, tau 15s), Analyzing recording (weight 53, tau 45s), and
+              Finishing up (weight 2).
+            facts:
+              - RV-UI-F-000346
+        facts:
+          - RV-UI-F-000346
+      - code: RV-API-PR-15
+        id: api-prepare-session-video-and-events
+        surface: api
+        surface_code: API
+        goal: >-
+          Prepare the 8x rasterized session MP4 export and fetch filtered session events on the Replay Vision Temporal
+          task queue.
+        entry: Temporal task queue REPLAY_VISION_TASK_QUEUE (ensure_session_asset_activity and fetch_session_events_activity)
+        steps:
+          - text: >-
+              Ensure Replay Vision Temporal workflows (REPLAY_VISION_WORKFLOWS) and activities
+              (REPLAY_VISION_ACTIVITIES) are bound to REPLAY_VISION_TASK_QUEUE with the six always-on schedules
+              (reconciler, estimates, learned rules, vision alert check, read meter, highlight rebuild) and the optional
+              create_replay_vision_gemini_cleanup_sweep_schedule.
+            facts:
+              - RV-API-F-000749
+              - RV-API-F-000750
+              - RV-API-F-000751
+          - text: >-
+              Invoke ensure_session_asset_activity to get or create a system ExportedAsset (is_system=True) in video/mp4
+              format matching the team_id and session's analysis_export_context.
+            facts:
+              - RV-API-F-001865
+              - RV-API-F-001870
+              - RV-API-F-001872
+              - RV-API-F-001873
+          - text: >-
+              Render the analysis video using analysis_export_context defaults: playback_speed=8, recording_fps=3,
+              show_metadata_footer=True, and mouse_tail=False.
+            facts:
+              - RV-API-F-001866
+              - RV-API-F-001867
+              - RV-API-F-001868
+              - RV-API-F-001869
+              - RV-API-F-001871
+          - text: >-
+              Invoke fetch_session_events_activity to query ClickHouse in pages of 2000 events (capped at 50,000 total
+              rows per session), ignoring $feature_flag_called events and truncating field values to 2000 characters.
+            facts:
+              - RV-API-F-001875
+              - RV-API-F-001876
+              - RV-API-F-001878
+              - RV-API-F-001879
+              - RV-API-F-001881
+          - text: >-
+              Read uuid, elements_chain_ids, properties.$exception_types, properties.$exception_values, and
+              properties.$device_type from the fetched events, classifying Mobile and Tablet values as touch devices.
+            facts:
+              - RV-API-F-001874
+              - RV-API-F-001877
+              - RV-API-F-001880
+        facts:
+          - RV-API-F-000749
+          - RV-API-F-000750
+          - RV-API-F-000751
+          - RV-API-F-001865
+          - RV-API-F-001870
+          - RV-API-F-001872
+          - RV-API-F-001873
+          - RV-API-F-001866
+          - RV-API-F-001867
+          - RV-API-F-001868
+          - RV-API-F-001869
+          - RV-API-F-001871
+          - RV-API-F-001875
+          - RV-API-F-001876
+          - RV-API-F-001878
+          - RV-API-F-001879
+          - RV-API-F-001881
+          - RV-API-F-001874
+          - RV-API-F-001877
+          - RV-API-F-001880
+      - code: RV-API-PR-16
+        id: api-run-multimodal-scan-and-cleanup
+        surface: api
+        surface_code: API
+        goal: >-
+          Upload the session MP4 to Gemini, execute multimodal scanning with PII protection, meter usage, and clean up
+          uploaded files.
+        entry: >-
+          Temporal activities upload_video_to_gemini, run_scan, mark_observation_succeeded, and
+          replay_vision_cleanup_gemini_file_activity
+        steps:
+          - text: >-
+              Upload the rasterized MP4 to Gemini (enforcing AI data processing consent), wait for ACTIVE status, cache
+              the video context with a "900s" TTL, and track the file in Redis under replay-vision:gemini-file:<name>
+              (48-hour TTL) and replay-vision:gemini-files-index; format any upload failure via
+              describe_gemini_file_error.
+            facts:
+              - RV-API-F-001968
+              - RV-API-F-001823
+              - RV-API-F-002179
+              - RV-API-F-002196
+          - text: >-
+              Execute the scan with on-demand analytics event lookups near video timestamps, specifying key moment
+              timestamps in whole seconds of video time from the start of the video file rather than the footer's REC_T.
+            facts:
+              - RV-API-F-002149
+              - RV-API-F-002405
+          - text: >-
+              Filter the scanner output through keep_unrequested_pii_out before resolving citation markers: check
+              whether the question asks who the session belongs to, flag unrequested individual names while excluding
+              generic or non-person names, perform at most one Jev text-only rewrite, and fail the observation as
+              pii_detected if still flagged.
+            facts:
+              - RV-API-F-001832
+              - RV-API-F-002351
+              - RV-API-F-002354
+              - RV-API-F-002358
+              - RV-API-F-002366
+          - text: >-
+              Report metered usage in mark_observation_succeeded via report_usage (producer_id="replay-vision",
+              usage_key="replay_vision_credits", unit="credits", site="replay_vision", record_id=str(observation_id))
+              and run replay_vision_cleanup_gemini_file_activity for best-effort Gemini file deletion with sweep retries
+              on transient failures.
+            facts:
+              - RV-API-F-001923
+              - RV-API-F-001836
+              - RV-API-F-001837
+        facts:
+          - RV-API-F-001968
+          - RV-API-F-001823
+          - RV-API-F-002179
+          - RV-API-F-002196
+          - RV-API-F-002149
+          - RV-API-F-002405
+          - RV-API-F-001832
+          - RV-API-F-002351
+          - RV-API-F-002354
+          - RV-API-F-002358
+          - RV-API-F-002366
+          - RV-API-F-001923
+          - RV-API-F-001836
+          - RV-API-F-001837
+    unsupported_surfaces: []
+    refs:
+      - code: RV-API-F-001923
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/observation_state.py
+        symbol: mark_observation_succeeded
+        lines: 199-301
+        claim_type: port
+        claim: >-
+          mark_observation_succeeded reports metered usage via report_usage with producer_id="replay-vision",
+          usage_key="replay_vision_credits", unit="credits", site="replay_vision", and record_id=str(observation_id).
+        quote: '                usage_key="replay_vision_credits",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c79c4228cd9bd9c79df7fbc4e3662669
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c79c4228cd9bd9c79df7fbc4e3662669
+      - code: RV-API-F-001968
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/upload_video_to_gemini.py
+        symbol: <module>
+        lines: 1-31
+        claim_type: fact
+        claim: >-
+          Replay Vision uploads rasterized session MP4 videos to Gemini and waits for them to reach ACTIVE status,
+          enforcing AI data processing consent.
+        quote: '"""Upload the rasterized session MP4 to Gemini and wait for it to be ACTIVE."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bbbbc0dc115ce611de4bcf8af1125f02
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bbbbc0dc115ce611de4bcf8af1125f02
+      - code: RV-API-F-002149
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/events_tool.py
+        symbol: <module>
+        lines: 1-15
+        claim_type: fact
+        claim: >-
+          During a scan's lookup round, the model can request analytics events near a video timestamp (keyed in video
+          seconds) on demand.
+        quote: The scan's lookup round reads these on the model's request, so events don't have to be dumped inline.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-253b4674fd0d215acfab1c9a137133c1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-253b4674fd0d215acfab1c9a137133c1
+      - code: RV-API-F-002179
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/gemini_cleanup_sweep/tracking.py
+        symbol: track_uploaded_file
+        lines: 72-79
+        claim_type: port
+        claim: >-
+          Writes `workflow_id` and `uploaded_at` JSON to `replay-vision:gemini-file:<name>` with a 48-hour TTL and
+          indexes `<name>` in `replay-vision:gemini-files-index` scored by upload timestamp, raising on Redis failure.
+        quote: pipe.set(_redis_key_for(gemini_file_name), payload, ex=int(REDIS_KEY_TTL.total_seconds()))
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2bf214060ee73356861d3b50b57c4a0d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2bf214060ee73356861d3b50b57c4a0d
+      - code: RV-API-F-002196
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/gemini.py
+        symbol: describe_gemini_file_error
+        lines: 99-103
+        claim_type: error
+        claim: >-
+          User-visible video processing errors are formatted as `The AI provider could not process the video (error code
+          <code>)` when an error code is present, or `The AI provider could not process the video` otherwise.
+        quote: return f"The AI provider could not process the video (error code {error.code})"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4180a13b8c4f755c9b7b84c5afcd0e00
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4180a13b8c4f755c9b7b84c5afcd0e00
+      - code: RV-API-F-002351
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/pii_check.py
+        symbol: _ASKS_QUESTION
+        lines: 77-84
+        claim_type: guard
+        claim: Checks whether the scanner question asks to identify who the session belongs to (name, email, or company).
+        quote: '        "question ask the scanner to identify who the session belongs to, such as the person''s name, email, or their "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d48c4ffb23e86662770eee6261fc389d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d48c4ffb23e86662770eee6261fc389d
+      - code: RV-API-F-002354
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/pii_check.py
+        symbol: _NAME_QUESTION
+        lines: 46-59
+        claim_type: guard
+        claim: >-
+          Flags real individual first, full, or surnames while excluding generic references and names of companies,
+          shops, products, pages, AI personas, or test records.
+        quote: '        "true": "The text gives a real individual''s first name, full name, or surname.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-20106c7a95b29b6d2c977a38c922c774
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-20106c7a95b29b6d2c977a38c922c774
+      - code: RV-API-F-002358
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/pii_check.py
+        symbol: <module>
+        lines: 1-30
+        claim_type: error
+        claim: >-
+          Performs one text-only rewrite if Jev flags unrequested personal data in a scan answer, fails the observation
+          as `pii_detected` if still flagged after rewrite, and passes the answer if Jev is unavailable or errors.
+        quote: A flagged answer gets one text-only rewrite, and an answer still flagged after it fails the observation as
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a4c839bbf698c8a2118d45cfeccb741d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a4c839bbf698c8a2118d45cfeccb741d
+      - code: RV-API-F-002366
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/pii_check.py
+        symbol: keep_unrequested_pii_out
+        lines: 207-257
+        claim_type: guard
+        claim: >-
+          Rewrites a scanner answer once if Jev detects personal data not asked for by the question, while allowing the
+          session's own identity_values when the question asks who the session belongs to.
+        quote: allowed = identity_values if asks else ()
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-13afc72f47408c57ad55309cb7fba0ae
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-13afc72f47408c57ad55309cb7fba0ae
+      - code: RV-API-F-002405
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/scanners/base.py
+        symbol: _KEY_MOMENT_DESCRIPTION
+        lines: 197-200
+        claim_type: schema
+        claim: >-
+          Scanner key moment timestamps are specified in whole seconds of video time from the start of the video file
+          rather than the footer's `REC_T`.
+        quote: '    "The single moment your answer rests on most, in whole seconds of video time counted from the start of "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bcaaae3452bf6b83d701c27c6333d440
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bcaaae3452bf6b83d701c27c6333d440
+      - code: RV-UI-F-000346
+        surface: UI
+        repo: posthog
+        path: products/replay_vision/frontend/observations/observationProgress.ts
+        symbol: DISPLAY_PHASES
+        lines: 29-34
+        claim_type: schema
+        claim: >-
+          Observation progress displays four sequential UI phases: `Preparing recording` (weight 20, tau 20s),
+          `Rendering video` (weight 25, tau 15s), `Analyzing recording` (weight 53, tau 45s), and `Finishing up` (weight
+          2, tau 2s).
+        quote: '    { label: ''Preparing recording'', weight: 20, tauS: 20 },'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5c0b15620cdf865d62596f771546c607
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5c0b15620cdf865d62596f771546c607
+      - code: RV-API-F-000749
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/facade/temporal.py
+        symbol: <module>
+        lines: 1-21
+        claim_type: schedule
+        claim: >-
+          Replay Vision registers Temporal workflows (REPLAY_VISION_WORKFLOWS), activities (REPLAY_VISION_ACTIVITIES),
+          and schedules for estimates, gemini cleanup sweep, highlight rebuild, learned rules, read meter, reconciler,
+          and vision alert checks.
+        quote: from products.replay_vision.backend.temporal.vision_alerts.schedule import create_vision_alert_check_schedule
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d2b84e0cedc666db398e740d124e6aa5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d2b84e0cedc666db398e740d124e6aa5
+      - code: RV-API-F-000750
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/facade/temporal.py
+        symbol: TEMPORAL
+        lines: 23-42
+        claim_type: schedule
+        claim: >-
+          `TEMPORAL` registers six always-on schedules (reconciler, estimates, learned rules, vision alert check, read
+          meter, highlight rebuild) and registers `create_replay_vision_gemini_cleanup_sweep_schedule` only when
+          `settings.CLOUD_DEPLOYMENT` is true.
+        quote: '*((create_replay_vision_gemini_cleanup_sweep_schedule,) if settings.CLOUD_DEPLOYMENT else ()),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d1be4dc1aebca1c099df921976ccce49
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d1be4dc1aebca1c099df921976ccce49
+      - code: RV-API-F-000751
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/facade/temporal.py
+        symbol: TEMPORAL
+        lines: 23-42
+        claim_type: wiring
+        claim: >-
+          `TEMPORAL` binds `REPLAY_VISION_WORKFLOWS` and `REPLAY_VISION_ACTIVITIES` to the `REPLAY_VISION_TASK_QUEUE`
+          Temporal task queue.
+        quote: queue_setting="REPLAY_VISION_TASK_QUEUE",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d1be4dc1aebca1c099df921976ccce49
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d1be4dc1aebca1c099df921976ccce49
+      - code: RV-API-F-001823
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/call_scanner_provider.py
+        symbol: _VIDEO_CACHE_TTL
+        lines: 112-112
+        claim_type: default
+        claim: Caches uploaded session video context in Gemini with a TTL of "900s".
+        quote: _VIDEO_CACHE_TTL = "900s"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c332c8224d33cf441bd146c99e1f2f54
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c332c8224d33cf441bd146c99e1f2f54
+      - code: RV-API-F-001832
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/call_scanner_provider.py
+        symbol: run_scan
+        lines: 254-327
+        claim_type: fact
+        claim: >-
+          Scanner output is filtered through `keep_unrequested_pii_out` before citation markers are resolved onto the
+          session clock.
+        quote: checked = await keep_unrequested_pii_out(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e7582f309fcf3cb4ef73deec2228bf3e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e7582f309fcf3cb4ef73deec2228bf3e
+      - code: RV-API-F-001836
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/cleanup_gemini_file.py
+        symbol: cleanup_gemini_file_activity
+        lines: 11-14
+        claim_type: port
+        claim: >-
+          Exposes Temporal activity `replay_vision_cleanup_gemini_file_activity` to perform best-effort deletion of
+          uploaded Gemini video files.
+        quote: '@activity.defn(name="replay_vision_cleanup_gemini_file_activity")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0e9b90b9c7eae4d8a64d9ef09708ad9d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0e9b90b9c7eae4d8a64d9ef09708ad9d
+      - code: RV-API-F-001837
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/cleanup_gemini_file.py
+        symbol: cleanup_gemini_file
+        lines: 17-20
+        claim_type: fact
+        claim: >-
+          Uploaded Gemini video files are deleted on a best-effort basis after scanning, with transient failures retried
+          by the cleanup sweep via the tracking key.
+        quote: >-
+          """Best-effort delete of the uploaded Gemini file; the cleanup sweep retries on transient failure via the
+          tracking key."""
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-26f25d8bf818402df444a33972828024
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-26f25d8bf818402df444a33972828024
+      - code: RV-API-F-001865
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/ensure_session_asset.py
+        symbol: _EXPORT_FORMAT
+        lines: 11-11
+        claim_type: default
+        claim: Analysis session video exports use the `video/mp4` format.
+        quote: _EXPORT_FORMAT = "video/mp4"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-96145a4e00630302b1932741e74d612d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-96145a4e00630302b1932741e74d612d
+      - code: RV-API-F-001866
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/ensure_session_asset.py
+        symbol: _MOUSE_TAIL
+        lines: 15-15
+        claim_type: default
+        claim: Analysis session video exports disable the mouse tail overlay by default (`mouse_tail=False`).
+        quote: _MOUSE_TAIL = False
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ec0b6ceb57b823e9c5719037a8e341fb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ec0b6ceb57b823e9c5719037a8e341fb
+      - code: RV-API-F-001867
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/ensure_session_asset.py
+        symbol: _PLAYBACK_SPEED
+        lines: 12-12
+        claim_type: default
+        claim: Analysis session video exports render at 8x playback speed.
+        quote: _PLAYBACK_SPEED = 8
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8250bbdfc08726b6c32b8fb0bca32f20
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8250bbdfc08726b6c32b8fb0bca32f20
+      - code: RV-API-F-001868
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/ensure_session_asset.py
+        symbol: _RECORDING_FPS
+        lines: 13-13
+        claim_type: default
+        claim: Analysis session video exports render at 3 frames per second.
+        quote: _RECORDING_FPS = 3
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-69cea7b602be3ad7053dda7c0a2b401c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-69cea7b602be3ad7053dda7c0a2b401c
+      - code: RV-API-F-001869
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/ensure_session_asset.py
+        symbol: _SHOW_METADATA_FOOTER
+        lines: 14-14
+        claim_type: default
+        claim: Analysis session video exports include the metadata footer by default (`show_metadata_footer=True`).
+        quote: _SHOW_METADATA_FOOTER = True
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e5bdd575ed14069c11a01ea1dc46ebc6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e5bdd575ed14069c11a01ea1dc46ebc6
+      - code: RV-API-F-001870
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/ensure_session_asset.py
+        symbol: analysis_assets
+        lines: 29-40
+        claim_type: storage
+        claim: >-
+          Queries system `ExportedAsset` records (`is_system=True`) for a `team_id` matching the session's
+          `analysis_export_context(session_id)` and `_EXPORT_FORMAT`.
+        quote: '        is_system=True,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-89da57c1e8a587286c4d80d47b478150
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-89da57c1e8a587286c4d80d47b478150
+      - code: RV-API-F-001871
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/ensure_session_asset.py
+        symbol: analysis_export_context
+        lines: 18-26
+        claim_type: schema
+        claim: >-
+          Builds the export context for analysis video renders with `session_recording_id`, `playback_speed` (8),
+          `recording_fps` (3), `show_metadata_footer` (True), and `mouse_tail` (False).
+        quote: 'def analysis_export_context(session_id: str) -> dict[str, object]:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-982ff177d88df8ad3a6d9a46a251a0e4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-982ff177d88df8ad3a6d9a46a251a0e4
+      - code: RV-API-F-001872
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/ensure_session_asset.py
+        symbol: ensure_session_asset_activity
+        lines: 43-46
+        claim_type: wiring
+        claim: >-
+          Defines the Temporal activity `ensure_session_asset_activity` to ensure the session's exported MP4 asset
+          exists.
+        quote: 'async def ensure_session_asset_activity(inputs: EnsureSessionAssetInputs) -> EnsureSessionAssetOutput:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ed8eafcbd8d9b98e98faa6c4ed877166
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ed8eafcbd8d9b98e98faa6c4ed877166
+      - code: RV-API-F-001873
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/ensure_session_asset.py
+        symbol: ensure_session_asset
+        lines: 49-65
+        claim_type: storage
+        claim: >-
+          Gets or creates a system (`is_system=True`) MP4 `ExportedAsset` for `(team_id, session_id)` matching the
+          analysis render settings; concurrent runs may create duplicate assets cleaned up by expiry.
+        quote: '    """Get-or-create the `is_system=True` MP4 ExportedAsset for `(team, session)`; concurrent runs may produce orphaned duplicates that the asset expiry cleans up."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-68b4f9fc9138f1f142c9ecd5ba7d7476
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-68b4f9fc9138f1f142c9ecd5ba7d7476
+      - code: RV-API-F-001874
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/fetch_session_events.py
+        symbol: _DEVICE_TYPE_COLUMN
+        lines: 74-74
+        claim_type: fact
+        claim: fetch_session_events reads session device type from the $device_type column.
+        quote: _DEVICE_TYPE_COLUMN = "$device_type"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-deaad004f15c004074ac78ec50040b24
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-deaad004f15c004074ac78ec50040b24
+      - code: RV-API-F-001875
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/fetch_session_events.py
+        symbol: _EVENTS_PER_PAGE
+        lines: 56-56
+        claim_type: limit
+        claim: Session event fetching paginates ClickHouse queries at 2000 events per page.
+        quote: _EVENTS_PER_PAGE = 2000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0bc6beb30f54cd18d1798c128aad20c4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0bc6beb30f54cd18d1798c128aad20c4
+      - code: RV-API-F-001876
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/fetch_session_events.py
+        symbol: _EVENTS_TO_IGNORE
+        lines: 62-62
+        claim_type: guard
+        claim: Session event fetching ignores `$feature_flag_called` events.
+        quote: _EVENTS_TO_IGNORE = ["$feature_flag_called"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6fb747a62c02ab931b5c243d9178955b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6fb747a62c02ab931b5c243d9178955b
+      - code: RV-API-F-001877
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/fetch_session_events.py
+        symbol: _EXTRA_FIELDS
+        lines: 65-72
+        claim_type: input
+        claim: >-
+          Session event queries request `uuid`, `elements_chain_ids`, `properties.$exception_types`,
+          `properties.$exception_values`, and `properties.$device_type` (dropped after reading device class).
+        quote: '    "properties.$exception_types",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-903a23247ca981c654d9756ffdb9ef87
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-903a23247ca981c654d9756ffdb9ef87
+      - code: RV-API-F-001878
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/fetch_session_events.py
+        symbol: _MAX_FIELD_LEN
+        lines: 81-81
+        claim_type: limit
+        claim: Event field values are truncated to a maximum length of 2000 characters.
+        quote: _MAX_FIELD_LEN = 2000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-49d305956dc79c5a22e295ad5f730eb5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-49d305956dc79c5a22e295ad5f730eb5
+      - code: RV-API-F-001879
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/fetch_session_events.py
+        symbol: _MAX_TOTAL_EVENT_ROWS
+        lines: 59-59
+        claim_type: limit
+        claim: Session event fetching caps total event rows at 50,000 per session.
+        quote: _MAX_TOTAL_EVENT_ROWS = 50_000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5fb303d3f29bae2f3a920078928b917f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5fb303d3f29bae2f3a920078928b917f
+      - code: RV-API-F-001880
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/fetch_session_events.py
+        symbol: _TOUCH_DEVICE_TYPES
+        lines: 75-75
+        claim_type: fact
+        claim: Device types `Mobile` and `Tablet` are classified as touch devices.
+        quote: _TOUCH_DEVICE_TYPES = frozenset({"Mobile", "Tablet"})
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ef4306af4cbddb29ef1fcf89b20fc8dc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ef4306af4cbddb29ef1fcf89b20fc8dc
+      - code: RV-API-F-001881
+        surface: API
+        repo: posthog
+        path: products/replay_vision/backend/temporal/activities/fetch_session_events.py
+        symbol: fetch_session_events_activity
+        lines: 86-89
+        claim_type: wiring
+        claim: Defines the Temporal activity `fetch_session_events_activity` to fetch session events for an observation.
+        quote: 'async def fetch_session_events_activity(inputs: FetchSessionEventsInputs) -> None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-21f83af357b80d5051ddcc7ef1b2164a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-21f83af357b80d5051ddcc7ef1b2164a

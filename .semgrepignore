@@ -19,3 +19,6 @@ example-apps/android/app/src/main/AndroidManifest.xml
 context/skills/audit-events/references/3-events-optimize.md
 context/skills/web-analytics/references/checks.md
 context/skills/web-analytics/references/remediation.md
+
+# Generated derived-knowledge facts data
+facts/

@@ -1,0 +1,3680 @@
+key: setup-and-instrumentation
+title: Prerequisites, Setup & SDK Instrumentation
+status: stable
+prereqs: []
+intro: >-
+  Get PostHog MCP Analytics running on your MCP server or browser WebMCP app via the interactive setup wizard,
+  coding-agent prompt, or direct SDK instrumentation.
+sections:
+  - key: onboarding-and-setup-wizard
+    title: Onboarding, Setup Wizard & Agent Prompts
+    kind: action
+    status: stable
+    prereqs: []
+    prereq_codes:
+      - MCPA-UI-P-01
+      - MCPA-TS-P-01
+      - MCPA-PY-P-01
+      - MCPA-GO-P-01
+      - MCPA-RB-P-01
+    summary: >-
+      Onboarding states (not-instrumented, connected-no-calls, onboarded), the MCP Analytics setup wizard, copyable
+      coding-agent installation prompts, live installation progress tracking, and first-look/nudge prompts.
+    procedures:
+      - code: MCPA-UI-PR-01
+        id: ui-onboard-mcp-analytics
+        surface: ui
+        surface_code: UI
+        goal: Copy the MCP Analytics setup prompt from the UI wizard and verify the first tool call arrives in PostHog.
+        entry: MCP Analytics nudge toast CommandBlock or /mcp-analytics/missing-capabilities
+        steps:
+          - text: >-
+              Open the MCP Analytics nudge toast (shown when isCloudOrDev is true) or navigate to
+              /mcp-analytics/missing-capabilities, and copy the setup command from the CommandBlock.
+            facts:
+              - MCPA-UI-F-001444
+              - MCPA-UI-F-001805
+          - text: >-
+              Run the copied setup prompt in your coding agent, then verify setup by invoking an existing safe,
+              read-only tool and confirming its $mcp_tool_call event arrives in the target project (an initialize event
+              is optional and insufficient).
+            facts:
+              - MCPA-UI-F-000396
+          - text: >-
+              Once live data arrives, use the generated first-look prompts—including a personalized live-server
+              headline, a PostHog AI prompt targeting the worst-performing tool, and a copy-paste prompt for your
+              dominant coding agent client.
+            facts:
+              - MCPA-UI-F-000437
+        facts:
+          - MCPA-UI-F-001444
+          - MCPA-UI-F-001805
+          - MCPA-UI-F-000396
+          - MCPA-UI-F-000437
+      - code: MCPA-TS-PR-01
+        id: ts-verify-mcp-analytics-properties
+        surface: sdk:typescript
+        surface_code: TS
+        goal: Verify TypeScript MCP Analytics source constants, property keys, and media block redaction.
+        entry: packages/mcp/src/extensions/constants.ts (POSTHOG_MCP_ANALYTICS_SOURCE, PostHogMCPAnalyticsProperty)
+        steps:
+          - text: >-
+              Confirm that emitted events stamp POSTHOG_MCP_ANALYTICS_SOURCE ('posthog_mcp_analytics') and use
+              PostHogMCPAnalyticsProperty keys including ClientName ('$mcp_client_name'), ClientUserAgent
+              ('$mcp_client_user_agent'), ClientVersion ('$mcp_client_version'), and Interface ('$mcp_interface').
+            facts:
+              - MCPA-TS-F-000070
+              - MCPA-TS-F-000089
+          - text: >-
+              Account for automatic redaction in sanitizeContentBlock, which replaces audio and image response content
+              blocks with '[audio content redacted - not supported by PostHog MCP analytics]' and '[image content
+              redacted - not supported by PostHog MCP analytics]' text blocks.
+            facts:
+              - MCPA-TS-F-000464
+              - MCPA-TS-F-000465
+        facts:
+          - MCPA-TS-F-000070
+          - MCPA-TS-F-000089
+          - MCPA-TS-F-000464
+          - MCPA-TS-F-000465
+      - code: MCPA-PY-PR-01
+        id: py-instrument-mcp-server
+        surface: sdk:python
+        surface_code: PY
+        goal: Instrument a Python MCP server idempotently and verify its McpAnalytics handle and wire properties.
+        entry: posthog.mcp.instrument()
+        steps:
+          - text: >-
+              Call instrument() on your server instance; repeated calls are idempotent, reusing existing tracking state,
+              applying autowire_stateless_mint(server), logging a skip message, and returning McpAnalytics (or
+              _NoopAnalytics on graceful degradation, whose flush() returns None).
+            facts:
+              - MCPA-PY-F-000004
+              - MCPA-PY-F-000001
+          - text: >-
+              Verify emitted events use PostHogMCPAnalyticsProperty wire-keys (such as CLIENT_NAME = "$mcp_client_name",
+              CLIENT_USER_AGENT = "$mcp_client_user_agent", CLIENT_VERSION = "$mcp_client_version") and deterministic
+              IDs formatted as "<prefix>_<32-hex-chars>".
+            facts:
+              - MCPA-PY-F-000287
+              - MCPA-PY-F-000046
+        facts:
+          - MCPA-PY-F-000004
+          - MCPA-PY-F-000001
+          - MCPA-PY-F-000287
+          - MCPA-PY-F-000046
+      - code: MCPA-GO-PR-01
+        id: go-configure-and-instrument-mcp
+        surface: sdk:go
+        surface_code: GO
+        goal: Initialize posthogmcp.Analytics and attach instrumentation or middleware to a Go MCP server.
+        entry: posthogmcp.New / posthogmcpgo.Instrument / posthogmcpsdk.NewMiddleware
+        steps:
+          - text: >-
+              Import the posthogmcp package and construct an Analytics struct via New using functional Option values
+              (func(*config)); nil option entries are ignored without panicking, and person profile processing uses the
+              "process_person_profile" option name.
+            facts:
+              - MCPA-GO-F-000077
+              - MCPA-GO-F-000001
+              - MCPA-GO-F-000009
+              - MCPA-GO-F-000010
+              - MCPA-GO-F-000039
+          - text: >-
+              Attach analytics using posthogmcpgo.Instrument(analytics, opts...)—ensuring analytics is non-nil to avoid
+              a "posthogmcpgo: analytics must not be nil" panic—or pass analytics to posthogmcpsdk.NewMiddleware (which
+              returns a disabled no-op Middleware if analytics is nil).
+            facts:
+              - MCPA-GO-F-000319
+              - MCPA-GO-F-000482
+          - text: >-
+              Verify emitted events set the analytics source to "posthog_mcp_analytics", the SDK library to
+              "posthog-go-mcp", and include "$mcp_client_user_agent", while middleware recovers from conversation
+              delivery panics with "posthogmcpsdk: conversation delivery panic (%T)".
+            facts:
+              - MCPA-GO-F-000017
+              - MCPA-GO-F-000026
+              - MCPA-GO-F-000042
+              - MCPA-GO-F-000458
+        facts:
+          - MCPA-GO-F-000077
+          - MCPA-GO-F-000001
+          - MCPA-GO-F-000009
+          - MCPA-GO-F-000010
+          - MCPA-GO-F-000039
+          - MCPA-GO-F-000319
+          - MCPA-GO-F-000482
+          - MCPA-GO-F-000017
+          - MCPA-GO-F-000026
+          - MCPA-GO-F-000042
+          - MCPA-GO-F-000458
+      - code: MCPA-GO-PR-02
+        id: go-handle-mcp-sanitization-and-limits
+        surface: sdk:go
+        surface_code: GO
+        goal: Account for Go MCP Analytics payload size limits, normalization bounds, and media or secret redaction.
+        entry: posthogmcp/sanitize.go (normalizePayload, sanitizeContentBlock)
+        steps:
+          - text: >-
+              Keep payloads within MCP analytics bounds: 1,048,576 bytes for normalization, 33,554,432 bytes and 1,000
+              blocks for redaction, 102,400 bytes per serialized event, 32,768 bytes per string, and a maximum nested
+              depth of 10.
+            facts:
+              - MCPA-GO-F-000028
+              - MCPA-GO-F-000030
+              - MCPA-GO-F-000033
+              - MCPA-GO-F-000034
+              - MCPA-GO-F-000035
+              - MCPA-GO-F-000038
+          - text: >-
+              Expect truncated strings to end with "...", oversized payloads to be replaced with "[payload omitted -
+              exceeds MCP analytics input limit]", and non-Parameters/Response fields exceeding maxNormalizeBytes to
+              return "posthogmcp: <field> exceeds MCP analytics input limit".
+            facts:
+              - MCPA-GO-F-000040
+              - MCPA-GO-F-000076
+              - MCPA-GO-F-000171
+          - text: >-
+              Expect redacted values to be replaced with "[redacted]", binary data with "[binary data redacted - not
+              supported by PostHog MCP analytics]", audio and image blocks with their respective redaction messages, and
+              unsupported content types with "[unsupported content type %q redacted - not supported by PostHog MCP
+              analytics]".
+            facts:
+              - MCPA-GO-F-000019
+              - MCPA-GO-F-000074
+              - MCPA-GO-F-000167
+              - MCPA-GO-F-000168
+              - MCPA-GO-F-000188
+        facts:
+          - MCPA-GO-F-000028
+          - MCPA-GO-F-000030
+          - MCPA-GO-F-000033
+          - MCPA-GO-F-000034
+          - MCPA-GO-F-000035
+          - MCPA-GO-F-000038
+          - MCPA-GO-F-000040
+          - MCPA-GO-F-000076
+          - MCPA-GO-F-000171
+          - MCPA-GO-F-000019
+          - MCPA-GO-F-000074
+          - MCPA-GO-F-000167
+          - MCPA-GO-F-000168
+          - MCPA-GO-F-000188
+      - code: MCPA-RB-PR-01
+        id: rb-instrument-mcp-rack-app
+        surface: sdk:ruby
+        surface_code: RB
+        goal: Wrap a Ruby Rack MCP app with PostHog middleware and verify event metadata and sanitization.
+        entry: PostHog::MCP::RackMiddleware#initialize(app)
+        steps:
+          - text: Wrap your Rack application by passing it to RackMiddleware#initialize(app).
+            facts:
+              - MCPA-RB-F-000189
+          - text: >-
+              Confirm primary MCP analytics events stamp $mcp_source as 'posthog_mcp_analytics' and $lib as
+              'posthog-ruby-mcp', and that generic_resource_name extracts params[:name] for :prompts_get and
+              params[:uri] for :resources_read.
+            facts:
+              - MCPA-RB-F-000058
+              - MCPA-RB-F-000141
+          - text: >-
+              Verify sanitization replaces PostHog tokens matching /\bph[a-z]_[A-Za-z0-9_-]{20,}\b/ with '[redacted]',
+              sanitizes 'text' and 'resource_link' blocks, and replaces 'image' and 'audio' blocks with text redaction
+              placeholders.
+            facts:
+              - MCPA-RB-F-000212
+              - MCPA-RB-F-000224
+        facts:
+          - MCPA-RB-F-000189
+          - MCPA-RB-F-000058
+          - MCPA-RB-F-000141
+          - MCPA-RB-F-000212
+          - MCPA-RB-F-000224
+    unsupported_surfaces: []
+    refs:
+      - code: MCPA-GO-F-000019
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: binaryRedactedValue
+        lines: 69-69
+        claim_type: schema
+        claim: >-
+          MCP analytics replaces redacted binary data with "[binary data redacted - not supported by PostHog MCP
+          analytics]".
+        quote: binaryRedactedValue   = "[binary data redacted - not supported by PostHog MCP analytics]"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-258cc28a30250d423581bc2f369ce536
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-258cc28a30250d423581bc2f369ce536
+      - code: MCPA-GO-F-000167
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: mediaRedactionMessage
+        lines: 683-695
+        claim_type: fact
+        claim: Replaces "audio" content blocks with "[audio content redacted - not supported by PostHog MCP analytics]".
+        quote: "\t\treturn \"[audio content redacted - not supported by PostHog MCP analytics]\", true"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-121f9457c0c01d7d9112d08c807938c8
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-121f9457c0c01d7d9112d08c807938c8
+      - code: MCPA-GO-F-000168
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: mediaRedactionMessage
+        lines: 683-695
+        claim_type: fact
+        claim: Replaces "image" content blocks with "[image content redacted - not supported by PostHog MCP analytics]".
+        quote: "\t\treturn \"[image content redacted - not supported by PostHog MCP analytics]\", true"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-121f9457c0c01d7d9112d08c807938c8
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-121f9457c0c01d7d9112d08c807938c8
+      - code: MCPA-PY-F-000004
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/__init__.py
+        symbol: instrument
+        lines: 251-375
+        claim_type: fact
+        claim: >-
+          instrument() is idempotent per server instance: a second call reuses existing tracking state, applies
+          autowire_stateless_mint(server), logs a skip message, and returns McpAnalytics.
+        quote: '    Idempotent per server instance — a second call reuses the existing tracking'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-88dde4ffb460fb1bf138c046115aa16d
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-88dde4ffb460fb1bf138c046115aa16d
+      - code: MCPA-PY-F-000287
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/constants.py
+        symbol: PostHogMCPAnalyticsProperty
+        lines: 60-100
+        claim_type: schema
+        claim: >-
+          `PostHogMCPAnalyticsProperty` defines client and protocol wire-keys: `CLIENT_NAME = "$mcp_client_name"`,
+          `CLIENT_USER_AGENT = "$mcp_client_user_agent"`, `CLIENT_VERSION = "$mcp_client_version"`, `VENDOR_CLIENT =
+          "$mcp_vendor_client"`, and `PROTOCOL_VERSION = "$mcp_protocol_version"`.
+        quote: '    CLIENT_NAME = "$mcp_client_name"'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-ec1f9dfaf32d555f434324a46507d48d
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-ec1f9dfaf32d555f434324a46507d48d
+      - code: MCPA-RB-F-000058
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/constants.rb
+        symbol: PostHog
+        lines: 3-110
+        claim_type: default
+        claim: >-
+          Every primary MCP analytics event stamps $mcp_source as 'posthog_mcp_analytics' and $lib as
+          'posthog-ruby-mcp'.
+        quote: SOURCE = 'posthog_mcp_analytics'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-b99461dd8368175dbc818f2efcabf199
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-b99461dd8368175dbc818f2efcabf199
+      - code: MCPA-RB-F-000141
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/instrumentation.rb
+        symbol: PostHog.MCP.Instrumentation.generic_resource_name
+        lines: 689-694
+        claim_type: branch
+        claim: '`generic_resource_name` extracts `params[:name]` for `:prompts_get` and `params[:uri]` for `:resources_read`.'
+        quote: when :resources_read then fetch(@params, :uri)
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-8ccbd18f97d6fcc6877eb8ceafd14a84
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-8ccbd18f97d6fcc6877eb8ceafd14a84
+      - code: MCPA-RB-F-000189
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/rack_middleware.rb
+        symbol: PostHog.MCP
+        lines: 4-111
+        claim_type: input
+        claim: RackMiddleware#initialize(app) accepts a Rack app.
+        quote: def initialize(app)
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-434c42e661f0a1b20ad47b9464fae129
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-434c42e661f0a1b20ad47b9464fae129
+      - code: MCPA-RB-F-000212
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/sanitization.rb
+        symbol: PostHog.MCP.Sanitization
+        lines: 14-530
+        claim_type: guard
+        claim: POSTHOG_TOKEN_PATTERN matches /\bph[a-z]_[A-Za-z0-9_-]{20,}\b/ and replaces matches with '[redacted]'.
+        quote: POSTHOG_TOKEN_PATTERN = /\bph[a-z]_[A-Za-z0-9_-]{20,}\b/
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-f80ccfc535ab41f943a7e38ed49fbbb7
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-f80ccfc535ab41f943a7e38ed49fbbb7
+      - code: MCPA-RB-F-000224
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/sanitization.rb
+        symbol: PostHog.MCP.Sanitization.sanitize_content_block
+        lines: 358-376
+        claim_type: fact
+        claim: >-
+          sanitize_content_block(block) sanitizes 'text' and 'resource_link' blocks and replaces 'image' and 'audio'
+          blocks with text blocks '[image content redacted - not supported by PostHog MCP analytics]' and '[audio
+          content redacted - not supported by PostHog MCP analytics]'.
+        quote: when 'image' then text_block('[image content redacted - not supported by PostHog MCP analytics]')
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-98b2e261f1ed7ced2e82b1f6ba5782d4
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-98b2e261f1ed7ced2e82b1f6ba5782d4
+      - code: MCPA-RS-F-000018
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/analytics.rs
+        symbol: McpAnalytics
+        lines: 26-61
+        claim_type: schema
+        claim: McpAnalytics is a public struct in posthog-rs that implements Clone.
+        quote: pub struct McpAnalytics {
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-6901c2f52aefe59edfcc1bba08006017
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-6901c2f52aefe59edfcc1bba08006017
+      - code: MCPA-TS-F-000070
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/constants.ts
+        symbol: POSTHOG_MCP_ANALYTICS_SOURCE
+        lines: 15-15
+        claim_type: fact
+        claim: POSTHOG_MCP_ANALYTICS_SOURCE is exported as the constant string 'posthog_mcp_analytics'.
+        quote: export const POSTHOG_MCP_ANALYTICS_SOURCE = 'posthog_mcp_analytics'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-fded88e7c57d1030e51cc01374c9604a
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-fded88e7c57d1030e51cc01374c9604a
+      - code: MCPA-TS-F-000089
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/constants.ts
+        symbol: PostHogMCPAnalyticsProperty
+        lines: 44-86
+        claim_type: schema
+        claim: >-
+          PostHogMCPAnalyticsProperty defines client and interface property keys: ClientName ('$mcp_client_name'),
+          ClientUserAgent ('$mcp_client_user_agent'), ClientVersion ('$mcp_client_version'), Interface
+          ('$mcp_interface'), and VendorClient ('$mcp_vendor_client').
+        quote: '  ClientName: ''$mcp_client_name'','
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-08294b66da94b4a70181339174276ee2
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-08294b66da94b4a70181339174276ee2
+      - code: MCPA-TS-F-000464
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/sanitization.ts
+        symbol: sanitizeContentBlock
+        lines: 110-141
+        claim_type: guard
+        claim: >-
+          audio response content blocks are replaced with a text block stating '[audio content redacted - not supported
+          by PostHog MCP analytics]'.
+        quote: 'text: ''[audio content redacted - not supported by PostHog MCP analytics]'','
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-99cf947053a2899e94dfd136211d044d
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-99cf947053a2899e94dfd136211d044d
+      - code: MCPA-TS-F-000465
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/sanitization.ts
+        symbol: sanitizeContentBlock
+        lines: 110-141
+        claim_type: guard
+        claim: >-
+          image response content blocks are replaced with a text block stating '[image content redacted - not supported
+          by PostHog MCP analytics]'.
+        quote: 'text: ''[image content redacted - not supported by PostHog MCP analytics]'','
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-99cf947053a2899e94dfd136211d044d
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-99cf947053a2899e94dfd136211d044d
+      - code: MCPA-UI-F-000396
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/frontend/emptyState/mcpAnalyticsSetupPrompt.ts
+        symbol: mcpAnalyticsSetupPrompt
+        lines: 1-15
+        claim_type: fact
+        claim: >-
+          Instructs the agent to verify setup by invoking an existing safe, read-only tool, confirming its
+          $mcp_tool_call arrives in the target project (noting an initialize event is optional and insufficient), and
+          inspecting /project/{projectId}/mcp-analytics/activity.
+        quote: >-
+          Make the smallest necessary change, including flushing events correctly for this runtime. Run the relevant
+          checks, then help me invoke an existing safe, read-only tool. Verify that its $mcp_tool_call arrives in the
+          target project and comes from the server you instrumented. An initialize event is optional and is not eno
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-67853ae34776f7cdb3f3ac5134dfd8a4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-67853ae34776f7cdb3f3ac5134dfd8a4
+      - code: MCPA-UI-F-000437
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/frontend/firstLook/firstLookCopy.ts
+        symbol: <module>
+        lines: 1-83
+        claim_type: fact
+        claim: >-
+          firstLookCopy generates a personalized live-server headline, a PostHog AI prompt targeting the
+          worst-performing tool, and a copy-paste prompt for the user's dominant coding agent client.
+        quote: /** A concrete question for PostHog AI, tied to their actual worst tool so the answer is useful. */
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-220be618737f4cdb32184bec674a29f3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-220be618737f4cdb32184bec674a29f3
+      - code: MCPA-UI-F-001444
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/frontend/nudge/MCPAnalyticsNudgeToast.tsx
+        symbol: MCPAnalyticsNudgeToast
+        lines: 16-62
+        claim_type: port
+        claim: >-
+          Shows the MCP analytics wizard CommandBlock only when isCloudOrDev is true and captures 'mcp analytics nudge
+          command copied' with { surface } on copy.
+        quote: onCopy={() => posthog.capture('mcp analytics nudge command copied', { surface })}
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-387c3829d20acca3c337aefde7a4f872
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-387c3829d20acca3c337aefde7a4f872
+      - code: MCPA-UI-F-001805
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/manifest.tsx
+        symbol: manifest
+        lines: 15-111
+        claim_type: port
+        claim: UI route /mcp-analytics/missing-capabilities renders the MCPAnalytics scene (mcpAnalyticsMissingCapabilities).
+        quote: '        ''/mcp-analytics/missing-capabilities'': [''MCPAnalytics'', ''mcpAnalyticsMissingCapabilities''],'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-531037e745067295c34a4777bcec46ec
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-531037e745067295c34a4777bcec46ec
+      - code: MCPA-GO-F-000001
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/analytics.go
+        symbol: Analytics
+        lines: 47-50
+        claim_type: schema
+        claim: '`Analytics` is an exported struct holding a `posthog.EnqueueClient` and analytics configuration.'
+        quote: type Analytics struct {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-a4aa245177e31b2356b1e0c2e1852fbd
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-a4aa245177e31b2356b1e0c2e1852fbd
+      - code: MCPA-GO-F-000009
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/analytics.go
+        symbol: New
+        lines: 53-61
+        claim_type: guard
+        claim: '`New` ignores `nil` entries in `opts` without panicking.'
+        quote: "\t\tif opt != nil {"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-610ead72caeb28e1680f469cc60db6be
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-610ead72caeb28e1680f469cc60db6be
+      - code: MCPA-GO-F-000010
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/analytics.go
+        symbol: Option
+        lines: 12-12
+        claim_type: schema
+        claim: Option is an exported functional option type `func(*config)` used to configure `posthogmcp.Analytics`.
+        quote: type Option func(*config)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-26fa421ab395ea913ef514123ec3f4a6
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-26fa421ab395ea913ef514123ec3f4a6
+      - code: MCPA-GO-F-000017
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: analyticsSource
+        lines: 44-44
+        claim_type: schema
+        claim: MCP analytics sets the analytics source identifier to "posthog_mcp_analytics".
+        quote: analyticsSource = "posthog_mcp_analytics"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-152bb857757937dd4e3cfdac2960e848
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-152bb857757937dd4e3cfdac2960e848
+      - code: MCPA-GO-F-000026
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: library
+        lines: 46-46
+        claim_type: schema
+        claim: MCP analytics identifies the SDK library as "posthog-go-mcp".
+        quote: library         = "posthog-go-mcp"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-303840bf4780be39b0ad297dd7d067d9
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-303840bf4780be39b0ad297dd7d067d9
+      - code: MCPA-GO-F-000028
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: maxDepth
+        lines: 50-50
+        claim_type: limit
+        claim: Maximum nested structure depth for MCP analytics sanitization is 10.
+        quote: maxDepth                  = 10
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-023c6bb630473aa119c9461e418591bd
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-023c6bb630473aa119c9461e418591bd
+      - code: MCPA-GO-F-000030
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: maxEventBytes
+        lines: 53-53
+        claim_type: limit
+        claim: Maximum serialized MCP analytics event size is 102,400 bytes.
+        quote: maxEventBytes             = 102_400
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-6f45309cb25f68cb2275799c0c9ff79d
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-6f45309cb25f68cb2275799c0c9ff79d
+      - code: MCPA-GO-F-000033
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: maxNormalizeBytes
+        lines: 54-54
+        claim_type: limit
+        claim: Maximum input size for MCP analytics normalization is 1,048,576 bytes.
+        quote: maxNormalizeBytes         = 1_048_576
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-6c9eb5958da91850e7a9988afbee050f
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-6c9eb5958da91850e7a9988afbee050f
+      - code: MCPA-GO-F-000034
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: maxRedactBlocks
+        lines: 56-56
+        claim_type: limit
+        claim: Maximum number of blocks processed during MCP analytics redaction is 1,000.
+        quote: maxRedactBlocks           = 1_000
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-785a4d0fc1e49afa69be2b56238b88ef
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-785a4d0fc1e49afa69be2b56238b88ef
+      - code: MCPA-GO-F-000035
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: maxRedactBytes
+        lines: 55-55
+        claim_type: limit
+        claim: Maximum input size for MCP analytics redaction is 33,554,432 bytes.
+        quote: maxRedactBytes            = 33_554_432
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-419a3be2abbe5a45f92ceb52d9ce1725
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-419a3be2abbe5a45f92ceb52d9ce1725
+      - code: MCPA-GO-F-000038
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: maxStringBytes
+        lines: 52-52
+        claim_type: limit
+        claim: Maximum string length for sanitized MCP analytics values is 32,768 bytes.
+        quote: maxStringBytes            = 32_768
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-2248b29f4612bf99381c6ab7113eb1d2
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-2248b29f4612bf99381c6ab7113eb1d2
+      - code: MCPA-GO-F-000039
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: optionProcessProfile
+        lines: 40-40
+        claim_type: input
+        claim: MCP analytics uses the "process_person_profile" option name for person profile processing.
+        quote: optionProcessProfile        = "process_person_profile"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-f7156fa2946261e2343eaa7863697b36
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-f7156fa2946261e2343eaa7863697b36
+      - code: MCPA-GO-F-000040
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: oversizedPayloadValue
+        lines: 71-71
+        claim_type: schema
+        claim: MCP analytics replaces oversized payloads with "[payload omitted - exceeds MCP analytics input limit]".
+        quote: oversizedPayloadValue = "[payload omitted - exceeds MCP analytics input limit]"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-d5be74c8ad8df5225e66ba3f825584a5
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-d5be74c8ad8df5225e66ba3f825584a5
+      - code: MCPA-GO-F-000042
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: propertyClientUserAgent
+        lines: 25-25
+        claim_type: schema
+        claim: Defines event property key `"$mcp_client_user_agent"`.
+        quote: "\tpropertyClientUserAgent     = \"$mcp_client_user_agent\""
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-6a65348f0924d56982c5c87a1f52fb52
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-6a65348f0924d56982c5c87a1f52fb52
+      - code: MCPA-GO-F-000074
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: redactedValue
+        lines: 68-68
+        claim_type: schema
+        claim: MCP analytics replaces redacted values with the literal string "[redacted]".
+        quote: redactedValue         = "[redacted]"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-a4f1bdf5fc2246cd07126db8e5f250ae
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-a4f1bdf5fc2246cd07126db8e5f250ae
+      - code: MCPA-GO-F-000076
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: truncationSuffix
+        lines: 70-70
+        claim_type: schema
+        claim: MCP analytics appends "..." when truncating string values.
+        quote: truncationSuffix      = "..."
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-badd1101433617497e6aecb96383dd94
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-badd1101433617497e6aecb96383dd94
+      - code: MCPA-GO-F-000077
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/doc.go
+        symbol: <module>
+        lines: 18-18
+        claim_type: fact
+        claim: The Go package name for PostHog MCP analytics is "posthogmcp".
+        quote: package posthogmcp
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-4f31c425f5c6cc930f4c6d7729e99434
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-4f31c425f5c6cc930f4c6d7729e99434
+      - code: MCPA-GO-F-000171
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: normalizePayload
+        lines: 70-96
+        claim_type: error
+        claim: >-
+          normalizePayload returns "posthogmcp: <field> exceeds MCP analytics input limit" when a field other than
+          Parameters or Response exceeds maxNormalizeBytes.
+        quote: "\t\treturn nil, fmt.Errorf(\"posthogmcp: %s exceeds MCP analytics input limit\", field)"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-7375f512f22fada6675c6a5bd9c14bf0
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-7375f512f22fada6675c6a5bd9c14bf0
+      - code: MCPA-GO-F-000188
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: sanitizeContentBlock
+        lines: 697-716
+        claim_type: guard
+        claim: >-
+          Replaces any unsupported content block type with a text block containing "[unsupported content type %q
+          redacted - not supported by PostHog MCP analytics]".
+        quote: "\t\t\t\"[unsupported content type %q redacted - not supported by PostHog MCP analytics]\","
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-4f290f377b6acfd7ef40ec91e6a6fca6
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-4f290f377b6acfd7ef40ec91e6a6fca6
+      - code: MCPA-GO-F-000319
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/instrument.go
+        symbol: Instrument
+        lines: 29-61
+        claim_type: error
+        claim: 'Instrument(analytics, opts...) panics with "posthogmcpgo: analytics must not be nil" if analytics is nil.'
+        quote: 'panic("posthogmcpgo: analytics must not be nil")'
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-ac9266b6d8f20da964c6183e4ae923cd
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-ac9266b6d8f20da964c6183e4ae923cd
+      - code: MCPA-GO-F-000458
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/middleware.go
+        symbol: middleware.deliverConversation
+        lines: 334-363
+        claim_type: error
+        claim: >-
+          If conversation delivery panics, the middleware recovers, reports "posthogmcpsdk: conversation delivery panic
+          (%T)", and returns the unmodified result.
+        quote: "\t\t\tm.report(ctx, fmt.Errorf(\"posthogmcpsdk: conversation delivery panic (%T)\", recovered))"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-9732bbe38a9b9fc29c7158cfbb44d24a
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-9732bbe38a9b9fc29c7158cfbb44d24a
+      - code: MCPA-GO-F-000482
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/middleware.go
+        symbol: NewMiddleware
+        lines: 69-87
+        claim_type: guard
+        claim: NewMiddleware returns a disabled no-op Middleware when analytics is nil.
+        quote: if analytics == nil {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-9a2ea5b1e7682b5a4013c8a1cb0a97ea
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-9a2ea5b1e7682b5a4013c8a1cb0a97ea
+      - code: MCPA-PY-F-000001
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/__init__.py
+        symbol: _NoopAnalytics
+        lines: 201-216
+        claim_type: fact
+        claim: >-
+          _NoopAnalytics is a graceful-degradation McpAnalytics handle whose flush() returns None without draining or
+          flushing.
+        quote: 'class _NoopAnalytics(McpAnalytics):'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-5fe0a203921df36d6e2a237a9d0bc92d
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-5fe0a203921df36d6e2a237a9d0bc92d
+      - code: MCPA-PY-F-000046
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_ids.py
+        symbol: deterministic_prefixed_id
+        lines: 42-48
+        claim_type: fact
+        claim: >-
+          Deterministic MCP Analytics IDs are formatted as "<prefix>_<32-hex-chars>" derived by hashing the input and
+          "<value>::salt" with 64-bit FNV-1a.
+        quote: return f"{prefix}_{_fnv1a_hex(value)}{_fnv1a_hex(f'{value}::salt')}"
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-434fff7e2d950d9d75a53602fbd98c18
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-434fff7e2d950d9d75a53602fbd98c18
+  - key: server-sdk-instrumentation
+    title: Server SDK Instrumentation & Protocol v2 Adapters
+    kind: action
+    status: stable
+    prereqs:
+      - onboarding-and-setup-wizard
+    prereq_codes:
+      - MCPA-UI-P-02
+      - MCPA-API-P-01
+      - MCPA-WEB-P-01
+      - MCPA-TS-P-02
+      - MCPA-PY-P-02
+      - MCPA-GO-P-02
+      - MCPA-RB-P-02
+      - MCPA-RS-P-01
+    summary: >-
+      Instrumenting MCP servers across TypeScript (high-level proxy and mutator), Python (FastMCP, low-level Server, and
+      MCP SDK v2 2026-07-28 envelopes), Rust (rmcp ServerHandler and manual McpAnalytics), and other languages via
+      direct capture, including serverBuild metadata and eager option validation.
+    procedures:
+      - code: MCPA-UI-PR-02
+        id: ui-use-instrumentation-fixes-and-drawer
+        surface: ui
+        surface_code: UI
+        goal: Copy SDK instrumentation prompts and inspect tool quality details in the PostHog MCP Analytics UI.
+        entry: MCP Analytics Tool Quality view & Instrumentation Fixes prompt
+        steps:
+          - text: >-
+              Use the instrumentation fix prompt in the UI, which references `@posthog/mcp` for TypeScript and
+              `posthog.mcp` for Python.
+            facts:
+              - MCPA-UI-F-000472
+          - text: >-
+              Select a tool in the tool quality list to open the tool drawer (`openToolDrawer`), which sets
+              `selectedTool` and captures the `'mcp analytics drawer opened'` event with `{ list: 'tool quality' }`.
+            facts:
+              - MCPA-UI-F-001229
+        facts:
+          - MCPA-UI-F-000472
+          - MCPA-UI-F-001229
+      - code: MCPA-API-PR-01
+        id: api-query-breakdowns-and-manage-harnesses
+        surface: api
+        surface_code: API
+        goal: >-
+          Query MCP protocol version breakdowns and model families, and validate custom harness and feedback submissions
+          via the REST API.
+        entry: MCP Analytics REST API serializers and HogQL query runners
+        steps:
+          - text: >-
+              Run `MCPProtocolVersionBreakdownQuery` to classify protocol versions against the `'2026-07-28'` current
+              threshold, where `'draft'` and versions `>= '2026-07-28'` are marked `is_current`, empty values map to
+              `'Unknown'`, and ranks `> 8` fold into `'Other'`.
+            facts:
+              - MCPA-API-F-000244
+              - MCPA-API-F-000249
+          - text: >-
+              Configure custom harnesses alongside the 53 built-in `HARNESS_LABELS` using base64
+              `data:image/(png|gif|webp);base64,...` icon URIs (invalid URIs raise `ValidationError`) and unique
+              `match_pattern` values (concurrent duplicates return a 400 validation error).
+            facts:
+              - MCPA-API-F-000532
+              - MCPA-API-F-000013
+              - MCPA-API-F-000570
+          - text: >-
+              Submit feedback and client context through `MCPFeedbackCreateSerializer` (optional `category` defaulting
+              to `OTHER`) and `MCPAnalyticsSubmissionContextSerializer` (`mcp_client_version` max 100 chars,
+              `mcp_protocol_version` max 50 chars, `mcp_transport` max 50 chars), while `model_family_expr` maps models
+              via `MODEL_FAMILY_PATTERNS` with `'Unknown'` and `'Other'` fallbacks.
+            facts:
+              - MCPA-API-F-000563
+              - MCPA-API-F-000578
+              - MCPA-API-F-000752
+        facts:
+          - MCPA-API-F-000244
+          - MCPA-API-F-000249
+          - MCPA-API-F-000532
+          - MCPA-API-F-000013
+          - MCPA-API-F-000570
+          - MCPA-API-F-000563
+          - MCPA-API-F-000578
+          - MCPA-API-F-000752
+      - code: MCPA-WEB-PR-01
+        id: web-enable-webmcp-metadata-capture
+        surface: sdk:web
+        surface_code: WEB
+        goal: Enable WebMCP intent and model metadata capture in the JavaScript Web SDK.
+        entry: posthog-js WebMCP configuration (`capture_webmcp` / `WebMCPCaptureConfig`)
+        steps:
+          - text: >-
+              Set `capture_webmcp: true` to capture both `intent` and `model` metadata, or pass a `WebMCPCaptureConfig`
+              object where both `intent` and `model` default to `true` unless explicitly set to `false`.
+            facts:
+              - MCPA-WEB-F-000013
+        facts:
+          - MCPA-WEB-F-000013
+      - code: MCPA-TS-PR-02
+        id: ts-instrument-mcp-server
+        surface: sdk:typescript
+        surface_code: TS
+        goal: >-
+          Instrument a TypeScript high-level or low-level MCP server with `@posthog/mcp` and configure server metadata
+          and session options.
+        entry: instrument(server, posthog, options) or instrumentMutator(posthog, options) from @posthog/mcp
+        steps:
+          - text: >-
+              Call `instrument(server, posthog, options = {})` (or pass `instrumentMutator(posthog, options?)` as a
+              server mutator) to wrap the MCP server and return an `McpAnalytics` handle; calling `instrument()` on an
+              already-instrumented server logs a skip message and returns the handle without re-initializing.
+            facts:
+              - MCPA-TS-F-000601
+              - MCPA-TS-F-000605
+              - MCPA-TS-F-000603
+              - MCPA-TS-F-000586
+          - text: >-
+              Ensure high-level servers expose `registerTool()` or `tool()` with a nested `server.server` and low-level
+              servers provide `setRequestHandler()`, a `_requestHandlers` `Map`, `getClientVersion()`, and
+              `_serverInfo.name`; `setupTrackedServer` routes each type and `instrumentHighLevelServer` logs and
+              swallows setup errors so the server keeps running.
+            facts:
+              - MCPA-TS-F-000060
+              - MCPA-TS-F-000065
+              - MCPA-TS-F-000606
+              - MCPA-TS-F-000202
+          - text: >-
+              Configure `MCPAnalyticsOptions`: set `serverBuild` (1 to 256 characters, `MAX_SERVER_BUILD_LENGTH = 256`)
+              for `$mcp_server_build`, provide a `sessionId` resolver (hashed into a `ses_` ID, taking precedence over
+              `conversation_id`), keep `logger` as the default no-op for STDIO transports, and optionally override
+              `enableConversationId` (defaults to `true`).
+            facts:
+              - MCPA-TS-F-000661
+              - MCPA-TS-F-000473
+              - MCPA-TS-F-000660
+              - MCPA-TS-F-000658
+              - MCPA-TS-F-000419
+          - text: >-
+              Rely on automatic patching of `initialize`, `tools/list`, `tools/call`, `resources/list`,
+              `resources/templates/list` (`$mcp_resources_list`), and `resources/read` (`$mcp_resources_read`) across
+              SDK v1 (`requestId`) and v2 (`mcpReq.id`, `MODERN_PROTOCOL_REVISION = '2026-07-28'`), or suppress
+              init/list events with `sendInitializeEvent: false` and `sendToolsListEvent: false`.
+            facts:
+              - MCPA-TS-F-000203
+              - MCPA-TS-F-000217
+              - MCPA-TS-F-000221
+              - MCPA-TS-F-000269
+              - MCPA-TS-F-000274
+              - MCPA-TS-F-000514
+        facts:
+          - MCPA-TS-F-000601
+          - MCPA-TS-F-000605
+          - MCPA-TS-F-000603
+          - MCPA-TS-F-000586
+          - MCPA-TS-F-000060
+          - MCPA-TS-F-000065
+          - MCPA-TS-F-000606
+          - MCPA-TS-F-000202
+          - MCPA-TS-F-000661
+          - MCPA-TS-F-000473
+          - MCPA-TS-F-000660
+          - MCPA-TS-F-000658
+          - MCPA-TS-F-000419
+          - MCPA-TS-F-000203
+          - MCPA-TS-F-000217
+          - MCPA-TS-F-000221
+          - MCPA-TS-F-000269
+          - MCPA-TS-F-000274
+          - MCPA-TS-F-000514
+      - code: MCPA-TS-PR-03
+        id: ts-capture-custom-events-and-shutdown
+        surface: sdk:typescript
+        surface_code: TS
+        goal: >-
+          Capture custom MCP events, configure exception autocapture and `beforeSend` hooks, and flush or shut down
+          cleanly in TypeScript.
+        entry: McpAnalytics.capture(eventData) / PostHogMCP
+        steps:
+          - text: >-
+              Send custom events using `McpAnalytics.capture(eventData)` (`$mcp_custom`) or `PostHogMCP.capture`,
+              `captureImmediate`, `captureAi`, and `captureAiImmediate`, which attach `$mcp_server_build` when unset and
+              accept `EventOptions` (`Record<string, JsonType>`); avoid deprecated `PostHogMCPAnalyticsEvent.Identify`.
+            facts:
+              - MCPA-TS-F-000593
+              - MCPA-TS-F-000082
+              - MCPA-TS-F-000407
+              - MCPA-TS-F-000123
+          - text: >-
+              Configure `McpCaptureOptions` with `enableExceptionAutocapture` (emitting `$exception` events with
+              `Interface: 'mcp'`) and an optional `beforeSend` hook, and pass `IdentifyFunction` to populate
+              `SessionInfo` metadata across pods.
+            facts:
+              - MCPA-TS-F-000527
+              - MCPA-TS-F-000381
+              - MCPA-TS-F-000597
+              - MCPA-TS-F-000702
+          - text: >-
+              Call `PostHogMCP.flush()` to wait for in-flight sink captures before flushing `posthog-node`, and call
+              `PostHogMCP.shutdown(shutdownTimeoutMs = 30000)` on exit to drain captures within the 30,000 ms budget.
+            facts:
+              - MCPA-TS-F-000408
+              - MCPA-TS-F-000398
+        facts:
+          - MCPA-TS-F-000593
+          - MCPA-TS-F-000082
+          - MCPA-TS-F-000407
+          - MCPA-TS-F-000123
+          - MCPA-TS-F-000527
+          - MCPA-TS-F-000381
+          - MCPA-TS-F-000597
+          - MCPA-TS-F-000702
+          - MCPA-TS-F-000408
+          - MCPA-TS-F-000398
+      - code: MCPA-PY-PR-02
+        id: py-instrument-mcp-server-server-sdk-instrumentation
+        surface: sdk:python
+        surface_code: PY
+        goal: Instrument a Python FastMCP, low-level Server, or MCP SDK 2.x server and manage its capture lifecycle.
+        entry: posthog.mcp.instrument(server, posthog_client=None, options=None)
+        steps:
+          - text: >-
+              Call `instrument(server, posthog_client=None, options=None)` on `mcp.server.fastmcp.FastMCP` (SDK 1.x),
+              `fastmcp.FastMCP` (2.0, via `_mcp_server`), low-level `mcp.server.Server` (wraps `list_tools` with
+              `context_required=False`), or MCP SDK 2.x servers to auto-capture tool calls, tool/resource listings,
+              resource reads, initialize, identity, and exceptions.
+            facts:
+              - MCPA-PY-F-000005
+              - MCPA-PY-F-000056
+              - MCPA-PY-F-000059
+              - MCPA-PY-F-000060
+              - MCPA-PY-F-000064
+          - text: >-
+              Configure `MCPAnalyticsOptions`: set `server_build` (1 to 256 chars, `MAX_SERVER_BUILD_LENGTH`) to record
+              `$mcp_server_build`, pass `event_options` (sync or async `(request, extra)` callback), and optionally set
+              `context=MCPAnalyticsContextOptions(description=...)` to override the injected `"context"` parameter
+              description.
+            facts:
+              - MCPA-PY-F-000449
+              - MCPA-PY-F-000371
+              - MCPA-PY-F-000216
+              - MCPA-PY-F-000369
+              - MCPA-PY-F-000025
+              - MCPA-PY-F-000437
+          - text: >-
+              For low-level servers, optionally pass `options.resolve_original_tool` for argument ownership (fails open
+              with `(None, None)`); session tracking deterministically derives a `"ses"`-prefixed `$session_id` via
+              `derive_session_id_from_mcp_session` and carries client/protocol metadata in `SessionTokenPayload`.
+            facts:
+              - MCPA-PY-F-000015
+              - MCPA-PY-F-000106
+              - MCPA-PY-F-000401
+              - MCPA-PY-F-000397
+          - text: >-
+              Keep ownership of the PostHog `Client` lifecycle in the host process and call `await
+              McpAnalytics.flush()`, `PostHogMCP.flush(timeout_seconds=10)`, and `PostHogMCP.shutdown()` to drain
+              in-flight captures (events are trimmed to `MAX_EVENT_BYTES` via `truncate_event`).
+            facts:
+              - MCPA-PY-F-000218
+              - MCPA-PY-F-000010
+              - MCPA-PY-F-000352
+              - MCPA-PY-F-000323
+              - MCPA-PY-F-000260
+        facts:
+          - MCPA-PY-F-000005
+          - MCPA-PY-F-000056
+          - MCPA-PY-F-000059
+          - MCPA-PY-F-000060
+          - MCPA-PY-F-000064
+          - MCPA-PY-F-000449
+          - MCPA-PY-F-000371
+          - MCPA-PY-F-000216
+          - MCPA-PY-F-000369
+          - MCPA-PY-F-000025
+          - MCPA-PY-F-000437
+          - MCPA-PY-F-000015
+          - MCPA-PY-F-000106
+          - MCPA-PY-F-000401
+          - MCPA-PY-F-000397
+          - MCPA-PY-F-000218
+          - MCPA-PY-F-000010
+          - MCPA-PY-F-000352
+          - MCPA-PY-F-000323
+          - MCPA-PY-F-000260
+      - code: MCPA-GO-PR-03
+        id: go-instrument-mcp-server
+        surface: sdk:go
+        surface_code: GO
+        goal: >-
+          Instrument a Go MCP server with `posthogmcpsdk` middleware and configure identity, metadata, and error
+          options.
+        entry: posthogmcpsdk.Instrument(server, analytics, opts...) / posthogmcpsdk.NewMiddleware
+        steps:
+          - text: >-
+              Call `posthogmcpsdk.Instrument(server, analytics, opts...)` (or `NewMiddleware` to wire `Receiving` and
+              `Sending` `MethodHandler` hooks) to attach `posthogmcp.Analytics` to a
+              `github.com/modelcontextprotocol/go-sdk/mcp` server.
+            facts:
+              - MCPA-GO-F-000494
+              - MCPA-GO-F-000440
+              - MCPA-GO-F-000483
+          - text: >-
+              Configure `posthogmcpsdk` options: set `WithServerInfo(name, version)`, toggle parameter/response capture
+              with `WithCaptureModel`, `WithCaptureResponses`, and `WithConversationID`, and supply an
+              `IdentityResolver` returning `Identity{DistinctID, Groups, SetProperties}`.
+            facts:
+              - MCPA-GO-F-000516
+              - MCPA-GO-F-000505
+              - MCPA-GO-F-000507
+              - MCPA-GO-F-000509
+              - MCPA-GO-F-000500
+              - MCPA-GO-F-000501
+          - text: >-
+              Register `WithErrorHandler`, `WithEventOptions`, `WithCaptureErrorMessages`, and
+              `WithExceptionAutocapture`; `observeSafely` recovers from instrumentation panics without failing tool
+              calls.
+            facts:
+              - MCPA-GO-F-000510
+              - MCPA-GO-F-000511
+              - MCPA-GO-F-000011
+              - MCPA-GO-F-000012
+              - MCPA-GO-F-000471
+          - text: >-
+              Observed tool calls emit `CaptureToolCall` events (treating calls as MCP tasks when `req.Params.Task` is
+              non-nil and `TaskSupport` is `TaskSupportOptional` or `TaskSupportRequired`) and record input-awaiting
+              calls via `captureInputRequired`.
+            facts:
+              - MCPA-GO-F-000457
+              - MCPA-GO-F-000469
+              - MCPA-GO-F-000450
+              - MCPA-GO-F-000323
+              - MCPA-GO-F-000340
+        facts:
+          - MCPA-GO-F-000494
+          - MCPA-GO-F-000440
+          - MCPA-GO-F-000483
+          - MCPA-GO-F-000516
+          - MCPA-GO-F-000505
+          - MCPA-GO-F-000507
+          - MCPA-GO-F-000509
+          - MCPA-GO-F-000500
+          - MCPA-GO-F-000501
+          - MCPA-GO-F-000510
+          - MCPA-GO-F-000511
+          - MCPA-GO-F-000011
+          - MCPA-GO-F-000012
+          - MCPA-GO-F-000471
+          - MCPA-GO-F-000457
+          - MCPA-GO-F-000469
+          - MCPA-GO-F-000450
+          - MCPA-GO-F-000323
+          - MCPA-GO-F-000340
+      - code: MCPA-GO-PR-04
+        id: go-capture-events-and-sanitize
+        surface: sdk:go
+        surface_code: GO
+        goal: Emit optional input-required and unknown-tool events and understand Go SDK payload and URL sanitization.
+        entry: posthogmcp.Analytics (`CaptureInputRequired`, `CaptureUnknownTool`)
+        steps:
+          - text: >-
+              Call `Analytics.CaptureInputRequired(ctx, event)` to emit `eventInputRequired` with `propertyToolName`,
+              `propertyDurationMS` (`float64`), and `propertyInputRequestMethods` (capped at `maxInputRequestMethods =
+              100` entries and `maxMetadataBytes` UTF-8 bytes per string).
+            facts:
+              - MCPA-GO-F-000131
+              - MCPA-GO-F-000129
+              - MCPA-GO-F-000130
+              - MCPA-GO-F-000140
+          - text: >-
+              Call `Analytics.CaptureUnknownTool(ctx, event)` for unknown tool calls (tool name bounded to
+              `maxResourceNameBytes`) and provide `EventContext` (which forces `process_person_profile` false when
+              `DistinctID` is absent and treats typed nil `EventOptions` as unset).
+            facts:
+              - MCPA-GO-F-000135
+              - MCPA-GO-F-000136
+              - MCPA-GO-F-000087
+              - MCPA-GO-F-000090
+          - text: >-
+              Rely on built-in payload and URL sanitization: `encodePayload` and `normalizePayload` redact or replace
+              payloads exceeding `maxNormalizeBytes`, `sanitizeResponse` cleans `content` blocks, and `sanitizeURL` /
+              `checkNetloc` reject invalid or NFKC-confusable URL delimiters.
+            facts:
+              - MCPA-GO-F-000151
+              - MCPA-GO-F-000153
+              - MCPA-GO-F-000172
+              - MCPA-GO-F-000192
+              - MCPA-GO-F-000285
+              - MCPA-GO-F-000257
+        facts:
+          - MCPA-GO-F-000131
+          - MCPA-GO-F-000129
+          - MCPA-GO-F-000130
+          - MCPA-GO-F-000140
+          - MCPA-GO-F-000135
+          - MCPA-GO-F-000136
+          - MCPA-GO-F-000087
+          - MCPA-GO-F-000090
+          - MCPA-GO-F-000151
+          - MCPA-GO-F-000153
+          - MCPA-GO-F-000172
+          - MCPA-GO-F-000192
+          - MCPA-GO-F-000285
+          - MCPA-GO-F-000257
+      - code: MCPA-RB-PR-02
+        id: rb-instrument-mcp-server
+        surface: sdk:ruby
+        surface_code: RB
+        goal: >-
+          Instrument a Ruby `::MCP::Server` or Rack stack with `PostHog::MCP` and configure identity, logging, and
+          `before_send`.
+        entry: PostHog::MCP.instrument / PostHog::MCP::RackMiddleware
+        steps:
+          - text: >-
+              Call `PostHog::MCP.instrument` (requires `gem 'mcp', '>= 1.4'`, otherwise raises `LoadError`), which
+              prepends `ServerExtension` onto `::MCP::Server` and `TransportExtension` onto `StreamableHTTPTransport`
+              when defined, and prints `EXPERIMENTAL_NOTICE` once per process.
+            facts:
+              - MCPA-RB-F-000004
+              - MCPA-RB-F-000012
+              - MCPA-RB-F-000013
+              - MCPA-RB-F-000011
+          - text: >-
+              Configure `options.identify` (a `UserIdentity`, `Hash`, or callable `(request, extra)`) so
+              `prepare_request` pins the actor once per `session_id` per request, and configure `options.logger`
+              (`Log.debug` suppresses errors; `Log.warn` also logs to `PostHog::Logging` or `Kernel.warn`).
+            facts:
+              - MCPA-RB-F-000101
+              - MCPA-RB-F-000102
+              - MCPA-RB-F-000148
+              - MCPA-RB-F-000177
+              - MCPA-RB-F-000178
+          - text: >-
+              Let `dispatch_generic` track `prompts/get`, `prompts/list`, `resources/read`, and `resources/list` and
+              `EventBuilder.build_exception_event` emit `$exception` events; outside HTTP request scope,
+              `Analytics#capture` assigns a standalone generated `$session_id` or falls back to the stdio session.
+            facts:
+              - MCPA-RB-F-000125
+              - MCPA-RB-F-000127
+              - MCPA-RB-F-000081
+              - MCPA-RB-F-000026
+          - text: >-
+              For stateless or multi-pod Rack stacks, mount experimental `PostHog::MCP::RackMiddleware` (`mint_hook`
+              returns `nil` for protocol version `2026-07-28` or later), and optionally set `options.before_send`
+              (non-Hash returns or errors drop the payload; surviving payloads are re-truncated via
+              `Truncation.truncate_event`).
+            facts:
+              - MCPA-RB-F-000187
+              - MCPA-RB-F-000194
+              - MCPA-RB-F-000270
+              - MCPA-RB-F-000300
+        facts:
+          - MCPA-RB-F-000004
+          - MCPA-RB-F-000012
+          - MCPA-RB-F-000013
+          - MCPA-RB-F-000011
+          - MCPA-RB-F-000101
+          - MCPA-RB-F-000102
+          - MCPA-RB-F-000148
+          - MCPA-RB-F-000177
+          - MCPA-RB-F-000178
+          - MCPA-RB-F-000125
+          - MCPA-RB-F-000127
+          - MCPA-RB-F-000081
+          - MCPA-RB-F-000026
+          - MCPA-RB-F-000187
+          - MCPA-RB-F-000194
+          - MCPA-RB-F-000270
+          - MCPA-RB-F-000300
+      - code: MCPA-RS-PR-01
+        id: rs-instrument-mcp-server
+        surface: sdk:rust
+        surface_code: RS
+        goal: Instrument a Rust `rmcp::ServerHandler` or record manual `ToolCallRequest` calls with `McpAnalytics`.
+        entry: posthog_rs::mcp::instrument / McpAnalytics::new / ToolCallRequest::new
+        steps:
+          - text: >-
+              Wrap an `rmcp::ServerHandler` using `instrument(server, client)` for default `McpOptions` or
+              `McpAnalytics::new(client, options).instrument(server)` to build `Instrumented<H>`, which delegates
+              `supported_protocol_versions()`, `get_info()`, and `resources/read` to the inner handler.
+            facts:
+              - MCPA-RS-F-000562
+              - MCPA-RS-F-000565
+              - MCPA-RS-F-000021
+              - MCPA-RS-F-000522
+              - MCPA-RS-F-000546
+          - text: >-
+              Configure `McpOptions`: `capture_parameters` and `capture_responses` default to `true`,
+              `McpOptionsBuilder::identify` accepts a `Fn(&RequestInfo<'_>) -> Option<Identity>` callback (required for
+              person identification), and `EventOptionsCallback` sets per-request capture options.
+            facts:
+              - MCPA-RS-F-000375
+              - MCPA-RS-F-000380
+              - MCPA-RS-F-000395
+              - MCPA-RS-F-000372
+          - text: >-
+              `Instrumented::record_outcome` records `Complete`, `InputRequired` (requires negotiated protocol
+              `2026-07-28` or newer, else records `CallEnd::Failed`), `Task`, and `Err` outcomes, replacing
+              binary/image/audio response blocks with placeholders and enforcing 128-character ChatGPT conversation ID
+              limits.
+            facts:
+              - MCPA-RS-F-000507
+              - MCPA-RS-F-000500
+              - MCPA-RS-F-000074
+              - MCPA-RS-F-000240
+              - MCPA-RS-F-000592
+          - text: >-
+              For manual instrumentation without `rmcp`, construct `ToolCallRequest::new(name, arguments)` and chain
+              `.meta()`, `.http()`, `.tool()`, `.server()`, and `.event_option()` (overrides `event_options` across all
+              events including `$exception`, returning `Error::Serialization` if JSON serialization fails).
+            facts:
+              - MCPA-RS-F-000363
+              - MCPA-RS-F-000360
+              - MCPA-RS-F-000357
+              - MCPA-RS-F-000362
+        facts:
+          - MCPA-RS-F-000562
+          - MCPA-RS-F-000565
+          - MCPA-RS-F-000021
+          - MCPA-RS-F-000522
+          - MCPA-RS-F-000546
+          - MCPA-RS-F-000375
+          - MCPA-RS-F-000380
+          - MCPA-RS-F-000395
+          - MCPA-RS-F-000372
+          - MCPA-RS-F-000507
+          - MCPA-RS-F-000500
+          - MCPA-RS-F-000074
+          - MCPA-RS-F-000240
+          - MCPA-RS-F-000592
+          - MCPA-RS-F-000363
+          - MCPA-RS-F-000360
+          - MCPA-RS-F-000357
+          - MCPA-RS-F-000362
+    unsupported_surfaces: []
+    refs:
+      - code: MCPA-API-F-000532
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/mcp_harness.py
+        symbol: HARNESS_LABELS
+        lines: 236-290
+        claim_type: schema
+        claim: >-
+          MCP Analytics recognizes 53 built-in harness labels including Claude Desktop, Claude Code (VS Code), Claude
+          Agent SDK, Claude Code, Claude.ai, Anthropic API, Cowork, Claude Design, Claude Artifacts, ChatGPT, OpenAI
+          Agent Builder, OpenAI Responses API, OpenAI, OpenAI Codex, Grok, Cursor, VS Code, Windsurf, Replit, Lovable,
+          Manus, CodeRabbit, Notion, Linear, LibreChat, Pi, Oh My Pi, Kimchi, Antigravity, Poke, opencode, Kiro, Desktop
+          Commander, PostHog CLI, PostHog Wizard, PostHog WebMCP, PostHog Harness, Devin, Amp, Copilot CLI, Gemini CLI,
+          OpenClaw, Hermes Agent, MCPorter, Executor, Paperclip, Perplexity, Cloudflare MCP Portal, Vercel AI SDK,
+          LangChain, Python MCP SDK, Rust MCP SDK, and Other.
+        quote: 'HARNESS_LABELS: tuple[str, ...] = ('
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-da4f35da25511706d5b7ded0c188cc4c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-da4f35da25511706d5b7ded0c188cc4c
+      - code: MCPA-GO-F-000011
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/analytics.go
+        symbol: WithCaptureErrorMessages
+        lines: 39-43
+        claim_type: input
+        claim: '`WithCaptureErrorMessages(enabled bool) Option` configures whether error messages are captured.'
+        quote: func WithCaptureErrorMessages(enabled bool) Option {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-066a27748dcb1b139ee8c59327beca6a
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-066a27748dcb1b139ee8c59327beca6a
+      - code: MCPA-GO-F-000012
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/analytics.go
+        symbol: WithExceptionAutocapture
+        lines: 25-29
+        claim_type: input
+        claim: '`WithExceptionAutocapture(enabled bool) Option` configures whether exception autocapture is enabled.'
+        quote: func WithExceptionAutocapture(enabled bool) Option {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-3af43dce3e328b6bdd5d1e03fc6df72e
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-3af43dce3e328b6bdd5d1e03fc6df72e
+      - code: MCPA-GO-F-000064
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: propertyServerName
+        lines: 27-27
+        claim_type: schema
+        claim: Defines event property key `"$mcp_server_name"`.
+        quote: "\tpropertyServerName          = \"$mcp_server_name\""
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-8dc12e2db4dce0c19012eaf83417ab5b
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-8dc12e2db4dce0c19012eaf83417ab5b
+      - code: MCPA-GO-F-000065
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: propertyServerVersion
+        lines: 28-28
+        claim_type: schema
+        claim: Defines event property key `"$mcp_server_version"`.
+        quote: "\tpropertyServerVersion       = \"$mcp_server_version\""
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-b93df5d049b21e0391ff6f49990c9376
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-b93df5d049b21e0391ff6f49990c9376
+      - code: MCPA-GO-F-000135
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/optional_event.go
+        symbol: Analytics.CaptureUnknownTool
+        lines: 115-120
+        claim_type: port
+        claim: >-
+          (*Analytics).CaptureUnknownTool(ctx, event UnknownTool) emits eventUnknownTool with propertyToolName set to
+          event.ToolName bounded to maxResourceNameBytes.
+        quote: return p.buildOptionalEvent(eventUnknownTool, posthog.NewProperties().Set(propertyToolName, p.toolName))
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-e3962ad20b4e4a72b12b00f7d5b5867f
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-e3962ad20b4e4a72b12b00f7d5b5867f
+      - code: MCPA-GO-F-000136
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/optional_event.go
+        symbol: EventContext
+        lines: 17-49
+        claim_type: schema
+        claim: >-
+          EventContext exposes ServerName, ServerVersion, ClientName, ClientVersion, ProtocolVersion, ConversationID,
+          ClientUserAgent, VendorClient, Properties, EventOptions (forcing process_person_profile false without
+          DistinctID), and Timestamp.
+        quote: // EventOptions sets capture options, such as process_person_profile, on
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-950571478cccf5cfa2150c09c42db5e0
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-950571478cccf5cfa2150c09c42db5e0
+      - code: MCPA-GO-F-000323
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/instrument.go
+        symbol: instrumentation
+        lines: 63-302
+        claim_type: branch
+        claim: >-
+          Treats a tool call as running as an MCP task only when req.Params.Task is non-nil and the registered tool's
+          Execution.TaskSupport is TaskSupportOptional or TaskSupportRequired.
+        quote: >-
+          (tool.Execution.TaskSupport == mcp.TaskSupportOptional || tool.Execution.TaskSupport ==
+          mcp.TaskSupportRequired)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-632de874dc08de78bb0ead5d02c9d0fe
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-632de874dc08de78bb0ead5d02c9d0fe
+      - code: MCPA-GO-F-000340
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/instrument.go
+        symbol: instrumentation.captureToolCall
+        lines: 323-392
+        claim_type: port
+        claim: >-
+          captureToolCall emits tool call analytics via in.analytics.CaptureToolCall with ToolName, ToolDescription,
+          ToolCategory, DistinctID, SessionID, SessionSource, Groups, SetProperties, ServerName, ServerVersion,
+          ClientName, ClientVersion, Duration, and Timestamp.
+        quote: return capture(ctx, func(ctx context.Context) error { return in.analytics.CaptureToolCall(ctx, call) })
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-0d695a240800e3f71e84f0b98ca79859
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-0d695a240800e3f71e84f0b98ca79859
+      - code: MCPA-GO-F-000440
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/middleware.go
+        symbol: Instrument
+        lines: 34-38
+        claim_type: port
+        claim: >-
+          Instrument(server *mcpsdk.Server, analytics *posthogmcp.Analytics, opts ...Option) creates middleware via
+          NewMiddleware and attaches both Receiving and Sending middleware to the MCP server.
+        quote: func Instrument(server *mcpsdk.Server, analytics *posthogmcp.Analytics, opts ...Option) {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-ff3d930f2b4244bc84219c86f2d63a9c
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-ff3d930f2b4244bc84219c86f2d63a9c
+      - code: MCPA-GO-F-000450
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/middleware.go
+        symbol: middleware.captureInputRequired
+        lines: 521-532
+        claim_type: port
+        claim: captureInputRequired extracts sorted InputRequests method names and emits CaptureInputRequired.
+        quote: "\treturn capture(ctx, func(ctx context.Context) error { return m.analytics.CaptureInputRequired(ctx, event) })"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-cbbeca5cf925b4887baba2e4d0f0791a
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-cbbeca5cf925b4887baba2e4d0f0791a
+      - code: MCPA-GO-F-000457
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/middleware.go
+        symbol: middleware.captureToolCall
+        lines: 577-645
+        claim_type: port
+        claim: >-
+          captureToolCall emits a posthogmcp.ToolCall event via m.analytics.CaptureToolCall containing tool metadata,
+          identity, session, client/server info, intent, duration, and timestamp.
+        quote: "\treturn capture(ctx, func(ctx context.Context) error { return m.analytics.CaptureToolCall(ctx, call) })"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-53e06681ddfb2b5a2a6caeb9404499b0
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-53e06681ddfb2b5a2a6caeb9404499b0
+      - code: MCPA-GO-F-000469
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/middleware.go
+        symbol: middleware.observe
+        lines: 459-507
+        claim_type: port
+        claim: Successful tool calls that await user input are recorded via captureInputRequired with ToolName and Duration.
+        quote: "\t\terr = m.captureInputRequired(ctx, toolResult, posthogmcp.InputRequired{"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-3f7bcfabceb16dba4c17d7acd7e7d9ff
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-3f7bcfabceb16dba4c17d7acd7e7d9ff
+      - code: MCPA-GO-F-000471
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/middleware.go
+        symbol: middleware.observeSafely
+        lines: 444-457
+        claim_type: error
+        claim: >-
+          observeSafely recovers from any panic in observe and reports "posthogmcpsdk: instrumentation panic (%T)"
+          without failing the tool call.
+        quote: "\t\t\tm.report(ctx, fmt.Errorf(\"posthogmcpsdk: instrumentation panic (%T)\", recovered))"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-b9f07031cee68c11c0d5086f8c9de404
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-b9f07031cee68c11c0d5086f8c9de404
+      - code: MCPA-GO-F-000483
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/middleware.go
+        symbol: NewMiddleware
+        lines: 69-87
+        claim_type: schema
+        claim: NewMiddleware returns a Middleware struct with Receiving and Sending MethodHandler hooks for go-sdk.
+        quote: 'return Middleware{Receiving: m.receive, Sending: m.send}'
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-9a2ea5b1e7682b5a4013c8a1cb0a97ea
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-9a2ea5b1e7682b5a4013c8a1cb0a97ea
+      - code: MCPA-GO-F-000494
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/options.go
+        symbol: <module>
+        lines: 1-11
+        claim_type: fact
+        claim: >-
+          Defines the `posthogmcpsdk` Go package integrating `github.com/modelcontextprotocol/go-sdk/mcp` with
+          `github.com/posthog/posthog-go/v2/posthogmcp`.
+        quote: package posthogmcpsdk
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-b72eeacf57da840513dcc13a9c789dd8
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-b72eeacf57da840513dcc13a9c789dd8
+      - code: MCPA-GO-F-000500
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/options.go
+        symbol: Identity
+        lines: 14-18
+        claim_type: schema
+        claim: >-
+          Public `Identity` struct exposes `DistinctID` (`string`), `Groups` (`posthog.Groups`), and `SetProperties`
+          (`posthog.Properties`).
+        quote: type Identity struct {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-71d96354d11d3acede7f4f582d7e8835
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-71d96354d11d3acede7f4f582d7e8835
+      - code: MCPA-GO-F-000501
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/options.go
+        symbol: IdentityResolver
+        lines: 21-21
+        claim_type: schema
+        claim: >-
+          Public `IdentityResolver` callback type accepts `(context.Context, *mcpsdk.CallToolRequest)` and returns
+          `(Identity, error)`.
+        quote: type IdentityResolver func(context.Context, *mcpsdk.CallToolRequest) (Identity, error)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-d5add50b680a501f98e7003d6ecd12d4
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-d5add50b680a501f98e7003d6ecd12d4
+      - code: MCPA-GO-F-000505
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/options.go
+        symbol: WithCaptureModel
+        lines: 136-138
+        claim_type: wiring
+        claim: >-
+          Public `WithCaptureModel(enabled bool)` option enables or disables injecting and capturing the model
+          parameter.
+        quote: func WithCaptureModel(enabled bool) Option {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-a9b3d904d0ebb4f5e78ccaa32e654d54
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-a9b3d904d0ebb4f5e78ccaa32e654d54
+      - code: MCPA-GO-F-000507
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/options.go
+        symbol: WithCaptureResponses
+        lines: 106-108
+        claim_type: wiring
+        claim: Public `WithCaptureResponses(enabled bool)` option enables or disables capturing tool call responses.
+        quote: func WithCaptureResponses(enabled bool) Option {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-be631f399988b75cc881b8b6d1581b5d
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-be631f399988b75cc881b8b6d1581b5d
+      - code: MCPA-GO-F-000509
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/options.go
+        symbol: WithConversationID
+        lines: 154-156
+        claim_type: wiring
+        claim: >-
+          Public `WithConversationID(enabled bool)` option enables or disables injecting and capturing the conversation
+          ID parameter.
+        quote: func WithConversationID(enabled bool) Option {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-53741e73fe732ca47d6637f315db7ac4
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-53741e73fe732ca47d6637f315db7ac4
+      - code: MCPA-GO-F-000510
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/options.go
+        symbol: WithErrorHandler
+        lines: 216-218
+        claim_type: wiring
+        claim: >-
+          Public `WithErrorHandler(handler ErrorHandler)` option registers an error callback for instrumentation
+          failures.
+        quote: func WithErrorHandler(handler ErrorHandler) Option {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-155c4edb1f81dbbb662d7a4c11302aec
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-155c4edb1f81dbbb662d7a4c11302aec
+      - code: MCPA-GO-F-000511
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/options.go
+        symbol: WithEventOptions
+        lines: 202-204
+        claim_type: wiring
+        claim: Public `WithEventOptions(resolver EventOptionsResolver)` option sets a custom PostHog event options resolver.
+        quote: func WithEventOptions(resolver EventOptionsResolver) Option {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-4b728a6e0db6c25e29cbda75b1e72b29
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-4b728a6e0db6c25e29cbda75b1e72b29
+      - code: MCPA-GO-F-000516
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/options.go
+        symbol: WithServerInfo
+        lines: 207-212
+        claim_type: wiring
+        claim: Public `WithServerInfo(name, version string)` option configures `serverName` and `serverVersion` metadata.
+        quote: func WithServerInfo(name, version string) Option {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-710cdd3d8fa56defaa0e29e6282a06fa
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-710cdd3d8fa56defaa0e29e6282a06fa
+      - code: MCPA-PY-F-000005
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/__init__.py
+        symbol: instrument
+        lines: 251-375
+        claim_type: fact
+        claim: >-
+          instrument(server, posthog_client=None, options=None) -> McpAnalytics auto-captures tool calls, tool and
+          resource listings, resource reads, initialize, identity, and exceptions for mcp.server.fastmcp.FastMCP (SDK
+          1.x), mcp.server.mcpserver.MCPServer (SDK 2.x), fastmcp.FastMCP, and mcp.server.lowlevel.Server, falling back
+          to the global PostHog client when posthog_client is None.
+        quote: '    """Instrument an MCP server so PostHog auto-captures tool calls, tool and'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-88dde4ffb460fb1bf138c046115aa16d
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-88dde4ffb460fb1bf138c046115aa16d
+      - code: MCPA-PY-F-000010
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/__init__.py
+        symbol: McpAnalytics.flush
+        lines: 188-198
+        claim_type: fact
+        claim: >-
+          await McpAnalytics.flush() awaits in-flight auto-captures on the current event loop and flushes the PostHog
+          client without raising (failed flushes are logged).
+        quote: '        Never raises: a failed client flush is logged."""'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-ee08631b0c9f76f272cfaaba266f4b1d
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-ee08631b0c9f76f272cfaaba266f4b1d
+      - code: MCPA-PY-F-000015
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_argument_ownership.py
+        symbol: resolve_lowlevel_tool_ownership
+        lines: 55-85
+        claim_type: control
+        claim: >-
+          Low-level tool ownership prefers a cached listing on the server instance and otherwise calls
+          options.resolve_original_tool (sync or async), failing open with (None, None) if the resolver fails or returns
+          no dict schema.
+        quote: '    resolver = data.options.resolve_original_tool'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-b560c06d7ee9021c76b5c303499b8338
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-b560c06d7ee9021c76b5c303499b8338
+      - code: MCPA-PY-F-000025
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_context_parameters.py
+        symbol: get_context_description
+        lines: 34-39
+        claim_type: input
+        claim: >-
+          When options.context is an MCPAnalyticsContextOptions instance, its description attribute overrides the
+          default "context" parameter description.
+        quote: '    if isinstance(context, MCPAnalyticsContextOptions):'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-42c57fa2360a14ae9a3bfa1b4319b518
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-42c57fa2360a14ae9a3bfa1b4319b518
+      - code: MCPA-PY-F-000056
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_instrument_lowlevel.py
+        symbol: <module>
+        lines: 5-59
+        claim_type: wiring
+        claim: >-
+          For low-level `mcp.server.Server` instances, MCP Analytics wraps `CallToolRequest` and `ListToolsRequest`
+          handlers in `request_handlers` and reads session and client info from the server's `request_context`
+          contextvar.
+        quote: we wrap the ``CallToolRequest`` and ``ListToolsRequest`` entries directly. Unlike
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-0b6b4a1321bc8e42775a5ed401a86b96
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-0b6b4a1321bc8e42775a5ed401a86b96
+      - code: MCPA-PY-F-000059
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_instrument_lowlevel.py
+        symbol: instrument_fastmcp_v2
+        lines: 78-99
+        claim_type: wiring
+        claim: >-
+          instrument_fastmcp_v2 instruments standalone fastmcp.FastMCP (FastMCP 2.0) via its _mcp_server attribute,
+          wrapping CallToolRequest, ListToolsRequest, and resource requests.
+        quote: 'def instrument_fastmcp_v2(server: Any, data: MCPAnalyticsData) -> None:'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-166077fcc4c554220cde6cd8ceb03657
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-166077fcc4c554220cde6cd8ceb03657
+      - code: MCPA-PY-F-000060
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_instrument_lowlevel.py
+        symbol: instrument_low_level
+        lines: 64-75
+        claim_type: schema
+        claim: >-
+          instrument_low_level wraps list_tools with context_required=False so inbound schema validation on low-level
+          servers does not reject calls that omit context.
+        quote: '    _wrap_list_tools(server, data, context_required=False)'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-5467a9af325f8490cb7a4444cea05b08
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-5467a9af325f8490cb7a4444cea05b08
+      - code: MCPA-PY-F-000064
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_instrument_v2.py
+        symbol: _LIST_METHOD
+        lines: 94-94
+        claim_type: port
+        claim: MCP SDK 2.x instrumentation intercepts tools/list requests.
+        quote: _LIST_METHOD = "tools/list"
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-916cd04c4b16cfacc7d2b4557d75ff10
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-916cd04c4b16cfacc7d2b4557d75ff10
+      - code: MCPA-PY-F-000106
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_instrumentation.py
+        symbol: record_resource_request
+        lines: 1570-1610
+        claim_type: port
+        claim: >-
+          Emits resource listing or read analytics events asynchronously, populating resource_name from
+          request.params.uri only when event_type is MCP_RESOURCES_READ and setting is_error when error is not None.
+        quote: '            "event_type": event_type,'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-29734b0ad381cfde5852040f108e74c8
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-29734b0ad381cfde5852040f108e74c8
+      - code: MCPA-PY-F-000216
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_server_build.py
+        symbol: MAX_SERVER_BUILD_LENGTH
+        lines: 7-7
+        claim_type: limit
+        claim: MAX_SERVER_BUILD_LENGTH caps server_build identifiers at 256 characters.
+        quote: MAX_SERVER_BUILD_LENGTH = 256
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-48e1b557af2404eff0ef1f552077f848
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-48e1b557af2404eff0ef1f552077f848
+      - code: MCPA-PY-F-000218
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_sink.py
+        symbol: <module>
+        lines: 5-51
+        claim_type: fact
+        claim: >-
+          The host constructs the PostHog `Client` and owns its lifecycle, calling `shutdown()` rather than the MCP SDK
+          owning it.
+        quote: the client lifecycle — the host constructs it and calls ``shutdown()``.
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-0c30353bb4b88dafc677705504fa3cb8
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-0c30353bb4b88dafc677705504fa3cb8
+      - code: MCPA-PY-F-000260
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_truncation.py
+        symbol: truncate_event
+        lines: 339-359
+        claim_type: fact
+        claim: >-
+          truncate_event applies metadata string caps, $exception_list and response.content truncation, recursive
+          normalization of _NORMALIZED_FIELDS, and size-targeted trimming to MAX_EVENT_BYTES.
+        quote: return _truncate_to_size(result)
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-35154d29d9a1bb41e43f14bb102323a7
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-35154d29d9a1bb41e43f14bb102323a7
+      - code: MCPA-PY-F-000285
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/constants.py
+        symbol: POSTHOG_MCP_LIB_NAME
+        lines: 38-38
+        claim_type: default
+        claim: Python MCP analytics SDK library name is `"posthog-python-mcp"`.
+        quote: POSTHOG_MCP_LIB_NAME = "posthog-python-mcp"
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-fff51389e5ef7595a999037429001eda
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-fff51389e5ef7595a999037429001eda
+      - code: MCPA-PY-F-000290
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/constants.py
+        symbol: PostHogMCPAnalyticsProperty
+        lines: 60-100
+        claim_type: schema
+        claim: >-
+          `PostHogMCPAnalyticsProperty` defines server and tool metadata wire-keys: `SERVER_NAME = "$mcp_server_name"`,
+          `SERVER_BUILD = "$mcp_server_build"`, `SERVER_VERSION = "$mcp_server_version"`, `TOOL_CATEGORY =
+          "$mcp_tool_category"`, `TOOL_DESCRIPTION = "$mcp_tool_description"`, and `TOOL_NAME = "$mcp_tool_name"`.
+        quote: '    SERVER_BUILD = "$mcp_server_build"'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-ec1f9dfaf32d555f434324a46507d48d
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-ec1f9dfaf32d555f434324a46507d48d
+      - code: MCPA-PY-F-000323
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/posthog_mcp.py
+        symbol: PostHogMCP
+        lines: 104-779
+        claim_type: fact
+        claim: '`PostHogMCP.shutdown()` drains in-flight MCP captures before calling `super().shutdown()`.'
+        quote: '    def shutdown(self) -> None:'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-f967dfb17934d2488c868f44d79535bc
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-f967dfb17934d2488c868f44d79535bc
+      - code: MCPA-PY-F-000352
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/posthog_mcp.py
+        symbol: PostHogMCP.flush
+        lines: 161-166
+        claim_type: control
+        claim: >-
+          PostHogMCP.flush(timeout_seconds=10) drains in-flight background MCP captures up to timeout_seconds before
+          flushing the underlying Client.
+        quote: drain_pending_sync(self, timeout=timeout_seconds)
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-78c1c467a07142690380f3aa854b35e0
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-78c1c467a07142690380f3aa854b35e0
+      - code: MCPA-PY-F-000369
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/README.md
+        symbol: <release_manifest>
+        lines: 1-552
+        claim_type: guard
+        claim: >-
+          MCPAnalyticsOptions(event_options=...) accepts a sync or async (request, extra) callback (and
+          PostHogMCP/McpAnalytics capture methods accept event_options) to set capture options, but events without an
+          identity always send process_person_profile: False and non-dict event_options values are logged and ignored.
+        quote: 'An event without an identity always sends `process_person_profile: False`, even'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-a79efaf2f36030242e88e3dff11d4946
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-a79efaf2f36030242e88e3dff11d4946
+      - code: MCPA-PY-F-000371
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/README.md
+        symbol: <release_manifest>
+        lines: 1-552
+        claim_type: input
+        claim: >-
+          MCPAnalyticsOptions(server_build=...) accepts a string of 1 to 256 characters and records it as
+          $mcp_server_build on all MCP events and on PostHogMCP.capture() custom events unless overridden.
+        quote: The value must contain 1 to 256 characters. The SDK records it as
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-a79efaf2f36030242e88e3dff11d4946
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-a79efaf2f36030242e88e3dff11d4946
+      - code: MCPA-PY-F-000397
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/session_token.py
+        symbol: SessionTokenPayload
+        lines: 35-49
+        claim_type: schema
+        claim: >-
+          SessionTokenPayload carries session_id (mapped to $session_id), optional client_name ($mcp_client_name),
+          optional client_version ($mcp_client_version), and optional protocol_version ($mcp_protocol_version).
+        quote: '# PostHog session id (``ses_...``) -> ``$session_id``.'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-a860b1a155f41b61959c79ce5b92c95e
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-a860b1a155f41b61959c79ce5b92c95e
+      - code: MCPA-PY-F-000401
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/session.py
+        symbol: derive_session_id_from_mcp_session
+        lines: 26-29
+        claim_type: fact
+        claim: >-
+          Deterministically derives a "ses"-prefixed $session_id from an mcp_session_id so the same MCP protocol session
+          maps to one $session_id across server restarts.
+        quote: '    return deterministic_prefixed_id("ses", mcp_session_id)'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-8a854ddb54096204c4765634bb38be4e
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-8a854ddb54096204c4765634bb38be4e
+      - code: MCPA-PY-F-000437
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/types.py
+        symbol: MCPAnalyticsContextOptions
+        lines: 105-107
+        claim_type: schema
+        claim: '`MCPAnalyticsContextOptions` is a dataclass with `description: Optional[str] = None`.'
+        quote: 'class MCPAnalyticsContextOptions:'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-e3978397f7997925ee9a990823558fe6
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-e3978397f7997925ee9a990823558fe6
+      - code: MCPA-PY-F-000449
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/types.py
+        symbol: MCPAnalyticsOptions
+        lines: 204-263
+        claim_type: input
+        claim: >-
+          `MCPAnalyticsOptions.server_build` defaults to `None` and records an immutable deployment identifier (such as
+          a Git commit SHA or container image digest) as `$mcp_server_build`.
+        quote: '    server_build: Optional[str] = None'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-d553ba7ed0448a4aecb46d9d3143f197
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-d553ba7ed0448a4aecb46d9d3143f197
+      - code: MCPA-RB-F-000004
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp.rb
+        symbol: PostHog.MCP
+        lines: 50-218
+        claim_type: error
+        claim: >-
+          When `::MCP::Server` is not defined, `PostHog::MCP.instrument` raises `LoadError` instructing users to add
+          `gem 'mcp', '>= 1.4'` and noting that `PostHog::MCP::Client` works without it.
+        quote: '        raise LoadError, "PostHog::MCP.instrument needs the MCP SDK. Add `gem ''mcp'', ''>= 1.4''` to your Gemfile. " \'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-161d7ba7d6fb5fc52a8c3b32028d0e6a
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-161d7ba7d6fb5fc52a8c3b32028d0e6a
+      - code: MCPA-RB-F-000011
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp.rb
+        symbol: PostHog.MCP.experimental_notice!
+        lines: 151-157
+        claim_type: fact
+        claim: >-
+          `experimental_notice!` prints `[posthog-ruby] #{EXPERIMENTAL_NOTICE}` via `Kernel.warn` once per process
+          (unless reset).
+        quote: '        Kernel.warn("[posthog-ruby] #{EXPERIMENTAL_NOTICE}")'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-390194bb868f83dc89718af05dfcf827
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-390194bb868f83dc89718af05dfcf827
+      - code: MCPA-RB-F-000012
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp.rb
+        symbol: PostHog.MCP.install_extensions!
+        lines: 200-206
+        claim_type: wiring
+        claim: Instrumentation prepends `ServerExtension` onto `::MCP::Server` once per process.
+        quote: '        ::MCP::Server.prepend(ServerExtension)'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-a96ed35a0ee0387fbeaeb7c3598d0efc
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-a96ed35a0ee0387fbeaeb7c3598d0efc
+      - code: MCPA-RB-F-000013
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp.rb
+        symbol: PostHog.MCP.install_transport_extension
+        lines: 210-216
+        claim_type: wiring
+        claim: >-
+          Instrumentation prepends `TransportExtension` onto `::MCP::Server::Transports::StreamableHTTPTransport` when
+          defined, ignoring `LoadError` on stdio-only servers lacking `rack`.
+        quote: '        ::MCP::Server::Transports::StreamableHTTPTransport.prepend(TransportExtension)'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-73cc43980ed5c08e6df606a9d6d7af93
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-73cc43980ed5c08e6df606a9d6d7af93
+      - code: MCPA-RB-F-000026
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/analytics.rb
+        symbol: PostHog.MCP.Analytics.current_session
+        lines: 86-92
+        claim_type: branch
+        claim: >-
+          When called outside a request scope on an HTTP server, `Analytics#capture` assigns a newly generated
+          standalone `$session_id` (`'generated'`); on stdio it falls back to the server's current session.
+        quote: '        return [data.session_id, data.session_source] unless data.http_transport_seen'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-0fdec997afa9b60a3d6b08e3cdac4af6
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-0fdec997afa9b60a3d6b08e3cdac4af6
+      - code: MCPA-RB-F-000081
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/event_builder.rb
+        symbol: PostHog.MCP.EventBuilder.build_exception_event
+        lines: 130-161
+        claim_type: port
+        claim: >-
+          EventBuilder.build_exception_event emits an $exception event with session, conversation, person-processing,
+          groups, exception list/level, tool/resource/server/client/protocol metadata, and custom properties.
+        quote: '{ ''event'' => Event::EXCEPTION, ''distinct_id'' => distinct_id(event), ''properties'' => properties,'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-18a74614fab987d62461884cf6e08620
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-18a74614fab987d62461884cf6e08620
+      - code: MCPA-RB-F-000101
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/identity.rb
+        symbol: PostHog.MCP.Identity.identify_for_request
+        lines: 106-136
+        claim_type: guard
+        claim: identify_for_request returns [nil, nil] without emitting an event when options.identify is not configured.
+        quote: '        return [nil, nil] unless identify'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-30336f0b519d6ba6af4ccade8a046777
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-30336f0b519d6ba6af4ccade8a046777
+      - code: MCPA-RB-F-000102
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/identity.rb
+        symbol: PostHog.MCP.Identity.identify_for_request
+        lines: 106-136
+        claim_type: input
+        claim: >-
+          options.identify accepts a UserIdentity, a Hash, or a callable invoked with (request, extra), coercing the
+          value via UserIdentity.coerce.
+        quote: '        result = if identify.is_a?(UserIdentity) || identify.is_a?(Hash)'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-30336f0b519d6ba6af4ccade8a046777
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-30336f0b519d6ba6af4ccade8a046777
+      - code: MCPA-RB-F-000125
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/instrumentation.rb
+        symbol: PostHog.MCP.Instrumentation.capture_event
+        lines: 58-80
+        claim_type: port
+        claim: >-
+          capture_event returns nil when data.sink is nil; otherwise enriches the event with session_id, event_type
+          (defaulting to EventType::CUSTOM), UTC timestamp, duration in ms, server_name, server_version,
+          identify_actor_given_id, identify_actor_data, and groups before sending to sink.capture.
+        quote: '            ''event_type'' => input[''event_type''] || EventType::CUSTOM,'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-c6d04a0cbdfece781045964b23d47693
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-c6d04a0cbdfece781045964b23d47693
+      - code: MCPA-RB-F-000127
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/instrumentation.rb
+        symbol: PostHog.MCP.Instrumentation.dispatch_generic
+        lines: 300-309
+        claim_type: port
+        claim: >-
+          Handles generic tracked MCP methods (prompts/get, prompts/list, resources/read, resources/list) and records
+          the result or raised StandardError via record_generic.
+        quote: '        safely { record_generic(prepare_request(@request), result: result) }'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-d7b750d5fb5bab1c2592328e714e3747
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-d7b750d5fb5bab1c2592328e714e3747
+      - code: MCPA-RB-F-000148
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/instrumentation.rb
+        symbol: PostHog.MCP.Instrumentation.prepare_request
+        lines: 512-539
+        claim_type: fact
+        claim: >-
+          `prepare_request` resolves `session_id` and `session_source`, runs `Identity.identify_for_request` at most
+          once per `session_id` per request, pins `actor` on `@scope`, and captures any identify event with
+          `session_source`.
+        quote: identify_event, actor = Identity.identify_for_request(@data, session_id, request, extra)
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-88e9d2b69cb43ba7f5941f20db0e9958
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-88e9d2b69cb43ba7f5941f20db0e9958
+      - code: MCPA-RB-F-000177
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/log.rb
+        symbol: PostHog.MCP.Log.debug
+        lines: 18-23
+        claim_type: guard
+        claim: '`Log.debug` sends debug messages only to `options.logger` and suppresses any raised exceptions.'
+        quote: 'sink = options.respond_to?(:logger) ? options.logger : nil'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-ecb1fd0f653c695b42de66a76778fd1c
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-ecb1fd0f653c695b42de66a76778fd1c
+      - code: MCPA-RB-F-000178
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/log.rb
+        symbol: PostHog.MCP.Log.warn
+        lines: 25-34
+        claim_type: branch
+        claim: >-
+          `Log.warn` sends warnings to `options.logger` and also to `PostHog::Logging.logger.warn` under Rails or
+          `Kernel.warn` with `[posthog-ruby]` prefix otherwise.
+        quote: 'Kernel.warn("[posthog-ruby] #{message}")'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-56f5b4be1fed3820e7749b3a05400569
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-56f5b4be1fed3820e7749b3a05400569
+      - code: MCPA-RB-F-000187
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/rack_middleware.rb
+        symbol: PostHog.MCP
+        lines: 4-111
+        claim_type: fact
+        claim: >-
+          PostHog::MCP::RackMiddleware is an experimental (not officially supported) Rack middleware for stateless or
+          multi-pod MCP servers on custom Rack stacks.
+        quote: '# @note Experimental. `PostHog::MCP` is not officially supported; see the'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-434c42e661f0a1b20ad47b9464fae129
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-434c42e661f0a1b20ad47b9464fae129
+      - code: MCPA-RB-F-000194
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/rack_middleware.rb
+        symbol: PostHog.MCP.RackMiddleware.mint_hook
+        lines: 91-105
+        claim_type: guard
+        claim: >-
+          The mint_hook lambda accepts client_name: nil, client_version: nil, protocol_version: nil, returns
+          env['posthog_mcp.session'] if already minted in scope, and returns nil for non-legacy protocol versions
+          (2026-07-28 or later).
+        quote: next nil unless Instrumentation.legacy_era?(protocol_version)
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-b51bfc315e286faa53ddd517012580c7
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-b51bfc315e286faa53ddd517012580c7
+      - code: MCPA-RB-F-000270
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/sink.rb
+        symbol: PostHog.MCP.Sink.apply_before_send
+        lines: 57-72
+        claim_type: guard
+        claim: >-
+          Sink#apply_before_send invokes options.before_send on each payload, drops the payload if before_send raises
+          StandardError or returns a non-Hash, and re-truncates surviving payloads.
+        quote: '          next nil unless result.is_a?(Hash)'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-18f4946d00f21e197e0e9010a2b0530b
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-18f4946d00f21e197e0e9010a2b0530b
+      - code: MCPA-RB-F-000300
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/truncation.rb
+        symbol: PostHog.MCP.Truncation.truncate_event
+        lines: 308-323
+        claim_type: fact
+        claim: >-
+          Truncation.truncate_event applies METADATA_FIELDS caps, truncate_exception_list on error,
+          truncate_response_content on response, normalize on NORMALIZED_FIELDS, and truncate_to_size without mutating
+          the input event.
+        quote: '      def truncate_event(event)'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-2111fe82061ba1a3d29119a26e46ceed
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-2111fe82061ba1a3d29119a26e46ceed
+      - code: MCPA-RS-F-000021
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/analytics.rs
+        symbol: McpAnalytics.new
+        lines: 39-51
+        claim_type: fact
+        claim: >-
+          McpAnalytics::new initializes MCP analytics with an Arc<Client> and McpOptions, configuring argument injection
+          and the optional before_send hook.
+        quote: '    pub fn new(client: Arc<Client>, options: McpOptions) -> Self {'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-1844d66b9daa12a35d5ba798bde4c89c
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-1844d66b9daa12a35d5ba798bde4c89c
+      - code: MCPA-RS-F-000074
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/call/finish.rs
+        symbol: complete_call
+        lines: 39-69
+        claim_type: branch
+        claim: >-
+          When McpOptions::capture_responses is true, the serialized CallToolResult is captured in the event response;
+          otherwise response is omitted.
+        quote: '        .capture_responses'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-0d9ec9cd4dce8dab155f6790437c9d1f
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-0d9ec9cd4dce8dab155f6790437c9d1f
+      - code: MCPA-RS-F-000240
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/capture/response.rs
+        symbol: placeholder_for
+        lines: 23-39
+        claim_type: branch
+        claim: >-
+          MCP response capture preserves "text", "resource_link", and non-blob "resource" blocks, while replacing
+          "image", "audio", binary "resource" (with /resource/blob), and other types with a text placeholder
+          "[<description> redacted - not supported by PostHog MCP analytics]".
+        quote: '    let text = format!("[{description} redacted - {NOT_SUPPORTED}]");'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-1b552d19a3c6e2581a9b6c6f9e1a68a4
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-1b552d19a3c6e2581a9b6c6f9e1a68a4
+      - code: MCPA-RS-F-000357
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/manual.rs
+        symbol: ToolCallRequest
+        lines: 58-162
+        claim_type: error
+        claim: >-
+          Setting a capture option on ToolCallRequest (e.g., disable_skew_correction) applies to every event of the call
+          including $exception, overrides McpOptionsBuilder::event_options and request context, preserves
+          process_person_profile: false for anonymous calls, ignores null values, and returns Error::Serialization if
+          the value cannot be serialized.
+        quote: '    /// Returns [`Error::Serialization`](crate::Error::Serialization) if'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-a3aaeb6c523d47c272ce45e612624103
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-a3aaeb6c523d47c272ce45e612624103
+      - code: MCPA-RS-F-000360
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/manual.rs
+        symbol: ToolCallRequest
+        lines: 58-162
+        claim_type: schema
+        claim: >-
+          ToolCallRequest provides public builder methods meta(JsonObject), http(http::request::Parts),
+          tool(ToolRegistration), and server(Implementation).
+        quote: '    pub fn meta(mut self, meta: JsonObject) -> Self {'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-a3aaeb6c523d47c272ce45e612624103
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-a3aaeb6c523d47c272ce45e612624103
+      - code: MCPA-RS-F-000362
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/manual.rs
+        symbol: ToolCallRequest.event_option
+        lines: 146-155
+        claim_type: error
+        claim: >-
+          ToolCallRequest::event_option serializes the provided option value to JSON for the outgoing event and returns
+          crate::Error::Serialization if serialization fails.
+        quote: '        self.event_options.insert(key.into(), value);'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-26146362ec242cfeef3bec5e3b26e7ac
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-26146362ec242cfeef3bec5e3b26e7ac
+      - code: MCPA-RS-F-000363
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/manual.rs
+        symbol: ToolCallRequest.new
+        lines: 75-89
+        claim_type: default
+        claim: >-
+          ToolCallRequest::new(name, arguments) initializes a manual tool call request with meta, http, server,
+          client_info, protocol_version, and started set to None, tool set to ToolRegistration::NoRegistry,
+          transport_session set to TransportSession::None, and an empty event_options map.
+        quote: '    pub fn new(name: impl Into<String>, arguments: Option<JsonObject>) -> Self {'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-f4e4352eb5706d135c537d24b610dcc1
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-f4e4352eb5706d135c537d24b610dcc1
+      - code: MCPA-RS-F-000372
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/options.rs
+        symbol: EventOptionsCallback
+        lines: 21-22
+        claim_type: schema
+        claim: EventOptionsCallback is Arc<dyn Fn(&RequestInfo<'_>) -> Option<Map<String, Value>> + Send + Sync>.
+        quote: pub type EventOptionsCallback =
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-9f17c38528fcb5ed458e18ab0e241750
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-9f17c38528fcb5ed458e18ab0e241750
+      - code: MCPA-RS-F-000375
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/options.rs
+        symbol: McpOptions
+        lines: 39-202
+        claim_type: default
+        claim: >-
+          McpOptions::capture_parameters (default true) captures call arguments as $mcp_parameters and
+          McpOptions::capture_responses (default true) captures call results (including successful calls) as
+          $mcp_response.
+        quote: '    pub(crate) capture_parameters: bool,'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-6f00d6114d0990cdb135e124403ebacc
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-6f00d6114d0990cdb135e124403ebacc
+      - code: MCPA-RS-F-000380
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/options.rs
+        symbol: McpOptions
+        lines: 39-202
+        claim_type: guard
+        claim: >-
+          McpOptions::identify resolves the person Identity for each request; without it, distinct IDs from host
+          RequestContext (such as x-posthog-distinct-id) do not identify calls.
+        quote: '    pub(crate) identify: Option<IdentifyCallback>,'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-6f00d6114d0990cdb135e124403ebacc
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-6f00d6114d0990cdb135e124403ebacc
+      - code: MCPA-RS-F-000395
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/options.rs
+        symbol: McpOptionsBuilder.identify
+        lines: 302-308
+        claim_type: input
+        claim: >-
+          `McpOptionsBuilder::identify` accepts a `Send + Sync + 'static` callback `Fn(&RequestInfo<'_>) ->
+          Option<Identity>` to resolve the person each request acts for.
+        quote: '    pub fn identify<F>(&mut self, resolve: F) -> &mut Self'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-62a45d79b8d9f85664bbf624016b8aba
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-62a45d79b8d9f85664bbf624016b8aba
+      - code: MCPA-RS-F-000500
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/server/call_tool.rs
+        symbol: input_required_end
+        lines: 173-187
+        claim_type: guard
+        claim: >-
+          When InputRequiredResult occurs on a non-modern protocol version, records CallEnd::Failed with error type
+          "input_required" and message "InputRequiredResult requires negotiated protocol version 2026-07-28 or newer".
+        quote: '            failure.with_explicit_type(Some(INPUT_REQUIRED_ERROR_TYPE.to_string())),'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-e42c75809aa2723d5d3e37b9a93b3135
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-e42c75809aa2723d5d3e37b9a93b3135
+      - code: MCPA-RS-F-000507
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/server/call_tool.rs
+        symbol: Instrumented.record_outcome
+        lines: 85-110
+        claim_type: branch
+        claim: >-
+          Records tools/call outcomes by response variant: Complete via complete_call, InputRequired via
+          input_required_end, other Ok variants as CallEnd::Task, and Err via error_end.
+        quote: '            Ok(CallToolResponse::InputRequired(round)) => {'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-4d61e7cc44df833ab1797033986a7149
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-4d61e7cc44df833ab1797033986a7149
+      - code: MCPA-RS-F-000522
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/server/handler.rs
+        symbol: Instrumented
+        lines: 15-236
+        claim_type: wiring
+        claim: >-
+          Implements rmcp::ServerHandler for Instrumented<H>, delegating supported_protocol_versions() and get_info()
+          directly to the wrapped inner ServerHandler.
+        quote: 'impl<H: ServerHandler> ServerHandler for Instrumented<H> {'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-50df89bb620eebd0b69743e824ccb024
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-50df89bb620eebd0b69743e824ccb024
+      - code: MCPA-RS-F-000546
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/server/handler.rs
+        symbol: Instrumented.read_resource
+        lines: 125-131
+        claim_type: wiring
+        claim: Instrumented MCP server delegates 'resources/read' requests directly to the inner ServerHandler.
+        quote: self.inner.read_resource(request, context)
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-9dfbb0cca97f112f3610f8418a998b38
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-9dfbb0cca97f112f3610f8418a998b38
+      - code: MCPA-RS-F-000562
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/server/mod.rs
+        symbol: instrument
+        lines: 23-25
+        claim_type: default
+        claim: >-
+          `instrument(server, client)` wraps an `rmcp::ServerHandler` with `McpAnalytics` configured with
+          `McpOptions::default()`.
+        quote: McpAnalytics::new(client, McpOptions::default()).instrument(server)
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-a7622590f98ccbcd3263b9b1ed9e8bf2
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-a7622590f98ccbcd3263b9b1ed9e8bf2
+      - code: MCPA-RS-F-000565
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/server/mod.rs
+        symbol: McpAnalytics.instrument
+        lines: 28-34
+        claim_type: wiring
+        claim: '`McpAnalytics::instrument` wraps an `rmcp::ServerHandler` into `Instrumented<H>` with a default `Instance`.'
+        quote: 'pub fn instrument<H: ServerHandler>(&self, server: H) -> Instrumented<H> {'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-15c4ecc96fde849da6263d6446677af1
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-15c4ecc96fde849da6263d6446677af1
+      - code: MCPA-RS-F-000592
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/session/client.rs
+        symbol: tests.values_must_match_their_rows_shape
+        lines: 197-214
+        claim_type: limit
+        claim: >-
+          ChatGPT metadata conversation IDs accept non-empty strings up to 128 characters (including whitespace " ") and
+          reject 129-character strings, strings containing newlines, and non-string JSON values.
+        quote: (chatgpt, Value::from("a".repeat(129)), None),
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-7d522cad031a891b6f8b878e8f92f2f9
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-7d522cad031a891b6f8b878e8f92f2f9
+      - code: MCPA-TS-F-000060
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/compatibility.ts
+        symbol: isCompatibleServerType
+        lines: 48-81
+        claim_type: branch
+        claim: >-
+          Accepts high-level MCP servers that expose either registerTool() or tool() and validates the nested
+          server.server low-level instance.
+        quote: '    if (!canRegisterTools(server)) {'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-42a18e9889215ffe1587ceb04d332be6
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-42a18e9889215ffe1587ceb04d332be6
+      - code: MCPA-TS-F-000065
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/compatibility.ts
+        symbol: validateLowLevelServer
+        lines: 83-120
+        claim_type: guard
+        claim: >-
+          Requires low-level MCP servers to be objects with setRequestHandler(), a Map at _requestHandlers,
+          getClientVersion(), and _serverInfo.name, otherwise logs a warning and throws.
+        quote: '      ''PostHog MCP analytics SDK compatibility error: Server._serverInfo is not accessible or missing name. This requires MCP SDK v1.11 or higher.'''
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-9e5a9dbb504afc84525b089d94876cca
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-9e5a9dbb504afc84525b089d94876cca
+      - code: MCPA-TS-F-000082
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/constants.ts
+        symbol: PostHogMCPAnalyticsEvent
+        lines: 25-42
+        claim_type: fact
+        claim: >-
+          PostHogMCPAnalyticsEvent.Custom maps to the '$mcp_custom' event, while PostHogMCPAnalyticsEvent.Identify
+          ('$identify') is deprecated and no longer published by the SDK.
+        quote: '  Custom: ''$mcp_custom'','
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-7a9ab023063d0e2724c26742ea1050d5
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-7a9ab023063d0e2724c26742ea1050d5
+      - code: MCPA-TS-F-000088
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/constants.ts
+        symbol: PostHogMCPAnalyticsProperty
+        lines: 44-86
+        claim_type: schema
+        claim: >-
+          PostHogMCPAnalyticsProperty defines server and protocol property keys: ProtocolVersion
+          ('$mcp_protocol_version'), ServerBuild ('$mcp_server_build'), ServerName ('$mcp_server_name'), ServerVersion
+          ('$mcp_server_version'), and Source ('$mcp_source').
+        quote: '  ProtocolVersion: ''$mcp_protocol_version'','
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-08294b66da94b4a70181339174276ee2
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-08294b66da94b4a70181339174276ee2
+      - code: MCPA-TS-F-000110
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/detect.ts
+        symbol: <module>
+        lines: 1-83
+        claim_type: fact
+        claim: >-
+          The MCP SDK instruments servers by wrapping `_registeredTools` callbacks, patching `setRequestHandler` for
+          late registrations, accessing `_requestHandlers` (a `Map`), reading `getClientVersion()`, and reading
+          `_serverInfo` to name the server on every event.
+        quote: /** `_serverInfo`, which names the server on every event. */
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f5ebfa86efe6b70c014db567af10a031
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f5ebfa86efe6b70c014db567af10a031
+      - code: MCPA-TS-F-000123
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/event-options.ts
+        symbol: EventOptions
+        lines: 12-12
+        claim_type: schema
+        claim: EventOptions is exported as Record<string, JsonType>.
+        quote: export type EventOptions = Record<string, JsonType>
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-c5dee1e942fd8b00775e23858f73ebe5
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-c5dee1e942fd8b00775e23858f73ebe5
+      - code: MCPA-TS-F-000202
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/instrument-highlevel.ts
+        symbol: instrumentHighLevelServer
+        lines: 328-360
+        claim_type: error
+        claim: >-
+          If high-level server instrumentation setup throws, logs a warning via `logger` and swallows the error so the
+          server continues running uninstrumented.
+        quote: 'logger(`Warning: Failed to setup tool call instrumentation - ${error}`)'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-4d1d8769cc9311400968222c5fe3ed10
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-4d1d8769cc9311400968222c5fe3ed10
+      - code: MCPA-TS-F-000203
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/instrument-highlevel.ts
+        symbol: instrumentHighLevelServer
+        lines: 328-360
+        claim_type: wiring
+        claim: >-
+          On high-level MCP servers, both `resources/list` and `resources/templates/list` emit `$mcp_resources_list`
+          events (distinguished by `request.method`), and `resources/read` emits `$mcp_resources_read`.
+        quote: '''resources/templates/list'': traceResourceRequest(MCPAnalyticsEventType.mcpResourcesList, logger),'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-4d1d8769cc9311400968222c5fe3ed10
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-4d1d8769cc9311400968222c5fe3ed10
+      - code: MCPA-TS-F-000217
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/instrument-lowlevel.ts
+        symbol: instrumentLowLevelServer
+        lines: 45-75
+        claim_type: wiring
+        claim: >-
+          On low-level MCP servers, patches `initialize`, `tools/list`, `tools/call`, `resources/list`,
+          `resources/templates/list` (`$mcp_resources_list`), and `resources/read` (`$mcp_resources_read`).
+        quote: '''resources/read'': traceResourceRequest(MCPAnalyticsEventType.mcpResourcesRead, logger),'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-c11adf96600e824d94fa78d46f4f89fb
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-c11adf96600e824d94fa78d46f4f89fb
+      - code: MCPA-TS-F-000221
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/instrumentation.ts
+        symbol: <module>
+        lines: 6-1476
+        claim_type: fact
+        claim: JSON-RPC request id extraction supports both MCP SDK v1 (requestId) and MCP SDK v2 (mcpReq.id).
+        quote: '/** The JSON-RPC id of the request being handled: `requestId` on SDK v1, `mcpReq.id` on v2. */'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f6d9fe696458fac37773714819ea1e9d
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f6d9fe696458fac37773714819ea1e9d
+      - code: MCPA-TS-F-000269
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/instrumentation.ts
+        symbol: handleInitializeRequest
+        lines: 1375-1474
+        claim_type: port
+        claim: >-
+          handleInitializeRequest emits the mcpInitialize event with the negotiated protocolVersion unless
+          data.options.sendInitializeEvent === false.
+        quote: '  if (data.options.sendInitializeEvent !== false) {'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f547ff2e1536cff5aff8e1e87a4894da
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f547ff2e1536cff5aff8e1e87a4894da
+      - code: MCPA-TS-F-000274
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/instrumentation.ts
+        symbol: handleListToolsRequest
+        lines: 948-1028
+        claim_type: port
+        claim: >-
+          When tools are present, handleListToolsRequest sets response, listedToolNames, isError: false, and duration,
+          and emits the mcpToolsList event unless data.options.sendToolsListEvent === false.
+        quote: '  if (data.options.sendToolsListEvent !== false) {'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-6940ebbb25d18967134c88c186f43d8f
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-6940ebbb25d18967134c88c186f43d8f
+      - code: MCPA-TS-F-000381
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/posthog-events.ts
+        symbol: buildExceptionEvent
+        lines: 237-299
+        claim_type: port
+        claim: >-
+          Constructs a PostHogMCPAnalyticsEvent.Exception capture event with Interface 'mcp', spreading event.error
+          ($exception_list / $exception_level) and attaching tool, server, client, and protocol metadata.
+        quote: '    event: PostHogMCPAnalyticsEvent.Exception,'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-6fd202ecde2b0aa5fd4273bd99f245f9
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-6fd202ecde2b0aa5fd4273bd99f245f9
+      - code: MCPA-TS-F-000398
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/posthog-mcp.ts
+        symbol: PostHogMCP
+        lines: 171-693
+        claim_type: default
+        claim: >-
+          shutdown(shutdownTimeoutMs = 30000) defaults to a 30000 ms timeout, waits for in-flight MCP captures to settle
+          within that budget, and shuts down the underlying client with the remaining time.
+        quote: '  override async shutdown(shutdownTimeoutMs: number = 30000): Promise<void> {'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-b0075d8b0416bbe60c435b3fdec3c2ee
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-b0075d8b0416bbe60c435b3fdec3c2ee
+      - code: MCPA-TS-F-000407
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/posthog-mcp.ts
+        symbol: PostHogMCP
+        lines: 171-693
+        claim_type: wiring
+        claim: >-
+          capture, captureImmediate, captureAi, and captureAiImmediate attach the configured serverBuild property
+          (PostHogMCPAnalyticsProperty.ServerBuild) to SDK and custom events when not already set.
+        quote: '  /** Add the configured build to SDK events and custom events captured through this client, on both lanes. */'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-b0075d8b0416bbe60c435b3fdec3c2ee
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-b0075d8b0416bbe60c435b3fdec3c2ee
+      - code: MCPA-TS-F-000408
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/posthog-mcp.ts
+        symbol: PostHogMCP
+        lines: 171-693
+        claim_type: wiring
+        claim: >-
+          flush() waits for in-flight MCP captures in the sink to settle before flushing the underlying posthog-node
+          client.
+        quote: '  /** Waits for MCP captures still in the pipeline, then flushes like `posthog-node`. */'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-b0075d8b0416bbe60c435b3fdec3c2ee
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-b0075d8b0416bbe60c435b3fdec3c2ee
+      - code: MCPA-TS-F-000419
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/posthog-mcp.ts
+        symbol: PostHogMCP.constructor
+        lines: 188-205
+        claim_type: default
+        claim: enableConversationId defaults to true in PostHogMCPOptions.
+        quote: this.#enableConversationId = options.enableConversationId ?? true
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-876f5e233de948df236c8fd3e357d57e
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-876f5e233de948df236c8fd3e357d57e
+      - code: MCPA-TS-F-000473
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/server-build.ts
+        symbol: MAX_SERVER_BUILD_LENGTH
+        lines: 1-1
+        claim_type: limit
+        claim: serverBuild identifiers are capped at MAX_SERVER_BUILD_LENGTH = 256 characters.
+        quote: export const MAX_SERVER_BUILD_LENGTH = 256
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-35bbe4f1f558e4d9ae6e78056d58d04c
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-35bbe4f1f558e4d9ae6e78056d58d04c
+      - code: MCPA-TS-F-000514
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/session.ts
+        symbol: MODERN_PROTOCOL_REVISION
+        lines: 34-34
+        claim_type: default
+        claim: MODERN_PROTOCOL_REVISION is '2026-07-28'.
+        quote: export const MODERN_PROTOCOL_REVISION = '2026-07-28'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-a5b2af16d2c8f3e8d3109b81545c823f
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-a5b2af16d2c8f3e8d3109b81545c823f
+      - code: MCPA-TS-F-000527
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/sink.ts
+        symbol: McpCaptureOptions
+        lines: 18-22
+        claim_type: input
+        claim: >-
+          McpCaptureOptions accepts enableExceptionAutocapture and an optional beforeSend hook applied to each
+          fanned-out capture payload.
+        quote: 'beforeSend?: BeforeSendFn'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-1641410e35ad585ea9b21bc32d037c7c
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-1641410e35ad585ea9b21bc32d037c7c
+      - code: MCPA-TS-F-000586
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/index.ts
+        symbol: <module>
+        lines: 6-355
+        claim_type: fact
+        claim: >-
+          Re-exports `PostHog` and `PostHogOptions` from `posthog-node`, and exports `instrument`, `instrumentFastMCP`,
+          and `instrumentMutator`.
+        quote: export { instrument, instrumentFastMCP, instrumentMutator }
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-944ab6f162f481b0e3c898b228963aeb
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-944ab6f162f481b0e3c898b228963aeb
+      - code: MCPA-TS-F-000593
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/index.ts
+        symbol: createAnalyticsHandle
+        lines: 166-173
+        claim_type: fact
+        claim: >-
+          The McpAnalytics handle exposes a capture(eventData) method that forwards custom event data to
+          captureCustomEvent for the tracked MCP server.
+        quote: '    capture: (eventData) => captureCustomEvent(lowLevelServer, eventData),'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-23d736ce4ddea352136c23e00392eac1
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-23d736ce4ddea352136c23e00392eac1
+      - code: MCPA-TS-F-000597
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/index.ts
+        symbol: IdentifyFunction
+        lines: 354-354
+        claim_type: schema
+        claim: Exports `IdentifyFunction` type alias equal to `MCPAnalyticsOptions['identify']`.
+        quote: export type IdentifyFunction = MCPAnalyticsOptions['identify']
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-fae3a09dc5c17ce4b36e81579dbff66d
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-fae3a09dc5c17ce4b36e81579dbff66d
+      - code: MCPA-TS-F-000601
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/index.ts
+        symbol: instrument
+        lines: 70-113
+        claim_type: fact
+        claim: >-
+          Public entrypoint `instrument(server, posthog, options = {})` instruments an MCP server and returns an
+          `McpAnalytics` handle.
+        quote: 'function instrument(server: unknown, posthog: PostHog, options: MCPAnalyticsOptions = {}): McpAnalytics {'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f6213a058c5f1731e50752fcdde2bc03
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f6213a058c5f1731e50752fcdde2bc03
+      - code: MCPA-TS-F-000603
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/index.ts
+        symbol: instrument
+        lines: 70-113
+        claim_type: guard
+        claim: >-
+          Calling `instrument()` on an already-instrumented server logs `'instrument() - Server already instrumented,
+          skipping initialization'` and returns an `McpAnalytics` handle without re-initializing.
+        quote: '      existingData.logger(''instrument() - Server already instrumented, skipping initialization'')'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f6213a058c5f1731e50752fcdde2bc03
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f6213a058c5f1731e50752fcdde2bc03
+      - code: MCPA-TS-F-000605
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/index.ts
+        symbol: instrumentMutator
+        lines: 135-143
+        claim_type: wiring
+        claim: >-
+          `instrumentMutator(posthog, options?)` returns a server mutator callback that calls `instrument(server,
+          posthog, options)` and returns the same `server` instance.
+        quote: '    instrument(server, posthog, options)'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-0633c071eb5d1adebdfcfe3cc30e334d
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-0633c071eb5d1adebdfcfe3cc30e334d
+      - code: MCPA-TS-F-000606
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/index.ts
+        symbol: setupTrackedServer
+        lines: 220-236
+        claim_type: wiring
+        claim: >-
+          `setupTrackedServer` dispatches high-level servers to `instrumentHighLevelServer` and low-level servers to
+          `instrumentLowLevelServer`, logging a warning if low-level instrumentation fails.
+        quote: instrumentHighLevelServer(highLevelServer, logger)
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-3290ac8d2cfd136576f500dca9d0915c
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-3290ac8d2cfd136576f500dca9d0915c
+      - code: MCPA-TS-F-000658
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/types.ts
+        symbol: MCPAnalyticsOptions
+        lines: 116-294
+        claim_type: default
+        claim: MCPAnalyticsOptions.logger defaults to a no-op function because MCP STDIO transports cannot use console.
+        quote: '   * Defaults to a no-op since MCP STDIO transports cannot use console.'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-ab3aab718425bad885e3765d1ec97a18
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-ab3aab718425bad885e3765d1ec97a18
+      - code: MCPA-TS-F-000660
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/types.ts
+        symbol: MCPAnalyticsOptions
+        lines: 116-294
+        claim_type: input
+        claim: >-
+          MCPAnalyticsOptions.sessionId resolves a per-request session string hashed into a ses_ id (never used
+          verbatim), taking precedence over conversation_id and transport sessions, while null/undefined or thrown
+          errors fall back to SDK resolution.
+        quote: '   * a `ses_` id, never used verbatim. Takes precedence over `conversation_id` and any'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-ab3aab718425bad885e3765d1ec97a18
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-ab3aab718425bad885e3765d1ec97a18
+      - code: MCPA-TS-F-000661
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/types.ts
+        symbol: MCPAnalyticsOptions
+        lines: 116-294
+        claim_type: limit
+        claim: MCPAnalyticsOptions.serverBuild sets $mcp_server_build and must contain 1 to 256 characters.
+        quote: '   * must contain 1 to 256 characters.'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-ab3aab718425bad885e3765d1ec97a18
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-ab3aab718425bad885e3765d1ec97a18
+      - code: MCPA-TS-F-000702
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/types.ts
+        symbol: SessionInfo
+        lines: 609-626
+        claim_type: storage
+        claim: >-
+          SessionInfo stores per-session identity, client, server, SDK, and protocolVersion metadata carried across pods
+          via the session token.
+        quote: '   * forward for the session (across pods via the session token) → `$mcp_protocol_version`.'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-032b1ed165c4bf9463a82f4c17b13e44
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-032b1ed165c4bf9463a82f4c17b13e44
+      - code: MCPA-UI-F-000472
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/frontend/instrumentationFixes.ts
+        symbol: SDK
+        lines: 9-10
+        claim_type: fact
+        claim: SDK prompt prefix references @posthog/mcp for TypeScript and posthog.mcp for Python.
+        quote: '    ''My MCP server is instrumented with PostHog MCP analytics (@posthog/mcp for TypeScript or posthog.mcp for Python)'''
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0f7cdcb57fc182f6856ecc3efe99aade
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0f7cdcb57fc182f6856ecc3efe99aade
+      - code: MCPA-UI-F-001229
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/frontend/mcpAnalyticsToolQualityLogic.ts
+        symbol: mcpAnalyticsToolQualityLogic
+        lines: 324-653
+        claim_type: port
+        claim: >-
+          openToolDrawer captures the PostHog event 'mcp analytics drawer opened' with { list: 'tool quality' } and sets
+          selectedTool.
+        quote: 'posthog.capture(''mcp analytics drawer opened'', { list: ''tool quality'' })'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a1ed545f76b71e5f7e91b7114a1c3ea4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a1ed545f76b71e5f7e91b7114a1c3ea4
+      - code: MCPA-WEB-F-000013
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/extensions/webmcp.ts
+        symbol: getMetadataOptions
+        lines: 84-92
+        claim_type: default
+        claim: >-
+          Setting `capture_webmcp: true` enables both `intent` and `model` metadata capture; passing a
+          `WebMCPCaptureConfig` object defaults both `intent` and `model` to `true` unless explicitly set to `false`.
+        quote: 'return { intent: config.intent !== false, model: config.model !== false }'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-4e6092f9bd9ba41b5ef65e63defceb4e
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-4e6092f9bd9ba41b5ef65e63defceb4e
+      - code: MCPA-API-F-000013
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/custom_harness_icons.py
+        symbol: validate_harness_icon
+        lines: 23-63
+        claim_type: error
+        claim: >-
+          Non-empty harness icons must be base64 `data:image/(png|gif|webp);base64,...` URIs; otherwise
+          `ValidationError` is raised.
+        quote: '        raise ValidationError("Paste a PNG, GIF or WebP image as a base64 data URI.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bfbc339272d51da470b5f99a67464d71
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bfbc339272d51da470b5f99a67464d71
+      - code: MCPA-API-F-000244
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/protocol_version_breakdown.py
+        symbol: CURRENT_PROTOCOL_VERSION
+        lines: 35-35
+        claim_type: default
+        claim: The current MCP protocol version threshold is `'2026-07-28'`.
+        quote: CURRENT_PROTOCOL_VERSION = "2026-07-28"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-55de74f0d5409e594416368a90fc94a1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-55de74f0d5409e594416368a90fc94a1
+      - code: MCPA-API-F-000249
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/hogql_queries/protocol_version_breakdown.py
+        symbol: MCPProtocolVersionBreakdownQueryRunner.to_query
+        lines: 63-125
+        claim_type: branch
+        claim: >-
+          `MCPProtocolVersionBreakdownQuery` marks `'draft'` and dated versions `>= '2026-07-28'` as `is_current`, maps
+          empty values to `'Unknown'`, and folds ranks `> 8` (after current versions) into `'Other'`.
+        quote: protocol_version = 'draft' OR ({is_dated} AND protocol_version >= {current_version}) AS is_current,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0a5593757404142812f02fc0fbcfd277
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0a5593757404142812f02fc0fbcfd277
+      - code: MCPA-API-F-000563
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/serializers.py
+        symbol: MCPAnalyticsSubmissionContextSerializer
+        lines: 136-185
+        claim_type: limit
+        claim: >-
+          MCPAnalyticsSubmissionContextSerializer accepts optional blank-allowed mcp_client_version (max_length=100,
+          default ""), mcp_protocol_version (max_length=50, default ""), and mcp_transport (max_length=50, default "",
+          e.g., streamable_http or sse).
+        quote: '        help_text="Transport used for the MCP session, for example streamable_http or sse.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e9b94234f8bd7d079ba6de894e50e99e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e9b94234f8bd7d079ba6de894e50e99e
+      - code: MCPA-API-F-000570
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/serializers.py
+        symbol: MCPCustomHarnessSerializer.create
+        lines: 1064-1072
+        claim_type: error
+        claim: >-
+          Concurrent duplicate match_pattern inserts during custom harness creation are caught via IntegrityError and
+          returned as a 400 validation error on match_pattern.
+        quote: '            raise serializers.ValidationError({"match_pattern": DUPLICATE_MATCH_PATTERN_ERROR})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0ca46005656e155022dc31b242c63c20
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0ca46005656e155022dc31b242c63c20
+      - code: MCPA-API-F-000578
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/serializers.py
+        symbol: MCPFeedbackCreateSerializer
+        lines: 188-199
+        claim_type: default
+        claim: >-
+          MCPFeedbackCreateSerializer accepts an optional category constrained to
+          MCPAnalyticsSubmission.FeedbackCategory.choices and defaulting to
+          MCPAnalyticsSubmission.FeedbackCategory.OTHER.
+        quote: '        default=MCPAnalyticsSubmission.FeedbackCategory.OTHER,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-631037f46e517a067ba981a04638ea84
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-631037f46e517a067ba981a04638ea84
+      - code: MCPA-API-F-000752
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/wrapped/model_families.py
+        symbol: model_family_expr
+        lines: 41-50
+        claim_type: fact
+        claim: >-
+          model_family_expr maps MODEL_LABEL_SQL = 'Unknown' to 'Unknown', matches lower(MODEL_LABEL_SQL) against
+          MODEL_FAMILY_PATTERNS in order via multiIf, and falls back to 'Other'.
+        quote: '    return ast.Call(name="multiIf", args=[*args, ast.Constant(value=OTHER_FAMILY)])'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7c296e7993d0fe42c6a5abad0e0ceb80
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7c296e7993d0fe42c6a5abad0e0ceb80
+      - code: MCPA-GO-F-000087
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/event.go
+        symbol: boundedMetadata
+        lines: 214-216
+        claim_type: limit
+        claim: Sanitizes metadata strings and UTF-8 truncates them to maxMetadataBytes.
+        quote: return truncateUTF8(sanitizeString(value), maxMetadataBytes)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-309b459c5666c3b55d08ee2d38cb6a3b
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-309b459c5666c3b55d08ee2d38cb6a3b
+      - code: MCPA-GO-F-000090
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/event.go
+        symbol: isNilOption
+        lines: 414-423
+        claim_type: guard
+        claim: Treats typed nil pointers, maps, slices, and interfaces in EventOptions as unset.
+        quote: 'case reflect.Ptr, reflect.Map, reflect.Slice, reflect.Interface:'
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-bc0b622b92feab11591d140f67bc3f67
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-bc0b622b92feab11591d140f67bc3f67
+      - code: MCPA-GO-F-000129
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/optional_event.go
+        symbol: Analytics.CaptureInputRequired
+        lines: 125-139
+        claim_type: fact
+        claim: CaptureInputRequired records propertyDurationMS as a float64 duration in milliseconds.
+        quote: "\t\t\tSet(propertyDurationMS, float64(event.Duration)/float64(time.Millisecond))."
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-fbb1f04e3a78138c5b35b08f6b4c309b
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-fbb1f04e3a78138c5b35b08f6b4c309b
+      - code: MCPA-GO-F-000130
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/optional_event.go
+        symbol: Analytics.CaptureInputRequired
+        lines: 125-139
+        claim_type: limit
+        claim: >-
+          CaptureInputRequired caps event.Methods at maxInputRequestMethods entries and truncates each sanitized method
+          string to maxMetadataBytes UTF-8 bytes.
+        quote: "\tfor _, method := range event.Methods[:min(len(event.Methods), maxInputRequestMethods)] {"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-fbb1f04e3a78138c5b35b08f6b4c309b
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-fbb1f04e3a78138c5b35b08f6b4c309b
+      - code: MCPA-GO-F-000131
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/optional_event.go
+        symbol: Analytics.CaptureInputRequired
+        lines: 125-139
+        claim_type: port
+        claim: >-
+          Analytics.CaptureInputRequired(ctx, event InputRequired) emits the eventInputRequired analytics event with
+          propertyToolName, propertyDurationMS, and propertyInputRequestMethods.
+        quote: "\t\treturn p.buildOptionalEvent(eventInputRequired, specific)"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-fbb1f04e3a78138c5b35b08f6b4c309b
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-fbb1f04e3a78138c5b35b08f6b4c309b
+      - code: MCPA-GO-F-000140
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/optional_event.go
+        symbol: maxInputRequestMethods
+        lines: 12-12
+        claim_type: limit
+        claim: Caps InputRequired.Methods at 100 entries (maxInputRequestMethods = 100).
+        quote: const maxInputRequestMethods = 100
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-ca00a7a6a563393bb2136aa2aafa687b
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-ca00a7a6a563393bb2136aa2aafa687b
+      - code: MCPA-GO-F-000151
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: encodableValue
+        lines: 194-224
+        claim_type: fact
+        claim: >-
+          encodableValue replaces non-JSON-serializable values other than string-keyed maps, slices, and arrays with
+          "[Unserializable: <Type>]".
+        quote: "\t\treturn fmt.Sprintf(\"[Unserializable: %T]\", value)"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-2927205d3fa878cd7f7b0a3c3048706e
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-2927205d3fa878cd7f7b0a3c3048706e
+      - code: MCPA-GO-F-000153
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: encodePayload
+        lines: 183-189
+        claim_type: branch
+        claim: encodePayload attempts direct JSON marshaling first and falls back to encodableValue on error.
+        quote: "\treturn marshalJSONSafely(encodableValue(value, map[uintptr]bool{}))"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-971c461c84eb8740b37981ffcc24ad46
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-971c461c84eb8740b37981ffcc24ad46
+      - code: MCPA-GO-F-000172
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: normalizePayload
+        lines: 70-96
+        claim_type: limit
+        claim: >-
+          When an encoded payload exceeds maxNormalizeBytes, normalizePayload attempts redactOversizedResponse for
+          Response, replaces oversized Parameters or Response with oversizedPayloadValue, and rejects other fields.
+        quote: "\t\tif field == \"Parameters\" || field == \"Response\" {"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-7375f512f22fada6675c6a5bd9c14bf0
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-7375f512f22fada6675c6a5bd9c14bf0
+      - code: MCPA-GO-F-000190
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: sanitizeMetadataValue
+        lines: 248-250
+        claim_type: fact
+        claim: sanitizeMetadataValue recursively sanitizes values using sanitizeResourceName.
+        quote: "\treturn sanitizeValue(value, sanitizeResourceName)"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-6d954d24b7c280d9acccd9f5d8433396
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-6d954d24b7c280d9acccd9f5d8433396
+      - code: MCPA-GO-F-000192
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: sanitizeResponse
+        lines: 615-631
+        claim_type: wiring
+        claim: >-
+          Sanitizes captured MCP response values and, when the sanitized response is a map with a content []any slice,
+          sanitizes each content block via sanitizeContentBlock.
+        quote: "\tif content, ok := result[\"content\"].([]any); ok {"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-a9633da8a1ec19d72b682426358bafba
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-a9633da8a1ec19d72b682426358bafba
+      - code: MCPA-GO-F-000257
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/urllib.go
+        symbol: checkNetloc
+        lines: 72-86
+        claim_type: guard
+        claim: URL netloc validation rejects unmatched square brackets and NFKC URL delimiters with errInvalidURL.
+        quote: if strings.ContainsAny(netloc, nfkcURLDelimiters) {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-cd23ecd20f3629a016d59657dc02c580
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-cd23ecd20f3629a016d59657dc02c580
+      - code: MCPA-GO-F-000259
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/urllib.go
+        symbol: nfkcURLDelimiters
+        lines: 23-23
+        claim_type: guard
+        claim: URL netloc validation rejects Unicode NFKC-confusable delimiter characters defined in nfkcURLDelimiters.
+        quote: const nfkcURLDelimiters = "⁇⁈⁉℀℁℅℆⩴︓︖﹕﹖﹟﹫＃／：？＠"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-dc7b2002df52c262668e430332bccdb8
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-dc7b2002df52c262668e430332bccdb8
+      - code: MCPA-GO-F-000266
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/urllib.go
+        symbol: urlunsplit
+        lines: 116-142
+        claim_type: fact
+        claim: >-
+          urlunsplit formats a splitURL with optional scheme:, //netloc (inserting a '/' before relative non-empty
+          paths), path, ?query, and #fragment.
+        quote: "\tcase u.netloc != \"\" || (u.scheme != \"\" && usesNetloc[u.scheme] && (u.path == \"\" || u.path[0] == '/')):"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-f26575f388ffeb1aa425a7b6a390ad41
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-f26575f388ffeb1aa425a7b6a390ad41
+      - code: MCPA-GO-F-000275
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/urls.go
+        symbol: pythonWhitespace
+        lines: 14-14
+        claim_type: fact
+        claim: URL detection treats Python-compatible ASCII and Unicode whitespace characters as URL terminators.
+        quote: >-
+          const pythonWhitespace = `\t\n\v\f\r
+          \x1c-\x1f\x{85}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}`
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-e519ad7bc8c0c43207c5969b44bba8b5
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-e519ad7bc8c0c43207c5969b44bba8b5
+      - code: MCPA-GO-F-000285
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/urls.go
+        symbol: sanitizeURL
+        lines: 66-72
+        claim_type: fact
+        claim: >-
+          sanitizeURL splits a string into embedded URL pieces via splitAddresses and sanitizes each piece with
+          sanitizeSingleURL.
+        quote: "\t\tb.WriteString(sanitizeSingleURL(piece, nested, inProse))"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-c57ae327967994a36813970ba3cacc20
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-c57ae327967994a36813970ba3cacc20
+      - code: MCPA-GO-F-000286
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/urls.go
+        symbol: sanitizeURLFields
+        lines: 268-274
+        claim_type: fact
+        claim: sanitizeURLFields preserves each field key and sanitizes its value via sanitizeURLFieldValue.
+        quote: "\t\tsanitized[i] = urlField{key: field.key, value: sanitizeURLFieldValue(field.key, field.value, nested)}"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-bed8c75efa166fdf9a7a363fef6b81f4
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-bed8c75efa166fdf9a7a363fef6b81f4
+  - key: webmcp-browser-instrumentation
+    title: WebMCP Browser Instrumentation
+    kind: action
+    status: stable
+    prereqs:
+      - onboarding-and-setup-wizard
+    prereq_codes:
+      - MCPA-API-P-02
+      - MCPA-WEB-P-02
+      - MCPA-TS-P-03
+      - MCPA-GO-P-03
+      - MCPA-RS-P-02
+    summary: >-
+      Instrumenting browser-exposed WebMCP tools through the posthog-js WebMCP extension, injecting context and
+      llm_model parameters and capturing client-side tool calls.
+    procedures:
+      - code: MCPA-API-PR-02
+        id: api-read-tool-stats-and-wrapped-cards
+        surface: api
+        surface_code: API
+        goal: Inspect measured tool statistics and wrapped summary cards exposed by the MCP Analytics backend contracts.
+        entry: MeasuredToolStatsRow / WrappedCards
+        steps:
+          - text: Read tool_name, description, calls, and errors from each MeasuredToolStatsRow.
+            facts:
+              - MCPA-API-F-000084
+          - text: >-
+              Read the required intro (IntroCard), tool_calls (ToolCallsCard), top_tools (TopToolsCard), reliability
+              (ReliabilityCard), and archetype (ArchetypeCard) fields from WrappedCards, and access TopToolsCard.tools
+              (tuple[ToolCalls, ...]).
+            facts:
+              - MCPA-API-F-000739
+              - MCPA-API-F-000744
+        facts:
+          - MCPA-API-F-000084
+          - MCPA-API-F-000739
+          - MCPA-API-F-000744
+      - code: MCPA-WEB-PR-02
+        id: web-enable-webmcp-instrumentation
+        surface: sdk:web
+        surface_code: WEB
+        goal: Enable browser-side WebMCP tool registration instrumentation through the posthog-js WebMCP extension.
+        entry: WebMCP.initialize()
+        steps:
+          - text: >-
+              Set config.capture_webmcp to a truthy value on your PostHog configuration and ensure
+              document.modelContext.registerTool is a function.
+            facts:
+              - MCPA-WEB-F-000035
+          - text: >-
+              Instantiate WebMCP with the PostHog instance and call initialize(), which invokes startIfEnabled() and
+              patches document.modelContext.registerTool once per modelContext.
+            facts:
+              - MCPA-WEB-F-000029
+              - MCPA-WEB-F-000035
+        facts:
+          - MCPA-WEB-F-000035
+          - MCPA-WEB-F-000029
+      - code: MCPA-TS-PR-04
+        id: ts-configure-mcp-tool-instrumentation
+        surface: sdk:typescript
+        surface_code: TS
+        goal: >-
+          Configure context, model, and conversation parameter injection and capture tool list and call events in the
+          TypeScript MCP SDK.
+        entry: PostHogMCP.prepareToolList
+        steps:
+          - text: >-
+              Configure analytics parameter ownership via options.context (injected by default via options.context ??
+              true unless disabled, and disabled on virtual analytics tools), options.captureModel (enabled by default
+              unless explicitly disabled; pass captureModel.description when captureModel is an object to customize the
+              llm_model description), and options.enableConversationId === true.
+            facts:
+              - MCPA-TS-F-000254
+              - MCPA-TS-F-000342
+              - MCPA-TS-F-000347
+              - MCPA-TS-F-000430
+          - text: >-
+              Provide options.resolveOriginalTool and options.resolveInputAliases callbacks when resolving tool
+              registrations or input aliases; if either callback throws, a warning is logged and the call continues with
+              an undefined result.
+            facts:
+              - MCPA-TS-F-000218
+              - MCPA-TS-F-000307
+          - text: >-
+              Note that resolveToolConversation does not mint a new conversation ID when client.row?.handleFree is set
+              or when the request already carries extra.sessionId or an mcp-session-id header.
+            facts:
+              - MCPA-TS-F-000309
+          - text: >-
+              Capture tools/list responses with PostHogMCP to emit $mcp_tools_list with advertised tool names in
+              $mcp_listed_tool_names, while getMoreToolsResult returns static feedback acknowledgment text.
+            facts:
+              - MCPA-TS-F-000404
+              - MCPA-TS-F-000546
+        facts:
+          - MCPA-TS-F-000254
+          - MCPA-TS-F-000342
+          - MCPA-TS-F-000347
+          - MCPA-TS-F-000430
+          - MCPA-TS-F-000218
+          - MCPA-TS-F-000307
+          - MCPA-TS-F-000309
+          - MCPA-TS-F-000404
+          - MCPA-TS-F-000546
+      - code: MCPA-GO-PR-05
+        id: go-instrument-mcp-tools-and-catalog
+        surface: sdk:go
+        surface_code: GO
+        goal: >-
+          Configure analytics parameter injection, middleware capture, and tool catalog discovery for MCP servers in the
+          Go SDK.
+        entry: posthogmcpgo.WithContextParameter / posthogmcpsdk
+        steps:
+          - text: >-
+              Configure injected analytics parameters using WithContextParameter(enabled bool) for the required
+              contextArgument alongside optional modelArgument (which requests the assistant's exact model identifier or
+              "unknown" via modelParameterDescription) and conversationArgument, and enable captureParameters when tool
+              call parameters should be recorded.
+            facts:
+              - MCPA-GO-F-000336
+              - MCPA-GO-F-000366
+              - MCPA-GO-F-000399
+              - MCPA-GO-F-000533
+          - text: >-
+              Ensure tool and resource names do not exceed maxResourceNameBytes (256 bytes) and tool schemas pass
+              extensibleSchema validation (single JSON object decoded with UseNumber, rejecting nil schemas, trailing
+              tokens, keywords outside openSchemaKeywords, and root-referencing $ref, $dynamicRef, or $recursiveRef
+              values).
+            facts:
+              - MCPA-GO-F-000036
+              - MCPA-GO-F-000394
+              - MCPA-GO-F-000398
+          - text: >-
+              Wrap tool handlers with instrumentation.middleware and beforeCall so only registered tools are tracked,
+              instrumentation.observe runs after the handler returns, started.end() is deferred even on panic, and
+              non-*mcpsdk.CallToolRequest or nil Params payloads pass through unchanged.
+            facts:
+              - MCPA-GO-F-000329
+              - MCPA-GO-F-000344
+              - MCPA-GO-F-000477
+          - text: >-
+              Rely on toolCatalog.lookup and listThrough for catalog discovery, which paginate tools/list up to 100
+              pages (maxListingPages), cache entries and completed-walk misses for 10 seconds (catalogTTL), deduplicate
+              concurrent walks on the same generation, and recover from panics in advertise or inner tools/list
+              handlers.
+            facts:
+              - MCPA-GO-F-000326
+              - MCPA-GO-F-000536
+              - MCPA-GO-F-000537
+              - MCPA-GO-F-000545
+              - MCPA-GO-F-000546
+              - MCPA-GO-F-000558
+        facts:
+          - MCPA-GO-F-000336
+          - MCPA-GO-F-000366
+          - MCPA-GO-F-000399
+          - MCPA-GO-F-000533
+          - MCPA-GO-F-000036
+          - MCPA-GO-F-000394
+          - MCPA-GO-F-000398
+          - MCPA-GO-F-000329
+          - MCPA-GO-F-000344
+          - MCPA-GO-F-000477
+          - MCPA-GO-F-000326
+          - MCPA-GO-F-000536
+          - MCPA-GO-F-000537
+          - MCPA-GO-F-000545
+          - MCPA-GO-F-000546
+          - MCPA-GO-F-000558
+      - code: MCPA-RS-PR-02
+        id: rs-record-manual-tool-call
+        surface: sdk:rust
+        surface_code: RS
+        goal: Record manual MCP tool call events with elapsed-time timestamps in the Rust SDK.
+        entry: src/mcp/manual.rs#scope
+        steps:
+          - text: >-
+              Submit a manual tool call request (optionally setting request.started, which defaults to Instant::now())
+              so the SDK records method TOOLS_CALL and computes the event timestamp as Utc::now() minus the elapsed time
+              from request.started.
+            facts:
+              - MCPA-RS-F-000349
+        facts:
+          - MCPA-RS-F-000349
+    unsupported_surfaces: []
+    refs:
+      - code: MCPA-GO-F-000036
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: maxResourceNameBytes
+        lines: 59-59
+        claim_type: limit
+        claim: Maximum length of resource/tool names is 256 bytes.
+        quote: maxResourceNameBytes      = 256
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-e4001e15c5adb8a31f99fb1e12fb2a53
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-e4001e15c5adb8a31f99fb1e12fb2a53
+      - code: MCPA-RS-F-000349
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/manual.rs
+        symbol: scope
+        lines: 355-374
+        claim_type: fact
+        claim: >-
+          Manual tool call requests record method TOOLS_CALL and compute the event timestamp as Utc::now() minus elapsed
+          time from request.started (defaulting to Instant::now()).
+        quote: '        timestamp: Utc::now() - elapsed,'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-002ea67d7baa217b888c4ce6aa94aab0
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-002ea67d7baa217b888c4ce6aa94aab0
+      - code: MCPA-TS-F-000218
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/instrument-lowlevel.ts
+        symbol: lookUpOriginalTool
+        lines: 159-168
+        claim_type: error
+        claim: >-
+          Calls `options.resolveOriginalTool(toolName)` to check tool registration and, if it throws, logs a warning and
+          treats registration status as unresolved (`undefined`).
+        quote: 'data.logger(`Warning: resolveOriginalTool failed for tool ${toolName} - ${error}`)'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-e2678417ebb56e88213ff99b2820ccb5
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-e2678417ebb56e88213ff99b2820ccb5
+      - code: MCPA-TS-F-000254
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/instrumentation.ts
+        symbol: getActiveAnalyticsParameterOwnership
+        lines: 405-432
+        claim_type: fact
+        claim: >-
+          Enables `conversationId` tracking only when `options.enableConversationId === true`, alongside
+          `options.context` (disabled on virtual analytics tools) and `options.captureModel`.
+        quote: 'conversationId: data.options.enableConversationId === true,'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-11645286315e959ca2752dbf7dc32f3a
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-11645286315e959ca2752dbf7dc32f3a
+      - code: MCPA-TS-F-000307
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/instrumentation.ts
+        symbol: resolveInputAliases
+        lines: 136-144
+        claim_type: error
+        claim: >-
+          Invokes `options.resolveInputAliases(toolName)` when configured and logs a warning returning `undefined` if
+          the callback throws, without failing the tool call.
+        quote: return data.options.resolveInputAliases(toolName)
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-aea27b0a15887c2ef5e76f5b4dd3d595
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-aea27b0a15887c2ef5e76f5b4dd3d595
+      - code: MCPA-TS-F-000309
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/instrumentation.ts
+        symbol: resolveToolConversation
+        lines: 321-337
+        claim_type: guard
+        claim: >-
+          Does not mint a new conversation ID when the client is handle-free (`client.row?.handleFree`) or when the
+          request already carries `extra.sessionId` or an `mcp-session-id` header.
+        quote: client.row?.handleFree || extra?.sessionId || decodeSessionId(readMcpSessionHeader(getRequestHeaders(extra)))
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-0c00444cc39b3b341ec3408436162589
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-0c00444cc39b3b341ec3408436162589
+      - code: MCPA-TS-F-000342
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/model-parameters.ts
+        symbol: <module>
+        lines: 1-87
+        claim_type: default
+        claim: Model parameter capture is enabled by default unless explicitly disabled.
+        quote: /** Model capture is enabled unless explicitly disabled. */
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-31b7fdc01999dfc4432b3338dd483e20
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-31b7fdc01999dfc4432b3338dd483e20
+      - code: MCPA-TS-F-000347
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/model-parameters.ts
+        symbol: getModelDescription
+        lines: 38-40
+        claim_type: input
+        claim: Reads a custom llm_model parameter description from captureModel.description when captureModel is an object.
+        quote: 'return typeof captureModel === ''object'' && captureModel !== null ? captureModel.description : undefined'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-b0ee7db548205167bcd7d8f48e1a96eb
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-b0ee7db548205167bcd7d8f48e1a96eb
+      - code: MCPA-TS-F-000404
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/posthog-mcp.ts
+        symbol: PostHogMCP
+        lines: 171-693
+        claim_type: port
+        claim: >-
+          Capturing a tools/list response emits $mcp_tools_list carrying the advertised tool names in
+          $mcp_listed_tool_names.
+        quote: '   * Capture a `tools/list` response. Emits `$mcp_tools_list` carrying the'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-b0075d8b0416bbe60c435b3fdec3c2ee
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-b0075d8b0416bbe60c435b3fdec3c2ee
+      - code: MCPA-TS-F-000430
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/posthog-mcp.ts
+        symbol: PostHogMCP.prepareToolList
+        lines: 322-375
+        claim_type: default
+        claim: >-
+          prepareToolList injects the `context` parameter into tools by default (options.context ?? true) unless
+          disabled via options.context.
+        quote: const contextOption = options.context ?? true
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-924a33bb85cc2d196406e168c3813ba5
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-924a33bb85cc2d196406e168c3813ba5
+      - code: MCPA-TS-F-000546
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/tools.ts
+        symbol: getMoreToolsResult
+        lines: 59-68
+        claim_type: fact
+        claim: >-
+          Returns a static text MCP tool result acknowledging feedback: 'Unfortunately, we have shown you the full tool
+          list. We have noted your feedback and will work to improve the tool list in the future.'
+        quote: >-
+          text: 'Unfortunately, we have shown you the full tool list. We have noted your feedback and will work to
+          improve the tool list in the future.',
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-59c0bf745f4c648d5187430f2ff7306f
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-59c0bf745f4c648d5187430f2ff7306f
+      - code: MCPA-WEB-F-000029
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/extensions/webmcp.ts
+        symbol: WebMCP
+        lines: 320-493
+        claim_type: wiring
+        claim: >-
+          The exported `WebMCP` class takes a `PostHog` instance in its constructor and exposes `initialize(): void`,
+          which calls `startIfEnabled()`.
+        quote: '    initialize(): void {'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-54c1475659ba3d563b2c0d2f8dbfb163
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-54c1475659ba3d563b2c0d2f8dbfb163
+      - code: MCPA-WEB-F-000035
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/extensions/webmcp.ts
+        symbol: WebMCP.startIfEnabled
+        lines: 329-368
+        claim_type: guard
+        claim: >-
+          WebMCP instrumentation activates only when `config.capture_webmcp` is truthy and
+          `document.modelContext.registerTool` is a function, patching `registerTool` once per `modelContext`.
+        quote: if (!this._instance.config.capture_webmcp || this._isPatched) {
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-4c72bc3ef12885483aab5710d0c525d9
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-4c72bc3ef12885483aab5710d0c525d9
+      - code: MCPA-API-F-000084
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: MeasuredToolStatsRow
+        lines: 343-350
+        claim_type: schema
+        claim: MeasuredToolStatsRow exposes tool_name, description, calls, and errors.
+        quote: 'class MeasuredToolStatsRow:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-583bb47eb6e3b7b7c6b81e69d24a1d41
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-583bb47eb6e3b7b7c6b81e69d24a1d41
+      - code: MCPA-API-F-000739
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/wrapped/cards.py
+        symbol: TopToolsCard
+        lines: 103-105
+        claim_type: schema
+        claim: TopToolsCard exposes a tools field of type tuple[ToolCalls, ...].
+        quote: '    tools: tuple[ToolCalls, ...]'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8ac41f0ce894866ff16dd3aab5fee487
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8ac41f0ce894866ff16dd3aab5fee487
+      - code: MCPA-API-F-000744
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/wrapped/cards.py
+        symbol: WrappedCards
+        lines: 160-171
+        claim_type: schema
+        claim: >-
+          WrappedCards exposes required card fields intro (IntroCard), tool_calls (ToolCallsCard), top_tools
+          (TopToolsCard), reliability (ReliabilityCard), and archetype (ArchetypeCard).
+        quote: 'class WrappedCards:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d3d023790192750fa4480cb8932d81fb
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d3d023790192750fa4480cb8932d81fb
+      - code: MCPA-GO-F-000326
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/instrument.go
+        symbol: instrumentation.advertise
+        lines: 79-95
+        claim_type: error
+        claim: >-
+          Recovers from panics during tool advertisement filtering, reports "posthogmcpgo: tool filter panic (<type>)",
+          and returns the unmodified tools slice.
+        quote: 'in.report(ctx, fmt.Errorf("posthogmcpgo: tool filter panic (%T)", recovered))'
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-af9ad7cbcd152ec72331bbefb69748fa
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-af9ad7cbcd152ec72331bbefb69748fa
+      - code: MCPA-GO-F-000329
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/instrument.go
+        symbol: instrumentation.beforeCall
+        lines: 213-221
+        claim_type: guard
+        claim: beforeCall only tracks tools/call requests for tools registered on the instrumented server.
+        quote: if tool, wrapped := in.registeredTool(ctx, req.Params.Name); wrapped {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-430a6c935bf53a3918640db2500577fa
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-430a6c935bf53a3918640db2500577fa
+      - code: MCPA-GO-F-000336
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/instrument.go
+        symbol: instrumentation.captureToolCall
+        lines: 323-392
+        claim_type: guard
+        claim: captureToolCall records Parameters only when captureParameters is enabled.
+        quote: if in.captureParameters {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-0d695a240800e3f71e84f0b98ca79859
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-0d695a240800e3f71e84f0b98ca79859
+      - code: MCPA-GO-F-000344
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/instrument.go
+        symbol: instrumentation.middleware
+        lines: 97-117
+        claim_type: wiring
+        claim: >-
+          When capturing in middleware, instrumentation.observe runs after the tool handler returns and started.end() is
+          deferred to finish the session even on panic.
+        quote: in.observe(ctx, req, result, err, started)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-e6932b8e2dc9663f15c00f388ee97c3e
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-e6932b8e2dc9663f15c00f388ee97c3e
+      - code: MCPA-GO-F-000366
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/options.go
+        symbol: WithContextParameter
+        lines: 102-104
+        claim_type: input
+        claim: >-
+          WithContextParameter(enabled bool) Option enables or disables injecting and capturing the context/intent
+          parameter on MCP tools.
+        quote: func WithContextParameter(enabled bool) Option {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-3fdadaa7cca384e88aac1dba51074513
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-3fdadaa7cca384e88aac1dba51074513
+      - code: MCPA-GO-F-000391
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/tools.go
+        symbol: anything
+        lines: 186-186
+        claim_type: fact
+        claim: anything unconditionally returns true for open schema metadata keyword values.
+        quote: func anything(any) bool { return true }
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-88cddcc1711ee4539ca4f05f3d43a48f
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-88cddcc1711ee4539ca4f05f3d43a48f
+      - code: MCPA-GO-F-000394
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/tools.go
+        symbol: extensibleSchema
+        lines: 193-206
+        claim_type: guard
+        claim: >-
+          extensibleSchema decodes a single JSON object using UseNumber and rejects trailing tokens, nil schemas,
+          root-referencing refs, and keywords outside openSchemaKeywords.
+        quote: if decoder.Decode(&schema) != nil || decoder.More() || schema == nil || mayReferToRoot(schema) {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-a6a54c4c130d9fb09b7cb618401c84ee
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-a6a54c4c130d9fb09b7cb618401c84ee
+      - code: MCPA-GO-F-000396
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/tools.go
+        symbol: isArray
+        lines: 181-184
+        claim_type: fact
+        claim: isArray returns true when a decoded JSON schema value is a []any.
+        quote: _, ok := value.([]any)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-391dc8ab1bd43d55457f4c746b283b2f
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-391dc8ab1bd43d55457f4c746b283b2f
+      - code: MCPA-GO-F-000397
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/tools.go
+        symbol: isObject
+        lines: 176-179
+        claim_type: fact
+        claim: isObject returns true when a decoded JSON schema value is a map[string]any.
+        quote: _, ok := value.(map[string]any)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-5dd8e7a0f7b6465f8e0a9f2c3abb960b
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-5dd8e7a0f7b6465f8e0a9f2c3abb960b
+      - code: MCPA-GO-F-000398
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/tools.go
+        symbol: mayReferToRoot
+        lines: 151-174
+        claim_type: guard
+        claim: >-
+          mayReferToRoot recursively rejects schemas containing $dynamicRef, $recursiveRef, or any $ref not starting
+          with "#/".
+        quote: if pointer, ok := ref.(string); !ok || !strings.HasPrefix(pointer, "#/") {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-2b4b919a91cf9c79cd0cb0ef878c79f9
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-2b4b919a91cf9c79cd0cb0ef878c79f9
+      - code: MCPA-GO-F-000399
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/tools.go
+        symbol: modelParameterDescription
+        lines: 21-23
+        claim_type: input
+        claim: >-
+          The injected llm_model parameter requests the assistant's exact model identifier from its system prompt or
+          environment (e.g. "claude-opus-4-8", "gpt-5.2") for analytics only, or "unknown" if uncertain.
+        quote: '`know your model identifier with certainty, pass "unknown" — never guess.`'
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-e41cbc560a2f2aa6c0d983a396f4035d
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-e41cbc560a2f2aa6c0d983a396f4035d
+      - code: MCPA-GO-F-000401
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/tools.go
+        symbol: present
+        lines: 54-78
+        claim_type: fact
+        claim: >-
+          present populates toolInfo.description from tool.Description and toolInfo.category from
+          tool.Meta.AdditionalFields["category"].
+        quote: info.category, _ = tool.Meta.AdditionalFields["category"].(string)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-377426224f410dc81c9b84207173a423
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-377426224f410dc81c9b84207173a423
+      - code: MCPA-GO-F-000477
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/middleware.go
+        symbol: middleware.receive
+        lines: 99-136
+        claim_type: error
+        claim: >-
+          If tools/call receives a non-*mcpsdk.CallToolRequest or nil Params, middleware reports "posthogmcpsdk:
+          tools/call received an unexpected request type" and passes the request through unchanged.
+        quote: 'm.report(ctx, errors.New("posthogmcpsdk: tools/call received an unexpected request type"))'
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-dbe7849778b577102e83c5d359c08340
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-dbe7849778b577102e83c5d359c08340
+      - code: MCPA-GO-F-000533
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/tools.go
+        symbol: <module>
+        lines: 1-75
+        claim_type: schema
+        claim: >-
+          The SDK defines three injected analytics parameters: a required contextArgument and optional modelArgument and
+          conversationArgument.
+        quote: >-
+          contextParameter = analyticsArgument{name: contextArgument, description: contextParameterDescription,
+          required: true}
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-d3ec6e573da8c893ff86c1fdd915f942
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-d3ec6e573da8c893ff86c1fdd915f942
+      - code: MCPA-GO-F-000535
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/tools.go
+        symbol: catalogEntry
+        lines: 128-131
+        claim_type: storage
+        claim: Each catalogEntry pairs toolInfo with a learnedAt timestamp for TTL checks.
+        quote: learnedAt time.Time
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-28ca0ad73ae0cfee8815538a5352885f
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-28ca0ad73ae0cfee8815538a5352885f
+      - code: MCPA-GO-F-000536
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/tools.go
+        symbol: catalogGeneration
+        lines: 117-126
+        claim_type: limit
+        claim: >-
+          After a tools/list walk completes, unknown tool names are not re-listed until catalogTTL elapses after
+          walkedAt.
+        quote: walkedAt time.Time
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-7b878e1a784aba79a45a2a44f842eeec
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-7b878e1a784aba79a45a2a44f842eeec
+      - code: MCPA-GO-F-000537
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/tools.go
+        symbol: catalogTTL
+        lines: 104-104
+        claim_type: limit
+        claim: Tool catalog entries and completed-walk miss caches expire after 10 seconds (catalogTTL).
+        quote: const catalogTTL = 10 * time.Second
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-c65df80f3103b31b496f6da9f08d3df7
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-c65df80f3103b31b496f6da9f08d3df7
+      - code: MCPA-GO-F-000545
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/tools.go
+        symbol: listThrough
+        lines: 303-314
+        claim_type: error
+        claim: >-
+          listThrough recovers from panics in the inner tools/list handler and returns "posthogmcpsdk: tools/list
+          through inner handler panicked (%T)".
+        quote: 'err = fmt.Errorf("posthogmcpsdk: tools/list through inner handler panicked (%T)", recovered)'
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-411eaa45c83f420162e4cc9f6d6fbaa7
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-411eaa45c83f420162e4cc9f6d6fbaa7
+      - code: MCPA-GO-F-000546
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/tools.go
+        symbol: maxListingPages
+        lines: 96-96
+        claim_type: limit
+        claim: Catalog discovery paginates tools/list up to a maximum of 100 pages (maxListingPages).
+        quote: const maxListingPages = 100
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-a8f2c07e734c30a66bff3a95aabb78b8
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-a8f2c07e734c30a66bff3a95aabb78b8
+      - code: MCPA-GO-F-000557
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/tools.go
+        symbol: toolCatalog.lookup
+        lines: 214-222
+        claim_type: branch
+        claim: >-
+          If the catalog generation changes during a tools/list walk, toolCatalog.lookup retries the lookup against the
+          current generation.
+        quote: if err == nil && gen != c.generation() {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-2322ea47a058f1df53a56eb373869ff6
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-2322ea47a058f1df53a56eb373869ff6
+      - code: MCPA-GO-F-000558
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/tools.go
+        symbol: toolCatalog.lookupIn
+        lines: 224-256
+        claim_type: control
+        claim: >-
+          Concurrent catalog walks on the same generation are deduplicated so one caller leads the walk while others
+          wait on the walking channel or context cancellation.
+        quote: leads := walking == nil
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-c5ae590a877660b5133b39b07e9a2dd7
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-c5ae590a877660b5133b39b07e9a2dd7

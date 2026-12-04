@@ -1,0 +1,1959 @@
+key: ch-learn-from-support
+title: Learning from Support and Knowledge Gaps
+status: stable
+prereqs:
+  - ch-setup-access
+intro: >-
+  Continuously turn resolved support tickets into reusable team knowledge, backfill past ticket history, manage
+  generated sources, and triage recurring knowledge gaps.
+sections:
+  - key: sec-support-learning-settings
+    title: Support Learning Settings and Backfill
+    kind: setting
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-project-permissions-scopes
+    prereq_codes:
+      - BK-UI-P-10
+      - BK-API-P-12
+    summary: >-
+      Toggles Learn from support when PostHog Support is enabled and launches background 90-day ticket backfills with
+      cursor tracking and 30-second status polling.
+    procedures:
+      - code: BK-UI-PR-14
+        id: ui-configure-and-backfill-support-learning
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Enable Learn from support and trigger a backfill from past resolved support tickets in Business Knowledge
+          settings.
+        entry: Business Knowledge settings (LearnFromSupportSetting / LearnFromPastTicketsSetting)
+        steps:
+          - text: >-
+              Ensure PostHog Support is enabled for the environment; when both settings.support_enabled and
+              settings.learn_from_support_enabled are false, the 'Learn from support' toggle is disabled with reason
+              'Turn on Support to learn from resolved tickets'.
+            facts:
+              - BK-UI-F-000238
+          - text: >-
+              Toggle the 'Learn from support' switch (data-attr='business-knowledge-learn-from-support') bound to
+              settings.learn_from_support_enabled, which calls setLearnFromSupportEnabled on change.
+            facts:
+              - BK-UI-F-000236
+          - text: >-
+              Click the 'Learn from past tickets' button (data-attr='business-knowledge-learn-from-past-tickets') once
+              Support and Learn from support are both enabled.
+            facts:
+              - BK-UI-F-000233
+        facts:
+          - BK-UI-F-000238
+          - BK-UI-F-000236
+          - BK-UI-F-000233
+      - code: BK-API-PR-28
+        id: api-configure-support-learning
+        surface: api
+        surface_code: API
+        goal: Read or update the learn_from_support_enabled setting for a team via the Business Knowledge settings endpoint.
+        entry: GET / PATCH settings (BusinessKnowledgeSettingsViewSet.knowledge_settings)
+        steps:
+          - text: >-
+              Send GET to the settings endpoint (subject to BurstRateThrottle and SustainedRateThrottle, with pagination
+              disabled) to retrieve BusinessKnowledgeSettings containing learn_from_support_enabled (default False),
+              read-only support_enabled, and read-only nullable learning_backfill.
+            facts:
+              - BK-API-F-000161
+              - BK-API-F-000162
+              - BK-API-F-000164
+              - BK-API-F-000097
+              - BK-API-F-000678
+              - BK-API-F-000095
+          - text: >-
+              Send PATCH to the settings endpoint with learn_from_support_enabled (boolean) via
+              BusinessKnowledgeSettingsUpdateSerializer to enable or disable learning reusable knowledge from public
+              human replies on resolved support tickets.
+            facts:
+              - BK-API-F-000164
+              - BK-API-F-000099
+              - BK-API-F-000096
+              - BK-API-F-000419
+          - text: >-
+              Ensure Support (team.conversations_enabled) is enabled before setting learn_from_support_enabled to true,
+              otherwise the API raises a ValidationError and returns HTTP 400 with 'Turn on Support to learn from
+              resolved tickets.'.
+            facts:
+              - BK-API-F-000098
+              - BK-API-F-000164
+          - text: >-
+              Note that setting learn_from_support_enabled to False clears learning_backfill_since,
+              learning_backfill_started_at, learning_backfill_finished_at, and learning_backfill_cursor on
+              TeamBusinessKnowledgeConfig so a paused backfill does not resume automatically.
+            facts:
+              - BK-API-F-000421
+              - BK-API-F-000680
+        facts:
+          - BK-API-F-000161
+          - BK-API-F-000162
+          - BK-API-F-000164
+          - BK-API-F-000097
+          - BK-API-F-000678
+          - BK-API-F-000095
+          - BK-API-F-000099
+          - BK-API-F-000096
+          - BK-API-F-000419
+          - BK-API-F-000098
+          - BK-API-F-000421
+          - BK-API-F-000680
+      - code: BK-API-PR-29
+        id: api-run-learning-backfill
+        surface: api
+        surface_code: API
+        goal: Start a 90-day resolved ticket learning backfill and monitor its progress via the learning_backfill endpoint.
+        entry: POST learning_backfill (BusinessKnowledgeSettingsViewSet.learning_backfill)
+        steps:
+          - text: >-
+              Verify both team.conversations_enabled and learn_from_support_enabled are true; otherwise POST
+              learning_backfill returns HTTP 400.
+            facts:
+              - BK-API-F-000165
+          - text: >-
+              Send POST to learning_backfill with business_knowledge:write permission to start background learning over
+              resolved support tickets from the last 90 days (LEARNING_MAX_LOOKBACK_DAYS, validated between 1 and 90),
+              skipping already-analyzed tickets.
+            facts:
+              - BK-API-F-000166
+              - BK-API-F-000422
+              - BK-API-F-000842
+          - text: >-
+              Track backfill state on TeamBusinessKnowledgeConfig via learning_backfill_since,
+              learning_backfill_started_at, learning_backfill_finished_at, and learning_backfill_cursor (keyed by
+              '<source team id>:<provider>'), where collect_learning_evidence saves progress only when
+              learning_backfill_since is set and team_id and ticket_id are None.
+            facts:
+              - BK-API-F-000680
+              - BK-API-F-000840
+              - BK-API-F-000422
+          - text: >-
+              Poll GET settings and inspect learning_backfill (LearningBackfillProgressSerializer) for status ('running'
+              or 'completed'), started_at, nullable finished_at, tickets_read, tickets_in_progress, and
+              knowledge_created.
+            facts:
+              - BK-API-F-000137
+              - BK-API-F-000418
+              - BK-API-F-000420
+              - BK-API-F-000626
+              - BK-API-F-000095
+        facts:
+          - BK-API-F-000165
+          - BK-API-F-000166
+          - BK-API-F-000422
+          - BK-API-F-000842
+          - BK-API-F-000680
+          - BK-API-F-000840
+          - BK-API-F-000137
+          - BK-API-F-000418
+          - BK-API-F-000420
+          - BK-API-F-000626
+          - BK-API-F-000095
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000096
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: BusinessKnowledgeSettingsSerializer
+        lines: 858-874
+        claim_type: fact
+        claim: >-
+          When learn_from_support_enabled is true, PostHog learns reusable knowledge from public human replies on
+          resolved support tickets; requires Support (support_enabled) to be enabled for the environment.
+        quote: '"When true, PostHog learns reusable knowledge from public human replies on resolved "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a38f7b71128be827ea386f9b25046a05
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a38f7b71128be827ea386f9b25046a05
+      - code: BK-API-F-000098
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: BusinessKnowledgeSettingsUpdateSerializer
+        lines: 877-889
+        claim_type: error
+        claim: >-
+          Setting learn_from_support_enabled to true when team.conversations_enabled is false raises a ValidationError
+          with "Turn on Support to learn from resolved tickets.".
+        quote: raise serializers.ValidationError("Turn on Support to learn from resolved tickets.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c99f986c4f718fc9edbe654515c3d0a5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c99f986c4f718fc9edbe654515c3d0a5
+      - code: BK-API-F-000165
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/settings.py
+        symbol: BusinessKnowledgeSettingsViewSet.learning_backfill
+        lines: 149-177
+        claim_type: guard
+        claim: >-
+          `POST` `learning_backfill` returns HTTP 400 if `learn_from_support_enabled` is false (`"Turn on Learn from
+          support to learn from past tickets."`) or if `team.conversations_enabled` is false (`"Turn on Support to learn
+          from resolved tickets."`).
+        quote: '            raise ValidationError("Turn on Learn from support to learn from past tickets.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-406c6bb199d8266c4c6c6daf0cdaa344
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-406c6bb199d8266c4c6c6daf0cdaa344
+      - code: BK-API-F-000678
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/team_business_knowledge_config.py
+        symbol: TeamBusinessKnowledgeConfig
+        lines: 6-65
+        claim_type: default
+        claim: >-
+          learn_from_support_enabled defaults to False; when True (and Support is enabled for the environment), PostHog
+          learns reusable knowledge from public human replies on resolved support tickets.
+        quote: learn_from_support_enabled = models.BooleanField(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3e39129181f93cf78f3c0087bb4443d7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3e39129181f93cf78f3c0087bb4443d7
+      - code: BK-UI-F-000233
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/LearnFromPastTicketsSetting.tsx
+        symbol: LearnFromPastTicketsSetting
+        lines: 17-129
+        claim_type: guard
+        claim: >-
+          The 'Learn from past tickets' button (data-attr="business-knowledge-learn-from-past-tickets") is disabled if
+          Support is off ('Turn on Support to learn from resolved tickets'), Learn from support is off ('Turn on Learn
+          from support first'), or a backfill is running ('Already reading past tickets').
+        quote: '? ''Turn on Support to learn from resolved tickets'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1f0585077f19f20613b419185831c2db
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1f0585077f19f20613b419185831c2db
+      - code: BK-UI-F-000236
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/LearnFromSupportSetting.tsx
+        symbol: LearnFromSupportSetting
+        lines: 15-93
+        claim_type: control
+        claim: >-
+          Renders a toggle switch labeled "Learn from support" (data-attr="business-knowledge-learn-from-support") bound
+          to settings.learn_from_support_enabled that calls setLearnFromSupportEnabled on change and disables/shows
+          loading while settingsSaving is true.
+        quote: '                        <FieldLabel htmlFor="business-knowledge-learn-from-support">Learn from support</FieldLabel>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6b3707544dcd0514401280a334f26738
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6b3707544dcd0514401280a334f26738
+      - code: BK-UI-F-000238
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/LearnFromSupportSetting.tsx
+        symbol: LearnFromSupportSetting
+        lines: 15-93
+        claim_type: guard
+        claim: >-
+          Disables the "Learn from support" toggle with reason "Turn on Support to learn from resolved tickets" when
+          settings.support_enabled and settings.learn_from_support_enabled are both false.
+        quote: '                            disabledReason={cannotEnable ? ''Turn on Support to learn from resolved tickets'' : undefined}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6b3707544dcd0514401280a334f26738
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6b3707544dcd0514401280a334f26738
+      - code: BK-API-F-000007
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/admin.py
+        symbol: TeamBusinessKnowledgeConfigAdmin
+        lines: 39-45
+        claim_type: schema
+        claim: >-
+          Django admin for TeamBusinessKnowledgeConfig displays team and learn_from_support_enabled, filters by
+          learn_from_support_enabled, and searches by team__name.
+        quote: '    list_display = ("team", "learn_from_support_enabled")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b778bd34bbde2aaf01f5659a900f3003
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b778bd34bbde2aaf01f5659a900f3003
+      - code: BK-API-F-000095
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: BusinessKnowledgeSettingsSerializer
+        lines: 858-874
+        claim_type: fact
+        claim: >-
+          learning_backfill returns the last run of learning from past tickets, or null when none has run since learning
+          was turned on.
+        quote: help_text="The last run of learning from past tickets. Null when none ran since learning was turned on.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a38f7b71128be827ea386f9b25046a05
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a38f7b71128be827ea386f9b25046a05
+      - code: BK-API-F-000097
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: BusinessKnowledgeSettingsSerializer
+        lines: 858-874
+        claim_type: schema
+        claim: >-
+          BusinessKnowledgeSettingsSerializer (OpenAPI component BusinessKnowledgeSettings) exposes
+          learn_from_support_enabled (boolean), support_enabled (read-only boolean), and learning_backfill (read-only
+          nullable LearningBackfillProgressSerializer).
+        quote: '@extend_schema_serializer(component_name="BusinessKnowledgeSettings")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a38f7b71128be827ea386f9b25046a05
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a38f7b71128be827ea386f9b25046a05
+      - code: BK-API-F-000099
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: BusinessKnowledgeSettingsUpdateSerializer
+        lines: 877-889
+        claim_type: input
+        claim: BusinessKnowledgeSettingsUpdateSerializer accepts an optional boolean field learn_from_support_enabled.
+        quote: learn_from_support_enabled = serializers.BooleanField(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c99f986c4f718fc9edbe654515c3d0a5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c99f986c4f718fc9edbe654515c3d0a5
+      - code: BK-API-F-000137
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: LearningBackfillProgressSerializer
+        lines: 840-855
+        claim_type: schema
+        claim: >-
+          LearningBackfillProgressSerializer returns status ('running' or 'completed'), started_at, nullable
+          finished_at, tickets_read, tickets_in_progress, and knowledge_created.
+        quote: help_text="`running` while PostHog reads past tickets. `completed` once every ticket in the window is read.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0749750cbef7b7a68b2ecd50cbdff626
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0749750cbef7b7a68b2ecd50cbdff626
+      - code: BK-API-F-000161
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/settings.py
+        symbol: BusinessKnowledgeSettingsViewSet
+        lines: 63-81
+        claim_type: limit
+        claim: >-
+          BusinessKnowledgeSettingsViewSet uses BurstRateThrottle and SustainedRateThrottle, disables pagination
+          (pagination_class=None), and allows HTTP methods get, patch, post, head, and options.
+        quote: http_method_names = ["get", "patch", "post", "head", "options"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fb9d1b2c32b91cfa878b80b771440da7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fb9d1b2c32b91cfa878b80b771440da7
+      - code: BK-API-F-000162
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/settings.py
+        symbol: BusinessKnowledgeSettingsViewSet._serialize
+        lines: 99-106
+        claim_type: schema
+        claim: >-
+          Business knowledge settings responses include `learn_from_support_enabled`, `support_enabled`
+          (`bool(team.conversations_enabled)`), and `learning_backfill`.
+        quote: '                "learn_from_support_enabled": config.learn_from_support_enabled,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-11578283bba2e6958f67d5c182889f0a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-11578283bba2e6958f67d5c182889f0a
+      - code: BK-API-F-000164
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/settings.py
+        symbol: BusinessKnowledgeSettingsViewSet.knowledge_settings
+        lines: 108-147
+        claim_type: port
+        claim: >-
+          `GET` and `PATCH` on `settings` fetch or partially update `learn_from_support_enabled` and return
+          `BusinessKnowledgeSettingsSerializer` (HTTP 200), returning HTTP 400 if enabling learn-from-support while
+          Support is off.
+        quote: '    @action(detail=False, methods=["GET", "PATCH"], url_path="settings", url_name="settings")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-aacc6be2fc4985ea94c676bb7884ef73
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-aacc6be2fc4985ea94c676bb7884ef73
+      - code: BK-API-F-000166
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/settings.py
+        symbol: BusinessKnowledgeSettingsViewSet.learning_backfill
+        lines: 149-177
+        claim_type: port
+        claim: >-
+          `POST` on `learning_backfill` (requiring `business_knowledge:write`) starts background learning from resolved
+          support tickets of the last 90 days (skipping already-analyzed tickets) and returns
+          `BusinessKnowledgeSettingsSerializer`.
+        quote: '        url_path="learning_backfill",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-406c6bb199d8266c4c6c6daf0cdaa344
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-406c6bb199d8266c4c6c6daf0cdaa344
+      - code: BK-API-F-000418
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning_settings.py
+        symbol: get_learning_backfill_progress
+        lines: 83-106
+        claim_type: fact
+        claim: >-
+          get_learning_backfill_progress returns None if unstarted, or LearningBackfillProgress with status
+          RUNNING/COMPLETED and counts for tickets_read, tickets_in_progress, and knowledge_created scoped to
+          ANALYSIS_VERSION and [started_at, finished_at].
+        quote: status=LearningBackfillStatus.COMPLETED if finished_at is not None else LearningBackfillStatus.RUNNING,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a45846b9297093ebc8555568d41a4b76
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a45846b9297093ebc8555568d41a4b76
+      - code: BK-API-F-000419
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning_settings.py
+        symbol: get_team_business_knowledge_config
+        lines: 36-37
+        claim_type: storage
+        claim: >-
+          Team Business Knowledge configuration is stored on the canonical team's `TeamBusinessKnowledgeConfig`
+          extension.
+        quote: return get_or_create_team_extension(canonical_team_for_config(team), TeamBusinessKnowledgeConfig)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bdf829c24ecf9e873533516f4b1dcd5e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bdf829c24ecf9e873533516f4b1dcd5e
+      - code: BK-API-F-000420
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning_settings.py
+        symbol: LearningBackfillProgress
+        lines: 20-27
+        claim_type: schema
+        claim: >-
+          LearningBackfillProgress is a frozen dataclass with fields status (LearningBackfillStatus), started_at
+          (datetime), finished_at (datetime | None), tickets_read (int), tickets_in_progress (int), and
+          knowledge_created (int).
+        quote: 'class LearningBackfillProgress:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-20d20fa609e61ea4ee224b1a18968cb6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-20d20fa609e61ea4ee224b1a18968cb6
+      - code: BK-API-F-000421
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning_settings.py
+        symbol: set_learn_from_support_enabled
+        lines: 45-62
+        claim_type: branch
+        claim: >-
+          Setting learn_from_support_enabled to False clears learning_backfill_since, learning_backfill_started_at,
+          learning_backfill_finished_at, and learning_backfill_cursor so a paused backfill does not resume
+          automatically.
+        quote: config.learn_from_support_enabled = enabled
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a5963b07892f3b36d64d926ad67bd0cf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a5963b07892f3b36d64d926ad67bd0cf
+      - code: BK-API-F-000422
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning_settings.py
+        symbol: start_learning_backfill
+        lines: 65-80
+        claim_type: schedule
+        claim: >-
+          start_learning_backfill sets learning_backfill_since to LEARNING_MAX_LOOKBACK_DAYS days before now, sets
+          learning_backfill_started_at to now, clears learning_backfill_finished_at, and resets learning_backfill_cursor
+          to {}.
+        quote: config.learning_backfill_since = now - timedelta(days=LEARNING_MAX_LOOKBACK_DAYS)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-81bba01230d6fc4695f221b6b5b3a5a2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-81bba01230d6fc4695f221b6b5b3a5a2
+      - code: BK-API-F-000423
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning/contracts.py
+        symbol: _LEARNING_PROVIDER_NAME_RE
+        lines: 11-11
+        claim_type: input
+        claim: Learning evidence provider names must match `[a-z0-9_-]+`.
+        quote: _LEARNING_PROVIDER_NAME_RE = re.compile(r"[a-z0-9_-]+")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-23c701a8f6638ceb7d3d0bcff6f46c86
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-23c701a8f6638ceb7d3d0bcff6f46c86
+      - code: BK-API-F-000424
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning/contracts.py
+        symbol: evidence_key_for
+        lines: 14-15
+        claim_type: schema
+        claim: Learning evidence keys are formatted as `{ticket_id}:{resolution_comment_id}`.
+        quote: return f"{ticket_id}:{resolution_comment_id}"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0abd301e445718a1a6f18136bbf56f10
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0abd301e445718a1a6f18136bbf56f10
+      - code: BK-API-F-000425
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning/contracts.py
+        symbol: EvidenceBundle
+        lines: 52-54
+        claim_type: schema
+        claim: 'EvidenceBundle is a frozen dataclass with field replies: tuple[str, ...].'
+        quote: '    replies: tuple[str, ...]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0fe462f9d2709a6c4bc3ee9412104bbd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0fe462f9d2709a6c4bc3ee9412104bbd
+      - code: BK-API-F-000427
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning/contracts.py
+        symbol: EvidenceRef.__post_init__
+        lines: 35-49
+        claim_type: schema
+        claim: >-
+          EvidenceRef requires a valid provider name, positive source_team_id and ticket_number, non-empty display_label
+          and deep_link, timezone-aware revision_at, and evidence_key equal to '{ticket_id}:{resolution_comment_id}'.
+        quote: 'if self.revision_at.tzinfo is None or self.revision_at.utcoffset() is None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cf85903633684a4e9469c1a983881b96
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cf85903633684a4e9469c1a983881b96
+      - code: BK-API-F-000428
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning/contracts.py
+        symbol: LEARNING_PROVIDER_NAME_MAX_LENGTH
+        lines: 10-10
+        claim_type: limit
+        claim: Learning provider names are limited to a maximum length of 64 characters.
+        quote: LEARNING_PROVIDER_NAME_MAX_LENGTH = 64
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2fab8d709c651fe1ba31bfe2c2d33086
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2fab8d709c651fe1ba31bfe2c2d33086
+      - code: BK-API-F-000429
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning/contracts.py
+        symbol: validate_learning_provider_name
+        lines: 18-20
+        claim_type: guard
+        claim: >-
+          Learning provider names must be non-empty, at most 64 characters, and match [a-z0-9_-]+, otherwise ValueError
+          is raised.
+        quote: >-
+          if not name or len(name) > LEARNING_PROVIDER_NAME_MAX_LENGTH or _LEARNING_PROVIDER_NAME_RE.fullmatch(name) is
+          None:
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-38587af926733099cf1efe2368b7e4dd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-38587af926733099cf1efe2368b7e4dd
+      - code: BK-API-F-000626
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/constants.py
+        symbol: LearningBackfillStatus
+        lines: 135-137
+        claim_type: schema
+        claim: >-
+          LearningBackfillStatus defines choices RUNNING ('running', 'Reading past tickets') and COMPLETED ('completed',
+          'Read every past ticket').
+        quote: '    RUNNING = "running", "Reading past tickets"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d7c795e7d87dd72b540a077e81716ea
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d7c795e7d87dd72b540a077e81716ea
+      - code: BK-API-F-000680
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/team_business_knowledge_config.py
+        symbol: TeamBusinessKnowledgeConfig
+        lines: 6-65
+        claim_type: schema
+        claim: >-
+          Backfill state is tracked via learning_backfill_since, learning_backfill_started_at,
+          learning_backfill_finished_at, and learning_backfill_cursor (JSON dict keyed by "<source team id>:<provider>",
+          default {}).
+        quote: learning_backfill_cursor = models.JSONField(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3e39129181f93cf78f3c0087bb4443d7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3e39129181f93cf78f3c0087bb4443d7
+      - code: BK-API-F-000840
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/activities/collect.py
+        symbol: collect_learning_evidence
+        lines: 428-489
+        claim_type: branch
+        claim: >-
+          collect_learning_evidence only collects and saves backfill progress when config.learning_backfill_since is set
+          and both input.team_id and ticket_id are None.
+        quote: 'if config.learning_backfill_since is not None and input.team_id is None and ticket_id is None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-541a47bd1ed7bac94176eb37334513c0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-541a47bd1ed7bac94176eb37334513c0
+      - code: BK-API-F-000842
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/activities/collect.py
+        symbol: collect_learning_evidence
+        lines: 428-489
+        claim_type: guard
+        claim: >-
+          collect_learning_evidence validates that input.lookback_days is between 1 and LEARNING_MAX_LOOKBACK_DAYS (90),
+          raising ValueError otherwise.
+        quote: 'if input.lookback_days <= 0 or input.lookback_days > LEARNING_MAX_LOOKBACK_DAYS:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-541a47bd1ed7bac94176eb37334513c0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-541a47bd1ed7bac94176eb37334513c0
+  - key: sec-ticket-learning-pipeline
+    title: Automated Ticket Analysis and Promotion
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-ai-data-processing
+      - sec-support-learning-settings
+    prereq_codes:
+      - BK-API-P-13
+    summary: >-
+      Runs a 5-minute Temporal coordinator that collects settled tickets, analyzes them with Claude Haiku, rejects
+      low-value, PII, or duplicate candidates, and detects contradictions against existing knowledge.
+    procedures:
+      - code: BK-API-PR-30
+        id: api-schedule-ticket-learning-coordinator
+        surface: api
+        surface_code: API
+        goal: Register the Temporal learning coordinator schedule and collect settled support ticket evidence for analysis.
+        entry: Temporal workflow business-knowledge-learning-coordinator (VIDEO_EXPORT_TASK_QUEUE)
+        steps:
+          - text: >-
+              Wire BUSINESS_KNOWLEDGE_WORKFLOWS and BUSINESS_KNOWLEDGE_ACTIVITIES onto the VIDEO_EXPORT_TASK_QUEUE task
+              queue and register the coordinator via create_business_knowledge_learning_coordinator_schedule, which runs
+              every LEARNING_COORDINATOR_INTERVAL_MINUTES (5 minutes).
+            facts:
+              - BK-API-F-000353
+              - BK-API-F-000354
+              - BK-API-F-000849
+          - text: >-
+              Trigger BusinessKnowledgeLearningCoordinatorWorkflow (business-knowledge-learning-coordinator) with
+              optional JSON inputs[0] parsed into LearningCoordinatorInput, or omit inputs to default to
+              LearningCoordinatorInput().
+            facts:
+              - BK-API-F-000867
+          - text: >-
+              Execute collect_learning_evidence_activity (wrapped with HeartbeaterSync) to gather settled tickets
+              filtered by settle_cutoff = now - timedelta(minutes=LEARNING_SETTLE_MINUTES), capped at
+              LEARNING_MAX_ITEMS_PER_TEAM (10) per team and LEARNING_MAX_ITEMS_PER_TICK across the tick.
+            facts:
+              - BK-API-F-000839
+              - BK-API-F-000843
+              - BK-API-F-000853
+        facts:
+          - BK-API-F-000353
+          - BK-API-F-000354
+          - BK-API-F-000849
+          - BK-API-F-000867
+          - BK-API-F-000839
+          - BK-API-F-000843
+          - BK-API-F-000853
+      - code: BK-API-PR-31
+        id: api-analyze-learning-evidence
+        surface: api
+        surface_code: API
+        goal: >-
+          Analyze collected ticket evidence with LLM extraction, PII/contradiction guards, and KnowledgeLearningRun
+          state tracking.
+        entry: Temporal activity analyze_learning_evidence_activity
+        steps:
+          - text: >-
+              Run analyze_learning_evidence_activity under a synchronous heartbeater; if the corresponding
+              KnowledgeLearningRun is already in COMPLETED status, analyze_learning_evidence short-circuits and returns
+              the stored output.
+            facts:
+              - BK-API-F-000833
+              - BK-API-F-000835
+          - text: >-
+              Extract candidate knowledge from public human support replies under AI product attribution
+              "business_knowledge" with a 60-second timeout (_MODEL_TIMEOUT_SECONDS = 60), accepting only stable,
+              reusable product behavior, policy, configuration, limits, or business processes.
+            facts:
+              - BK-API-F-000828
+              - BK-API-F-000829
+              - BK-API-F-000830
+          - text: >-
+              Gate candidates through the fail-closed PII/secret classifier (_PII_SYSTEM_PROMPT) and promotion
+              evaluation (_PROMOTION_SYSTEM_PROMPT), rejecting duplicates already answered in Business Knowledge and
+              flagging contradicts_existing with conflicting_index when _CONTRADICTION_SYSTEM_PROMPT finds mutually
+              exclusive facts.
+            facts:
+              - BK-API-F-000831
+              - BK-API-F-000832
+              - BK-API-F-000827
+          - text: >-
+              Persist run metadata in KnowledgeLearningRun keyed by unique constraint bk_learn_run_unique on (team,
+              provider, evidence_key, analysis_version), defaulting provider to LearningProvider.CONVERSATIONS and
+              status to LearningRunStatus.PENDING with nullable knowledge_document_id and field limits (provider 64,
+              analysis_version 128, evidence_key 255, error 1024).
+            facts:
+              - BK-API-F-000647
+              - BK-API-F-000648
+              - BK-API-F-000649
+              - BK-API-F-000650
+              - BK-API-F-000651
+              - BK-API-F-000652
+          - text: >-
+              Handle analysis failures—including LearningAnalysisError, LearningConflictingOutput
+              ("{stage}_conflicting_output"), and LearningOutputTruncated ("{stage}_output_truncated")—by marking the
+              KnowledgeLearningRun as failed and logging the error before re-raising.
+            facts:
+              - BK-API-F-000834
+              - BK-API-F-000836
+              - BK-API-F-000837
+              - BK-API-F-000838
+        facts:
+          - BK-API-F-000833
+          - BK-API-F-000835
+          - BK-API-F-000828
+          - BK-API-F-000829
+          - BK-API-F-000830
+          - BK-API-F-000831
+          - BK-API-F-000832
+          - BK-API-F-000827
+          - BK-API-F-000647
+          - BK-API-F-000648
+          - BK-API-F-000649
+          - BK-API-F-000650
+          - BK-API-F-000651
+          - BK-API-F-000652
+          - BK-API-F-000834
+          - BK-API-F-000836
+          - BK-API-F-000837
+          - BK-API-F-000838
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000828
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/activities/analyze.py
+        symbol: _EXTRACTION_SYSTEM_PROMPT
+        lines: 63-76
+        claim_type: guard
+        claim: >-
+          Knowledge extraction from public human support replies accepts only stable, reusable product behavior, policy,
+          configuration, limits, or business processes, and rejects account state, ticket IDs, logs, diagnostics,
+          incidents, bugs, feature requests, bespoke integrations, and personal or customer-specific data.
+        quote: '- The topic must describe stable product behavior, policy, configuration, limits, or a business process.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cf856456bb89130341018d5d41774eef
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cf856456bb89130341018d5d41774eef
+      - code: BK-API-F-000353
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/facade/temporal.py
+        symbol: <module>
+        lines: 1-14
+        claim_type: wiring
+        claim: >-
+          Business knowledge Temporal facade exposes BUSINESS_KNOWLEDGE_ACTIVITIES, BUSINESS_KNOWLEDGE_WORKFLOWS,
+          create_business_knowledge_learning_coordinator_schedule, and
+          create_business_knowledge_refresh_coordinator_schedule to core's Temporal loaders.
+        quote: '    create_business_knowledge_learning_coordinator_schedule,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-94bb79fcf7d2e883348f8d70bfbeadd6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-94bb79fcf7d2e883348f8d70bfbeadd6
+      - code: BK-API-F-000354
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/facade/temporal.py
+        symbol: TEMPORAL
+        lines: 16-28
+        claim_type: wiring
+        claim: >-
+          Business knowledge Temporal workflows and activities are bound to the VIDEO_EXPORT_TASK_QUEUE task queue along
+          with the learning and refresh coordinator schedules.
+        quote: '            queue_setting="VIDEO_EXPORT_TASK_QUEUE",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a36b6e406b0a1dca85d0441f1cc8002b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a36b6e406b0a1dca85d0441f1cc8002b
+      - code: BK-API-F-000647
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_learning_run.py
+        symbol: KnowledgeLearningRun
+        lines: 14-73
+        claim_type: schema
+        claim: >-
+          KnowledgeLearningRun stores source_team_id, evidence_key, analysis_version, and a plain nullable UUIDField
+          knowledge_document_id so deleting a generated document does not cascade into the run.
+        quote: '    knowledge_document_id = models.UUIDField(null=True, blank=True)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2e7aed585789bded1944ed6c6ff6d3d2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2e7aed585789bded1944ed6c6ff6d3d2
+      - code: BK-API-F-000648
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_learning_run.py
+        symbol: KnowledgeLearningRun
+        lines: 14-73
+        claim_type: storage
+        claim: >-
+          KnowledgeLearningRun enforces unique constraint bk_learn_run_unique on (team, provider, evidence_key,
+          analysis_version) and defaults provider to LearningProvider.CONVERSATIONS, status to
+          LearningRunStatus.PENDING, result to '', and error to ''.
+        quote: '                name="bk_learn_run_unique",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2e7aed585789bded1944ed6c6ff6d3d2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2e7aed585789bded1944ed6c6ff6d3d2
+      - code: BK-API-F-000649
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_learning_run.py
+        symbol: LEARNING_ANALYSIS_VERSION_MAX_LENGTH
+        lines: 10-10
+        claim_type: limit
+        claim: Learning analysis version strings are limited to a maximum of 128 characters.
+        quote: LEARNING_ANALYSIS_VERSION_MAX_LENGTH = 128
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3fa9ef6e153a56b931021477daaca4d7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3fa9ef6e153a56b931021477daaca4d7
+      - code: BK-API-F-000650
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_learning_run.py
+        symbol: LEARNING_ERROR_MAX_LENGTH
+        lines: 8-8
+        claim_type: limit
+        claim: Learning run error messages are limited to a maximum of 1024 characters.
+        quote: LEARNING_ERROR_MAX_LENGTH = 1024
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-be66575f05e2c1c869358fe095769434
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-be66575f05e2c1c869358fe095769434
+      - code: BK-API-F-000651
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_learning_run.py
+        symbol: LEARNING_EVIDENCE_KEY_MAX_LENGTH
+        lines: 11-11
+        claim_type: limit
+        claim: Learning evidence keys are limited to a maximum of 255 characters.
+        quote: LEARNING_EVIDENCE_KEY_MAX_LENGTH = 255
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9cd810f52a9235fe71bf3a5e30b445da
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9cd810f52a9235fe71bf3a5e30b445da
+      - code: BK-API-F-000652
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_learning_run.py
+        symbol: LEARNING_PROVIDER_MAX_LENGTH
+        lines: 9-9
+        claim_type: limit
+        claim: Learning provider identifiers are limited to a maximum of 64 characters.
+        quote: LEARNING_PROVIDER_MAX_LENGTH = 64
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5920215345054bbf66eaba524e5124ec
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5920215345054bbf66eaba524e5124ec
+      - code: BK-API-F-000827
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/activities/analyze.py
+        symbol: _CONTRADICTION_SYSTEM_PROMPT
+        lines: 100-106
+        claim_type: guard
+        claim: >-
+          Contradiction detection returns is_contradiction true only when two answers state mutually exclusive facts
+          (such as different limits, durations, policies, or configurations) that cannot both be true at once.
+        quote: >-
+          Return is_contradiction true only when both answers cannot be true at once: they state mutually exclusive
+          facts, such as different limits, durations, policies, or configurations.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8f49c830eb7cd80d2a8781b1cd46ffa9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8f49c830eb7cd80d2a8781b1cd46ffa9
+      - code: BK-API-F-000829
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/activities/analyze.py
+        symbol: _LEARNING_AI_PRODUCT
+        lines: 58-58
+        claim_type: fact
+        claim: Learning LLM calls use AI product attribution "business_knowledge".
+        quote: _LEARNING_AI_PRODUCT = "business_knowledge"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-be10bd86bf611f6111bdbe9c8e5abe20
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-be10bd86bf611f6111bdbe9c8e5abe20
+      - code: BK-API-F-000830
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/activities/analyze.py
+        symbol: _MODEL_TIMEOUT_SECONDS
+        lines: 60-60
+        claim_type: limit
+        claim: Learning analysis LLM requests time out after 60 seconds (_MODEL_TIMEOUT_SECONDS = 60).
+        quote: _MODEL_TIMEOUT_SECONDS = 60
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a48842236dc81351ebaa7e83a75171ce
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a48842236dc81351ebaa7e83a75171ce
+      - code: BK-API-F-000831
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/activities/analyze.py
+        symbol: _PII_SYSTEM_PROMPT
+        lines: 77-82
+        claim_type: guard
+        claim: >-
+          The fail-closed PII and secret classifier returns safe only when the generated topic and answer contain no
+          name, email, phone number, address, credential, secret, token, account/customer identifier, ticket-specific
+          value, or identifying URL, returning unsafe or uncertain otherwise.
+        quote: >-
+          Return safe only when the exact text contains no name, email, phone number, address, credential, secret,
+          token, account or customer identifier, ticket-specific value, or URL with identifying values.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-24c5afb04844f81c5a5102cc0abbc971
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-24c5afb04844f81c5a5102cc0abbc971
+      - code: BK-API-F-000832
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/activities/analyze.py
+        symbol: _PROMOTION_SYSTEM_PROMPT
+        lines: 83-99
+        claim_type: guard
+        claim: >-
+          Promotion evaluation rejects candidates already answered by retrieved Business Knowledge (including
+          semantically equivalent wording) and sets contradicts_existing true with conflicting_index when a candidate
+          contradicts a retrieved item, with contradiction taking precedence over already_known.
+        quote: >-
+          - If the candidate contradicts a retrieved item, set contradicts_existing true and conflicting_index to that
+          item's index. Contradiction takes precedence over already_known.
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e14f142bab6dc3ed4fd00fd835d44a70
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e14f142bab6dc3ed4fd00fd835d44a70
+      - code: BK-API-F-000833
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/activities/analyze.py
+        symbol: analyze_learning_evidence_activity
+        lines: 859-865
+        claim_type: port
+        claim: >-
+          analyze_learning_evidence_activity is a Temporal activity that executes analyze_learning_evidence under a
+          synchronous heartbeater.
+        quote: def analyze_learning_evidence_activity(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bbf518d2acd51c016c5357dfb416c687
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bbf518d2acd51c016c5357dfb416c687
+      - code: BK-API-F-000834
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/activities/analyze.py
+        symbol: analyze_learning_evidence
+        lines: 842-856
+        claim_type: error
+        claim: >-
+          If analysis raises an exception, analyze_learning_evidence marks the KnowledgeLearningRun as failed and logs
+          the failure before re-raising.
+        quote: '        _mark_failed(run, error)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bf5b6bd0fc24cf6e5106747e470a9d01
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bf5b6bd0fc24cf6e5106747e470a9d01
+      - code: BK-API-F-000835
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/activities/analyze.py
+        symbol: analyze_learning_evidence
+        lines: 842-856
+        claim_type: guard
+        claim: >-
+          analyze_learning_evidence short-circuits and returns the stored output when the KnowledgeLearningRun is
+          already in COMPLETED status.
+        quote: '    if run.status == LearningRunStatus.COMPLETED:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bf5b6bd0fc24cf6e5106747e470a9d01
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bf5b6bd0fc24cf6e5106747e470a9d01
+      - code: BK-API-F-000836
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/activities/analyze.py
+        symbol: LearningAnalysisError
+        lines: 109-112
+        claim_type: error
+        claim: >-
+          LearningAnalysisError(code: str) is a RuntimeError subclass that stores code on self.code and passes code as
+          its message.
+        quote: 'class LearningAnalysisError(RuntimeError):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ea93f70c8bb804b55f8db3519df33449
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ea93f70c8bb804b55f8db3519df33449
+      - code: BK-API-F-000837
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/activities/analyze.py
+        symbol: LearningConflictingOutput
+        lines: 120-122
+        claim_type: error
+        claim: 'LearningConflictingOutput(stage: str) is a LearningAnalysisError with code "{stage}_conflicting_output".'
+        quote: 'class LearningConflictingOutput(LearningAnalysisError):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-616a07021cb320154a68b098089b32f5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-616a07021cb320154a68b098089b32f5
+      - code: BK-API-F-000838
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/activities/analyze.py
+        symbol: LearningOutputTruncated
+        lines: 115-117
+        claim_type: error
+        claim: 'LearningOutputTruncated(stage: str) is a LearningAnalysisError with code "{stage}_output_truncated".'
+        quote: 'class LearningOutputTruncated(LearningAnalysisError):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-03b807af83c276112a5774555d5ae752
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-03b807af83c276112a5774555d5ae752
+      - code: BK-API-F-000839
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/activities/collect.py
+        symbol: collect_learning_evidence_activity
+        lines: 492-496
+        claim_type: port
+        claim: >-
+          collect_learning_evidence_activity exposes collect_learning_evidence as a Temporal activity wrapped with
+          HeartbeaterSync.
+        quote: 'def collect_learning_evidence_activity(input: LearningCoordinatorInput) -> CollectLearningEvidenceOutput:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9dae13c4a52af384b79566d23477a156
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9dae13c4a52af384b79566d23477a156
+      - code: BK-API-F-000843
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/activities/collect.py
+        symbol: collect_learning_evidence
+        lines: 428-489
+        claim_type: limit
+        claim: >-
+          collect_learning_evidence caps selected items at LEARNING_MAX_ITEMS_PER_TEAM per team and
+          LEARNING_MAX_ITEMS_PER_TICK across the tick, filtering evidence by settle_cutoff = now -
+          timedelta(minutes=LEARNING_SETTLE_MINUTES).
+        quote: 'if selected_for_team >= LEARNING_MAX_ITEMS_PER_TEAM or len(items) >= LEARNING_MAX_ITEMS_PER_TICK:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-541a47bd1ed7bac94176eb37334513c0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-541a47bd1ed7bac94176eb37334513c0
+      - code: BK-API-F-000849
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/constants.py
+        symbol: LEARNING_COORDINATOR_INTERVAL_MINUTES
+        lines: 2-2
+        claim_type: schedule
+        claim: LEARNING_COORDINATOR_INTERVAL_MINUTES is set to 5 minutes.
+        quote: LEARNING_COORDINATOR_INTERVAL_MINUTES = 5
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c4a4c008d2006e88f4cf20b15268eb3d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c4a4c008d2006e88f4cf20b15268eb3d
+      - code: BK-API-F-000853
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/constants.py
+        symbol: LEARNING_MAX_ITEMS_PER_TEAM
+        lines: 5-5
+        claim_type: limit
+        claim: LEARNING_MAX_ITEMS_PER_TEAM is capped at 10 items per team.
+        quote: LEARNING_MAX_ITEMS_PER_TEAM = 10
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c02292a0b2855e12f50d66ff77e2c919
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c02292a0b2855e12f50d66ff77e2c919
+      - code: BK-API-F-000867
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/coordinator.py
+        symbol: BusinessKnowledgeLearningCoordinatorWorkflow
+        lines: 19-64
+        claim_type: port
+        claim: >-
+          Temporal workflow business-knowledge-learning-coordinator parses JSON inputs[0] into LearningCoordinatorInput,
+          defaulting to LearningCoordinatorInput() when inputs is empty.
+        quote: '@workflow.defn(name="business-knowledge-learning-coordinator")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-eba5279ed2865ae4f926305b9f31698b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-eba5279ed2865ae4f926305b9f31698b
+  - key: sec-generated-sources-lifecycle
+    title: Generated Sources and Supersession
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-support-learning-settings
+      - sec-ticket-learning-pipeline
+    summary: >-
+      Publishes ticket-derived knowledge sources with ticket provenance, tracks user edits, supports superseding
+      outdated generated sources, and labels learned chunks for agents.
+    procedures:
+      - code: BK-UI-PR-15
+        id: ui-inspect-manage-learned-sources
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Inspect ticket provenance, usage, and delete actions for ticket-generated knowledge sources in the PostHog web
+          app.
+        entry: Business Knowledge sources list (BusinessKnowledgeScene) and source details view (KnowledgeSourceDetails)
+        steps:
+          - text: >-
+              In the Business Knowledge sources table, locate generated sources by the 'Learned from ticket
+              #<learned_from_ticket_number>' subtitle and click the ticket link
+              (data-attr="business-knowledge-learned-ticket") to open the originating ticket in a new tab; row-level
+              Refresh ('Re-fetch and re-index this URL') is hidden when is_generated is true.
+            facts:
+              - BK-UI-F-000302
+              - BK-UI-F-000296
+              - BK-UI-F-000301
+          - text: >-
+              Open a generated source in KnowledgeSourceDetails to review the 'Origin' row ('Learned' tag), the 'Ticket'
+              row (#<learned_from_ticket_number>), and the source type label ('Text', 'URL', or 'File'), noting that the
+              Refresh button is not shown for generated sources.
+            facts:
+              - BK-UI-F-000256
+              - BK-UI-F-000257
+              - BK-UI-F-000253
+              - BK-UI-F-000258
+          - text: >-
+              Inspect Business Knowledge usage views to see ticket-derived sources grouped under 'Learned from support
+              tickets' in UsageMeters and marked with a "Learned" tag in UsageTopSourcesTable.
+            facts:
+              - BK-UI-F-000320
+              - BK-UI-F-000327
+          - text: >-
+              To remove a generated source, click Delete from the row actions or details view and confirm in the 'Delete
+              "<source.name>"?' dialog ('Chunks will be removed.') by clicking 'Delete'.
+            facts:
+              - BK-UI-F-000254
+              - BK-UI-F-000296
+        facts:
+          - BK-UI-F-000302
+          - BK-UI-F-000296
+          - BK-UI-F-000301
+          - BK-UI-F-000256
+          - BK-UI-F-000257
+          - BK-UI-F-000253
+          - BK-UI-F-000258
+          - BK-UI-F-000320
+          - BK-UI-F-000327
+          - BK-UI-F-000254
+      - code: BK-API-PR-32
+        id: api-manage-generated-sources-and-supersession
+        surface: api
+        surface_code: API
+        goal: >-
+          Inspect, publish, toggle, supersede, and format ticket-generated knowledge sources via the Business Knowledge
+          API and backend helpers.
+        entry: KnowledgeSourceViewSet REST API (/knowledge_sources) and products/business_knowledge/backend/logic.py
+        steps:
+          - text: >-
+              Read KnowledgeSourceSerializer fields (is_generated, learned_from_ticket_number, learned_from_ticket_url,
+              status, error_message) from the API rather than sending is_generated="1" or "true" to POST create, which
+              fails with ValidationError ("Generated sources are created automatically.").
+            facts:
+              - BK-API-F-000128
+              - BK-API-F-000131
+              - BK-API-F-000134
+              - BK-API-F-000225
+              - BK-API-F-000665
+          - text: >-
+              When publishing a learned source (origin "support_ticket"), enforce the 10000-source team limit via
+              can_publish_learned_source (MAX_LEARNED_SOURCES_PER_TEAM) and atomically create or retrieve the
+              KnowledgeDocument and KnowledgeSource with create_generated_knowledge_document.
+            facts:
+              - BK-API-F-000291
+              - BK-API-F-000499
+              - BK-API-F-000515
+              - BK-API-F-000528
+          - text: >-
+              Load editable text with get_source_text_for_team (which rejects multi-document learned sources so they can
+              be deleted and re-learned) and enable or disable non-superseded generated sources with
+              set_generated_knowledge_source_ready (SourceStatus.READY or SourceStatus.ERROR with "Generated source is
+              disabled.").
+            facts:
+              - BK-API-F-000529
+              - BK-API-F-000530
+              - BK-API-F-000541
+              - BK-API-F-000601
+          - text: >-
+              Supersede an outdated generated source via supersede_knowledge_source, which checks preconditions
+              (same_source, nothing_to_supersede, source_not_generated, source_has_other_documents, already_superseded)
+              and otherwise writes superseded_by_ticket_id, superseded_by_ticket_number, and optional
+              superseded_by_source_id to document.metadata and sets SourceStatus.ERROR with "This source was replaced by
+              a newer answer from a later support ticket.".
+            facts:
+              - BK-API-F-000605
+              - BK-API-F-000606
+              - BK-API-F-000607
+          - text: >-
+              Format retrieved chunks for agent prompts with format_always_on_context so is_generated=True chunks are
+              prefixed with '[learned from support]' and accompanied by LEARNED_CHUNK_NOTE, while KnowledgeRunCitation
+              records cited chunks per support investigation run.
+            facts:
+              - BK-API-F-000658
+              - BK-API-F-000749
+              - BK-API-F-000750
+              - BK-API-F-000751
+        facts:
+          - BK-API-F-000128
+          - BK-API-F-000131
+          - BK-API-F-000134
+          - BK-API-F-000225
+          - BK-API-F-000665
+          - BK-API-F-000291
+          - BK-API-F-000499
+          - BK-API-F-000515
+          - BK-API-F-000528
+          - BK-API-F-000529
+          - BK-API-F-000530
+          - BK-API-F-000541
+          - BK-API-F-000601
+          - BK-API-F-000605
+          - BK-API-F-000606
+          - BK-API-F-000607
+          - BK-API-F-000658
+          - BK-API-F-000749
+          - BK-API-F-000750
+          - BK-API-F-000751
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000128
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeSourceSerializer
+        lines: 88-193
+        claim_type: schema
+        claim: >-
+          learned_from_ticket_number (default null) and learned_from_ticket_url identify the originating support ticket
+          for learned sources and are null for user-added sources.
+        quote: help_text="Support ticket number this learned source came from. Null for sources you added yourself.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5c1ff6e04479ebe1429e8a0f5972e011
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5c1ff6e04479ebe1429e8a0f5972e011
+      - code: BK-API-F-000291
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: MAX_LEARNED_SOURCES_PER_TEAM
+        lines: 14-14
+        claim_type: limit
+        claim: Maximum learned knowledge sources per team is 10000.
+        quote: MAX_LEARNED_SOURCES_PER_TEAM = 10000
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c091fff132dee73131d729de142d1fe3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c091fff132dee73131d729de142d1fe3
+      - code: BK-API-F-000499
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: can_publish_learned_source
+        lines: 820-825
+        claim_type: limit
+        claim: >-
+          Allows publishing a learned source if source_id already exists for the canonical team; otherwise enforces that
+          the team's learned source count is below MAX_LEARNED_SOURCES_PER_TEAM.
+        quote: return _count_learned_sources(canonical_team_id) < MAX_LEARNED_SOURCES_PER_TEAM
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a2e57e876f0646a18c74d59ca00b0914
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a2e57e876f0646a18c74d59ca00b0914
+      - code: BK-API-F-000530
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: GENERATED_SOURCE_MULTIPLE_DOCUMENTS_MESSAGE
+        lines: 133-136
+        claim_type: error
+        claim: >-
+          Attempting to edit a learned source with multiple documents is rejected with a message instructing the user to
+          delete it and let PostHog learn from the ticket again.
+        quote: '    "This learned source has more than one document, so it cannot be edited. "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ed276ed616886e406fb3231ebe9015f2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ed276ed616886e406fb3231ebe9015f2
+      - code: BK-API-F-000607
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: SUPERSEDED_SOURCE_MESSAGE
+        lines: 131-131
+        claim_type: error
+        claim: >-
+          Superseded generated sources report the message "This source was replaced by a newer answer from a later
+          support ticket.".
+        quote: SUPERSEDED_SOURCE_MESSAGE = "This source was replaced by a newer answer from a later support ticket."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cc8792294bbf547d884589164777df92
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cc8792294bbf547d884589164777df92
+      - code: BK-API-F-000658
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_run_citation.py
+        symbol: KnowledgeRunCitation
+        lines: 11-51
+        claim_type: fact
+        claim: >-
+          KnowledgeRunCitation tracks cited knowledge chunks per support investigation run rather than per ticket, so
+          investigating a ticket three times produces three sets of rows.
+        quote: Usage counts runs, not tickets. A ticket that is investigated three times
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5f457cc6d0c092c2db7b1d8f6d52aaac
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5f457cc6d0c092c2db7b1d8f6d52aaac
+      - code: BK-API-F-000665
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/models/knowledge_source.py
+        symbol: KnowledgeSource
+        lines: 10-97
+        claim_type: default
+        claim: >-
+          is_generated defaults to False and indicates whether PostHog manages the source with knowledge learned from
+          resolved support tickets.
+        quote: help_text="Whether PostHog manages this source with knowledge learned from resolved support tickets.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1ddd2e49bfdf1c50db468dd6e92a9b97
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1ddd2e49bfdf1c50db468dd6e92a9b97
+      - code: BK-UI-F-000256
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/KnowledgeSourceDetails.tsx
+        symbol: KnowledgeSourceDetails
+        lines: 51-194
+        claim_type: fact
+        claim: >-
+          Generated sources (`is_generated`) display an 'Origin' row with a 'Learned' tag explaining PostHog added it
+          from a resolved support ticket and it can be edited or deleted, plus a 'Ticket' row with
+          `#<learned_from_ticket_number>` (linked in-app when `learned_from_ticket_url` is present).
+        quote: title="PostHog added this from a resolved support ticket. You can edit or delete it."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-43541f45b07fa1df8d5fbb5664dea8bb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-43541f45b07fa1df8d5fbb5664dea8bb
+      - code: BK-UI-F-000257
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/KnowledgeSourceDetails.tsx
+        symbol: KnowledgeSourceDetails
+        lines: 51-194
+        claim_type: guard
+        claim: >-
+          The Refresh button is only shown for URL sources where `is_generated` is false, and is disabled with reason
+          'Deleting this source' while `isDeleting` is true.
+        quote: const canRefresh = source.source_type === 'url' && !source.is_generated
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-43541f45b07fa1df8d5fbb5664dea8bb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-43541f45b07fa1df8d5fbb5664dea8bb
+      - code: BK-UI-F-000296
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/sources/BusinessKnowledgeScene.tsx
+        symbol: BusinessKnowledgeScene
+        lines: 45-250
+        claim_type: control
+        claim: >-
+          Row actions expose a refresh button ('Re-fetch and re-index this URL') only when `source_type === 'url' &&
+          !is_generated`, and a delete button on all rows that requires confirmation ('Delete "<name>"?' / 'Chunks will
+          be removed.') before deleting.
+        quote: '                                    {row.source_type === ''url'' && !row.is_generated && ('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-40c82727aad9217f7e3eb4e3e33a4c4a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-40c82727aad9217f7e3eb4e3e33a4c4a
+      - code: BK-UI-F-000302
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/sources/KnowledgeSourceNameCell.tsx
+        symbol: KnowledgeSourceNameCell
+        lines: 18-77
+        claim_type: branch
+        claim: >-
+          Subtitles show 'Learned from ticket #<learned_from_ticket_number>' (linking to `learned_from_ticket_url` in a
+          new tab with `data-attr="business-knowledge-learned-ticket"` when present) for generated sources, `source_url`
+          for `url` sources, and `original_filename` for `file` sources.
+        quote: '                        data-attr="business-knowledge-learned-ticket"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6a2e7331f4a210b0c3e4aab893f795e3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6a2e7331f4a210b0c3e4aab893f795e3
+      - code: BK-UI-F-000320
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/usage/UsageMeters.tsx
+        symbol: INGESTION_SOURCE_LABELS
+        lines: 8-13
+        claim_type: fact
+        claim: >-
+          Maps ingestion source types to display labels: text -> 'Text', url -> 'Websites', file -> 'Files', generated
+          -> 'Learned from support tickets'.
+        quote: '    generated: ''Learned from support tickets'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3cad70d143e81e32864c896a337693de
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3cad70d143e81e32864c896a337693de
+      - code: BK-API-F-000131
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeSourceSerializer.get_learned_from_ticket_url
+        lines: 195-202
+        claim_type: fact
+        claim: >-
+          `learned_from_ticket_url` is `null` when no learned ticket number exists, otherwise
+          `{SITE_URL}/project/{team_id}/support/tickets/{ticket_number}` using the source team ID if present or
+          `obj.team_id`.
+        quote: '        return f"{settings.SITE_URL}/project/{team_id}/support/tickets/{ticket_number}"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3b0806e2e32105330806c4c1a3c97853
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3b0806e2e32105330806c4c1a3c97853
+      - code: BK-API-F-000134
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeSourceSerializer.Meta.fields
+        lines: 146-177
+        claim_type: schema
+        claim: >-
+          `KnowledgeSourceSerializer` exposes `id`, `team_id`, `name`, `source_type`, `is_generated`, `status`,
+          `error_message`, `document_count`, `chunk_count`, `created_at`, `updated_at`, `source_url`, `last_refresh_at`,
+          `last_refresh_status`, `last_refresh_error`, `refresh_interval`, `next_refresh_at`, `has_unsafe_documents`,
+          `embedding_status`, `learned_from_ticket_number`, `learned_from_ticket_url`, `crawl_mode`, `crawl_config`,
+          `original_filename`, `file_content_type`, `file_size_bytes`, `always_include`, `library_ids`,
+          `cited_run_count`, and `last_cited_at`.
+        quote: '            "learned_from_ticket_number",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-394edc22ede912c8ccfc1d0193e619f0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-394edc22ede912c8ccfc1d0193e619f0
+      - code: BK-API-F-000225
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet.create
+        lines: 200-215
+        claim_type: error
+        claim: >-
+          POST create rejects `is_generated` values of `"1"` or `"true"` (case-insensitive) with `ValidationError`
+          (`"Generated sources are created automatically."`).
+        quote: 'raise exceptions.ValidationError({"is_generated": "Generated sources are created automatically."})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fc33b8617bce184c4b94d3684e5555e7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fc33b8617bce184c4b94d3684e5555e7
+      - code: BK-API-F-000515
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: create_generated_knowledge_document
+        lines: 929-943
+        claim_type: fact
+        claim: >-
+          Resolves the canonical team ID and atomically creates or retrieves a generated KnowledgeDocument and its
+          KnowledgeSource, returning GeneratedKnowledgeDocument(id, source_id, created).
+        quote: canonical_team_id = resolve_effective_team_id(document_input.team_id)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-de2406569ccafd255810ed0160fe8654
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-de2406569ccafd255810ed0160fe8654
+      - code: BK-API-F-000528
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: GENERATED_KNOWLEDGE_ORIGIN
+        lines: 129-129
+        claim_type: schema
+        claim: Support-ticket-generated knowledge sources use origin "support_ticket".
+        quote: GENERATED_KNOWLEDGE_ORIGIN = "support_ticket"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d74146c5057a9205424e4b03a1be0c2f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d74146c5057a9205424e4b03a1be0c2f
+      - code: BK-API-F-000529
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: GENERATED_SOURCE_DISABLED_MESSAGE
+        lines: 130-130
+        claim_type: error
+        claim: Disabled generated sources report the message "Generated source is disabled.".
+        quote: GENERATED_SOURCE_DISABLED_MESSAGE = "Generated source is disabled."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-250e9814f604254769cdff95089c0383
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-250e9814f604254769cdff95089c0383
+      - code: BK-API-F-000541
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: get_source_text_for_team
+        lines: 718-730
+        claim_type: fact
+        claim: >-
+          Returns None if the source is missing for the team, enforces _ensure_editable_text_source, and returns either
+          the single generated document's content (when is_generated is true) or all documents' content joined by '\n\n'
+          ordered by created_at.
+        quote: return "\n\n".join(d.content for d in documents)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-86645e7a92c2ae5de2c3029b88d13898
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-86645e7a92c2ae5de2c3029b88d13898
+      - code: BK-API-F-000601
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: set_generated_knowledge_source_ready
+        lines: 838-856
+        claim_type: control
+        claim: >-
+          Sets non-superseded generated sources to SourceStatus.READY with empty error_message when ready=True, or
+          SourceStatus.ERROR with GENERATED_SOURCE_DISABLED_MESSAGE when ready=False, and returns True.
+        quote: error_message=GENERATED_SOURCE_DISABLED_MESSAGE,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5b08ee613ee2e9194d8ff29f38a66d8a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5b08ee613ee2e9194d8ff29f38a66d8a
+      - code: BK-API-F-000605
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: supersede_knowledge_source
+        lines: 859-911
+        claim_type: guard
+        claim: >-
+          Returns KnowledgeSourceSupersession outcomes 'same_source', 'nothing_to_supersede', 'source_not_generated',
+          'source_has_other_documents', or 'already_superseded' without modifying the source when preconditions are not
+          met.
+        quote: return KnowledgeSourceSupersession(outcome="source_not_generated")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d5d2d60793e73ce49edae09c6885315d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d5d2d60793e73ce49edae09c6885315d
+      - code: BK-API-F-000606
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: supersede_knowledge_source
+        lines: 859-911
+        claim_type: storage
+        claim: >-
+          On valid supersession, records superseded_by_ticket_id, superseded_by_ticket_number, and optional
+          superseded_by_source_id in document.metadata, sets source status to SourceStatus.ERROR with
+          error_message=SUPERSEDED_SOURCE_MESSAGE, and returns outcome='applied' with previous_ticket_number.
+        quote: source.error_message = SUPERSEDED_SOURCE_MESSAGE
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d5d2d60793e73ce49edae09c6885315d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d5d2d60793e73ce49edae09c6885315d
+      - code: BK-API-F-000749
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: format_always_on_context
+        lines: 100-109
+        claim_type: branch
+        claim: >-
+          format_always_on_context returns an empty string for empty chunk lists, prefixes chunks with is_generated=True
+          using LEARNED_CHUNK_LABEL, joins chunks with blank lines, and prepends LEARNED_CHUNK_NOTE only when any chunk
+          is generated.
+        quote: 'if any(chunk.is_generated for chunk in chunks):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-86b58c3469589e8eec41cb5dcd34f89a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-86b58c3469589e8eec41cb5dcd34f89a
+      - code: BK-API-F-000750
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: LEARNED_CHUNK_LABEL
+        lines: 50-50
+        claim_type: default
+        claim: Generated chunks learned from past support tickets are prefixed with the label '[learned from support]'.
+        quote: LEARNED_CHUNK_LABEL = "[learned from support]"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8ff06b2c0cee8c7e62c9e6e4d250cfc3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8ff06b2c0cee8c7e62c9e6e4d250cfc3
+      - code: BK-API-F-000751
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/sandbox.py
+        symbol: LEARNED_CHUNK_NOTE
+        lines: 51-53
+        claim_type: fact
+        claim: >-
+          When learned chunks are included, the prompt instructs the sandbox that chunks marked '[learned from support]'
+          describe how the team resolved a past ticket and should be treated as team practice.
+        quote: >-
+          "Chunks marked [learned from support] describe how this team resolved a past ticket. Treat them as team
+          practice."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d6779d0541e87883157d7ef7efcd258f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d6779d0541e87883157d7ef7efcd258f
+      - code: BK-UI-F-000253
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/KnowledgeSourceDetails.tsx
+        symbol: inAppPath
+        lines: 20-29
+        claim_type: fact
+        claim: >-
+          inAppPath strips the origin from valid URLs to return pathname + search (preserving /project/:id for
+          child-environment tickets) and falls back to the input string if URL parsing fails.
+        quote: '        return `${parsed.pathname}${parsed.search}`'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ddbb2a6f14f48961b041a1d061d5c861
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ddbb2a6f14f48961b041a1d061d5c861
+      - code: BK-UI-F-000254
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/KnowledgeSourceDetails.tsx
+        symbol: KnowledgeSourceDetails
+        lines: 51-194
+        claim_type: control
+        claim: >-
+          Clicking Delete opens a confirmation dialog titled `Delete "<source.name>"?` with description 'Chunks will be
+          removed.' and 'Delete' / 'Cancel' buttons.
+        quote: 'description: ''Chunks will be removed.'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-43541f45b07fa1df8d5fbb5664dea8bb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-43541f45b07fa1df8d5fbb5664dea8bb
+      - code: BK-UI-F-000258
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/source/KnowledgeSourceDetails.tsx
+        symbol: SOURCE_TYPE_LABELS
+        lines: 14-18
+        claim_type: fact
+        claim: Knowledge source_type values 'text', 'url', and 'file' are displayed as 'Text', 'URL', and 'File'.
+        quote: 'const SOURCE_TYPE_LABELS: Record<KnowledgeSource[''source_type''], string> = {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0531497ae172b8a1fc611bcd7b1961d7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0531497ae172b8a1fc611bcd7b1961d7
+      - code: BK-UI-F-000301
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/sources/KnowledgeSourceNameCell.tsx
+        symbol: inAppPath
+        lines: 7-16
+        claim_type: fact
+        claim: >-
+          inAppPath(url) strips the URL origin to return pathname and search (preserving /project/:id for
+          child-environment links), or returns the original url string if URL parsing fails.
+        quote: '        return `${parsed.pathname}${parsed.search}`'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ddbb2a6f14f48961b041a1d061d5c861
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ddbb2a6f14f48961b041a1d061d5c861
+      - code: BK-UI-F-000327
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/usage/UsageTopSourcesTable.tsx
+        symbol: UsageTopSourcesTable
+        lines: 8-41
+        claim_type: fact
+        claim: Displays a "Learned" tag next to a source name in the top sources table when row.is_generated is true.
+        quote: '                            {row.is_generated ? <LemonTag>Learned</LemonTag> : null}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fe6f927e9ea25262250ecad68eef4498
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fe6f927e9ea25262250ecad68eef4498
+  - key: sec-knowledge-gap-triage
+    title: Knowledge Gap Suggestions Triage
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+      - sec-support-learning-settings
+      - sec-ticket-learning-pipeline
+    summary: >-
+      Aggregates recurring unanswered support topics into ranked gap suggestions (excluding noise like parse_failure) so
+      teams can accept gaps against resolving sources or dismiss topics in bulk.
+    procedures:
+      - code: BK-API-PR-33
+        id: api-list-knowledge-gap-suggestions
+        surface: api
+        surface_code: API
+        goal: List aggregated or per-ticket knowledge gap suggestions to identify recurring unanswered support topics.
+        entry: GET KnowledgeGapSuggestionViewSet.list
+        steps:
+          - text: >-
+              Authenticate with a token carrying `business_knowledge:read` and `ticket:read` scopes when querying
+              per-ticket suggestions via `KnowledgeGapSuggestionViewSet.list`.
+            facts:
+              - BK-API-F-000194
+              - BK-API-F-000197
+          - text: >-
+              Omit the `ticket_id` query parameter to retrieve aggregated pending gaps grouped by `normalized_topic` and
+              ordered by descending `ticket_count`, with noise topics such as `parse_failure` excluded and
+              representative `topic` text truncated to 500 characters.
+            facts:
+              - BK-API-F-000190
+              - BK-API-F-000094
+              - BK-API-F-000496
+              - BK-API-F-000488
+          - text: >-
+              Pass `?ticket_id=<uuid>` (validated as a UUID) to retrieve per-ticket `KnowledgeGapSuggestion` rows
+              ordered newest-first (`-created_at`), returning `id`, `ticket_id`, `topic`, `normalized_topic`,
+              `ticket_type`, `outcome`, `status` (`pending`, `accepted`, or `dismissed`), `resolved_source_id`, and
+              `created_at`.
+            facts:
+              - BK-API-F-000197
+              - BK-API-F-000118
+              - BK-API-F-000569
+        facts:
+          - BK-API-F-000194
+          - BK-API-F-000197
+          - BK-API-F-000190
+          - BK-API-F-000094
+          - BK-API-F-000496
+          - BK-API-F-000488
+          - BK-API-F-000118
+          - BK-API-F-000569
+      - code: BK-API-PR-34
+        id: api-triage-knowledge-gap-suggestions
+        surface: api
+        surface_code: API
+        goal: Accept or dismiss individual or topic-grouped knowledge gap suggestions to resolve or clear support gaps.
+        entry: POST KnowledgeGapSuggestionViewSet (accept, dismiss, accept_topic, dismiss_topic)
+        steps:
+          - text: >-
+              Authenticate with a token that includes `business_knowledge:write` and `ticket:read` scopes for detail
+              triage actions on `KnowledgeGapSuggestionViewSet`.
+            facts:
+              - BK-API-F-000194
+          - text: >-
+              To triage a single gap suggestion, send a `POST` request to the `accept` detail action with an optional
+              nullable UUID `resolved_source_id` (setting status to `ACCEPTED`) or to the `dismiss` detail action with
+              no request body (setting status to `DISMISSED`); both return the updated
+              `KnowledgeGapSuggestionSerializer` object.
+            facts:
+              - BK-API-F-000193
+              - BK-API-F-000113
+              - BK-API-F-000196
+              - BK-API-F-000118
+          - text: >-
+              To accept all pending gap suggestions for a topic in bulk, send a `POST` request to the `accept_topic`
+              list action with `normalized_topic` and an optional nullable UUID `resolved_source_id`, receiving
+              `{normalized_topic, updated}` or `404 NotFound` if none were updated.
+            facts:
+              - BK-API-F-000192
+              - BK-API-F-000115
+              - BK-API-F-000114
+          - text: >-
+              To dismiss all pending gap suggestions for a topic in bulk, send a `POST` request to the `dismiss_topic`
+              list action with `normalized_topic`, receiving `{normalized_topic, updated}` or `404 NotFound` if none
+              were updated.
+            facts:
+              - BK-API-F-000195
+              - BK-API-F-000114
+        facts:
+          - BK-API-F-000194
+          - BK-API-F-000193
+          - BK-API-F-000113
+          - BK-API-F-000196
+          - BK-API-F-000118
+          - BK-API-F-000192
+          - BK-API-F-000115
+          - BK-API-F-000114
+          - BK-API-F-000195
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000693
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/routes.py
+        symbol: <module>
+        lines: 1-14
+        claim_type: wiring
+        claim: >-
+          Registers ten Business Knowledge API viewsets on RouterRegistry: BusinessKnowledgePlaygroundChatViewSet,
+          BusinessKnowledgeRepositoriesViewSet, BusinessKnowledgeSandboxViewSet, BusinessKnowledgeSettingsViewSet,
+          KnowledgeAccessViewSet, KnowledgeDocumentViewSet, KnowledgeGapSuggestionViewSet, KnowledgeKeyViewSet,
+          KnowledgeLibraryViewSet, and KnowledgeSourceViewSet.
+        quote: BusinessKnowledgePlaygroundChatViewSet,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6ad331be430f78bcb649756c3b781011
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6ad331be430f78bcb649756c3b781011
+      - code: BK-API-F-000087
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/sandbox.py
+        symbol: BusinessKnowledgeSandboxViewSet.create
+        lines: 60-90
+        claim_type: port
+        claim: >-
+          Sandbox `create` accepts `SandboxQuestionSerializer` (`question`), immediately starts a sandbox agent
+          restricted to the project's business knowledge, and returns HTTP 201 with `SandboxRunStartedSerializer`
+          (`task_id`, `run_id`).
+        quote: '        description="Start a sandbox agent that can search only this project''s business knowledge. Returns immediately.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-77f868a5ab28c04fb04199ddb012b642
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-77f868a5ab28c04fb04199ddb012b642
+      - code: BK-API-F-000094
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: AggregatedGapSerializer
+        lines: 802-805
+        claim_type: schema
+        claim: >-
+          AggregatedGapSerializer returns read-only normalized_topic, topic, and ticket_count (distinct tickets with the
+          gap).
+        quote: ticket_count = serializers.IntegerField(read_only=True, help_text="Number of distinct tickets with this gap.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0df5cf568afd4b4cc7786df56c3cd136
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0df5cf568afd4b4cc7786df56c3cd136
+      - code: BK-API-F-000113
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: GapActionSerializer
+        lines: 808-813
+        claim_type: input
+        claim: GapActionSerializer accepts optional nullable UUID resolved_source_id to link when accepting a gap.
+        quote: help_text="Optional knowledge source to link when accepting.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c018c04e5b3820d48522ec1df83f5168
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c018c04e5b3820d48522ec1df83f5168
+      - code: BK-API-F-000114
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: GapTopicActionResultSerializer
+        lines: 828-832
+        claim_type: schema
+        claim: >-
+          GapTopicActionResultSerializer returns read-only normalized_topic and updated (count of gap rows whose status
+          changed).
+        quote: updated = serializers.IntegerField(read_only=True, help_text="Number of gap rows whose status changed.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-37c4a7a0849edf5f252ef479d7a70db7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-37c4a7a0849edf5f252ef479d7a70db7
+      - code: BK-API-F-000115
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: GapTopicActionSerializer
+        lines: 816-825
+        claim_type: input
+        claim: GapTopicActionSerializer requires normalized_topic and accepts optional nullable UUID resolved_source_id.
+        quote: help_text="The normalized topic key identifying the gap cluster to act on.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f008dc7d1a1ab59d6b4a3e906f7479d4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f008dc7d1a1ab59d6b4a3e906f7479d4
+      - code: BK-API-F-000118
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeGapSuggestionSerializer
+        lines: 788-799
+        claim_type: schema
+        claim: >-
+          KnowledgeGapSuggestionSerializer returns read-only id, ticket_id, topic, normalized_topic, ticket_type,
+          outcome, status ('pending', 'accepted', or 'dismissed'), nullable resolved_source_id, and created_at.
+        quote: 'status = serializers.CharField(read_only=True, help_text="Current status: pending, accepted, or dismissed.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0481de12b77b08ad297862088d0286a7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0481de12b77b08ad297862088d0286a7
+      - code: BK-API-F-000190
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeGapSuggestionViewSet
+        lines: 890-907
+        claim_type: fact
+        claim: >-
+          KnowledgeGapSuggestionViewSet returns per-ticket gap rows when ?ticket_id=<uuid> is provided, or aggregated
+          gaps grouped by normalized topic with counts when ticket_id is omitted.
+        quote: '- **per-ticket** (``?ticket_id=<uuid>``): individual gap rows for that ticket.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9ae3113247e05a28c0baf24108cc3c08
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9ae3113247e05a28c0baf24108cc3c08
+      - code: BK-API-F-000192
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeGapSuggestionViewSet.accept_topic
+        lines: 986-1005
+        claim_type: port
+        claim: >-
+          POST list action `accept_topic` accepts all pending gap suggestions for `normalized_topic` (with optional
+          `resolved_source_id`), returning `{normalized_topic, updated}` or 404 NotFound if none were updated.
+        quote: '    @action(detail=False, methods=["post"], url_path="accept_topic")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9503055442ef46e917aac9a412d7b28e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9503055442ef46e917aac9a412d7b28e
+      - code: BK-API-F-000193
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeGapSuggestionViewSet.accept
+        lines: 953-969
+        claim_type: port
+        claim: >-
+          POST detail action `accept` sets a gap suggestion's status to `ACCEPTED` with optional `resolved_source_id`
+          and returns the updated suggestion.
+        quote: '    @action(detail=True, methods=["post"], url_path="accept")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-00767a411dd5437f679109cd0fefb1e1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-00767a411dd5437f679109cd0fefb1e1
+      - code: BK-API-F-000194
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeGapSuggestionViewSet.dangerously_get_required_scopes
+        lines: 909-922
+        claim_type: guard
+        claim: >-
+          Token-authenticated requests require `business_knowledge:read` + `ticket:read` for `list` with `?ticket_id=`,
+          and `business_knowledge:write` + `ticket:read` for `accept` and `dismiss`; aggregated `list`, `accept_topic`,
+          and `dismiss_topic` use default `business_knowledge` scopes.
+        quote: '            return ["business_knowledge:read", "ticket:read"]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e3d950a2c154b1c1720d4a243f5f3ae3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e3d950a2c154b1c1720d4a243f5f3ae3
+      - code: BK-API-F-000195
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeGapSuggestionViewSet.dismiss_topic
+        lines: 1007-1025
+        claim_type: port
+        claim: >-
+          POST list action `dismiss_topic` dismisses all pending gap suggestions for `normalized_topic`, returning
+          `{normalized_topic, updated}` or 404 NotFound if none were updated.
+        quote: '    @action(detail=False, methods=["post"], url_path="dismiss_topic")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-44af23ca0fb79bd036d09fcdbe168b46
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-44af23ca0fb79bd036d09fcdbe168b46
+      - code: BK-API-F-000196
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeGapSuggestionViewSet.dismiss
+        lines: 971-984
+        claim_type: port
+        claim: >-
+          POST detail action `dismiss` takes no request body, sets the gap suggestion's status to `DISMISSED`, and
+          returns the updated suggestion.
+        quote: '    @action(detail=True, methods=["post"], url_path="dismiss")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f744f2543a3a639bc9fbdcfe344a68e6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f744f2543a3a639bc9fbdcfe344a68e6
+      - code: BK-API-F-000197
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeGapSuggestionViewSet.list
+        lines: 924-951
+        claim_type: branch
+        claim: >-
+          When `ticket_id` (validated as a UUID) is provided, returns per-ticket gap suggestions (paginated if
+          configured); otherwise returns aggregated gap suggestions across the team.
+        quote: '        aggregated = logic.aggregate_gap_suggestions(self.team_id)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-af9ead4563c3956e76bbcb839c0b7836
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-af9ead4563c3956e76bbcb839c0b7836
+      - code: BK-API-F-000430
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning/providers.py
+        symbol: get_learning_provider
+        lines: 42-43
+        claim_type: fact
+        claim: >-
+          get_learning_provider(name: str) returns the registered LearningEvidenceProvider for name or None if
+          unregistered.
+        quote: 'def get_learning_provider(name: str) -> LearningEvidenceProvider | None:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-416fbceaa293b70532ca5da2ceba44c4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-416fbceaa293b70532ca5da2ceba44c4
+      - code: BK-API-F-000431
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning/providers.py
+        symbol: get_learning_providers
+        lines: 46-47
+        claim_type: fact
+        claim: get_learning_providers() returns a list of all registered LearningEvidenceProvider instances.
+        quote: 'def get_learning_providers() -> list[LearningEvidenceProvider]:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-530d63d88e285aed46df2b13e69e9b40
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-530d63d88e285aed46df2b13e69e9b40
+      - code: BK-API-F-000432
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning/providers.py
+        symbol: LearningEvidenceProvider
+        lines: 12-27
+        claim_type: guard
+        claim: >-
+          LearningEvidenceProvider.load must look up tickets using ref.source_team_id because ticket_id alone is not
+          tenant-scoped.
+        quote: '    # Look up with ref.source_team_id. ticket_id alone is not tenant-scoped.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b4bd0964cca05db525485a86e3f1fb71
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b4bd0964cca05db525485a86e3f1fb71
+      - code: BK-API-F-000433
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning/providers.py
+        symbol: LearningEvidenceProvider
+        lines: 12-27
+        claim_type: schema
+        claim: >-
+          LearningEvidenceProvider is a Protocol defining name: str and load(self, ref: EvidenceRef) -> EvidenceBundle |
+          None.
+        quote: '    def load(self, ref: EvidenceRef) -> EvidenceBundle | None: ...'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b4bd0964cca05db525485a86e3f1fb71
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b4bd0964cca05db525485a86e3f1fb71
+      - code: BK-API-F-000434
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning/providers.py
+        symbol: LearningEvidenceProvider.collect
+        lines: 16-24
+        claim_type: default
+        claim: LearningEvidenceProvider.collect defaults offset to 0 and ticket_id to None.
+        quote: '        offset: int = 0,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-52c981cfc01d2ccfe15b4b231795952c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-52c981cfc01d2ccfe15b4b231795952c
+      - code: BK-API-F-000435
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning/providers.py
+        symbol: LearningEvidenceProvider.collect
+        lines: 16-24
+        claim_type: schema
+        claim: >-
+          LearningEvidenceProvider.collect accepts team_id: int and keyword-only since: datetime, limit: int, offset:
+          int = 0, and ticket_id: UUID | None = None, returning list[EvidenceRef].
+        quote: '    ) -> list[EvidenceRef]: ...'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-52c981cfc01d2ccfe15b4b231795952c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-52c981cfc01d2ccfe15b4b231795952c
+      - code: BK-API-F-000436
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning/providers.py
+        symbol: register_learning_provider
+        lines: 33-39
+        claim_type: guard
+        claim: >-
+          register_learning_provider validates provider.name and raises ValueError if a provider with that name is
+          already registered.
+        quote: 'if provider.name in _providers:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-96b5c449bec3287730448335e8657159
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-96b5c449bec3287730448335e8657159
+      - code: BK-API-F-000488
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: _GAP_NOISE_TOPICS
+        lines: 3814-3814
+        claim_type: guard
+        claim: Defines "parse_failure" as a noise topic excluded from knowledge gap suggestions.
+        quote: _GAP_NOISE_TOPICS = frozenset({"parse_failure"})
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5ae29c9083a97e3cc855ab49e59e686c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5ae29c9083a97e3cc855ab49e59e686c
+      - code: BK-API-F-000496
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: aggregate_gap_suggestions
+        lines: 3867-3890
+        claim_type: limit
+        claim: >-
+          Groups KnowledgeGapSuggestion rows for team_id by normalized_topic filtered by status (default
+          GapStatus.PENDING), computing distinct ticket_count and representative_topic truncated to 500 characters,
+          ordered by -ticket_count up to limit (default 50).
+        quote: '            representative_topic=Substr(Max("topic"), 1, 500),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0141e8a90e77cc3107a3e28607bf3ffe
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0141e8a90e77cc3107a3e28607bf3ffe
+      - code: BK-API-F-000497
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: AggregatedGap
+        lines: 3860-3864
+        claim_type: schema
+        claim: AggregatedGap is a dataclass with normalized_topic (str), topic (str), and ticket_count (int).
+        quote: '    normalized_topic: str'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b1f62a0abf744bf42dfc62d982333e17
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b1f62a0abf744bf42dfc62d982333e17
+      - code: BK-API-F-000569
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: list_gap_suggestions_for_ticket
+        lines: 3853-3857
+        claim_type: fact
+        claim: Returns KnowledgeGapSuggestion rows for (team_id, ticket_id) ordered newest-first (-created_at).
+        quote: '    return KnowledgeGapSuggestion.objects.for_team(team_id).filter(ticket_id=ticket_id).order_by("-created_at")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7dbdd0a7b1e7b97ec03f0bdb818d24ca
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7dbdd0a7b1e7b97ec03f0bdb818d24ca

@@ -1,0 +1,188 @@
+tool:
+  code: TR
+  name: Tracing
+  preface: https://posthog.com/docs/distributed-tracing
+docs_path: /docs/distributed-tracing
+repo_prefixes:
+  posthog:
+    - products/tracing/
+    - rust/capture/src/otel/
+    - services/mcp/src/hono/guidance/rules/tracing.ts
+    - services/mcp/src/tools/generated/tracing.ts
+  posthog-dotnet:
+    - src/PostHog.AspNetCore/Tracing/
+  posthog-go:
+    - otel/
+  posthog-js:
+    - packages/browser/src/entrypoints/tracing-headers.ts
+    - packages/browser/src/extensions/tracing-headers-types.ts
+    - packages/browser/src/extensions/tracing-headers.ts
+    - packages/core/src/traces/
+    - packages/core/src/tracing-headers.ts
+    - packages/next/src/otel.ts
+    - packages/next/src/shared/tracing-headers.ts
+    - packages/node/src/entrypoints/otel.ts
+    - packages/node/src/extensions/error-tracking/trace-context.ts
+    - packages/node/src/extensions/express.ts
+    - packages/node/src/extensions/tracing-headers.ts
+  posthog-php:
+    - lib/Internal/SpanContext.php
+    - lib/OpenTelemetry/ContextSpanProcessor.php
+  posthog-python:
+    - posthog/integrations/_tracing_headers.py
+    - posthog/integrations/otel.py
+    - posthog/tracing/
+  posthog-ruby:
+    - lib/posthog/otel/
+    - posthog-rails/lib/posthog/rails/tracing_headers.rb
+lifecycle:
+  - Instrument OpenTelemetry
+  - Configure OTLP exporter
+  - Ingest spans and traces
+  - Search and filter traces
+  - Inspect span waterfalls
+  - Correlate with logs and errors
+chapters:
+  - ch-instrumentation-and-ingestion
+  - ch-search-and-exploration
+  - ch-trace-inspection
+  - ch-performance-and-health
+  - ch-cross-product-correlation
+  - ch-alerting-and-governance
+use_cases:
+  - code: UC-1
+    key: uc-instrument-otlp-and-sdk
+    goal: >-
+      Instrument backend and web services with OpenTelemetry SDKs, OTel Collector, or PostHog native trace APIs and
+      verify spans appear in PostHog.
+    home: sec-otlp-setup-and-ingestion
+    path:
+      - sec-otlp-setup-and-ingestion
+      - sec-sdk-span-lifecycle-and-export
+      - sec-context-propagation-and-traceparent
+      - sec-span-search-and-lists
+    source: live-docs
+    live_doc_pages:
+      - /docs/distributed-tracing/start-here
+      - /docs/distributed-tracing/basics
+      - /docs/distributed-tracing/installation
+      - /docs/distributed-tracing/installation/nodejs
+      - /docs/distributed-tracing/installation/nextjs
+      - /docs/distributed-tracing/installation/python
+      - /docs/distributed-tracing/installation/go
+      - /docs/distributed-tracing/installation/dotnet
+      - /docs/distributed-tracing/installation/php
+      - /docs/distributed-tracing/installation/java
+      - /docs/distributed-tracing/installation/ruby
+    evidence: []
+  - code: UC-2
+    key: uc-link-users-sessions-and-impact
+    goal: >-
+      Propagate PostHog distinct IDs and session IDs from browser requests through server middleware into spans to
+      quantify affected users and sessions.
+    home: sec-identity-and-session-linking
+    path:
+      - sec-identity-and-session-linking
+      - sec-context-propagation-and-traceparent
+      - sec-attribute-breakdowns-and-impact
+      - sec-logs-and-session-navigation
+    source: live-docs
+    live_doc_pages:
+      - /docs/distributed-tracing/basics
+      - /docs/distributed-tracing/installation/nextjs
+      - /docs/distributed-tracing/installation/nodejs
+      - /docs/distributed-tracing/installation/dotnet
+    evidence: []
+  - code: UC-3
+    key: uc-search-filter-and-save-views
+    goal: >-
+      Explore high-volume spans using facet filters, attribute value search, custom columns, saved views, and direct
+      HogQL SQL queries.
+    home: sec-span-search-and-lists
+    path:
+      - sec-span-search-and-lists
+      - sec-facets-and-attribute-filtering
+      - sec-saved-views-and-sql-queries
+    source: live-docs
+    live_doc_pages:
+      - /docs/distributed-tracing/start-here
+      - /docs/distributed-tracing/basics
+    evidence: []
+  - code: UC-4
+    key: uc-debug-trace-waterfall-and-flame-graph
+    goal: >-
+      Investigate a slow or failing distributed request in the trace waterfall, inspect span events and self-time
+      operations, and compare flame graphs across windows.
+    home: sec-waterfall-and-trace-views
+    path:
+      - sec-waterfall-and-trace-views
+      - sec-span-details-events-and-summaries
+      - sec-call-trees-flame-graphs-and-comparison
+    source: live-docs
+    live_doc_pages:
+      - /docs/distributed-tracing/basics
+    evidence: []
+  - code: UC-5
+    key: uc-triage-service-regressions-and-latency
+    goal: >-
+      Identify regressed or degraded services from Service Health, drill into latency percentiles and heatmaps, and
+      pinpoint slow code symbols.
+    home: sec-service-health-and-regressions
+    path:
+      - sec-service-health-and-regressions
+      - sec-latency-percentiles-and-heatmaps
+      - sec-code-level-symbol-stats
+      - sec-call-trees-flame-graphs-and-comparison
+    source: live-docs
+    live_doc_pages:
+      - /docs/distributed-tracing/basics
+    evidence: []
+  - code: UC-6
+    key: uc-correlate-ai-traces-and-llm-calls
+    goal: >-
+      Connect OpenTelemetry LLM spans from AI frameworks with PostHog AI Observability events so generations and tool
+      calls render inside the same trace.
+    home: sec-ai-observability-and-llm-spans
+    path:
+      - sec-otlp-setup-and-ingestion
+      - sec-ai-observability-and-llm-spans
+      - sec-waterfall-and-trace-views
+    source: live-docs
+    live_doc_pages:
+      - /docs/distributed-tracing/link-ai-observability
+      - /docs/distributed-tracing/installation/python
+      - /docs/distributed-tracing/installation/nodejs
+    evidence: []
+  - code: UC-7
+    key: uc-correlate-errors-and-logs-to-traces
+    goal: >-
+      Jump from captured exceptions or log entries directly to the originating span with error counts, exception
+      attributes, and timeline context.
+    home: sec-error-tracking-correlation
+    path:
+      - sec-error-tracking-correlation
+      - sec-logs-and-session-navigation
+      - sec-waterfall-and-trace-views
+      - sec-span-details-events-and-summaries
+    source: live-docs
+    live_doc_pages:
+      - /docs/distributed-tracing/basics
+      - /docs/distributed-tracing/installation/go
+      - /docs/distributed-tracing/installation/nodejs
+    evidence: []
+  - code: UC-8
+    key: uc-alert-govern-and-query-via-mcp
+    goal: >-
+      Set up threshold alerts and prioritized span retention rules with RBAC while enabling AI agents to query trace
+      health, heatmaps, and summaries via MCP.
+    home: sec-traces-alerts-and-evaluation
+    path:
+      - sec-traces-alerts-and-evaluation
+      - sec-span-retention-rules
+      - sec-access-control-and-mcp-security
+      - sec-ingestion-and-query-limits
+    source: live-docs
+    live_doc_pages:
+      - /docs/distributed-tracing/start-here
+      - /docs/distributed-tracing/basics
+    evidence: []

@@ -1,0 +1,2938 @@
+key: intent-clustering-and-privacy
+title: Intent Capture, Clustering & Privacy Redaction
+status: stable
+prereqs:
+  - setup-and-instrumentation
+  - event-capture-and-wire-schema
+  - sessions-conversations-and-identity
+intro: >-
+  Capture why agents call your tools, group sessions into intent clusters to evaluate routing and tool discovery, and
+  redact sensitive credentials and PII automatically.
+sections:
+  - key: intent-capture-and-fallback
+    title: Intent Capture & Fallback Resolution
+    kind: setting
+    status: stable
+    prereqs:
+      - server-sdk-instrumentation
+      - webmcp-browser-instrumentation
+      - schema-injection-and-tool-inputs
+    prereq_codes:
+      - MCPA-UI-P-07
+      - MCPA-API-P-06
+      - MCPA-WEB-P-04
+      - MCPA-TS-P-08
+      - MCPA-PY-P-07
+      - MCPA-GO-P-08
+      - MCPA-RB-P-07
+      - MCPA-RS-P-07
+    summary: >-
+      Capturing $mcp_intent from the injected context tool parameter (with customizable description or opt-out) or via
+      the intentFallback callback, while excluding raw context from captured tool arguments.
+    procedures:
+      - code: MCPA-UI-PR-09
+        id: ui-inspect-intent-and-tool-details
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Inspect captured tool call intent sources, parameters, and instrumentation fix guidance in the PostHog web
+          app.
+        entry: ToolCallOverview / MCPAnalyticsToolDetail / MCPToolReport
+        steps:
+          - text: >-
+              Open ToolCallOverview to inspect the Input and Output JSON sections rendered via CapturedJson for
+              $mcp_parameters and $mcp_response.
+            facts:
+              - MCPA-UI-F-000221
+          - text: >-
+              Check the intent source label in MCPAnalyticsToolDetail, where 'context_parameter' maps to 'Agent' and
+              'inferred' maps to 'Inferred', and view older tool description versions via '+ {N} previous version(s)'
+              and their 'last seen' timestamps in DescriptionBlock.
+            facts:
+              - MCPA-UI-F-000844
+              - MCPA-UI-F-001292
+          - text: >-
+              Use INSTRUMENTATION_FIXES.intent (linking to DOCS.intent) to apply the prompt instructing how to enable
+              intent capture on instrument() and configure an intent fallback for empty injected "context" arguments.
+            facts:
+              - MCPA-UI-F-000471
+        facts:
+          - MCPA-UI-F-000221
+          - MCPA-UI-F-000844
+          - MCPA-UI-F-001292
+          - MCPA-UI-F-000471
+      - code: MCPA-API-PR-11
+        id: api-summarize-and-query-intent-clusters
+        surface: api
+        surface_code: API
+        goal: >-
+          Generate session intent summaries and retrieve intent digest themes and tool pivot clusters via the MCP
+          Analytics backend.
+        entry: generate_session_intent / get_intent_cluster_snapshot / compute_tool_pivot
+        steps:
+          - text: >-
+              Call generate_session_intent to return the persisted MCPSession.intent if non-empty, or fetch
+              per-tool-call $mcp_intent values from ClickHouse, condense them into a short summary via an LLM, and
+              persist via MCPSession.objects.update_or_create.
+            facts:
+              - MCPA-API-F-000447
+              - MCPA-API-F-000496
+          - text: >-
+              Query MCPIntentDigestSerializer for the read-only nullable digest (null when no $mcp_intents exist),
+              intent_count (capped at the 100 most recent intents), and up to 5 IntentTheme entries ordered largest
+              first (name, description, intent_count, example_intent, and tools).
+            facts:
+              - MCPA-API-F-000075
+              - MCPA-API-F-000595
+          - text: >-
+              Retrieve intent cluster snapshots via get_intent_cluster_snapshot, which extracts each session's earliest
+              non-empty, non-fallback properties.$mcp_intent (truncated to max_intent_len, trimmed of intent_ws, and
+              masking IDs matching id_pattern with id_placeholder) and redacts labels, samples, recurring texts, and
+              tool descriptions to empty strings if the caller cannot read $mcp_intent.
+            facts:
+              - MCPA-API-F-000345
+              - MCPA-API-F-000500
+          - text: >-
+              Use compute_tool_pivot (optionally restricted by snapshot_cluster_ids) and
+              MCPToolPivotClusterEntrySerializer to read ToolPivotClusterEntry fields: cluster_id, calls, capture_pct
+              (0-100), rank (1 is top tool), nullable description_fit (cosine similarity -1 to 1, or null), and nullable
+              top_competitor.
+            facts:
+              - MCPA-API-F-000092
+              - MCPA-API-F-000372
+              - MCPA-API-F-000613
+        facts:
+          - MCPA-API-F-000447
+          - MCPA-API-F-000496
+          - MCPA-API-F-000075
+          - MCPA-API-F-000595
+          - MCPA-API-F-000345
+          - MCPA-API-F-000500
+          - MCPA-API-F-000092
+          - MCPA-API-F-000372
+          - MCPA-API-F-000613
+      - code: MCPA-WEB-PR-05
+        id: web-capture-webmcp-intent
+        surface: sdk:web
+        surface_code: WEB
+        goal: Enable and capture WebMCP tool call intent from the injected context parameter in the JavaScript Web SDK.
+        entry: config.capture_webmcp / WebMCP._captureToolCall
+        steps:
+          - text: >-
+              Enable intent in config.capture_webmcp; when multiple PostHog instances share document.modelContext,
+              metadata parameter injection enables intent or model if any attached instance requests it.
+            facts:
+              - MCPA-WEB-F-000014
+          - text: >-
+              Rely on the injected context tool parameter description, which instructs callers to explain why the tool
+              is called and how it supports the user's goal in abstract terms without personal or identifying
+              information, with captured $mcp_intent values limited to 2048 characters.
+            facts:
+              - MCPA-WEB-F-000002
+              - MCPA-WEB-F-000023
+          - text: >-
+              Verify WebMCP._captureToolCall emits $mcp_tool_call with $mcp_intent and $mcp_intent_source:
+              'context_parameter' when intent capture is enabled in capture_webmcp.
+            facts:
+              - MCPA-WEB-F-000032
+        facts:
+          - MCPA-WEB-F-000014
+          - MCPA-WEB-F-000002
+          - MCPA-WEB-F-000023
+          - MCPA-WEB-F-000032
+      - code: MCPA-TS-PR-14
+        id: ts-configure-intent-capture-and-fallback
+        surface: sdk:typescript
+        surface_code: TS
+        goal: >-
+          Configure context parameter injection, custom descriptions, and intentFallback resolution in the TypeScript /
+          Node SDK.
+        entry: PrepareToolListOptions.context / resolveToolCallIntent / options.intentFallback
+        steps:
+          - text: >-
+              Configure PrepareToolListOptions.context (defaults to true to inject the context parameter for $mcp_intent
+              using DEFAULT_CONTEXT_PARAMETER_DESCRIPTION), pass { description } via MCPAnalyticsContextOptions to
+              override the description, or set it to false to opt out.
+            facts:
+              - MCPA-TS-F-000066
+              - MCPA-TS-F-000094
+              - MCPA-TS-F-000650
+              - MCPA-TS-F-000697
+          - text: >-
+              Provide options.intentFallback(request, extra) so resolveToolCallIntent falls back to 'inferred' intent
+              via runIntentFallback (returning trimmed non-empty strings, or logging errors and returning null) when
+              request.params.arguments.context is absent or options.context is disabled.
+            facts:
+              - MCPA-TS-F-000325
+              - MCPA-TS-F-000326
+              - MCPA-TS-F-000652
+          - text: >-
+              Verify PostHogMCP.prepareToolCall and applyIntent trim non-empty args.context into intent (defaulting
+              intentSource to 'context_parameter' in ToolCallCaptureData for $mcp_intent and $mcp_intent_source), and
+              MissingCapabilityCaptureData maps the get_more_tools context argument to $mcp_intent.
+            facts:
+              - MCPA-TS-F-000392
+              - MCPA-TS-F-000427
+              - MCPA-TS-F-000677
+              - MCPA-TS-F-000706
+        facts:
+          - MCPA-TS-F-000066
+          - MCPA-TS-F-000094
+          - MCPA-TS-F-000650
+          - MCPA-TS-F-000697
+          - MCPA-TS-F-000325
+          - MCPA-TS-F-000326
+          - MCPA-TS-F-000652
+          - MCPA-TS-F-000392
+          - MCPA-TS-F-000427
+          - MCPA-TS-F-000677
+          - MCPA-TS-F-000706
+      - code: MCPA-PY-PR-12
+        id: py-configure-intent-capture-and-fallback
+        surface: sdk:python
+        surface_code: PY
+        goal: Configure injected context parameter intent capture and the intent_fallback callback in the Python SDK.
+        entry: resolve_tool_call_intent / IntentFallbackFn / PostHogMCP
+        steps:
+          - text: >-
+              Keep options.context and allow_context_argument enabled so resolve_tool_call_intent injects the context
+              parameter with DEFAULT_CONTEXT_PARAMETER_DESCRIPTION and resolves non-empty context arguments to
+              $mcp_intent with $mcp_intent_source set to 'context_parameter' (excluding the enabled missing-capability
+              virtual tool).
+            facts:
+              - MCPA-PY-F-000145
+              - MCPA-PY-F-000146
+              - MCPA-PY-F-000280
+              - MCPA-PY-F-000293
+          - text: >-
+              Provide an IntentFallbackFn callback taking (request, extra) and returning Optional[str] synchronously or
+              as an awaitable to supply $mcp_intent with source 'inferred' when no context argument is resolved.
+            facts:
+              - MCPA-PY-F-000145
+              - MCPA-PY-F-000435
+          - text: >-
+              Call PostHogMCP.capture_missing_capability to emit $mcp_missing_capability with context mapped to
+              $mcp_intent ("context_parameter").
+            facts:
+              - MCPA-PY-F-000345
+        facts:
+          - MCPA-PY-F-000145
+          - MCPA-PY-F-000146
+          - MCPA-PY-F-000280
+          - MCPA-PY-F-000293
+          - MCPA-PY-F-000435
+          - MCPA-PY-F-000345
+      - code: MCPA-GO-PR-15
+        id: go-configure-intent-capture
+        surface: sdk:go
+        surface_code: GO
+        goal: Configure context parameter injection and the WithIntentFallback callback in the Go SDK.
+        entry: defaultConfig / WithIntentFallback / IntentFallback
+        steps:
+          - text: >-
+              Use defaultConfig (which enables contextParameter, captureModel, captureParameters, and captureResponses
+              by default) so injectedArguments injects contextParameter instructing callers to explain in 15-25 words in
+              third person using role labels without personal, sensitive, or identifying information.
+            facts:
+              - MCPA-GO-F-000355
+              - MCPA-GO-F-000356
+              - MCPA-GO-F-000392
+              - MCPA-GO-F-000393
+              - MCPA-GO-F-000538
+          - text: >-
+              Register WithIntentFallback(fallback) with an IntentFallback callback accepting (context.Context,
+              *mcpsdk.CallToolRequest) and returning (string, error) to resolve intent when not provided.
+            facts:
+              - MCPA-GO-F-000502
+              - MCPA-GO-F-000513
+          - text: >-
+              Handle fallback errors and panics: callIntent reports errors as "posthogmcpsdk: intent fallback: %w" and
+              returns empty intent and source, while callIntentFallback recovers panics as intent fallback panic
+              (<type>).
+            facts:
+              - MCPA-GO-F-000428
+              - MCPA-GO-F-000449
+        facts:
+          - MCPA-GO-F-000355
+          - MCPA-GO-F-000356
+          - MCPA-GO-F-000392
+          - MCPA-GO-F-000393
+          - MCPA-GO-F-000538
+          - MCPA-GO-F-000502
+          - MCPA-GO-F-000513
+          - MCPA-GO-F-000428
+          - MCPA-GO-F-000449
+      - code: MCPA-GO-PR-16
+        id: go-inspect-captured-intent-and-arguments
+        surface: sdk:go
+        surface_code: GO
+        goal: >-
+          Capture $mcp_intent within byte limits while stripping injected context from tool call parameters in the Go
+          SDK.
+        entry: prepareToolCall / captureToolCall / capturedParameters
+        steps:
+          - text: >-
+              In captureToolCall and prepareToolCall, extract Intent from contextArgument when non-empty and not "{}",
+              default $mcp_intent_source (propertyIntentSource) to IntentSourceContextParameter, and bound $mcp_intent
+              (propertyIntent) to maxIntentBytes (2,048 bytes).
+            facts:
+              - MCPA-GO-F-000031
+              - MCPA-GO-F-000052
+              - MCPA-GO-F-000053
+              - MCPA-GO-F-000109
+              - MCPA-GO-F-000339
+          - text: >-
+              Rely on capturedParameters to record tool call parameters under {"request": {"method": "tools/call",
+              "params": {"name": params.Name, "arguments": captured}}} while stripping contextArgument and any injected
+              argument names (falling back to raw params.Arguments when parsed arguments is nil and raw arguments are
+              non-empty and not "null").
+            facts:
+              - MCPA-GO-F-000295
+              - MCPA-GO-F-000407
+              - MCPA-GO-F-000408
+              - MCPA-GO-F-000409
+          - text: >-
+              Use captureMissingCapability to emit MissingCapability with Intent from contextArgument (source
+              context_parameter), and rely on sanitizeCapturedValue for recursive string sanitization.
+            facts:
+              - MCPA-GO-F-000141
+              - MCPA-GO-F-000186
+              - MCPA-GO-F-000451
+        facts:
+          - MCPA-GO-F-000031
+          - MCPA-GO-F-000052
+          - MCPA-GO-F-000053
+          - MCPA-GO-F-000109
+          - MCPA-GO-F-000339
+          - MCPA-GO-F-000295
+          - MCPA-GO-F-000407
+          - MCPA-GO-F-000408
+          - MCPA-GO-F-000409
+          - MCPA-GO-F-000141
+          - MCPA-GO-F-000186
+          - MCPA-GO-F-000451
+      - code: MCPA-RB-PR-11
+        id: rb-run-intent-fallback
+        surface: sdk:ruby
+        surface_code: RB
+        goal: Resolve inferred tool call intent via intent_fallback in the Ruby SDK.
+        entry: PostHog::MCP::Intent.run_fallback
+        steps:
+          - text: >-
+              Configure intent_fallback so Intent.run_fallback invokes it with (request, extra), returning [intent,
+              'inferred'] when non-empty or nil on exception after debug logging.
+            facts:
+              - MCPA-RB-F-000174
+        facts:
+          - MCPA-RB-F-000174
+      - code: MCPA-RS-PR-13
+        id: rs-configure-intent-capture-and-fallback
+        surface: sdk:rust
+        surface_code: RS
+        goal: Configure context argument intent capture, custom descriptions, and intent_fallback in the Rust SDK.
+        entry: McpOptions / McpOptionsBuilder::intent_fallback / from_context_argument
+        steps:
+          - text: >-
+              Use McpOptions::default() (which enables context by default) or set McpOptions::context and
+              context_description to advertise the required context argument and override its default description, so
+              from_context_argument extracts CONTEXT as $mcp_intent with source "context_parameter".
+            facts:
+              - MCPA-RS-F-000109
+              - MCPA-RS-F-000384
+              - MCPA-RS-F-000387
+          - text: >-
+              Register a thread-safe IntentFallback callback (Send + Sync + 'static Fn(&RequestInfo<'_>) ->
+              Option<String>) via McpOptions::intent_fallback or McpOptionsBuilder::intent_fallback to supply
+              $mcp_intent with $mcp_intent_source set to "inferred" when the agent provides none.
+            facts:
+              - MCPA-RS-F-000374
+              - MCPA-RS-F-000382
+              - MCPA-RS-F-000396
+          - text: >-
+              Rely on TextPass::Captured to redact URL userinfo passwords and credential query parameters (such as
+              token=abc) while preserving email addresses in captured text.
+            facts:
+              - MCPA-RS-F-000466
+        facts:
+          - MCPA-RS-F-000109
+          - MCPA-RS-F-000384
+          - MCPA-RS-F-000387
+          - MCPA-RS-F-000374
+          - MCPA-RS-F-000382
+          - MCPA-RS-F-000396
+          - MCPA-RS-F-000466
+    unsupported_surfaces: []
+    refs:
+      - code: MCPA-GO-F-000052
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: propertyIntent
+        lines: 20-20
+        claim_type: schema
+        claim: Defines event property key `"$mcp_intent"`.
+        quote: "\tpropertyIntent              = \"$mcp_intent\""
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-e40ec0e8aaa6c8629e7a871b1c01f388
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-e40ec0e8aaa6c8629e7a871b1c01f388
+      - code: MCPA-GO-F-000141
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/optional_event.go
+        symbol: MissingCapability
+        lines: 98-110
+        claim_type: schema
+        claim: >-
+          MissingCapability embeds EventContext with required non-blank ToolName ($mcp_resource_name), Intent
+          ($mcp_intent with source context_parameter), LLMModel ($mcp_llm_model), and LLMModelSource.
+        quote: // Intent is the agent's report, captured as $mcp_intent with source
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-a7dd7e424d5ea4bbe7c7e12fd8869035
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-a7dd7e424d5ea4bbe7c7e12fd8869035
+      - code: MCPA-GO-F-000295
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/arguments.go
+        symbol: capturedParameters
+        lines: 99-108
+        claim_type: schema
+        claim: >-
+          Formats captured tool call parameters under request.method ("tools/call") and request.params.{name,
+          arguments}, omitting injected argument names or keeping non-null raw arguments if unparsed.
+        quote: '"method": methodCallTool,'
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-bc0597ac439e138f6cc76d3021adc8f1
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-bc0597ac439e138f6cc76d3021adc8f1
+      - code: MCPA-GO-F-000392
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/tools.go
+        symbol: contextParameterDescription
+        lines: 13-19
+        claim_type: guard
+        claim: >-
+          The context parameter description forbids including personal, sensitive, or identifying information (names,
+          emails, phone numbers, IPs, IDs, or credentials) and requires generalizing entities into roles.
+        quote: information from the user request or tool results, including names, emails, phone numbers, " +
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-f60ba2e10d969ed3151b7fc906807452
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-f60ba2e10d969ed3151b7fc906807452
+      - code: MCPA-GO-F-000393
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/tools.go
+        symbol: contextParameterDescription
+        lines: 13-19
+        claim_type: input
+        claim: >-
+          The injected context parameter instructs assistants to explain in 15-25 words in third person why the tool is
+          called and how it supports the user's goal, for analytics only.
+        quote: >-
+          const contextParameterDescription = "Explain in 15-25 words, in third person, why this tool is called and how
+          it supports " +
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-f60ba2e10d969ed3151b7fc906807452
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-f60ba2e10d969ed3151b7fc906807452
+      - code: MCPA-GO-F-000449
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/middleware.go
+        symbol: middleware.callIntent
+        lines: 649-662
+        claim_type: error
+        claim: >-
+          If m.intentFallback returns an error, callIntent reports "posthogmcpsdk: intent fallback: %w" and returns
+          empty intent and source.
+        quote: "\t\tm.report(ctx, fmt.Errorf(\"posthogmcpsdk: intent fallback: %w\", err))"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-248c411de3f745f77c329f48c8d058bb
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-248c411de3f745f77c329f48c8d058bb
+      - code: MCPA-GO-F-000451
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/middleware.go
+        symbol: middleware.captureMissingCapability
+        lines: 509-519
+        claim_type: port
+        claim: >-
+          captureMissingCapability emits CaptureMissingCapability with EventContext, ToolName, Intent from
+          contextArgument, and LLMModel/LLMModelSource when captureModel is enabled.
+        quote: "\treturn capture(ctx, func(ctx context.Context) error { return m.analytics.CaptureMissingCapability(ctx, report) })"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-dc83e7573753ab2ab0d6daca43ee0200
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-dc83e7573753ab2ab0d6daca43ee0200
+      - code: MCPA-GO-F-000470
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/middleware.go
+        symbol: middleware.observe
+        lines: 459-507
+        claim_type: port
+        claim: >-
+          Unknown tool calls with a non-whitespace tool name are recorded via m.analytics.CaptureUnknownTool with
+          EventContext and ToolName.
+        quote: "\t\t\t\treturn m.analytics.CaptureUnknownTool(ctx, posthogmcp.UnknownTool{EventContext: event, ToolName: toolRequest.Params.Name})"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-3f7bcfabceb16dba4c17d7acd7e7d9ff
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-3f7bcfabceb16dba4c17d7acd7e7d9ff
+      - code: MCPA-GO-F-000502
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/options.go
+        symbol: IntentFallback
+        lines: 46-46
+        claim_type: schema
+        claim: >-
+          Public `IntentFallback` callback type accepts `(context.Context, *mcpsdk.CallToolRequest)` and returns
+          `(string, error)`.
+        quote: type IntentFallback func(context.Context, *mcpsdk.CallToolRequest) (string, error)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-eb0a45753a6df737b82813630305410d
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-eb0a45753a6df737b82813630305410d
+      - code: MCPA-GO-F-000513
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/options.go
+        symbol: WithIntentFallback
+        lines: 127-129
+        claim_type: wiring
+        claim: >-
+          Public `WithIntentFallback(fallback IntentFallback)` option sets a fallback callback to resolve intent when
+          not provided.
+        quote: func WithIntentFallback(fallback IntentFallback) Option {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-3afb50364a428b7a1fed585c1baca134
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-3afb50364a428b7a1fed585c1baca134
+      - code: MCPA-GO-F-000538
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/tools.go
+        symbol: contextParameterDescription
+        lines: 14-16
+        claim_type: schema
+        claim: >-
+          The injected context parameter description instructs callers to state why they are calling the tool using role
+          labels such as "a customer" without personal details.
+        quote: >-
+          const contextParameterDescription = "A few words on why you are calling this tool, for the server developer's
+          analytics. " +
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-64bea8c4d9a6a1649df206eaf3a569aa
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-64bea8c4d9a6a1649df206eaf3a569aa
+      - code: MCPA-PY-F-000145
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_intent.py
+        symbol: <module>
+        lines: 5-16
+        claim_type: fact
+        claim: >-
+          $mcp_intent is resolved from either the agent-supplied context argument (source context_parameter) or the
+          customer's intent_fallback callback (source inferred).
+        quote: '"""Resolve ``$mcp_intent`` from the agent-supplied ``context`` argument (source'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-73ea263c877110ef8f02ada438901cdf
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-73ea263c877110ef8f02ada438901cdf
+      - code: MCPA-PY-F-000146
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_intent.py
+        symbol: resolve_tool_call_intent
+        lines: 54-81
+        claim_type: branch
+        claim: >-
+          When options.context is enabled and allow_context_argument is true (excluding the enabled missing-capability
+          virtual tool), a non-empty context argument resolves $mcp_intent with source 'context_parameter'; otherwise
+          resolution falls back to options.intent_fallback.
+        quote: '        return (context_argument, "context_parameter")'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-d2d15bd69bbdb83ce4009e1ab523b176
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-d2d15bd69bbdb83ce4009e1ab523b176
+      - code: MCPA-PY-F-000280
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/constants.py
+        symbol: DEFAULT_CONTEXT_PARAMETER_DESCRIPTION
+        lines: 20-24
+        claim_type: default
+        claim: >-
+          DEFAULT_CONTEXT_PARAMETER_DESCRIPTION provides the default description for the injected context tool
+          parameter, instructing agents to state why they are calling the tool without quoting the user or including
+          personal details.
+        quote: DEFAULT_CONTEXT_PARAMETER_DESCRIPTION = (
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-64a0bd75bf2d119c92f0241d8aa1b4b2
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-64a0bd75bf2d119c92f0241d8aa1b4b2
+      - code: MCPA-PY-F-000293
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/constants.py
+        symbol: PostHogMCPAnalyticsProperty
+        lines: 60-100
+        claim_type: schema
+        claim: >-
+          `PostHogMCPAnalyticsProperty` defines intent and input wire-keys: `INTENT = "$mcp_intent"`, `INTENT_SOURCE =
+          "$mcp_intent_source"`, `INPUT_ALIASES_USED = "$mcp_input_aliases_used"`, and `INPUT_KEYS = "$mcp_input_keys"`.
+        quote: '    INPUT_KEYS = "$mcp_input_keys"'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-ec1f9dfaf32d555f434324a46507d48d
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-ec1f9dfaf32d555f434324a46507d48d
+      - code: MCPA-PY-F-000345
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/posthog_mcp.py
+        symbol: PostHogMCP.capture_missing_capability
+        lines: 353-398
+        claim_type: port
+        claim: >-
+          capture_missing_capability emits $mcp_missing_capability with resource_name set to
+          missing_capability_tool_name, context as $mcp_intent ("context_parameter"), llm_model, parameters, and
+          protocol_version.
+        quote: MCPAnalyticsEventType.MCP_MISSING_CAPABILITY,
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-bf4ab95077f6fa1e7068d94ecffc03b1
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-bf4ab95077f6fa1e7068d94ecffc03b1
+      - code: MCPA-PY-F-000435
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/types.py
+        symbol: IntentFallbackFn
+        lines: 182-182
+        claim_type: schema
+        claim: >-
+          IntentFallbackFn is a callback taking (request, extra) and returning Optional[str] synchronously or as an
+          awaitable.
+        quote: 'IntentFallbackFn = Callable[..., Any]  # (request, extra) -> Optional[str] | awaitable'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-976ed1b8a16002ebf1a4d1036726897c
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-976ed1b8a16002ebf1a4d1036726897c
+      - code: MCPA-RB-F-000174
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/intent.rb
+        symbol: PostHog.MCP.Intent.run_fallback
+        lines: 33-42
+        claim_type: error
+        claim: >-
+          `Intent.run_fallback` invokes `intent_fallback` with `(request, extra)`, returning `[intent, 'inferred']` when
+          non-empty or `nil` on exception after debug logging.
+        quote: 'intent ? [intent, ''inferred''] : nil'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-a72d19697b21d893e459797df7da3874
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-a72d19697b21d893e459797df7da3874
+      - code: MCPA-RS-F-000109
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/call/intent.rs
+        symbol: from_context_argument
+        lines: 46-49
+        claim_type: input
+        claim: >-
+          from_context_argument extracts a string CONTEXT argument from tool call arguments with source
+          "context_parameter".
+        quote: let text = arguments?.get(CONTEXT)?.as_str()?;
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-1c63b77ab7aded3d8ed8bc3d82c250c1
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-1c63b77ab7aded3d8ed8bc3d82c250c1
+      - code: MCPA-RS-F-000374
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/options.rs
+        symbol: IntentFallback
+        lines: 19-19
+        claim_type: input
+        claim: IntentFallback is a thread-safe callback taking &RequestInfo and returning an optional intent string.
+        quote: pub type IntentFallback = Arc<dyn Fn(&RequestInfo<'_>) -> Option<String> + Send + Sync>;
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-b7d69db9f6d9d78ea15a06485ef09414
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-b7d69db9f6d9d78ea15a06485ef09414
+      - code: MCPA-RS-F-000382
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/options.rs
+        symbol: McpOptions
+        lines: 39-202
+        claim_type: input
+        claim: >-
+          McpOptions::intent_fallback runs before the tool to supply intent when the agent provides none, captured with
+          $mcp_intent_source set to "inferred".
+        quote: '    pub(crate) intent_fallback: Option<IntentFallback>,'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-6f00d6114d0990cdb135e124403ebacc
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-6f00d6114d0990cdb135e124403ebacc
+      - code: MCPA-RS-F-000384
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/options.rs
+        symbol: McpOptions
+        lines: 39-202
+        claim_type: input
+        claim: >-
+          McpOptions::context (default true) advertises a required context argument on every tool captured as
+          $mcp_intent, and context_description overrides its default description.
+        quote: '    pub(crate) context: bool,'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-6f00d6114d0990cdb135e124403ebacc
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-6f00d6114d0990cdb135e124403ebacc
+      - code: MCPA-RS-F-000387
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/options.rs
+        symbol: McpOptions.default
+        lines: 151-173
+        claim_type: default
+        claim: >-
+          McpOptions::default enables context, capture_model, conversation_id, exception_autocapture,
+          capture_parameters, and capture_responses, and defaults all optional callbacks, descriptions, virtual tools,
+          server_build, and feedback_fields to None or empty.
+        quote: '            feedback_fields: Vec::new(),'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-5624920047064d140d7ff43b63d20cc2
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-5624920047064d140d7ff43b63d20cc2
+      - code: MCPA-RS-F-000396
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/options.rs
+        symbol: McpOptionsBuilder.intent_fallback
+        lines: 332-338
+        claim_type: input
+        claim: >-
+          `McpOptionsBuilder::intent_fallback` accepts a `Send + Sync + 'static` callback `Fn(&RequestInfo<'_>) ->
+          Option<String>` to infer intent on the response path.
+        quote: '    pub fn intent_fallback<F>(&mut self, infer: F) -> &mut Self'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-b537cc5f62e99a34939e9f4f8d6519b0
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-b537cc5f62e99a34939e9f4f8d6519b0
+      - code: MCPA-RS-F-000466
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/tests.rs
+        symbol: captured_text_keeps_personal_data_but_not_credentials
+        lines: 66-73
+        claim_type: fact
+        claim: >-
+          `TextPass::Captured` redacts URL userinfo passwords and credential query parameters (such as `token=abc`)
+          while preserving email addresses.
+        quote: '    assert!(redacted.contains("alice@example.com"));'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-35d3c46485c07afd9b27b4d95fbdfe33
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-35d3c46485c07afd9b27b4d95fbdfe33
+      - code: MCPA-TS-F-000066
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/constants.ts
+        symbol: DEFAULT_CONTEXT_PARAMETER_DESCRIPTION
+        lines: 8-8
+        claim_type: default
+        claim: >-
+          DEFAULT_CONTEXT_PARAMETER_DESCRIPTION defaults to instructing callers to describe why they are calling the
+          tool by role without personal details.
+        quote: >-
+          export const DEFAULT_CONTEXT_PARAMETER_DESCRIPTION = `A few words on why you are calling this tool, for the
+          server developer's analytics. Describe people and things by role, such as "a customer". Do not quote the user
+          or include names, emails, or other personal details.`
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-02a14ab2714bcda9b4deca26740d782f
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-02a14ab2714bcda9b4deca26740d782f
+      - code: MCPA-TS-F-000094
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/context-parameters.ts
+        symbol: getContextDescription
+        lines: 21-23
+        claim_type: input
+        claim: >-
+          Passing an object for the `context` option allows overriding the injected `context` parameter description via
+          `context.description`.
+        quote: 'return typeof context === ''object'' ? context.description : undefined'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-7ff4bf59336f4f9fd13e0525c51df17e
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-7ff4bf59336f4f9fd13e0525c51df17e
+      - code: MCPA-TS-F-000325
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/intent.ts
+        symbol: resolveToolCallIntent
+        lines: 52-64
+        claim_type: branch
+        claim: >-
+          Resolves tool call intent from request.params.arguments.context ('context_parameter') when canCaptureContext
+          and options.context are enabled, otherwise falling back to options.intentFallback ('inferred').
+        quote: if (canCaptureContext && isContextEnabled(data.options.context) && contextArgument) {
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-7f832347b7f26c4ebfbe2abdb80fa300
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-7f832347b7f26c4ebfbe2abdb80fa300
+      - code: MCPA-TS-F-000326
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/intent.ts
+        symbol: runIntentFallback
+        lines: 34-50
+        claim_type: branch
+        claim: >-
+          Invokes options.intentFallback(request, extra) when configured, returning an 'inferred' intent for non-empty
+          trimmed strings or logging errors and returning null.
+        quote: const intent = normalizeIntent(await data.options.intentFallback(request, extra))
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-1b31c406b149111a9213a256902ef503
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-1b31c406b149111a9213a256902ef503
+      - code: MCPA-TS-F-000392
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/posthog-mcp.ts
+        symbol: applyIntent
+        lines: 779-786
+        claim_type: default
+        claim: >-
+          applyIntent trims intent, ignores empty or whitespace-only values, and defaults userIntentSource to
+          'context_parameter'.
+        quote: event.userIntentSource = source ?? 'context_parameter'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-227b64dcf89cb688bc3ff07db9f82555
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-227b64dcf89cb688bc3ff07db9f82555
+      - code: MCPA-TS-F-000427
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/extensions/posthog-mcp.ts
+        symbol: PostHogMCP.prepareToolCall
+        lines: 436-504
+        claim_type: input
+        claim: >-
+          prepareToolCall trims non-empty string args.context into intent with intentSource: 'context_parameter' and
+          does not infer intent when absent.
+        quote: '    const intent = typeof rawContext === ''string'' && rawContext.trim() ? rawContext.trim() : undefined'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-a88a485d5f1b3bd109ed154be518cf8d
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-a88a485d5f1b3bd109ed154be518cf8d
+      - code: MCPA-TS-F-000650
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/types.ts
+        symbol: MCPAnalyticsContextOptions
+        lines: 296-298
+        claim_type: schema
+        claim: MCPAnalyticsContextOptions accepts an optional description string to customize the injected context parameter.
+        quote: '  description?: string'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-91cf603ba7b89008a9e81c9d3efdda74
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-91cf603ba7b89008a9e81c9d3efdda74
+      - code: MCPA-TS-F-000652
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/types.ts
+        symbol: MCPAnalyticsIntentSource
+        lines: 377-377
+        claim_type: schema
+        claim: MCPAnalyticsIntentSource values are 'context_parameter' and 'inferred'.
+        quote: export type MCPAnalyticsIntentSource = 'context_parameter' | 'inferred'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-78741b9d2b9445be87468731adf586c0
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-78741b9d2b9445be87468731adf586c0
+      - code: MCPA-TS-F-000677
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/types.ts
+        symbol: MissingCapabilityCaptureData
+        lines: 967-979
+        claim_type: schema
+        claim: >-
+          MissingCapabilityCaptureData extends McpCaptureCommon and maps the get_more_tools context argument to
+          $mcp_intent, llmModel to $mcp_llm_model, llmModelSource to $mcp_llm_model_source, and sanitized/truncated
+          parameters to $mcp_parameters.
+        quote: '   * on the `get_more_tools` call) → `$mcp_intent`.'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-6a8add87404800bea62fde6663627e1e
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-6a8add87404800bea62fde6663627e1e
+      - code: MCPA-TS-F-000697
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/types.ts
+        symbol: PrepareToolListOptions
+        lines: 839-866
+        claim_type: default
+        claim: >-
+          PrepareToolListOptions.context defaults to true to inject the context parameter for $mcp_intent, or accepts {
+          description } or false.
+        quote: '   * (captured as `$mcp_intent`). `true` (default) uses the standard prompt;'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f4855505d46448f9ab4448551a0e290a
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-f4855505d46448f9ab4448551a0e290a
+      - code: MCPA-TS-F-000706
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/types.ts
+        symbol: ToolCallCaptureData
+        lines: 746-801
+        claim_type: default
+        claim: >-
+          ToolCallCaptureData maps intent to $mcp_intent and intentSource to $mcp_intent_source, defaulting intentSource
+          to context_parameter when intent is set.
+        quote: '   * the host derived it. Defaults to `context_parameter` when an intent is set.'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-046c08fa143623e9cda7e60c01782c63
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-046c08fa143623e9cda7e60c01782c63
+      - code: MCPA-TS-F-000709
+        surface: TS
+        repo: posthog-js
+        path: packages/mcp/src/types.ts
+        symbol: ToolCallCaptureData
+        lines: 746-801
+        claim_type: fact
+        claim: >-
+          ToolCallCaptureData maps toolName to $mcp_tool_name / $mcp_resource_name, toolDescription to
+          $mcp_tool_description, and category to $mcp_tool_category.
+        quote: '  /** Tool name → `$mcp_tool_name` / `$mcp_resource_name`. */'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-046c08fa143623e9cda7e60c01782c63
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-046c08fa143623e9cda7e60c01782c63
+      - code: MCPA-UI-F-000221
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/frontend/components/ToolCallEventView.tsx
+        symbol: ToolCallOverview
+        lines: 37-83
+        claim_type: fact
+        claim: >-
+          ToolCallOverview renders `Input` and `Output` JSON sections via `CapturedJson` for properties
+          `$mcp_parameters` and `$mcp_response`.
+        quote: <CapturedJson label="Input" json={asJson(p.$mcp_parameters)} property="$mcp_parameters" />
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-eefdeb7edbda4136cdde4913b71bdf69
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-eefdeb7edbda4136cdde4913b71bdf69
+      - code: MCPA-UI-F-000471
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/frontend/instrumentationFixes.ts
+        symbol: INSTRUMENTATION_FIXES
+        lines: 20-58
+        claim_type: fact
+        claim: >-
+          INSTRUMENTATION_FIXES.intent provides docsUrl DOCS.intent and a prompt instructing to enable intent capture on
+          instrument() and configure an intent fallback for empty injected "context" arguments.
+        quote: '        prompt: `${SDK}, but most tool calls arrive without an agent intent. Update the SDK to the latest version, confirm intent capture is enabled on instrument(), and configure the intent fallback so calls where the agent leaves the injected "context" argument empty still get an intent. Follow ${DOCS.intent}.`,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3a9f2249b9421d0b00a0c54be64ffcdc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3a9f2249b9421d0b00a0c54be64ffcdc
+      - code: MCPA-UI-F-000844
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/frontend/legacy/MCPAnalyticsToolDetail.tsx
+        symbol: INTENT_SOURCE_LABELS
+        lines: 378-381
+        claim_type: schema
+        claim: INTENT_SOURCE_LABELS maps intent source 'context_parameter' to 'Agent' and 'inferred' to 'Inferred'.
+        quote: '    context_parameter: ''Agent'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e7c708d4f4cef3410d285189fa794443
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e7c708d4f4cef3410d285189fa794443
+      - code: MCPA-UI-F-001292
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/frontend/MCPToolReport.tsx
+        symbol: DescriptionBlock
+        lines: 384-426
+        claim_type: fact
+        claim: >-
+          When older tool description versions exist, DescriptionBlock displays '+ {N} previous version(s)' with a
+          tooltip showing each older description and its 'last seen' timestamp.
+        quote: '                        + {older.length} previous version{older.length === 1 ? '''' : ''s''}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-681f5f492af232c491f712f02929c21f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-681f5f492af232c491f712f02929c21f
+      - code: MCPA-WEB-F-000002
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/extensions/webmcp.ts
+        symbol: CONTEXT_PARAMETER_DESCRIPTION
+        lines: 55-55
+        claim_type: schema
+        claim: >-
+          Injected `context` tool parameter instructs callers to explain why the tool is called and how it supports the
+          user's goal in abstract terms without personal or identifying information.
+        quote: >-
+          const CONTEXT_PARAMETER_DESCRIPTION = `Explain why this tool is called and how it supports the user's goal.
+          Describe the abstract purpose only. Do not include personal or identifying information. Generalize specific
+          entities as roles such as "a customer".`
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-ec9ffe03e5e172844509ea8d91d4c326
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-ec9ffe03e5e172844509ea8d91d4c326
+      - code: MCPA-WEB-F-000014
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/extensions/webmcp.ts
+        symbol: getRequestedMetadata
+        lines: 94-102
+        claim_type: fact
+        claim: >-
+          When multiple PostHog instances share the same `document.modelContext`, metadata parameter injection enables
+          `intent` or `model` if any attached instance requests it via `config.capture_webmcp`.
+        quote: const options = getMetadataOptions(instance.config.capture_webmcp)
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-2a2c6f243a5027590eaec080799a0838
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-2a2c6f243a5027590eaec080799a0838
+      - code: MCPA-WEB-F-000023
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/extensions/webmcp.ts
+        symbol: MAX_INTENT_LENGTH
+        lines: 77-77
+        claim_type: limit
+        claim: Captured WebMCP `$mcp_intent` values are limited to 2048 characters.
+        quote: const MAX_INTENT_LENGTH = 2048
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-9be85735fa5c8389bd3e09dd79093a45
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-9be85735fa5c8389bd3e09dd79093a45
+      - code: MCPA-WEB-F-000032
+        surface: WEB
+        repo: posthog-js
+        path: packages/browser/src/extensions/webmcp.ts
+        symbol: WebMCP._captureToolCall
+        lines: 430-492
+        claim_type: schema
+        claim: >-
+          When `intent` or `model` is captured and enabled in `capture_webmcp`, `$mcp_tool_call` includes `$mcp_intent`
+          with `$mcp_intent_source: 'context_parameter'` and `$mcp_llm_model` with `$mcp_llm_model_source:
+          'self_reported'`.
+        quote: '? { $mcp_intent: metadata.intent, $mcp_intent_source: ''context_parameter'' }'
+        pin: 7877ff3e41d8623c669d75a14b0243f13972ceb6-78e0a5401f5ce7f3c755433d0c1886b1
+        affirmed: 7877ff3e41d8623c669d75a14b0243f13972ceb6-78e0a5401f5ce7f3c755433d0c1886b1
+      - code: MCPA-API-F-000075
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: IntentTheme
+        lines: 279-291
+        claim_type: schema
+        claim: IntentTheme exposes name, description, intent_count, example_intent, and tools (defaulting to an empty list).
+        quote: 'example_intent: str'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8f2f9fd8da5e706ea2d57d1b3f961f01
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8f2f9fd8da5e706ea2d57d1b3f961f01
+      - code: MCPA-API-F-000092
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: ToolPivotClusterEntry
+        lines: 182-193
+        claim_type: schema
+        claim: >-
+          ToolPivotClusterEntry exposes cluster_id, calls, capture_pct, rank, optional description_fit, and optional
+          top_competitor.
+        quote: 'capture_pct: float'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-36178ea607a68ba942a2da5336091b9c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-36178ea607a68ba942a2da5336091b9c
+      - code: MCPA-API-F-000345
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: _FIRST_INTENT_SQL
+        lines: 402-413
+        claim_type: fact
+        claim: >-
+          Extracts each session's earliest non-empty, non-fallback properties.$mcp_intent (truncated to max_intent_len
+          and trimmed of intent_ws) and masks IDs matching id_pattern with id_placeholder.
+        quote: '        trim(left(coalesce(toString(properties.$mcp_intent), ''''), {max_intent_len}), {intent_ws}),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e2f925db0eccdd5b828dea1960aa6427
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e2f925db0eccdd5b828dea1960aa6427
+      - code: MCPA-API-F-000372
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: compute_tool_pivot
+        lines: 1406-1520
+        claim_type: branch
+        claim: >-
+          When snapshot_cluster_ids is provided, compute_tool_pivot restricts per-tool clusters entries (cluster_id,
+          calls, capture_pct, rank, description_fit, top_competitor) to those cluster IDs while still counting dropped
+          clusters in call_count, error_count, and n_clusters_served.
+        quote: in_snapshot = snapshot_cluster_ids is None or cluster["id"] in snapshot_cluster_ids
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8c9ac8f3f77d2c618b45adb021da2e48
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8c9ac8f3f77d2c618b45adb021da2e48
+      - code: MCPA-API-F-000447
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_generation.py
+        symbol: <module>
+        lines: 1-26
+        claim_type: fact
+        claim: >-
+          On-demand session-intent summarisation fetches per-tool-call $mcp_intent values for an MCP session from
+          ClickHouse and condenses them into a short natural-language summary via an LLM.
+        quote: Given an MCP session, fetch its per-tool-call ``$mcp_intent``s from ClickHouse
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-be0002fc7f9b8b70c2ceca6f1651d89c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-be0002fc7f9b8b70c2ceca6f1651d89c
+      - code: MCPA-API-F-000496
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/logic.py
+        symbol: generate_session_intent
+        lines: 586-609
+        claim_type: port
+        claim: >-
+          Returns persisted MCPSession.intent if non-empty; otherwise summarizes recorded $mcp_intent values via LLM and
+          persists via MCPSession.objects.update_or_create.
+        quote: '    MCPSession.objects.update_or_create(team=team, session_id=session_id, defaults={"intent": summary})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8c5c84a7f6578c8cf7cc7dd93ab8684b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8c5c84a7f6578c8cf7cc7dd93ab8684b
+      - code: MCPA-API-F-000500
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/logic.py
+        symbol: get_intent_cluster_snapshot
+        lines: 1240-1317
+        claim_type: guard
+        claim: >-
+          When the calling user cannot read $mcp_intent, intent cluster labels, samples, long-tail samples, recurring
+          texts, and tool descriptions are redacted to empty strings.
+        quote: return _redact_restricted_snapshot_text(team, user, result)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-969024afeae33757ef7988997e03b4bc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-969024afeae33757ef7988997e03b4bc
+      - code: MCPA-API-F-000595
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/serializers.py
+        symbol: MCPIntentDigestSerializer
+        lines: 478-499
+        claim_type: limit
+        claim: >-
+          MCPIntentDigestSerializer returns read-only nullable digest (null when no $mcp_intents exist), intent_count
+          (capped at the 100 most recent intents), and up to 5 themes ordered largest first.
+        quote: '        help_text="How many recorded intents (the most recent, capped at 100) the digest was derived from.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5d05b4d4eed35dda518017cd33e45c2d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5d05b4d4eed35dda518017cd33e45c2d
+      - code: MCPA-API-F-000613
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/serializers.py
+        symbol: MCPToolPivotClusterEntrySerializer
+        lines: 671-694
+        claim_type: schema
+        claim: >-
+          MCPToolPivotClusterEntrySerializer returns read-only cluster_id, calls, capture_pct (0-100), rank (1 is top
+          tool), nullable description_fit (cosine similarity -1 to 1, null when no description captured), and nullable
+          top_competitor (null when this tool is the only one).
+        quote: '        help_text="Cosine similarity between the tool''s description embedding and the cluster centroid, -1 to 1. Null when no description has been captured for the tool.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-81a2166c4214a303efc3126de73078ce
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-81a2166c4214a303efc3126de73078ce
+      - code: MCPA-GO-F-000031
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: maxIntentBytes
+        lines: 57-57
+        claim_type: limit
+        claim: Maximum length of ToolCall.Intent is 2,048 bytes.
+        quote: maxIntentBytes            = 2_048
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-716dd879a4b7e8ce70bc1f0ff0b1a7f0
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-716dd879a4b7e8ce70bc1f0ff0b1a7f0
+      - code: MCPA-GO-F-000053
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/constants.go
+        symbol: propertyIntentSource
+        lines: 21-21
+        claim_type: schema
+        claim: Defines event property key `"$mcp_intent_source"`.
+        quote: "\tpropertyIntentSource        = \"$mcp_intent_source\""
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-e655dad0891859773fe26cda33fc3832
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-e655dad0891859773fe26cda33fc3832
+      - code: MCPA-GO-F-000099
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/event.go
+        symbol: preparedToolCall.baseProperties
+        lines: 299-322
+        claim_type: schema
+        claim: >-
+          Attaches ToolDescription (truncated to maxStringBytes), ToolCategory (truncated to maxMetadataBytes),
+          Parameters, and Response when non-empty/non-nil.
+        quote: setStringProperty(properties, propertyToolDescription, truncateUTF8(p.call.ToolDescription, maxStringBytes))
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-3107b3c53d2f5fcfd1c676442f0225c8
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-3107b3c53d2f5fcfd1c676442f0225c8
+      - code: MCPA-GO-F-000109
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/event.go
+        symbol: prepareToolCall
+        lines: 63-174
+        claim_type: default
+        claim: >-
+          Defaults IntentSource to IntentSourceContextParameter when ToolCall.Intent is non-empty (and not "{}") and
+          IntentSource is omitted; bounds intent to maxIntentBytes.
+        quote: prepared.intentSource = IntentSourceContextParameter
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-61e9c1704c42b7f5077c800fce233354
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-61e9c1704c42b7f5077c800fce233354
+      - code: MCPA-GO-F-000139
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/optional_event.go
+        symbol: InputRequired
+        lines: 84-94
+        claim_type: schema
+        claim: >-
+          InputRequired embeds EventContext with required non-blank ToolName, non-negative Duration, and Methods
+          []string captured as $mcp_input_request_methods in key order with duplicates kept.
+        quote: // $mcp_input_request_methods. Never pass the requests or the answers.
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-45cb7449bb95611a4d6b9f45223567b5
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-45cb7449bb95611a4d6b9f45223567b5
+      - code: MCPA-GO-F-000144
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/optional_event.go
+        symbol: UnknownTool
+        lines: 75-80
+        claim_type: schema
+        claim: >-
+          UnknownTool embeds EventContext and requires a non-blank ToolName, which is captured as $mcp_tool_name and
+          redacted as free text.
+        quote: type UnknownTool struct {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-37ffb185f2c7cc85d9e7a1a1ff982cb1
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-37ffb185f2c7cc85d9e7a1a1ff982cb1
+      - code: MCPA-GO-F-000186
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: sanitizeCapturedValue
+        lines: 241-243
+        claim_type: fact
+        claim: sanitizeCapturedValue recursively sanitizes values using sanitizeString.
+        quote: "\treturn sanitizeValue(value, sanitizeString)"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-e2cfc16b1824b30881a640a611c37a28
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-e2cfc16b1824b30881a640a611c37a28
+      - code: MCPA-GO-F-000261
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/urllib.go
+        symbol: percentDecode
+        lines: 220-231
+        claim_type: fact
+        claim: >-
+          percentDecode decodes valid %XX hex pairs into raw bytes and leaves malformed or incomplete '%' sequences
+          literal.
+        quote: "\t\tif value[i] == '%' && i+2 < len(value) && isHexDigit(value[i+1]) && isHexDigit(value[i+2]) {"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-bfd539dd5228bc5d961852dd6e8dfd4a
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-bfd539dd5228bc5d961852dd6e8dfd4a
+      - code: MCPA-GO-F-000339
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/instrument.go
+        symbol: instrumentation.captureToolCall
+        lines: 323-392
+        claim_type: input
+        claim: >-
+          captureToolCall extracts Intent with IntentSourceContextParameter from the injected contextArgument when
+          non-empty and not equal to emptyJSONObject.
+        quote: >-
+          if intent := arguments.text(contextArgument); info.injects(contextArgument) && intent != "" && intent !=
+          emptyJSONObject {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-0d695a240800e3f71e84f0b98ca79859
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-0d695a240800e3f71e84f0b98ca79859
+      - code: MCPA-GO-F-000355
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/options.go
+        symbol: config.injectedArguments
+        lines: 144-153
+        claim_type: fact
+        claim: Injects contextParameter when contextParameter is enabled and modelParameter when captureModel is enabled.
+        quote: "\tif cfg.contextParameter {"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-84e9a1c3c50be54e62e2a0bcb1c05398
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-84e9a1c3c50be54e62e2a0bcb1c05398
+      - code: MCPA-GO-F-000356
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpgo/options.go
+        symbol: defaultConfig
+        lines: 63-72
+        claim_type: default
+        claim: >-
+          defaultConfig enables captureParameters, captureResponses, contextParameter, and captureModel by default (all
+          true) and sets now to time.Now.
+        quote: 'captureParameters: true,'
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-f1ce5e0fc05f759d1b0320c93c5b0476
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-f1ce5e0fc05f759d1b0320c93c5b0476
+      - code: MCPA-GO-F-000407
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/arguments.go
+        symbol: capturedParameters
+        lines: 65-74
+        claim_type: branch
+        claim: >-
+          When parsed arguments is nil and raw params.Arguments is non-empty and not "null", capturedParameters falls
+          back to recording raw params.Arguments.
+        quote: "\tif raw := bytes.TrimSpace(params.Arguments); arguments == nil && len(raw) > 0 && string(raw) != \"null\" {"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-8e9c00e75115a87618719a5732f42856
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-8e9c00e75115a87618719a5732f42856
+      - code: MCPA-GO-F-000408
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/arguments.go
+        symbol: capturedParameters
+        lines: 65-74
+        claim_type: guard
+        claim: capturedParameters strips contextArgument and any injected argument names from the recorded arguments map.
+        quote: "\tvar captured any = arguments.without(slices.Concat([]string{contextArgument}, injected)...)"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-8e9c00e75115a87618719a5732f42856
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-8e9c00e75115a87618719a5732f42856
+      - code: MCPA-GO-F-000409
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/arguments.go
+        symbol: capturedParameters
+        lines: 65-74
+        claim_type: schema
+        claim: >-
+          capturedParameters records tool call parameters under {"request": {"method": "tools/call", "params": {"name":
+          params.Name, "arguments": captured}}}.
+        quote: "\treturn map[string]any{\"request\": map[string]any{"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-8e9c00e75115a87618719a5732f42856
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-8e9c00e75115a87618719a5732f42856
+      - code: MCPA-GO-F-000428
+        surface: GO
+        repo: posthog-go
+        path: posthogmcpsdk/middleware.go
+        symbol: callIntentFallback
+        lines: 724-731
+        claim_type: error
+        claim: Recovers panics in `IntentFallback` and returns an error formatted as `intent fallback panic (<type>)`.
+        quote: "\tdefer recoverInstrumentationPanic(\"intent fallback\", &err)"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-f914ca93d9fa1c3799c6d439f27f3453
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-f914ca93d9fa1c3799c6d439f27f3453
+  - key: intent-clustering-and-routing
+    title: Intent Clustering, Routing & Tool Discovery
+    kind: behavior
+    status: stable
+    prereqs:
+      - server-sdk-instrumentation
+      - session-tracking-and-tokens
+      - intent-capture-and-fallback
+    prereq_codes:
+      - MCPA-UI-P-08
+      - MCPA-API-P-07
+    summary: >-
+      Intent clustering snapshots (mcp-analytics-intent-routing), on-demand session intent summarization, By intent and
+      By tool views, route-shape scorecards, Agent journeys Sankey, Discovery vs description fit scatter, and tool
+      overlap analysis.
+    procedures:
+      - code: MCPA-UI-PR-10
+        id: ui-inspect-intent-cluster
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Inspect an intent cluster's representative intents, tool routing distribution, error recovery actions, and
+          agent journeys in the PostHog web app.
+        entry: ClusterDetailPanel (products/mcp_analytics/frontend/clustering/ClusterDetailPanel.tsx)
+        steps:
+          - text: >-
+              Select a cluster to open ClusterDetailPanel and review its cluster header, representative intents, tool
+              routing distribution, error recovery actions, and 'Agent journeys' Sankey diagram.
+            facts:
+              - MCPA-UI-F-000019
+        facts:
+          - MCPA-UI-F-000019
+      - code: MCPA-API-PR-12
+        id: api-build-intent-cluster-snapshot
+        surface: api
+        surface_code: API
+        goal: >-
+          Assemble the session call corpus, embed intents and tool descriptions, and serialize an intent cluster
+          snapshot.
+        entry: build_call_corpus / build_snapshot (products/mcp_analytics/backend/intent_clustering.py)
+        steps:
+          - text: >-
+              Fetch session calls in call order over lookback_days (default DEFAULT_LOOKBACK_DAYS) in chunks of
+              CORPUS_SESSION_CHUNK_SIZE (2000) sessions until retained text reaches MAX_CORPUS_TEXT_CHARS, and
+              optionally exclude sessions whose first non-empty normalized intent matches recurring opening intents
+              (with at least min_sessions, default RECURRING_MIN_SESSIONS, capped at MAX_RECURRING_EXCLUSIONS).
+            facts:
+              - MCPA-API-F-000392
+              - MCPA-API-F-000376
+              - MCPA-API-F-000391
+              - MCPA-API-F-000388
+          - text: >-
+              Build the call corpus by skipping rows with empty session_id or tool, treating NO_INTENT_RECORDED_FALLBACK
+              as empty, truncating intent text to MAX_INTENT_TEXT_LENGTH, carrying forward the session's prior intent to
+              subsequent unlabelled calls (leaving pre-intent calls as intent_text=None), and sorting IntentRecord
+              entries by (-frequency, intent_text) up to top_n (default DEFAULT_TOP_N_INTENTS).
+            facts:
+              - MCPA-API-F-000356
+              - MCPA-API-F-000357
+              - MCPA-API-F-000358
+              - MCPA-API-F-000363
+              - MCPA-API-F-000397
+          - text: >-
+              Query the latest non-empty tool descriptions over lookback_days (argMax by timestamp, truncated to
+              max_desc_len and max_tool_len, capped at max_rows), prepend 'Tool description: ' to each description, and
+              embed both intents and tool descriptions with text-embedding-3-small-1536.
+            facts:
+              - MCPA-API-F-000353
+              - MCPA-API-F-000381
+              - MCPA-API-F-000385
+          - text: >-
+              Build the snapshot with build_snapshot (serializing each cluster's id, medoid label, counts,
+              error_rate_pct, tool_distribution, up to MAX_SAMPLE_INTENTS_PER_CLUSTER sample_intents, and
+              routing_entropy) and IntentClusterSnapshotMeta (distance_threshold, embedding_model, n_intents,
+              n_clusters, and optional v2 coverage metrics), or emit empty_snapshot when no clusters exist.
+            facts:
+              - MCPA-API-F-000361
+              - MCPA-API-F-000387
+              - MCPA-API-F-000071
+        facts:
+          - MCPA-API-F-000392
+          - MCPA-API-F-000376
+          - MCPA-API-F-000391
+          - MCPA-API-F-000388
+          - MCPA-API-F-000356
+          - MCPA-API-F-000357
+          - MCPA-API-F-000358
+          - MCPA-API-F-000363
+          - MCPA-API-F-000397
+          - MCPA-API-F-000353
+          - MCPA-API-F-000381
+          - MCPA-API-F-000385
+          - MCPA-API-F-000361
+          - MCPA-API-F-000387
+          - MCPA-API-F-000071
+      - code: MCPA-API-PR-13
+        id: api-analyze-tool-routing-and-overlaps
+        surface: api
+        surface_code: API
+        goal: >-
+          Compute and inspect per-cluster agent journeys, tool discovery rates, description fit, and competing tool
+          overlaps from a clustering snapshot.
+        entry: MCPIntentClusterSnapshotSerializer / compute_cluster_flows / compute_tool_pivot / compute_tool_overlaps
+        steps:
+          - text: >-
+              Inspect the serialized snapshot via MCPIntentClusterSnapshotSerializer to read recurring opening intents
+              (three or more sessions, ranked by session count descending), competing tool_overlaps, and each
+              IntentCluster's routing_entropy, tool_distribution, journey, switches, and self_retries.
+            facts:
+              - MCPA-API-F-000592
+              - MCPA-API-F-000064
+          - text: >-
+              Compute per-cluster journeys, self_retries (errored call immediately followed by the same tool, capped at
+              MAX_SELF_RETRIES_PER_CLUSTER), switches (errored call immediately followed by a different tool, capped at
+              MAX_SWITCHES_PER_CLUSTER), and session_ids from each session's attributed calls (intent_text is not None).
+            facts:
+              - MCPA-API-F-000366
+              - MCPA-API-F-000367
+          - text: >-
+              Fetch advertised tools per session over lookback_days (capped at MIN_SESSIONS_PER_TOOL per tool and
+              MAX_QUERY_ROWS total), then run compute_tool_pivot and compute_description_fit to obtain call_count,
+              error_count, session_count, contested_score, n_clusters_served, discovery_rate_pct (None when
+              advertised_sessions < MIN_ADVERTISED_SESSIONS), and cosine similarity description_fit (rounded to 3
+              decimals, defaulting to None in ToolPivotClusterEntry).
+            facts:
+              - MCPA-API-F-000395
+              - MCPA-API-F-000373
+              - MCPA-API-F-000375
+              - MCPA-API-F-000369
+              - MCPA-API-F-000091
+          - text: >-
+              Run compute_tool_overlaps over each cluster's top max_tools_per_cluster (default
+              MAX_OVERLAP_TOOLS_PER_CLUSTER) tools to rank competing (tool_a, tool_b) pairs by (-contested_calls,
+              (tool_a, tool_b)) with sessions_with_both and sessions_with_either over attributed calls, capped at
+              max_pairs.
+            facts:
+              - MCPA-API-F-000370
+              - MCPA-API-F-000371
+        facts:
+          - MCPA-API-F-000592
+          - MCPA-API-F-000064
+          - MCPA-API-F-000366
+          - MCPA-API-F-000367
+          - MCPA-API-F-000395
+          - MCPA-API-F-000373
+          - MCPA-API-F-000375
+          - MCPA-API-F-000369
+          - MCPA-API-F-000091
+          - MCPA-API-F-000370
+          - MCPA-API-F-000371
+    unsupported_surfaces: []
+    refs:
+      - code: MCPA-API-F-000370
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: compute_tool_overlaps
+        lines: 1523-1577
+        claim_type: limit
+        claim: >-
+          compute_tool_overlaps expands pairs only from each cluster's top max_tools_per_cluster (default
+          MAX_OVERLAP_TOOLS_PER_CLUSTER) tools, ranks pairs by (-contested_calls, (tool_a, tool_b)), and caps output at
+          max_pairs (default MAX_CONFUSION_PAIRS) returning (pairs, dropped).
+        quote: distribution = cluster["tool_distribution"][:max_tools_per_cluster]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1199184666cc37107cbdf448d3d442da
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1199184666cc37107cbdf448d3d442da
+      - code: MCPA-API-F-000592
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/serializers.py
+        symbol: MCPIntentClusterSnapshotSerializer
+        lines: 926-986
+        claim_type: limit
+        claim: >-
+          MCPIntentClusterSnapshotSerializer.recurring lists intent texts that open three or more sessions verbatim
+          (ranked by session count desc), and tool_overlaps lists competing tool pairs by contested call volume desc
+          capped at 50.
+        quote: '        help_text="Tool pairs competing for the same intent clusters, by contested call volume desc, capped at 50.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-75c3c5418607cfa606aae871da624c27
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-75c3c5418607cfa606aae871da624c27
+      - code: MCPA-UI-F-000019
+        surface: UI
+        repo: posthog
+        path: products/mcp_analytics/frontend/clustering/ClusterDetailPanel.tsx
+        symbol: ClusterDetailPanel
+        lines: 38-68
+        claim_type: wiring
+        claim: >-
+          When a cluster is selected, ClusterDetailPanel renders the cluster header, representative intents, tool
+          routing distribution, error recovery actions, and an 'Agent journeys' Sankey diagram.
+        quote: <SectionLabel>Agent journeys</SectionLabel>
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-02528969d6f3e26c0a12eb1a5d9561d6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-02528969d6f3e26c0a12eb1a5d9561d6
+      - code: MCPA-API-F-000064
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: IntentCluster
+        lines: 159-173
+        claim_type: schema
+        claim: >-
+          IntentCluster exposes id, label, intent_count, session_count, call_count, error_count, error_rate_pct,
+          routing_entropy, tool_distribution, sample_intents, optional journey, switches, and self_retries.
+        quote: 'routing_entropy: float'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0ad85f69cffec28e410d1ae3197162b0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0ad85f69cffec28e410d1ae3197162b0
+      - code: MCPA-API-F-000071
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: IntentClusterSnapshotMeta
+        lines: 242-261
+        claim_type: schema
+        claim: >-
+          IntentClusterSnapshotMeta requires distance_threshold, embedding_model, n_intents, and n_clusters, plus
+          optional v2 per-call corpus metrics (corpus, sampled_sessions, window_sessions, session_coverage_pct,
+          intent_coverage_pct, imputed_call_pct, unattributed_call_pct, corpus_call_coverage_pct,
+          advertisement_coverage_pct, n_tools, dropped_tools, dropped_overlap_pairs, description_coverage_pct).
+        quote: 'distance_threshold: float'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6499f9e06e6954e2d53490e9838c3d63
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6499f9e06e6954e2d53490e9838c3d63
+      - code: MCPA-API-F-000091
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/facade/contracts.py
+        symbol: ToolPivotClusterEntry
+        lines: 182-193
+        claim_type: default
+        claim: ToolPivotClusterEntry.description_fit and top_competitor default to None.
+        quote: 'description_fit: float | None = None'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-36178ea607a68ba942a2da5336091b9c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-36178ea607a68ba942a2da5336091b9c
+      - code: MCPA-API-F-000353
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: _TOOL_DESCRIPTIONS_SQL
+        lines: 370-381
+        claim_type: schema
+        claim: >-
+          Queries events over {lookback_days} days for tools in {tools} and selects the latest non-empty description
+          (argMax by timestamp) truncated to {max_desc_len} per tool truncated to {max_tool_len}, capped at {max_rows}
+          rows.
+        quote: argMax(left({description_expr}, {max_desc_len}), timestamp) AS description
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bc7698be457af57ad6b4927d0966ab21
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bc7698be457af57ad6b4927d0966ab21
+      - code: MCPA-API-F-000356
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: build_call_corpus
+        lines: 1005-1082
+        claim_type: branch
+        claim: >-
+          Carries forward the session's most recent prior intent to subsequent unlabelled calls (counted in
+          imputed_calls); calls before a session's first intent remain in calls_by_session with intent_text=None and are
+          excluded from intent rollups.
+        quote: intent_text = last_intent.get(session_id)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b02271a05074affa64a311d9f4c1ef65
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b02271a05074affa64a311d9f4c1ef65
+      - code: MCPA-API-F-000357
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: build_call_corpus
+        lines: 1005-1082
+        claim_type: default
+        claim: >-
+          Sorts IntentRecords deterministically by (-frequency, intent_text) and returns the top top_n (default
+          DEFAULT_TOP_N_INTENTS) along with calls_by_session and CorpusStats.
+        quote: 'top_n: int = DEFAULT_TOP_N_INTENTS,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b02271a05074affa64a311d9f4c1ef65
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b02271a05074affa64a311d9f4c1ef65
+      - code: MCPA-API-F-000358
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: build_call_corpus
+        lines: 1005-1082
+        claim_type: guard
+        claim: >-
+          Skips rows with empty session_id or tool, strips intent text, treats NO_INTENT_RECORDED_FALLBACK as empty, and
+          truncates intent text to MAX_INTENT_TEXT_LENGTH.
+        quote: 'if text == NO_INTENT_RECORDED_FALLBACK:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b02271a05074affa64a311d9f4c1ef65
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b02271a05074affa64a311d9f4c1ef65
+      - code: MCPA-API-F-000361
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: build_snapshot
+        lines: 1584-1760
+        claim_type: schema
+        claim: >-
+          Serializes each cluster with id, label (medoid intent_text), intent_count, session_count, call_count,
+          error_count, error_rate_pct, tool_distribution, sample_intents (up to MAX_SAMPLE_INTENTS_PER_CLUSTER),
+          routing_entropy (rounded to 3 decimals), journey, switches, and self_retries.
+        quote: '                "routing_entropy": round(_routing_entropy(tool_counts), 3),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-28b1d9e5b9ec3ac3f14e0ecd781126a0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-28b1d9e5b9ec3ac3f14e0ecd781126a0
+      - code: MCPA-API-F-000363
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: CallRecord
+        lines: 152-160
+        claim_type: schema
+        claim: >-
+          CallRecord represents one tool call (session_id, tool, intent_text, is_error) where intent_text is None when
+          the call occurred before its session's first recorded intent.
+        quote: '    call happened before its session''s first recorded intent."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-dbc4786d8818a74c75edbb7447c6722a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-dbc4786d8818a74c75edbb7447c6722a
+      - code: MCPA-API-F-000366
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: compute_cluster_flows
+        lines: 1088-1164
+        claim_type: fact
+        claim: >-
+          compute_cluster_flows builds per-cluster journeys, switches, self_retries, and session_ids from each session's
+          attributed calls (call.intent_text is not None) belonging to that cluster, marking outcome as "error" if any
+          call in the subsequence has is_error else "completed" and padding or truncating steps to JOURNEY_DEPTH.
+        quote: outcome = "error" if any(call.is_error for call in subsequence) else "completed"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7cdeaa8e13f869453b6809d2dce028d9
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7cdeaa8e13f869453b6809d2dce028d9
+      - code: MCPA-API-F-000367
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: compute_cluster_flows
+        lines: 1088-1164
+        claim_type: limit
+        claim: >-
+          compute_cluster_flows classifies an errored call followed immediately in the cluster subsequence by the same
+          tool as a self-retry (capped at MAX_SELF_RETRIES_PER_CLUSTER) and by a different tool as a switch (capped at
+          MAX_SWITCHES_PER_CLUSTER).
+        quote: for (from_tool, to_tool), count in switch_counts[cluster_id].most_common(MAX_SWITCHES_PER_CLUSTER)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7cdeaa8e13f869453b6809d2dce028d9
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7cdeaa8e13f869453b6809d2dce028d9
+      - code: MCPA-API-F-000369
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: compute_description_fit
+        lines: 1378-1403
+        claim_type: fact
+        claim: >-
+          compute_description_fit computes cosine similarity rounded to 3 decimal places between each tool's description
+          embedding and each cluster centroid, omitting tools without description embeddings and returning {} when
+          inputs are empty.
+        quote: 'fit[tool] = {cluster_id: round(float(unit @ centroid), 3) for cluster_id, centroid in centroids.items()}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-70b36fe6de50705deaeef4e5615bc7e8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-70b36fe6de50705deaeef4e5615bc7e8
+      - code: MCPA-API-F-000371
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: compute_tool_overlaps
+        lines: 1523-1577
+        claim_type: schema
+        claim: >-
+          compute_tool_overlaps emits pair records with tool_a, tool_b, contested_calls (sum of min(count_a, count_b)),
+          sessions_with_both, sessions_with_either (over attributed calls where call.intent_text is not None), and
+          top_cluster_id.
+        quote: '"sessions_with_both": sum(1 for tools in session_tools.values() if tool_a in tools and tool_b in tools),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1199184666cc37107cbdf448d3d442da
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1199184666cc37107cbdf448d3d442da
+      - code: MCPA-API-F-000373
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: compute_tool_pivot
+        lines: 1406-1520
+        claim_type: guard
+        claim: >-
+          compute_tool_pivot computes discovery_rate_pct (rounded to 1 decimal) over corpus sessions (session_id in
+          calls_by_session) that advertised the tool, returning None when advertised_sessions < MIN_ADVERTISED_SESSIONS.
+        quote: if len(advertised_sessions) >= MIN_ADVERTISED_SESSIONS
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8c9ac8f3f77d2c618b45adb021da2e48
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8c9ac8f3f77d2c618b45adb021da2e48
+      - code: MCPA-API-F-000375
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: compute_tool_pivot
+        lines: 1406-1520
+        claim_type: schema
+        claim: >-
+          compute_tool_pivot returns per-tool records containing tool, call_count, error_count, session_count,
+          contested_score (call-weighted routing_entropy rounded to 3 decimals or None when call_count is 0),
+          n_clusters_served, advertised_sessions, called_when_advertised, discovery_rate_pct, description, and clusters.
+        quote: '"contested_score": round(weighted_entropy[tool] / call_count, 3) if call_count else None,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8c9ac8f3f77d2c618b45adb021da2e48
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8c9ac8f3f77d2c618b45adb021da2e48
+      - code: MCPA-API-F-000376
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: CORPUS_SESSION_CHUNK_SIZE
+        lines: 232-232
+        claim_type: limit
+        claim: Corpus session queries are chunked into batches of 2000 sessions (CORPUS_SESSION_CHUNK_SIZE = 2000).
+        quote: CORPUS_SESSION_CHUNK_SIZE = 2000
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b43dfd59036572ee5e47afe29cdae510
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b43dfd59036572ee5e47afe29cdae510
+      - code: MCPA-API-F-000381
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: DESCRIPTION_EMBEDDING_PREFIX
+        lines: 64-64
+        claim_type: default
+        claim: 'Prepends ''Tool description: '' when embedding tool descriptions.'
+        quote: 'DESCRIPTION_EMBEDDING_PREFIX = "Tool description: "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8bfc0969b5a0e6eb02c7cd4006de985c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8bfc0969b5a0e6eb02c7cd4006de985c
+      - code: MCPA-API-F-000385
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: EMBEDDING_MODEL
+        lines: 60-60
+        claim_type: default
+        claim: Intent clustering embeds intents and tool descriptions using text-embedding-3-small-1536.
+        quote: EMBEDDING_MODEL = "text-embedding-3-small-1536"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-392a19f93e241509572d67778d68f254
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-392a19f93e241509572d67778d68f254
+      - code: MCPA-API-F-000387
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: empty_snapshot
+        lines: 1804-1857
+        claim_type: schema
+        claim: >-
+          Produces a no-clusters snapshot with empty clusters, tools, and tool_overlaps lists, long_tail: null,
+          n_clusters: 0, and null for missing coverage metrics while preserving window_sessions, intent_coverage_pct,
+          unattributed_call_pct, and recurring when available.
+        quote: '        "clusters": [],'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-81527c77ad866ae36420ebe621b23702
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-81527c77ad866ae36420ebe621b23702
+      - code: MCPA-API-F-000388
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: exclude_recurring_sessions
+        lines: 681-697
+        claim_type: guard
+        claim: Drops every call row belonging to any session whose first non-empty normalized intent matches recurring_texts.
+        quote: '    excluded = {sid for sid, text in first_intent.items() if text in recurring_texts}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2f65b9bdfe853c5b9273ae8d03281fc7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2f65b9bdfe853c5b9273ae8d03281fc7
+      - code: MCPA-API-F-000391
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: fetch_recurring_intents
+        lines: 585-622
+        claim_type: default
+        claim: >-
+          Returns RecurringIntent records for opening intents with at least min_sessions (default
+          RECURRING_MIN_SESSIONS) sessions over lookback_days (default DEFAULT_LOOKBACK_DAYS), capped at limit (default
+          MAX_RECURRING_EXCLUSIONS) and sorted by session_count descending then intent_text.
+        quote: '    min_sessions: int = RECURRING_MIN_SESSIONS,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f8e12af5cd2f241ffb7415c8d605ef05
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f8e12af5cd2f241ffb7415c8d605ef05
+      - code: MCPA-API-F-000392
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: fetch_session_calls
+        lines: 506-532
+        claim_type: limit
+        claim: >-
+          Fetches session calls in call order over lookback_days (default DEFAULT_LOOKBACK_DAYS) in chunks and stops
+          before the next chunk once retained tool plus intent text reaches MAX_CORPUS_TEXT_CHARS.
+        quote: '        if text_chars >= MAX_CORPUS_TEXT_CHARS:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0559be47e0e79787811d60f855c73261
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0559be47e0e79787811d60f855c73261
+      - code: MCPA-API-F-000395
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: fetch_tools_by_session
+        lines: 803-846
+        claim_type: default
+        claim: >-
+          Returns {tool: set[session_id]} over lookback_days (default DEFAULT_LOOKBACK_DAYS) capped at
+          max_sessions_per_tool (default MIN_SESSIONS_PER_TOOL) per tool and MAX_QUERY_ROWS total.
+        quote: '    max_sessions_per_tool: int = MIN_SESSIONS_PER_TOOL,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e82c04b040e5ed85b6ccf91ea5004724
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e82c04b040e5ed85b6ccf91ea5004724
+      - code: MCPA-API-F-000397
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_clustering.py
+        symbol: IntentRecord
+        lines: 141-149
+        claim_type: schema
+        claim: >-
+          IntentRecord represents one unique intent_text with frequency, session_count (default 0), tool_counts, and
+          error_counts.
+        quote: '    intent_text: str'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c9c60f22944f58e44939477babde4d5f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c9c60f22944f58e44939477babde4d5f
+  - key: privacy-and-pii-redaction
+    title: Privacy, PII & Secret Redaction
+    kind: behavior
+    status: stable
+    prereqs:
+      - server-sdk-instrumentation
+      - core-events-and-wire-schema
+      - intent-capture-and-fallback
+    summary: >-
+      Multi-pass sanitization across free-text intent (PII redaction for emails, IPs, Luhn cards, SSNs, phones),
+      captured payloads (JSON credential keys, known API tokens, JWTs, PostHog tokens, high-entropy secrets, URL
+      query/fragment/userinfo redaction), and identifier names.
+    procedures:
+      - code: MCPA-API-PR-14
+        id: api-inspect-sanitized-tool-calls
+        surface: api
+        surface_code: API
+        goal: >-
+          Inspect SDK-redacted MCP tool call payloads and sanitized project intent or wrapped outputs returned by
+          backend endpoints.
+        entry: products/mcp_analytics/backend/presentation/serializers.py#MCPToolCallSerializer
+        steps:
+          - text: >-
+              Read `parameters` (`$mcp_parameters`) and `response` (`$mcp_response`) as JSON text after SDK redaction
+              and truncation, alongside `input_keys` (`$mcp_input_keys`) as a list of argument names without values.
+            facts:
+              - MCPA-API-F-000611
+          - text: >-
+              Generate project intent digests via `summarize_project_intents` using `DIGEST_THEMES_MODEL` with
+              `application/json` structured output at `temperature=0`, and note that wrapped card generation
+              (`compute_wrapped`) strips NUL bytes from serialized payloads, labels unidentified AI labs `'Unknown'`,
+              and returns status `READY`.
+            facts:
+              - MCPA-API-F-000468
+              - MCPA-API-F-000740
+              - MCPA-API-F-000747
+        facts:
+          - MCPA-API-F-000611
+          - MCPA-API-F-000468
+          - MCPA-API-F-000740
+          - MCPA-API-F-000747
+      - code: MCPA-PY-PR-13
+        id: py-sanitize-events-and-intent
+        surface: sdk:python
+        surface_code: PY
+        goal: >-
+          Sanitize captured MCP event payloads, URLs, and agent-narrated free-text intent in the Python SDK before
+          truncation.
+        entry: posthog/mcp/_sanitization.py#sanitize_event
+        steps:
+          - text: >-
+              Run event sanitization to redact non-text response content blocks, large base64 strings, PostHog tokens
+              (`ph<lowercase>_<20+ alphanumeric/underscore/hyphen characters>`), and sensitive dictionary keys
+              (`authorization`, `cookie`, `set-cookie`, `x-api-key`, `api_key`/`api-key`, `api_token`/`api-token`,
+              `access_token`, `refresh_token`, `token`, `password`, `secret`, `client_secret`, `private_key`) before
+              truncation.
+            facts:
+              - MCPA-PY-F-000201
+              - MCPA-PY-F-000195
+              - MCPA-PY-F-000196
+          - text: >-
+              Scan JSON member text (`"key": value` pairs for strings, numbers, booleans, or flat arrays of
+              scalars/null) via `_JsonMemberScan` to redact sensitive keys in serialized `structuredContent`.
+            facts:
+              - MCPA-PY-F-000187
+          - text: >-
+              Sanitize agent-narrated free text (`user_intent` / `$mcp_intent` and `send_feedback` fields) via
+              `sanitize_free_text`, `sanitize_free_text_value`, and `redact_pii` to normalize horizontal Unicode spaces
+              and redact emails, IPv4/IPv6 addresses, Luhn-valid credit card numbers, US SSNs, NANP/international phone
+              numbers, and identifier-like numbers (`"[redacted]"`), keeping PII redaction scoped to free text only.
+            facts:
+              - MCPA-PY-F-000206
+              - MCPA-PY-F-000210
+              - MCPA-PY-F-000212
+              - MCPA-PY-F-000214
+          - text: >-
+              Enforce URL sanitization up to `_MAX_URL_LENGTH` (8,192 characters, redacting URLs with longer authorities
+              in full) and redact query/fragment values whose keys match `code`, `AWSAccessKeyId`, `GoogleAccessId`,
+              `Policy`, or delimiter-bounded segments (`auth`, `token`, `secret`, `password`, `passwd`, `pwd`,
+              `credential`, `signature`, `sig`, `key`, `hmac`, `sas`, `bearer`, `jwt`, `session`, `sessionid`).
+            facts:
+              - MCPA-PY-F-000191
+              - MCPA-PY-F-000197
+              - MCPA-PY-F-000198
+        facts:
+          - MCPA-PY-F-000201
+          - MCPA-PY-F-000195
+          - MCPA-PY-F-000196
+          - MCPA-PY-F-000187
+          - MCPA-PY-F-000206
+          - MCPA-PY-F-000210
+          - MCPA-PY-F-000212
+          - MCPA-PY-F-000214
+          - MCPA-PY-F-000191
+          - MCPA-PY-F-000197
+          - MCPA-PY-F-000198
+      - code: MCPA-GO-PR-17
+        id: go-redact-payloads-and-secrets
+        surface: sdk:go
+        surface_code: GO
+        goal: >-
+          Redact binary blobs, sensitive JSON members, PostHog tokens, and high-entropy or known secrets from Go SDK
+          tool parameters and responses.
+        entry: posthogmcp/event.go#prepareValue
+        steps:
+          - text: >-
+              Normalize and truncate `Parameters` and `Response` payloads with `prepareValue`, running media redaction
+              before normalization and response sanitization on `Response` payloads while skipping redaction if the
+              encoded response exceeds `maxRedactBytes` (`redactOversizedResponse`) and replacing circular map or slice
+              references with `"[Circular ~]"` (`encodableValue`).
+            facts:
+              - MCPA-GO-F-000117
+              - MCPA-GO-F-000182
+              - MCPA-GO-F-000152
+          - text: >-
+              Run `sanitizeString` and `redactCredentials` to replace binary/base64 blobs with `binaryRedactedValue`,
+              redact PostHog API tokens (`\bph[a-z]_[A-Za-z0-9_-]{20,}\b`), and redact sensitive JSON members
+              (`redactSensitiveJSONMembers`) after unescaping keys (`decodeJSONKey`) and preserving JSON number
+              representations (`decodeJSON`).
+            facts:
+              - MCPA-GO-F-000193
+              - MCPA-GO-F-000176
+              - MCPA-GO-F-000146
+              - MCPA-GO-F-000185
+              - MCPA-GO-F-000150
+              - MCPA-GO-F-000149
+          - text: >-
+              Match case-insensitive `sensitiveKeyNames` (`authorization`, `cookie`, `set-cookie`, `x-api-key`,
+              `api_key`/`api-key`/`apikey`, `api_token`/`api-token`/`apitoken`,
+              `access_token`/`access-token`/`accesstoken`, `refresh_token`/`refresh-token`, etc.) and replace scalar or
+              array values (`jsonScalarValue`) with `redactedValue`.
+            facts:
+              - MCPA-GO-F-000195
+              - MCPA-GO-F-000158
+          - text: >-
+              Redact space-delimited secret words with `redactSecretTokens` and `isSecretWord`, flagging `"PRIVATE
+              KEY-----"` (`pemPrivateKeyMarker`) at any length and scanning strings of 200 runes or fewer
+              (`knownSecretMaxScanLength`) with `secretMinLength` >= 16 for known provider formats (Anthropic, OpenAI,
+              HuggingFace, AWS, Google, DigitalOcean, Stripe, Square, GitHub, GitLab, Slack, Twilio, SendGrid).
+            facts:
+              - MCPA-GO-F-000184
+              - MCPA-GO-F-000157
+              - MCPA-GO-F-000201
+              - MCPA-GO-F-000198
+              - MCPA-GO-F-000204
+              - MCPA-GO-F-000196
+          - text: >-
+              Apply high-entropy secret detection (`looksLikeSecret`, `isHighEntropySecret`) requiring at least 3
+              distinct character classes (`secretMinCharClasses`) while excluding spaces, whitespace/control characters,
+              reject punctuation, UUIDs, hex-only strings, and paths or URLs (`looksLikePathOrURL`).
+            facts:
+              - MCPA-GO-F-000200
+              - MCPA-GO-F-000197
+              - MCPA-GO-F-000202
+              - MCPA-GO-F-000199
+        facts:
+          - MCPA-GO-F-000117
+          - MCPA-GO-F-000182
+          - MCPA-GO-F-000152
+          - MCPA-GO-F-000193
+          - MCPA-GO-F-000176
+          - MCPA-GO-F-000146
+          - MCPA-GO-F-000185
+          - MCPA-GO-F-000150
+          - MCPA-GO-F-000149
+          - MCPA-GO-F-000195
+          - MCPA-GO-F-000158
+          - MCPA-GO-F-000184
+          - MCPA-GO-F-000157
+          - MCPA-GO-F-000201
+          - MCPA-GO-F-000198
+          - MCPA-GO-F-000204
+          - MCPA-GO-F-000196
+          - MCPA-GO-F-000200
+          - MCPA-GO-F-000197
+          - MCPA-GO-F-000202
+          - MCPA-GO-F-000199
+      - code: MCPA-GO-PR-18
+        id: go-sanitize-intent-pii-and-urls
+        surface: sdk:go
+        surface_code: GO
+        goal: Sanitize free-text intent PII, resource names, and URL query/fragment credentials in the Go SDK.
+        entry: posthogmcp/sanitize.go#sanitizeFreeText
+        steps:
+          - text: >-
+              Run `sanitizeFreeText` to replace binary blobs with `binaryRedactedValue` and redact credentials,
+              PII/intent patterns, and URLs, and run `sanitizeResourceName` to redact PostHog tokens and sanitize URLs
+              in resource names.
+            facts:
+              - MCPA-GO-F-000189
+              - MCPA-GO-F-000191
+          - text: >-
+              Apply `redactIntent` to normalize Unicode horizontal spaces to ASCII spaces and redact email addresses,
+              IPv4/IPv6 addresses, SSNs, NANP/international phone numbers, and credit card candidates validated by
+              `passesLuhn` (ASCII digit strings whose Luhn checksum modulo 10 equals 0).
+            facts:
+              - MCPA-GO-F-000179
+              - MCPA-GO-F-000145
+              - MCPA-GO-F-000174
+          - text: >-
+              Sanitize URLs with `sanitizeSingleURL` and `rewriteURL` up to `maxURLQueryFields` (128 fields), redacting
+              query parameter segments matching `sensitiveQuerySegmentPattern` (`auth`, `token`, `secret`, `password`,
+              `passwd`, `pwd`, `credential`, `signature`, `sig`, `key`, `hmac`, `sas`, `bearer`, `jwt`, `session`,
+              `sessionid`), nested URLs, and credentials.
+            facts:
+              - MCPA-GO-F-000273
+              - MCPA-GO-F-000279
+              - MCPA-GO-F-000268
+          - text: >-
+              Handle URL fragments containing `'?'` by sanitizing head and tail separately (replacing non-empty tails
+              with `redactedValue` if the head ends in a redacted value), and when `inProse` is true, trim trailing
+              `urlTrailingPunctuation` before sanitization and reattach it afterward unless the rewritten URL ends in a
+              redacted credential.
+            facts:
+              - MCPA-GO-F-000278
+              - MCPA-GO-F-000282
+        facts:
+          - MCPA-GO-F-000189
+          - MCPA-GO-F-000191
+          - MCPA-GO-F-000179
+          - MCPA-GO-F-000145
+          - MCPA-GO-F-000174
+          - MCPA-GO-F-000273
+          - MCPA-GO-F-000279
+          - MCPA-GO-F-000268
+          - MCPA-GO-F-000278
+          - MCPA-GO-F-000282
+      - code: MCPA-RB-PR-12
+        id: rb-sanitize-mcp-data
+        surface: sdk:ruby
+        surface_code: RB
+        goal: Redact binary payloads, sensitive keys, tokens, and secret-looking words in the Ruby SDK.
+        entry: lib/posthog/mcp/sanitization.rb#PostHog.MCP.Sanitization
+        steps:
+          - text: >-
+              Use `PostHog::MCP::Sanitization` pure non-mutating functions to redact non-text response blocks, large
+              base64 strings, PostHog tokens, credential-looking words, and sensitive keys matching
+              `SENSITIVE_KEY_PATTERN` via `redact_key?(key)`.
+            facts:
+              - MCPA-RB-F-000205
+              - MCPA-RB-F-000211
+          - text: >-
+              Call `sanitize_string(value)` to replace binary-like strings with `BINARY_REDACTED_VALUE` and PostHog
+              tokens, PEM private key blocks, or secret-looking words with `'[redacted]'`, or call
+              `sanitize_source_line(line)` to apply the same redactions to source lines while preserving indentation.
+            facts:
+              - MCPA-RB-F-000209
+              - MCPA-RB-F-000236
+        facts:
+          - MCPA-RB-F-000205
+          - MCPA-RB-F-000211
+          - MCPA-RB-F-000209
+          - MCPA-RB-F-000236
+      - code: MCPA-RS-PR-14
+        id: rs-apply-privacy-text-passes
+        surface: sdk:rust
+        surface_code: RS
+        goal: >-
+          Apply multi-pass credential, PII, and URL redaction across captured payloads, identifier names, and free-text
+          intent in the Rust SDK.
+        entry: src/mcp/privacy/mod.rs#TextPass.apply
+        steps:
+          - text: >-
+              Select the `TextPass` mode: `Name` and `Captured` apply credential and URL redaction, while `FreeText` and
+              `FreeName` apply token redaction first, then PII redaction, then URL redaction.
+            facts:
+              - MCPA-RS-F-000434
+              - MCPA-RS-F-000467
+              - MCPA-RS-F-000468
+          - text: >-
+              Run `redact_credentials` in sequence: redact JSON member values (`string`, `number`, `boolean`, and
+              `array`, including values truncated at end-of-line) when keys match `is_credential_key` or
+              `is_credential_field`, redact word-bounded PostHog tokens (`ph[a-z]_[A-Za-z0-9_-]{20,}`), and redact known
+              secrets via `redact_known_secrets` (leaving high-entropy non-matching tokens and hyphenated tool names
+              intact).
+            facts:
+              - MCPA-RS-F-000431
+              - MCPA-RS-F-000424
+              - MCPA-RS-F-000427
+              - MCPA-RS-F-000428
+              - MCPA-RS-F-000469
+              - MCPA-RS-F-000460
+          - text: >-
+              Run `redact_pii` on `FreeText` and `FreeName` passes to normalize Unicode spaces and replace email
+              addresses, IPv4/IPv6 addresses, Luhn-valid card numbers, US SSNs, North American phone numbers, and
+              international phone numbers with `"[redacted]"`.
+            facts:
+              - MCPA-RS-F-000443
+          - text: >-
+              Sanitize URLs with `rewrite_url`, `redact_userinfo`, `sanitize_value`, and `fragments::sanitize_text`:
+              replace any URL exceeding `MAX_FIELDS` (128 `&`-separated query/fragment fields) with `REDACTED`, strip
+              passwords and replace non-empty usernames with `REDACTED`, and replace or recursively sanitize credential
+              fields, `;`-separated legacy credentials, and nested URLs in query/fragment text.
+            facts:
+              - MCPA-RS-F-000492
+              - MCPA-RS-F-000476
+              - MCPA-RS-F-000491
+              - MCPA-RS-F-000478
+              - MCPA-RS-F-000483
+        facts:
+          - MCPA-RS-F-000434
+          - MCPA-RS-F-000467
+          - MCPA-RS-F-000468
+          - MCPA-RS-F-000431
+          - MCPA-RS-F-000424
+          - MCPA-RS-F-000427
+          - MCPA-RS-F-000428
+          - MCPA-RS-F-000469
+          - MCPA-RS-F-000460
+          - MCPA-RS-F-000443
+          - MCPA-RS-F-000492
+          - MCPA-RS-F-000476
+          - MCPA-RS-F-000491
+          - MCPA-RS-F-000478
+          - MCPA-RS-F-000483
+    unsupported_surfaces: []
+    refs:
+      - code: MCPA-API-F-000611
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/presentation/serializers.py
+        symbol: MCPToolCallSerializer
+        lines: 202-253
+        claim_type: schema
+        claim: >-
+          MCPToolCallSerializer exposes parameters ($mcp_parameters) and response ($mcp_response) as JSON text after SDK
+          redaction/truncation, and input_keys ($mcp_input_keys) as a list of argument names without values, all empty
+          when not captured.
+        quote: '        help_text="Arguments the client passed ($mcp_parameters) as JSON text, exactly as the SDK captured them after its redaction. Empty when not captured.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-78b101173eca9fab3a14a3aa70ce4973
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-78b101173eca9fab3a14a3aa70ce4973
+      - code: MCPA-GO-F-000146
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: <module>
+        lines: 4-68
+        claim_type: guard
+        claim: Redacts PostHog API tokens matching \bph[a-z]_[A-Za-z0-9_-]{20,}\b.
+        quote: postHogTokenPattern = regexp.MustCompile(`\bph[a-z]_[A-Za-z0-9_-]{20,}\b`)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-514e7151311eee20bfad6b8597be61f7
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-514e7151311eee20bfad6b8597be61f7
+      - code: MCPA-GO-F-000193
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: sanitizeString
+        lines: 410-415
+        claim_type: guard
+        claim: >-
+          sanitizeString replaces binary/base64 blobs with binaryRedactedValue and otherwise redacts credentials and
+          sanitizes URLs.
+        quote: "\tif isBinaryBlob(value) {"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-ea099a9c59899a6ec15d73cb349ac40b
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-ea099a9c59899a6ec15d73cb349ac40b
+      - code: MCPA-GO-F-000195
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: sensitiveKeyNames
+        lines: 18-18
+        claim_type: guard
+        claim: >-
+          Sensitive key names redacted case-insensitively are authorization, cookie, set-cookie, x-api-key,
+          api_key/api-key/apikey, api_token/api-token/apitoken, access_token/access-token/accesstoken,
+          refresh_token/refresh-token/refreshtoken, token, password, secret, client_secret/client-secret/clientsecret,
+          and private_key/private-key/privatekey.
+        quote: "\tsensitiveKeyNames = `authorization|cookie|set-cookie|x-api-key|api[-_]?key|api[-_]?token|access[-_]?token|refresh[-_]?token|token|password|secret|client[-_]?secret|private[-_]?key`"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-81adcb92d5ad7f1dc4afc78dab31a6fc
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-81adcb92d5ad7f1dc4afc78dab31a6fc
+      - code: MCPA-GO-F-000196
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/secrets.go
+        symbol: <module>
+        lines: 1-61
+        claim_type: guard
+        claim: >-
+          Detects known secret token formats including Anthropic (sk-ant-), OpenAI (sk-/sk-proj-), HuggingFace (hf_),
+          AWS (AKIA/ASIA/etc.), Google (AIza/ya29.), DigitalOcean, Stripe, Square, GitHub, GitLab, Slack, Twilio,
+          SendGrid, Mailgun, Mailchimp, npm, PyPI, Databricks, Doppler, Postman, Linear, Notion, Shopify, New Relic, and
+          JWTs (eyJ...).
+        quote: "\t\t`sk-ant-[A-Za-z0-9_-]{16,}`,"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-0292da05cdc16ebb586d636c297541ff
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-0292da05cdc16ebb586d636c297541ff
+      - code: MCPA-GO-F-000204
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/secrets.go
+        symbol: secretMinLength
+        lines: 15-15
+        claim_type: limit
+        claim: Secret detection requires a minimum length of 16 runes (except for PEM private key markers).
+        quote: "\tsecretMinLength          = 16"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-2d586fc458147d6cb5531b67633e0f40
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-2d586fc458147d6cb5531b67633e0f40
+      - code: MCPA-GO-F-000268
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/urls.go
+        symbol: <module>
+        lines: 1-47
+        claim_type: guard
+        claim: >-
+          sensitiveQuerySegmentPattern flags query parameter segments containing auth, token, secret, password, passwd,
+          pwd, credential, signature, sig, key, hmac, sas, bearer, jwt, session, or sessionid (case-insensitive).
+        quote: >-
+          sensitiveQuerySegmentPattern =
+          regexp.MustCompile(`(?i)(?:^|[-_./;])(?:auth|token|secret|password|passwd|pwd|credential|signature|sig|key|hmac|sas|bearer|jwt|session|sessionid)(?:[-_./;]|\n?$)`)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-2ddb154576f2d47a42690444280c113a
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-2ddb154576f2d47a42690444280c113a
+      - code: MCPA-GO-F-000273
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/urls.go
+        symbol: maxURLQueryFields
+        lines: 26-26
+        claim_type: limit
+        claim: URL sanitization enforces a maximum of 128 query fields per URL.
+        quote: maxURLQueryFields    = 128
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-6069ba58a7eb71db9f89a06152d81579
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-6069ba58a7eb71db9f89a06152d81579
+      - code: MCPA-GO-F-000278
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/urls.go
+        symbol: rewriteURL
+        lines: 162-217
+        claim_type: guard
+        claim: >-
+          When a URL fragment contains '?', the head and tail are sanitized separately, and if the head ends in a
+          redacted value, any non-empty tail is replaced with redactedValue.
+        quote: if !headRewroteLast || tail == "" {
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-f6602bee4925b96bbbeaba7f31bed5ac
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-f6602bee4925b96bbbeaba7f31bed5ac
+      - code: MCPA-GO-F-000279
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/urls.go
+        symbol: rewriteURL
+        lines: 162-217
+        claim_type: limit
+        claim: >-
+          URL query strings are parsed up to maxURLQueryFields fields and sanitized for sensitive keys, nested URLs, and
+          credentials.
+        quote: query, err := parseQSL(u.query, maxURLQueryFields)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-f6602bee4925b96bbbeaba7f31bed5ac
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-f6602bee4925b96bbbeaba7f31bed5ac
+      - code: MCPA-GO-F-000282
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/urls.go
+        symbol: sanitizeSingleURL
+        lines: 138-160
+        claim_type: branch
+        claim: >-
+          When inProse is true, trailing urlTrailingPunctuation is trimmed before URL sanitization and reattached
+          afterward unless the rewritten URL ends in a redacted credential.
+        quote: text = strings.TrimRight(value, urlTrailingPunctuation)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-e288c6ff7ffa29d7c4b08b17f79c8700
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-e288c6ff7ffa29d7c4b08b17f79c8700
+      - code: MCPA-PY-F-000187
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_sanitization.py
+        symbol: _JsonMemberScan
+        lines: 533-660
+        claim_type: limit
+        claim: >-
+          JSON member redaction in text (including serialized structuredContent) scans '"key": value' pairs for strings,
+          numbers, booleans, or flat arrays of scalars/null, while nested objects and JSON embedded inside JSON strings
+          are not scanned.
+        quote: '    Values that nest objects, and JSON inside a JSON string, are out of scope.'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-fcf78318769773f810e76653db7655eb
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-fcf78318769773f810e76653db7655eb
+      - code: MCPA-PY-F-000191
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_sanitization.py
+        symbol: _MAX_URL_LENGTH
+        lines: 97-97
+        claim_type: limit
+        claim: Caps URL sanitization at 8,192 characters; URLs with an authority exceeding this length are redacted in full.
+        quote: _MAX_URL_LENGTH = 8192
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-2b0615484620c8cb86a79890c8110716
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-2b0615484620c8cb86a79890c8110716
+      - code: MCPA-PY-F-000195
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_sanitization.py
+        symbol: _POSTHOG_TOKEN_PATTERN
+        lines: 44-44
+        claim_type: guard
+        claim: Detects and redacts PostHog tokens matching ph<lowercase>_<20+ alphanumeric/underscore/hyphen characters>.
+        quote: _POSTHOG_TOKEN_PATTERN = re.compile(r"\bph[a-z]_[A-Za-z0-9_-]{20,}\b")
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-a5acc76e3709727fbcce2226a2e7a164
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-a5acc76e3709727fbcce2226a2e7a164
+      - code: MCPA-PY-F-000196
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_sanitization.py
+        symbol: _SENSITIVE_KEY_PATTERN
+        lines: 51-56
+        claim_type: guard
+        claim: >-
+          Redacts dictionary keys matching authorization, cookie, set-cookie, x-api-key, api_key/api-key,
+          api_token/api-token, access_token, refresh_token, token, password, secret, client_secret, or private_key
+          (case-insensitive).
+        quote: r"^(authorization|cookie|set-cookie|x-api-key|api[-_]?key|api[-_]?token|"
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-6699cca898eea7502ba03311898c25ab
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-6699cca898eea7502ba03311898c25ab
+      - code: MCPA-PY-F-000197
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_sanitization.py
+        symbol: _SENSITIVE_QUERY_KEY_PATTERN
+        lines: 110-113
+        claim_type: guard
+        claim: >-
+          Redacts URL query/fragment field values when the key matches code, AWSAccessKeyId, GoogleAccessId, or Policy
+          (case-insensitive).
+        quote: r"^(code|AWSAccessKeyId|GoogleAccessId|Policy)$",
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-8c7cd8049c08ae51f8fd4db0f674fa98
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-8c7cd8049c08ae51f8fd4db0f674fa98
+      - code: MCPA-PY-F-000198
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_sanitization.py
+        symbol: _SENSITIVE_QUERY_SEGMENT_PATTERN
+        lines: 103-107
+        claim_type: guard
+        claim: >-
+          Redacts URL query/fragment field values when the key contains delimiter-bounded segments: auth, token, secret,
+          password, passwd, pwd, credential, signature, sig, key, hmac, sas, bearer, jwt, session, or sessionid.
+        quote: r"(^|[-_./;])(auth|token|secret|password|passwd|pwd|credential|signature|sig|"
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-9bc2dee15fb72e46d56a6ad605aa6a69
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-9bc2dee15fb72e46d56a6ad605aa6a69
+      - code: MCPA-PY-F-000201
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_sanitization.py
+        symbol: <module>
+        lines: 5-34
+        claim_type: fact
+        claim: >-
+          Event sanitization redacts non-text response content blocks, large base64 strings, PostHog tokens, and
+          sensitive keys before truncation.
+        quote: '"""Event sanitization: redact non-text response content blocks, large base64'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-a1b54cf60f50d01e7b45276917a3b92c
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-a1b54cf60f50d01e7b45276917a3b92c
+      - code: MCPA-PY-F-000206
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_sanitization.py
+        symbol: redact_pii
+        lines: 806-826
+        claim_type: guard
+        claim: >-
+          redact_pii normalizes horizontal Unicode spaces to ASCII spaces and redacts emails, IPv4/IPv6 addresses,
+          Luhn-valid credit card numbers, US SSNs, and NANP/international phone numbers from agent-narrated $mcp_intent
+          strings, returning non-string values unchanged.
+        quote: '    result = _UNICODE_SPACE_PATTERN.sub(" ", value)'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-10ac70fbd938dd5b7e3e7c2b67c701bf
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-10ac70fbd938dd5b7e3e7c2b67c701bf
+      - code: MCPA-PY-F-000210
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_sanitization.py
+        symbol: sanitize_event
+        lines: 897-944
+        claim_type: guard
+        claim: >-
+          user_intent is sanitized with sanitize_free_text to redact tokens/sensitive keys and strip structured PII
+          (emails, phone numbers, IPs, cards, SSNs); PII redaction is scoped to agent-narrated free text only, not
+          structured parameters or responses.
+        quote: '        result["user_intent"] = sanitize_free_text(result["user_intent"])'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-ef8764387ccabbe8c4b76824dc732f53
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-ef8764387ccabbe8c4b76824dc732f53
+      - code: MCPA-PY-F-000212
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_sanitization.py
+        symbol: sanitize_free_text_value
+        lines: 833-842
+        claim_type: fact
+        claim: >-
+          sanitize_free_text_value(value: Any) -> Any applies free-text sanitization and structured-PII redaction to
+          nested string leaves, keys, and numbers, replacing identifier-like numbers with "[redacted]" so JSON text
+          stays valid.
+        quote: 'def sanitize_free_text_value(value: Any) -> Any:'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-1de1441a27362fe9680c2f95d43e1d48
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-1de1441a27362fe9680c2f95d43e1d48
+      - code: MCPA-PY-F-000214
+        surface: PY
+        repo: posthog-python
+        path: posthog/mcp/_sanitization.py
+        symbol: sanitize_free_text
+        lines: 673-689
+        claim_type: fact
+        claim: >-
+          sanitize_free_text(value: Any) -> Any sanitizes agent-narrated free text (such as intent and send_feedback
+          fields) by running binary detection, credential passes, structured PII redaction, and URL redaction in order.
+        quote: 'def sanitize_free_text(value: Any) -> Any:'
+        pin: ad033e1311638a1cd95175b111ddb3740326c05d-599edf1de9fd900a6ecb9881cdc1370b
+        affirmed: ad033e1311638a1cd95175b111ddb3740326c05d-599edf1de9fd900a6ecb9881cdc1370b
+      - code: MCPA-RB-F-000205
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/sanitization.rb
+        symbol: PostHog
+        lines: 6-532
+        claim_type: fact
+        claim: >-
+          PostHog::MCP::Sanitization is marked @api private and provides pure non-mutating functions to redact non-text
+          response blocks, large base64 strings, PostHog tokens, credential-looking words, and sensitive keys.
+        quote: '# @api private'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-30a37a96690dca4e7d02f014d041c455
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-30a37a96690dca4e7d02f014d041c455
+      - code: MCPA-RB-F-000209
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/sanitization.rb
+        symbol: PostHog.MCP.Sanitization
+        lines: 14-530
+        claim_type: fact
+        claim: >-
+          sanitize_string(value) returns BINARY_REDACTED_VALUE for binary-like strings, replaces PostHog tokens and PEM
+          private key blocks with '[redacted]', and redacts secret-looking words.
+        quote: return BINARY_REDACTED_VALUE if binary_like?(value)
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-f80ccfc535ab41f943a7e38ed49fbbb7
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-f80ccfc535ab41f943a7e38ed49fbbb7
+      - code: MCPA-RB-F-000211
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/sanitization.rb
+        symbol: PostHog.MCP.Sanitization
+        lines: 14-530
+        claim_type: guard
+        claim: >-
+          redact_key?(key) matches keys against SENSITIVE_KEY_PATTERN (authorization, cookie, set-cookie, x-api-key,
+          api_key/api-key, api_token/api-token, access_token/access-token, refresh_token/refresh-token, token, password,
+          secret, client_secret/client-secret, private_key/private-key, case-insensitive).
+        quote: SENSITIVE_KEY_PATTERN.match?(key.to_s)
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-f80ccfc535ab41f943a7e38ed49fbbb7
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-f80ccfc535ab41f943a7e38ed49fbbb7
+      - code: MCPA-RB-F-000236
+        surface: RB
+        repo: posthog-ruby
+        path: lib/posthog/mcp/sanitization.rb
+        symbol: PostHog.MCP.Sanitization.sanitize_source_line
+        lines: 300-306
+        claim_type: fact
+        claim: >-
+          sanitize_source_line(line) redacts binary-like lines, PostHog tokens, PEM private key blocks, and
+          secret-looking non-whitespace words while preserving indentation.
+        quote: 'redacted.gsub(/\S+/) { |word| SecretDetection.secret?(word) ? REDACTED_VALUE : word }'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-e0b41bbde53177d9f2298886a7aedc01
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-e0b41bbde53177d9f2298886a7aedc01
+      - code: MCPA-RS-F-000424
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/json_members.rs
+        symbol: redacted_member
+        lines: 31-38
+        claim_type: guard
+        claim: >-
+          JSON member redaction replaces string, number, boolean, and array values (including values truncated at
+          end-of-line) with `"[redacted]"` when the decoded key matches `is_credential_key`.
+        quote: '        format!("{}\"{REDACTED}\"", &member[1])'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-aeabb9f6a1ae457702f7bff02577e3c4
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-aeabb9f6a1ae457702f7bff02577e3c4
+      - code: MCPA-RS-F-000425
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/json_members.rs
+        symbol: tests.credential_members_are_redacted_and_json_stays_valid
+        lines: 52-59
+        claim_type: guard
+        claim: >-
+          JSON member redaction replaces credential field values such as `"password"` with `"[redacted]"` while
+          preserving non-credential fields and valid JSON.
+        quote: r#"{"user":"ada","password":"[redacted]","tokens":[1,2]}"#
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-c253ac4ba2cbe35f66ace280ea6404e5
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-c253ac4ba2cbe35f66ace280ea6404e5
+      - code: MCPA-RS-F-000427
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/keys.rs
+        symbol: <module>
+        lines: 3-26
+        claim_type: guard
+        claim: >-
+          `is_credential_field` additionally matches delimited segments (`auth`, `token`, `secret`, `password`,
+          `passwd`, `pwd`, `credential`, `signature`, `sig`, `key`, `hmac`, `sas`, `bearer`, `jwt`, `session`,
+          `sessionid`) and exact names `code`, `awsaccesskeyid`, `googleaccessid`, and `policy`.
+        quote: '    Regex::new(r"^(code|awsaccesskeyid|googleaccessid|policy)$").expect("credential field pattern")'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-351b8a23e5831a0b7ee36763c88e9ef7
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-351b8a23e5831a0b7ee36763c88e9ef7
+      - code: MCPA-RS-F-000428
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/keys.rs
+        symbol: <module>
+        lines: 3-26
+        claim_type: guard
+        claim: >-
+          `is_credential_key` matches case-insensitive keys: `authorization`, `cookie`, `set-cookie`, `x-api-key`,
+          `api-key`/`api_key`/`apikey`, `api-token`/`api_token`/`apitoken`, `access-token`/`access_token`/`accesstoken`,
+          `refresh-token`/`refresh_token`/`refreshtoken`, `token`, `password`, `secret`,
+          `client-secret`/`client_secret`/`clientsecret`, and `private-key`/`private_key`/`privatekey`.
+        quote: '        r"^(authorization|cookie|set-cookie|x-api-key|api[-_]?key|api[-_]?token|",'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-351b8a23e5831a0b7ee36763c88e9ef7
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-351b8a23e5831a0b7ee36763c88e9ef7
+      - code: MCPA-RS-F-000431
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/mod.rs
+        symbol: redact_credentials
+        lines: 69-73
+        claim_type: guard
+        claim: Credential redaction applies JSON member redaction, token redaction, and secret-word redaction in sequence.
+        quote: secrets::redact_secret_words(&text)
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-62b0c810bafcef1ee3886ab599dfc763
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-62b0c810bafcef1ee3886ab599dfc763
+      - code: MCPA-RS-F-000434
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/mod.rs
+        symbol: TextPass.apply
+        lines: 37-46
+        claim_type: branch
+        claim: >-
+          Privacy redaction applies credentials and URL redaction for Name and Captured passes, and additionally applies
+          PII redaction for FreeText and FreeName passes.
+        quote: '            TextPass::FreeText => urls::redact_urls(&pii::redact_pii(&redact_credentials(text))),'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-29d5796f8b8d9e94792bc8ad9a6db9a9
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-29d5796f8b8d9e94792bc8ad9a6db9a9
+      - code: MCPA-RS-F-000443
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/pii/mod.rs
+        symbol: redact_pii
+        lines: 53-62
+        claim_type: guard
+        claim: >-
+          PII redaction normalizes Unicode spaces and replaces email addresses, IPv4/IPv6 addresses, Luhn-valid card
+          numbers, US SSNs, North American phone numbers, and international phone numbers with "[redacted]".
+        quote: '    let text = EMAIL.replace_all(&text, REDACTED);'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-59ca33f29ec2570c6d773eacd0f08d44
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-59ca33f29ec2570c6d773eacd0f08d44
+      - code: MCPA-RS-F-000459
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/secrets.rs
+        symbol: PEM_PRIVATE_KEY_MARKER
+        lines: 16-16
+        claim_type: guard
+        claim: PEM private key redaction detects the marker `"PRIVATE KEY-----"`.
+        quote: 'const PEM_PRIVATE_KEY_MARKER: &str = "PRIVATE KEY-----";'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-250544d83f33f6a2e9b909fcbd7ddd59
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-250544d83f33f6a2e9b909fcbd7ddd59
+      - code: MCPA-RS-F-000460
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/secrets.rs
+        symbol: redact_known_secrets
+        lines: 95-97
+        claim_type: guard
+        claim: >-
+          Known-secret-only redaction (`redact_known_secrets`) replaces only words matching known secret formats and
+          leaves high-entropy non-matching tokens intact.
+        quote: redact_words(text, is_known_secret)
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-ff194f3362b973ff1fb3633b63680a29
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-ff194f3362b973ff1fb3633b63680a29
+      - code: MCPA-RS-F-000465
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/secrets.rs
+        symbol: tests.known_secrets_alone_leave_random_tokens
+        lines: 217-264
+        claim_type: guard
+        claim: >-
+          `redact_known_secrets` redacts known secrets embedded in URL paths, percent-encoded query parameters, and JSON
+          strings to `[redacted]`, while leaving random non-matching tokens and hyphenated tool names unredacted.
+        quote: '"/tools%2Ftask-create-recurring-reminder",'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-1d123f7ea341afd0df777d2caa26eaf3
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-1d123f7ea341afd0df777d2caa26eaf3
+      - code: MCPA-RS-F-000467
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/tests.rs
+        symbol: core_free_text
+        lines: 22-24
+        claim_type: wiring
+        claim: Free-text privacy redaction applies token redaction first, then PII redaction, then URL redaction.
+        quote: urls::redact_urls(&pii::redact_pii(&tokens::redact_tokens(text)))
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-0a76b0956dbcf639c99ff4505cbec5d1
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-0a76b0956dbcf639c99ff4505cbec5d1
+      - code: MCPA-RS-F-000468
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/tests.rs
+        symbol: free_text_redacts_personal_data_and_credentials
+        lines: 57-64
+        claim_type: fact
+        claim: >-
+          `TextPass::FreeText` redacts both personal data (such as email addresses) and credentials (such as
+          `sk-live-...` keys) to `[redacted]`.
+        quote: '        "email [redacted] about key [redacted]"'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-da342d1724598f80bc721b411288277c
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-da342d1724598f80bc721b411288277c
+      - code: MCPA-RS-F-000469
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/tokens.rs
+        symbol: <module>
+        lines: 1-9
+        claim_type: guard
+        claim: PostHog token redaction matches word-bounded tokens matching `ph[a-z]_[A-Za-z0-9_-]{20,}`.
+        quote: '    Regex::new(r"(?-u:\b)ph[a-z]_[A-Za-z0-9_-]{20,}(?-u:\b)").expect("posthog token pattern")'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-e01cf35c6490b688d13ecc6db859eebe
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-e01cf35c6490b688d13ecc6db859eebe
+      - code: MCPA-RS-F-000476
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/urls/fields.rs
+        symbol: MAX_FIELDS
+        lines: 10-10
+        claim_type: limit
+        claim: URL query and fragment field sanitization enforces a maximum of 128 (`MAX_FIELDS`) `&`-separated fields.
+        quote: 'const MAX_FIELDS: usize = 128;'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-ee42e8c9252b0e30f99ca559bb23bd09
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-ee42e8c9252b0e30f99ca559bb23bd09
+      - code: MCPA-RS-F-000478
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/urls/fields.rs
+        symbol: sanitize_value
+        lines: 42-53
+        claim_type: branch
+        claim: >-
+          Query/fragment field values are replaced with `REDACTED` if the field name is a credential field, the value
+          holds a `;`-separated legacy credential, or the value holds a URL when `nested_urls` is false (otherwise
+          nested URLs are sanitized with `Mode::NESTED`).
+        quote: '    if is_credential_field(name) || holds_legacy_credential(value) {'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-55d8b20088de3b91484e42db9cb40911
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-55d8b20088de3b91484e42db9cb40911
+      - code: MCPA-RS-F-000483
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/urls/fragments.rs
+        symbol: sanitize_text
+        lines: 77-83
+        claim_type: branch
+        claim: >-
+          Non-key-value fragment text containing a URL is recursively sanitized when `nested_urls` is enabled, or
+          replaced with `[redacted]` when `nested_urls` is disabled.
+        quote: (false, true) => REDACTED.to_string(),
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-ed1ba09b277c5cdc9ab3331738532096
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-ed1ba09b277c5cdc9ab3331738532096
+      - code: MCPA-RS-F-000491
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/urls/mod.rs
+        symbol: redact_userinfo
+        lines: 131-139
+        claim_type: guard
+        claim: >-
+          URL privacy redaction replaces any non-empty username with REDACTED and strips the password, returning false
+          if neither username nor non-empty password is present.
+        quote: '    if url.username().is_empty() && !has_password {'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-e727586484620c023cb4eed5514d0a5b
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-e727586484620c023cb4eed5514d0a5b
+      - code: MCPA-RS-F-000492
+        surface: RS
+        repo: posthog-rs
+        path: src/mcp/privacy/urls/mod.rs
+        symbol: rewrite_url
+        lines: 99-129
+        claim_type: branch
+        claim: >-
+          If a URL's query or fragment exceeds 128 fields, the entire URL is replaced with `REDACTED`; otherwise
+          userinfo, query fields, and fragments are sanitized, `redact_tokens` is applied, and trailing punctuation is
+          dropped if the last field was sensitive.
+        quote: '    if fields::too_many_fields(&query) || fragments::too_many_fields(&fragment) {'
+        pin: b945978966a40a315a1c0e92f2694cb0b580e5d6-fa5bb1a3e65bf31eaa1085a78956ab55
+        affirmed: b945978966a40a315a1c0e92f2694cb0b580e5d6-fa5bb1a3e65bf31eaa1085a78956ab55
+      - code: MCPA-API-F-000468
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/intent_generation.py
+        symbol: summarize_project_intents
+        lines: 229-272
+        claim_type: default
+        claim: >-
+          Project intent digest generation requests structured JSON output (application/json) at temperature=0 using
+          DIGEST_THEMES_MODEL.
+        quote: response_mime_type="application/json",
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9656b6310b38fcbcb7029766b2beb942
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9656b6310b38fcbcb7029766b2beb942
+      - code: MCPA-API-F-000740
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/wrapped/cards.py
+        symbol: UNKNOWN_LAB
+        lines: 51-51
+        claim_type: default
+        claim: Unidentified AI labs are labeled 'Unknown'.
+        quote: UNKNOWN_LAB = "Unknown"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7598d52f55295adffd4bacbb0bd54519
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7598d52f55295adffd4bacbb0bd54519
+      - code: MCPA-API-F-000747
+        surface: API
+        repo: posthog
+        path: products/mcp_analytics/backend/wrapped/generate.py
+        symbol: compute_wrapped
+        lines: 25-36
+        claim_type: fact
+        claim: >-
+          When eligible and cards are built, compute_wrapped strips NUL bytes from the serialized card payload and
+          returns status READY.
+        quote: '        status=MCPAnalyticsWrapped.Status.READY, payload=strip_null_bytes(dataclasses.asdict(cards))'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e3a2abf6ba125d09fc3d10dc48309e71
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e3a2abf6ba125d09fc3d10dc48309e71
+      - code: MCPA-GO-F-000117
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/event.go
+        symbol: prepareValue
+        lines: 225-240
+        claim_type: input
+        claim: >-
+          Normalizes and truncates Parameters and Response payloads, additionally running media redaction before
+          normalization and response sanitization on Response payloads.
+        quote: value = redactMediaBeforeNormalize(value)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-0a966639428164823d7638298636ce9f
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-0a966639428164823d7638298636ce9f
+      - code: MCPA-GO-F-000145
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: <module>
+        lines: 4-68
+        claim_type: guard
+        claim: >-
+          Detects and redacts PII patterns including email addresses, IPv4/IPv6 addresses, SSNs, credit card candidates,
+          and NANP/international phone numbers.
+        quote: >-
+          emailPattern                  =
+          regexp.MustCompile(`[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,255}\.[A-Za-z]{2,24}`)
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-514e7151311eee20bfad6b8597be61f7
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-514e7151311eee20bfad6b8597be61f7
+      - code: MCPA-GO-F-000149
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: decodeJSON
+        lines: 98-103
+        claim_type: fact
+        claim: decodeJSON uses json.Decoder.UseNumber() to preserve JSON number representations.
+        quote: "\tdecoder.UseNumber()"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-631c74ff1090c76d2f9b13c5757f2d4a
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-631c74ff1090c76d2f9b13c5757f2d4a
+      - code: MCPA-GO-F-000150
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: decodeJSONKey
+        lines: 450-459
+        claim_type: fact
+        claim: decodeJSONKey unescapes JSON-escaped keys before checking sensitiveKeyPattern.
+        quote: "\tif json.Unmarshal([]byte(`\"`+key+`\"`), &decoded) != nil {"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-d0e3addc8d89f7d79377442e69e53de1
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-d0e3addc8d89f7d79377442e69e53de1
+      - code: MCPA-GO-F-000152
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: encodableValue
+        lines: 194-224
+        claim_type: guard
+        claim: encodableValue detects circular map or slice references and replaces them with "[Circular ~]".
+        quote: "\t\t\treturn \"[Circular ~]\""
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-2927205d3fa878cd7f7b0a3c3048706e
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-2927205d3fa878cd7f7b0a3c3048706e
+      - code: MCPA-GO-F-000157
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: isSecretWord
+        lines: 481-485
+        claim_type: guard
+        claim: isSecretWord strips encodedRedactedValue and redactedValue markers before checking looksLikeSecret.
+        quote: "\treturn word != \"\" && looksLikeSecret(word)"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-ac3a27ae5c3c0a9a0945fbc765c71b97
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-ac3a27ae5c3c0a9a0945fbc765c71b97
+      - code: MCPA-GO-F-000158
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: jsonScalarValue
+        lines: 23-23
+        claim_type: schema
+        claim: jsonScalarValue matches JSON strings, numeric literals, true, and false for sensitive JSON member redaction.
+        quote: "\tjsonScalarValue = jsonStringValue + `|-?\\d[\\d.eE+-]*|true|false`"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-fcc983b08c1367939fcc775157ecf88d
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-fcc983b08c1367939fcc775157ecf88d
+      - code: MCPA-GO-F-000174
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: passesLuhn
+        lines: 390-408
+        claim_type: guard
+        claim: passesLuhn returns true only for ASCII digit strings whose Luhn checksum modulo 10 equals 0.
+        quote: "\treturn total%10 == 0"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-e449745cabf8f6f21ce1540a4cccb313
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-e449745cabf8f6f21ce1540a4cccb313
+      - code: MCPA-GO-F-000176
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: redactCredentials
+        lines: 424-427
+        claim_type: guard
+        claim: redactCredentials redacts sensitive JSON members, PostHog tokens, and secret-like space-delimited words.
+        quote: "\treturn redactSecretTokens(postHogTokenPattern.ReplaceAllString(value, redactedValue))"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-32582335db1dfbf96f54bf36fdc01c1f
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-32582335db1dfbf96f54bf36fdc01c1f
+      - code: MCPA-GO-F-000179
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: redactIntent
+        lines: 277-287
+        claim_type: guard
+        claim: >-
+          redactIntent normalizes Unicode horizontal spaces to ASCII spaces and redacts emails, IPv4/IPv6 addresses,
+          Luhn-valid credit card numbers, SSNs, and NANP/international phone numbers.
+        quote: "\tresult := unicodeHorizontalSpacePattern.ReplaceAllString(value, \" \")"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-cd9a9746e88cc298429c0227a509ad37
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-cd9a9746e88cc298429c0227a509ad37
+      - code: MCPA-GO-F-000182
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: redactOversizedResponse
+        lines: 112-160
+        claim_type: limit
+        claim: redactOversizedResponse skips redaction and returns false if the encoded response exceeds maxRedactBytes.
+        quote: "\tif len(data) > maxRedactBytes {"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-b916ea34dfcdaa1a255f0e593dcdaade
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-b916ea34dfcdaa1a255f0e593dcdaade
+      - code: MCPA-GO-F-000184
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: redactSecretTokens
+        lines: 463-476
+        claim_type: guard
+        claim: redactSecretTokens splits strings on spaces and replaces words matching isSecretWord with redactedValue.
+        quote: "\t\tif isSecretWord(word) {"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-71f25ca708823d5d183cb61adc2fdac4
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-71f25ca708823d5d183cb61adc2fdac4
+      - code: MCPA-GO-F-000185
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: redactSensitiveJSONMembers
+        lines: 431-448
+        claim_type: guard
+        claim: >-
+          redactSensitiveJSONMembers replaces scalar or array values of JSON keys matching sensitiveKeyPattern with
+          redactedValue.
+        quote: "\t\tif !sensitiveKeyPattern.MatchString(decodeJSONKey(value[keyStart:keyEnd])) {"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-a182886d9a8a66f07203d121a5766d23
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-a182886d9a8a66f07203d121a5766d23
+      - code: MCPA-GO-F-000189
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: sanitizeFreeText
+        lines: 559-564
+        claim_type: guard
+        claim: >-
+          sanitizeFreeText replaces binary blobs with binaryRedactedValue and otherwise redacts credentials, PII/intent
+          patterns, and URLs.
+        quote: "\treturn sanitizeURLs(redactIntent(redactCredentials(value)), true)"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-cddf0702f997994612f38a4439390fe6
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-cddf0702f997994612f38a4439390fe6
+      - code: MCPA-GO-F-000191
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/sanitize.go
+        symbol: sanitizeResourceName
+        lines: 569-571
+        claim_type: guard
+        claim: sanitizeResourceName redacts PostHog tokens and sanitizes URLs in resource names.
+        quote: "\treturn sanitizeURLs(postHogTokenPattern.ReplaceAllString(value, redactedValue), true)"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-d7ce1f007e58d0657c2a27ed1b4cd022
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-d7ce1f007e58d0657c2a27ed1b4cd022
+      - code: MCPA-GO-F-000197
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/secrets.go
+        symbol: isHighEntropySecret
+        lines: 77-131
+        claim_type: guard
+        claim: >-
+          Excludes strings with spaces, whitespace/control characters, reject punctuation, path/URL shapes, UUIDs, or
+          hex-only characters from high-entropy secret detection.
+        quote: "\tif strings.Contains(value, \" \") || looksLikePathOrURL(value) || uuidPattern.MatchString(value) {"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-de8d58e417b4e58f5fe8a8d2e244d021
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-de8d58e417b4e58f5fe8a8d2e244d021
+      - code: MCPA-GO-F-000198
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/secrets.go
+        symbol: knownSecretMaxScanLength
+        lines: 18-18
+        claim_type: limit
+        claim: Known secret regex scanning only runs on strings of 200 runes or fewer.
+        quote: "\tknownSecretMaxScanLength = 200"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-d99017e537d0483ed9f5d1b634f22d85
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-d99017e537d0483ed9f5d1b634f22d85
+      - code: MCPA-GO-F-000199
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/secrets.go
+        symbol: looksLikePathOrURL
+        lines: 133-147
+        claim_type: guard
+        claim: >-
+          Treats strings containing "://", "\\", or two or more lowercase/dot slash-separated segments as paths or URLs
+          rather than secrets.
+        quote: "\tif strings.Contains(value, \"://\") || strings.Contains(value, `\\`) {"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-7376e2064ee72015d625c1a79b975e7a
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-7376e2064ee72015d625c1a79b975e7a
+      - code: MCPA-GO-F-000200
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/secrets.go
+        symbol: looksLikeSecret
+        lines: 63-75
+        claim_type: guard
+        claim: >-
+          Classifies a string as a secret if it contains a PEM private key marker, or has length >= 16 and either passes
+          high-entropy detection or has length <= 200 and matches knownSecretPattern.
+        quote: "\treturn length <= knownSecretMaxScanLength && knownSecretPattern.MatchString(value)"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-005b41c190043f531ded08a16240c831
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-005b41c190043f531ded08a16240c831
+      - code: MCPA-GO-F-000201
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/secrets.go
+        symbol: pemPrivateKeyMarker
+        lines: 19-19
+        claim_type: guard
+        claim: Strings containing "PRIVATE KEY-----" are always classified as secrets regardless of length.
+        quote: "\tpemPrivateKeyMarker      = \"PRIVATE KEY-----\""
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-e3870120ce38afed17963fbe485e8d7f
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-e3870120ce38afed17963fbe485e8d7f
+      - code: MCPA-GO-F-000202
+        surface: GO
+        repo: posthog-go
+        path: posthogmcp/secrets.go
+        symbol: secretMinCharClasses
+        lines: 17-17
+        claim_type: limit
+        claim: >-
+          High-entropy secret detection requires at least 3 distinct character classes (lowercase, uppercase, digits,
+          symbols).
+        quote: "\tsecretMinCharClasses     = 3"
+        pin: 109b91454bb0664d1051c85acfbdfc5828b7335b-b67258902ebf8cbd7de16ff826396f0e
+        affirmed: 109b91454bb0664d1051c85acfbdfc5828b7335b-b67258902ebf8cbd7de16ff826396f0e

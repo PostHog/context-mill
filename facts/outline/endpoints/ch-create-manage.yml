@@ -1,0 +1,2181 @@
+key: ch-create-manage
+title: Create, organize, and version endpoints
+status: stable
+prereqs: []
+intro: >-
+  Turn HogQL queries or supported insights into named API endpoints, manage them across the catalog with access
+  controls, and evolve queries safely through immutable versions.
+sections:
+  - key: sec-create-sql-insight
+    title: Create SQL and insight endpoints
+    kind: workflow
+    status: stable
+    prereqs: []
+    prereq_codes:
+      - EP-UI-P-01
+      - EP-API-P-01
+      - EP-MCP-P-01
+    summary: >-
+      Create endpoints from the SQL editor (HogQLQuery) or supported insights (TrendsQuery, RetentionQuery,
+      LifecycleQuery), while excluding unsupported insight types (Funnels, Paths, Stickiness) and direct database
+      connections, with URL-safe name validation (1-128 chars) and empty-state onboarding.
+    procedures:
+      - code: EP-UI-PR-01
+        id: ui-create-sql-insight-endpoint
+        surface: ui
+        surface_code: UI
+        goal: Create a SQL-based or supported insight-based endpoint with a valid URL-safe name in the PostHog UI.
+        entry: Scene.EndpointsScene (CreateFirstEndpointButton or QuillEndpointsSceneActions)
+        steps:
+          - text: >-
+              Start from the 'Turn a SQL query into an API endpoint' empty state using the 'Create your first endpoint'
+              button (data-attr="new-endpoint-button"), or from QuillEndpointsSceneActions using the primary 'New'
+              button (EndpointsNew shortcut) or the 'New endpoint options' dropdown ('SQL-based endpoint' or
+              'Insight-based endpoint').
+            facts:
+              - EP-UI-F-000011
+              - EP-UI-F-000015
+              - EP-UI-F-000244
+              - EP-UI-F-000246
+          - text: >-
+              For a SQL-based endpoint, author your HogQL query in the SQL editor (opened with source 'endpoint', or
+              rendered in SQLEditorMode.Embedded at 608 pixels default height with defaultShowDatabaseTree={false} when
+              viewing or editing a HogQL endpoint).
+            facts:
+              - EP-UI-F-000055
+              - EP-UI-F-000057
+              - EP-UI-F-000059
+              - EP-UI-F-000060
+          - text: >-
+              For an insight-based endpoint, use the "New insight-based endpoint" modal to select an existing supported
+              insight from SavedInsightsTable or quick-create a "Trend" (InsightType.TRENDS), "Retention"
+              (InsightType.RETENTION), or "More" insight, avoiding excluded types (Funnels, Paths, Journeys, Stickiness,
+              JSON, and HOG).
+            facts:
+              - EP-UI-F-000177
+              - EP-UI-F-000178
+              - EP-UI-F-000181
+              - EP-UI-F-000182
+              - EP-UI-F-000183
+          - text: >-
+              Enter an endpoint name matching /^[a-zA-Z][a-zA-Z0-9_-]{0,127}$/ (1 to 128 characters starting with an
+              ASCII letter; spaces are converted to hyphens and previewed as 'Will be saved as: <slugifiedName>'), add
+              an optional description, and click 'Create endpoint' to submit with query and derived_from_insight.
+            facts:
+              - EP-UI-F-000006
+              - EP-UI-F-000008
+              - EP-UI-F-000009
+              - EP-UI-F-000010
+              - EP-UI-F-000072
+              - EP-UI-F-000074
+        facts:
+          - EP-UI-F-000011
+          - EP-UI-F-000015
+          - EP-UI-F-000244
+          - EP-UI-F-000246
+          - EP-UI-F-000055
+          - EP-UI-F-000057
+          - EP-UI-F-000059
+          - EP-UI-F-000060
+          - EP-UI-F-000177
+          - EP-UI-F-000178
+          - EP-UI-F-000181
+          - EP-UI-F-000182
+          - EP-UI-F-000183
+          - EP-UI-F-000006
+          - EP-UI-F-000008
+          - EP-UI-F-000009
+          - EP-UI-F-000010
+          - EP-UI-F-000072
+          - EP-UI-F-000074
+      - code: EP-API-PR-01
+        id: api-create-endpoint
+        surface: api
+        surface_code: API
+        goal: >-
+          Create and validate a SQL or insight endpoint via the REST API while adhering to naming and query
+          restrictions.
+        entry: EndpointViewSet / EndpointRequestSerializer (EndpointCrudService.create)
+        steps:
+          - text: >-
+              Provide a unique endpoint name for the team matching ENDPOINT_NAME_REGEX (^[a-zA-Z][a-zA-Z0-9_-]{0,127}$,
+              1 to 128 characters starting with an ASCII letter); duplicate names on non-deleted endpoints raise
+              ValidationError.
+            facts:
+              - EP-API-F-000024
+              - EP-API-F-000066
+              - EP-API-F-000225
+          - text: >-
+              Provide a query without query.connectionId (direct database connections are rejected by
+              validate_hogql_query with DIRECT_CONNECTION_UNSUPPORTED), and optionally pass nullable description,
+              derived_from_insight (up to 12 characters), version, and bucket_overrides.
+            facts:
+              - EP-API-F-000218
+              - EP-API-F-000227
+              - EP-API-F-000316
+              - EP-API-F-000352
+          - text: >-
+              Keep inline queries within performance limits (otherwise EndpointQueryTooExpensive returns HTTP 400 with
+              error code 'query_performance_limit'), and note that insight endpoints allow breakdown property names
+              (plus date_from and date_to when non-materialized) as variables.
+            facts:
+              - EP-API-F-000028
+              - EP-API-F-000205
+          - text: >-
+              Complete creation to emit the 'endpoint created' event and receive EndpointResponseSerializer fields
+              including is_materialized, current_version, current_version_id, versions_count, and derived_from_insight.
+            facts:
+              - EP-API-F-000067
+              - EP-API-F-000358
+        facts:
+          - EP-API-F-000024
+          - EP-API-F-000066
+          - EP-API-F-000225
+          - EP-API-F-000218
+          - EP-API-F-000227
+          - EP-API-F-000316
+          - EP-API-F-000352
+          - EP-API-F-000028
+          - EP-API-F-000205
+          - EP-API-F-000067
+          - EP-API-F-000358
+      - code: EP-MCP-PR-01
+        id: mcp-create-update-endpoint
+        surface: mcp
+        surface_code: MCP
+        goal: Create and partially update endpoints using the MCP generated endpoint schemas.
+        entry: EndpointCreateSchema / EndpointUpdateSchema (services/mcp/src/tools/generated/endpoints.ts)
+        steps:
+          - text: >-
+              Create an endpoint using EndpointCreateSchema, which derives from EndpointsCreateBody while omitting
+              is_active, derived_from_insight, version, bucket_overrides, deleted, and optional_breakdown_properties.
+            facts:
+              - EP-MCP-F-000031
+          - text: >-
+              Update an endpoint using EndpointUpdateSchema, which combines EndpointsPartialUpdateParams (omitting
+              project_id) with EndpointsPartialUpdateBody omitting name, derived_from_insight, bucket_overrides,
+              deleted, and optional_breakdown_properties.
+            facts:
+              - EP-MCP-F-000061
+        facts:
+          - EP-MCP-F-000031
+          - EP-MCP-F-000061
+    unsupported_surfaces: []
+    refs:
+      - code: EP-API-F-000028
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/exceptions.py
+        symbol: EndpointQueryTooExpensive
+        lines: 5-10
+        claim_type: error
+        claim: >-
+          EndpointQueryTooExpensive returns HTTP 400 Bad Request with error code 'query_performance_limit' and detail
+          'This query is too expensive to run inline. Narrow its scope or materialize the endpoint.'.
+        quote: '    default_detail = "This query is too expensive to run inline. Narrow its scope or materialize the endpoint."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cf9a4dbc037d89239a6c8b255b4b3dc9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cf9a4dbc037d89239a6c8b255b4b3dc9
+      - code: EP-API-F-000066
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService.create
+        lines: 91-177
+        claim_type: error
+        claim: >-
+          Creating an endpoint with a name that already exists on a non-deleted endpoint for the team raises
+          ValidationError: 'An endpoint with this name already exists for this team.'.
+        quote: '        if Endpoint.objects.filter(team=self.team, name=data.name, deleted=False).exists():'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3da2f07977eebe05c0ffe462e90bbd29
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3da2f07977eebe05c0ffe462e90bbd29
+      - code: EP-API-F-000067
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService.create
+        lines: 91-177
+        claim_type: port
+        claim: >-
+          Emits the 'endpoint created' user action event with endpoint_id, endpoint_name, and query_kind; unexpected
+          creation errors raise ValidationError('Failed to create endpoint.').
+        quote: '                event="endpoint created",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3da2f07977eebe05c0ffe462e90bbd29
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3da2f07977eebe05c0ffe462e90bbd29
+      - code: EP-API-F-000205
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: InsightEndpointStrategy.allowed_variables
+        lines: 698-709
+        claim_type: input
+        claim: >-
+          Insight endpoints allow breakdown property names as `variables` for supported query types, and
+          non-materialized insight endpoints additionally allow `date_from` and `date_to`.
+        quote: allowed.update({"date_from", "date_to"})
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1117ec84d16a538e6eb11ec07b4a5498
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1117ec84d16a538e6eb11ec07b4a5498
+      - code: EP-API-F-000218
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: DIRECT_CONNECTION_UNSUPPORTED
+        lines: 80-83
+        claim_type: error
+        claim: >-
+          Direct database connections are unsupported on endpoints with the message: "Endpoints can't query a direct
+          connection. Switch the connection to PostHog (ClickHouse) and query a synced table instead."
+        quote: '    "Endpoints can''t query a direct connection. "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ea136995e3e4acfdb64f9bc220da42bc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ea136995e3e4acfdb64f9bc220da42bc
+      - code: EP-API-F-000316
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: Endpoint
+        lines: 414-547
+        claim_type: schema
+        claim: Endpoint.derived_from_insight optionally stores a short insight ID up to 12 characters.
+        quote: '        help_text="Short ID of the insight this endpoint was created from",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-62d4cc2780ac1b69b7dea91152ed0012
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-62d4cc2780ac1b69b7dea91152ed0012
+      - code: EP-API-F-000352
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/serializers.py
+        symbol: EndpointRequestSerializer
+        lines: 14-85
+        claim_type: input
+        claim: >-
+          EndpointRequestSerializer accepts optional nullable 'description', 'derived_from_insight', 'version' (defaults
+          to current version), and 'bucket_overrides' (column name to bucket key dict).
+        quote: '        help_text="Target a specific version for updates (defaults to current version).",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d6b2a6ceff3ccc22e578f51b55cf20c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d6b2a6ceff3ccc22e578f51b55cf20c
+      - code: EP-UI-F-000011
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/emptyState/CreateFirstEndpointButton.tsx
+        symbol: CreateFirstEndpointButton
+        lines: 18-49
+        claim_type: control
+        claim: >-
+          The 'Create your first endpoint' button (data-attr="new-endpoint-button") navigates to the SQL editor with
+          source 'endpoint' and offers a dropdown (data-attr="new-endpoint-dropdown") with OverlayForNewEndpointMenu and
+          InsightPickerEndpointModal.
+        quote: '                    to={urls.sqlEditor({ source: ''endpoint'' })}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-64422b04e94a064b6e861cec3fb9861a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-64422b04e94a064b6e861cec3fb9861a
+      - code: EP-UI-F-000015
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/emptyState/endpointsEmptyState.tsx
+        symbol: endpointsEmptyState
+        lines: 15-36
+        claim_type: fact
+        claim: >-
+          Configures the non-skippable ProductKey.ENDPOINTS empty state for 'needs-setup' with headline 'Turn a SQL
+          query into an API endpoint', CreateFirstEndpointButton, and docsUrl 'https://posthog.com/docs/endpoints'.
+        quote: '                headline: ''Turn a SQL query into an API endpoint'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bd3e8fcc3264a012d2a3628898edca92
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bd3e8fcc3264a012d2a3628898edca92
+      - code: EP-UI-F-000033
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointConfiguration.tsx
+        symbol: MaterializationContent
+        lines: 341-535
+        claim_type: guard
+        claim: >-
+          MaterializationContent gates toggling materialization on AccessControlLevel.Editor for
+          AccessControlResourceType.Endpoint and keeps the switch visible if can_materialize is true or the
+          endpoint/version is already materialized (baseIsMaterialized) so unsupported materialized endpoints can still
+          be disabled.
+        quote: '    const showMaterializationSwitch = canMaterialize || baseIsMaterialized'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-62360707f6f8ec8d8d791b298289b8ed
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-62360707f6f8ec8d8d791b298289b8ed
+      - code: EP-UI-F-000059
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointQuery.tsx
+        symbol: EndpointHogQLQuery
+        lines: 63-130
+        claim_type: wiring
+        claim: >-
+          Mounts an embedded SQL editor keyed by `endpoint-query-${version ?? 'latest'}` and keeps `sqlEditorLogic`
+          mounted across tab switches.
+        quote: '    const sqlEditorTabId = useMemo(() => `endpoint-query-${version ?? ''latest''}`, [version])'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-df938255ea58d91eb12580cdf1ac7623
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-df938255ea58d91eb12580cdf1ac7623
+      - code: EP-UI-F-000072
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointFromInsightModal.tsx
+        symbol: EndpointFromInsightModal
+        lines: 25-137
+        claim_type: guard
+        claim: >-
+          Displays 'Will be saved as: <slugifiedName>' when slugify(endpointName) differs from trimmed input, and
+          disables the 'Create endpoint' button with nameValidationError when the name is invalid.
+        quote: <LemonButton type="primary" onClick={handleSubmit} disabledReason={nameValidationError}>
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f022348d335cae1b946ee1dfab06658d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f022348d335cae1b946ee1dfab06658d
+      - code: EP-UI-F-000074
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointFromInsightModal.tsx
+        symbol: EndpointFromInsightModal
+        lines: 25-137
+        claim_type: wiring
+        claim: >-
+          Submitting calls createEndpoint with trimmed name, optional trimmed description, query set to insightQuery,
+          and derived_from_insight set to insightShortId.
+        quote: 'derived_from_insight: insightShortId,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f022348d335cae1b946ee1dfab06658d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f022348d335cae1b946ee1dfab06658d
+      - code: EP-UI-F-000177
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/InsightPickerEndpointModal.tsx
+        symbol: InsightPickerEndpointModal
+        lines: 53-161
+        claim_type: control
+        claim: >-
+          Modal titled "New insight-based endpoint" lets users create a new insight via quick-create buttons or a "More"
+          popover of remaining inMenu insight types not in UNSUPPORTED_INSIGHT_TYPES or QUICK_CREATE_TYPES.
+        quote: '                    title="New insight-based endpoint"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fc7e6f98811de9ac4f22e3c8fe3dac55
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fc7e6f98811de9ac4f22e3c8fe3dac55
+      - code: EP-UI-F-000178
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/InsightPickerEndpointModal.tsx
+        symbol: InsightPickerEndpointModal
+        lines: 53-161
+        claim_type: control
+        claim: >-
+          Selecting a supported existing insight in SavedInsightsTable opens EndpointFromInsightModal with the insight's
+          query (or query.source) and short_id.
+        quote: '                <EndpointFromInsightModal insightQuery={insightQuery} insightShortId={selectedInsight?.short_id} />'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fc7e6f98811de9ac4f22e3c8fe3dac55
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fc7e6f98811de9ac4f22e3c8fe3dac55
+      - code: EP-UI-F-000181
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/InsightPickerEndpointModal.tsx
+        symbol: QUICK_CREATE_TYPES
+        lines: 48-51
+        claim_type: control
+        claim: >-
+          New insight-based endpoint modal offers quick-create buttons labeled "Trend" (InsightType.TRENDS) and
+          "Retention" (InsightType.RETENTION).
+        quote: '    { type: InsightType.TRENDS, icon: IconInsightTrends, label: ''Trend'' },'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ec4e4f65ff7ede3d5be232258364477d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ec4e4f65ff7ede3d5be232258364477d
+      - code: EP-UI-F-000182
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/InsightPickerEndpointModal.tsx
+        symbol: UNSUPPORTED_INSIGHT_TYPES
+        lines: 23-30
+        claim_type: limit
+        claim: >-
+          Insight-based endpoint creation excludes InsightType.FUNNELS, InsightType.PATHS, InsightType.JOURNEYS,
+          InsightType.STICKINESS, InsightType.JSON, and InsightType.HOG.
+        quote: const UNSUPPORTED_INSIGHT_TYPES = new Set([
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-591204482061278c529290f074737ced
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-591204482061278c529290f074737ced
+      - code: EP-UI-F-000183
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/InsightPickerEndpointModal.tsx
+        symbol: UNSUPPORTED_QUERY_KINDS
+        lines: 32-37
+        claim_type: limit
+        claim: >-
+          Insight-based endpoint creation excludes NodeKind.FunnelsQuery, NodeKind.PathsQuery, NodeKind.PathsV2Query,
+          and NodeKind.StickinessQuery.
+        quote: const UNSUPPORTED_QUERY_KINDS = new Set([
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8a445f9e3a65d941872e37ef655ba95c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8a445f9e3a65d941872e37ef655ba95c
+      - code: EP-UI-F-000244
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/QuillEndpointsSceneActions.tsx
+        symbol: QuillEndpointsSceneActions
+        lines: 26-110
+        claim_type: control
+        claim: >-
+          The 'New endpoint options' dropdown offers 'SQL-based endpoint' (navigates to SQL editor with source
+          'endpoint') and 'Insight-based endpoint' (opens insightPickerEndpointModalLogic modal).
+        quote: 'name: ''Insight-based endpoint'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-447c73bd0c95c87b0ff41a8530db3a6f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-447c73bd0c95c87b0ff41a8530db3a6f
+      - code: EP-UI-F-000246
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/QuillEndpointsSceneActions.tsx
+        symbol: QuillEndpointsSceneActions
+        lines: 26-110
+        claim_type: port
+        claim: >-
+          The primary 'New' button in QuillEndpointsSceneActions navigates to the SQL editor with source 'endpoint' and
+          is bound to the EndpointsNew shortcut in Scene.EndpointsScene.
+        quote: 'render={<LinkPrimitive to={urls.sqlEditor({ source: ''endpoint'' })} />}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-447c73bd0c95c87b0ff41a8530db3a6f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-447c73bd0c95c87b0ff41a8530db3a6f
+      - code: EP-API-F-000005
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/admin.py
+        symbol: EndpointAdmin.fieldsets
+        lines: 106-125
+        claim_type: schema
+        claim: >-
+          Django Admin for `Endpoint` exposes `id`, `name`, `team`, `is_active`, `current_version`,
+          `derived_from_insight`, `endpoint_path_display`, and a `Dates` section with `created_at`, `updated_at`,
+          `last_executed_at`, `created_by`, `deleted`, and `deleted_at`.
+        quote: '                    "endpoint_path_display",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-455bbcd20a0f8c7f0f0434cbcbc6207e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-455bbcd20a0f8c7f0f0434cbcbc6207e
+      - code: EP-API-F-000019
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/apps.py
+        symbol: EndpointsConfig
+        lines: 4-11
+        claim_type: wiring
+        claim: >-
+          EndpointsConfig registers the Django app with name 'products.endpoints.backend', label 'endpoints',
+          verbose_name 'Endpoints (product)', and imports signals on ready().
+        quote: '    verbose_name = "Endpoints (product)"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-238241dfdca72a298ba7db863ddea65b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-238241dfdca72a298ba7db863ddea65b
+      - code: EP-API-F-000024
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/constants.py
+        symbol: ENDPOINT_NAME_REGEX
+        lines: 25-25
+        claim_type: limit
+        claim: >-
+          Endpoint names must match `^[a-zA-Z][a-zA-Z0-9_-]{0,127}$` (1 to 128 characters, starting with an ASCII
+          letter, followed by ASCII letters, digits, `_`, or `-`).
+        quote: ENDPOINT_NAME_REGEX = r"^[a-zA-Z][a-zA-Z0-9_-]{0,127}$"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1a547612f14bfdf915b59d9b121a3fad
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1a547612f14bfdf915b59d9b121a3fad
+      - code: EP-API-F-000038
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/facade/contracts.py
+        symbol: EndpointInfo
+        lines: 18-30
+        claim_type: schema
+        claim: >-
+          EndpointInfo is a frozen Pydantic dataclass with fields id (UUID), team_id (int), name (str), is_active
+          (bool), current_version (int), derived_from_insight (str | None), created_at (datetime), updated_at
+          (datetime), and last_executed_at (datetime | None).
+        quote: '    derived_from_insight: str | None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8904e488d4d67c0a424e667d9a48652b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8904e488d4d67c0a424e667d9a48652b
+      - code: EP-API-F-000040
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/facade/enums.py
+        symbol: __all__
+        lines: 10-10
+        claim_type: wiring
+        claim: facade.enums exports ENDPOINT_NAME_REGEX and ENDPOINTS_LOG_SOURCE.
+        quote: __all__ = ["ENDPOINT_NAME_REGEX", "ENDPOINTS_LOG_SOURCE"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e743c189e828c26ad9e0432ad5dc8f39
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e743c189e828c26ad9e0432ad5dc8f39
+      - code: EP-API-F-000175
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: EndpointQueryStrategy
+        lines: 372-465
+        claim_type: default
+        claim: >-
+          EndpointQueryStrategy defaults supports_pagination to False, supports_ducklake to False, and
+          materialized_limit_context to None.
+        quote: '    supports_pagination: ClassVar[bool] = False'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dc3619db583df3f6b6f24d0118b23232
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dc3619db583df3f6b6f24d0118b23232
+      - code: EP-API-F-000177
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: EndpointQueryStrategy
+        lines: 372-465
+        claim_type: fact
+        claim: >-
+          EndpointQueryStrategy.query_kind returns self.query.get('kind') and prepare_inline_query(query) returns the
+          query unchanged by default.
+        quote: '    def prepare_inline_query(self, query: dict) -> dict:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dc3619db583df3f6b6f24d0118b23232
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dc3619db583df3f6b6f24d0118b23232
+      - code: EP-API-F-000178
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: EndpointQueryStrategy.__init__
+        lines: 379-384
+        claim_type: fact
+        claim: >-
+          Stored `EndpointVersion.query` snapshots are immutable and automatically upgraded to the current query schema
+          at execution time.
+        quote: 'self.query: dict = upgrade(version.query)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6f835d3ef4ebdcf5e9c2085f7e134552
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6f835d3ef4ebdcf5e9c2085f7e134552
+      - code: EP-API-F-000180
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/strategies.py
+        symbol: EndpointQueryStrategy.build_materialized_select
+        lines: 421-430
+        claim_type: fact
+        claim: >-
+          EndpointQueryStrategy.build_materialized_select(table_name, variable_infos=None) returns (select_query,
+          original_limit) with pagination left to the caller.
+        quote: '    def build_materialized_select('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-95bc2196f328fe8dfe15bbdde382b7ee
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-95bc2196f328fe8dfe15bbdde382b7ee
+      - code: EP-API-F-000225
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: validate_endpoint_request
+        lines: 290-314
+        claim_type: limit
+        claim: >-
+          Requires endpoint name to match ENDPOINT_NAME_REGEX: start with a letter, contain only alphanumeric
+          characters, hyphens, or underscores, and be 1 to 128 characters long.
+        quote: '                "hyphens, or underscores, and be between 1 and 128 characters long."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-926c636e8b26dd8025c2820026544770
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-926c636e8b26dd8025c2820026544770
+      - code: EP-API-F-000227
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/validation.py
+        symbol: validate_hogql_query
+        lines: 86-107
+        claim_type: guard
+        claim: >-
+          Rejects HogQL queries that specify query.connectionId with a ValidationError on query using
+          DIRECT_CONNECTION_UNSUPPORTED.
+        quote: '        raise ValidationError({"query": DIRECT_CONNECTION_UNSUPPORTED})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4d6721cf548e6236a5c29bb612392da8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4d6721cf548e6236a5c29bb612392da8
+      - code: EP-API-F-000358
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/serializers.py
+        symbol: EndpointResponseSerializer
+        lines: 149-245
+        claim_type: schema
+        claim: >-
+          EndpointResponseSerializer returns versioning and materialization fields: 'is_materialized',
+          'current_version', 'current_version_id' (optional nullable UUID), 'versions_count', 'derived_from_insight'
+          (nullable), 'materialization', 'bucket_overrides' (nullable dict), 'columns', 'tags', and
+          'optional_breakdown_properties'.
+        quote: '    materialization = EndpointMaterializationSerializer('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f0e104cb59aa3e0fa0ab2696505298a4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f0e104cb59aa3e0fa0ab2696505298a4
+      - code: EP-API-F-000403
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet.get_endpoints_last_execution_times
+        lines: 775-808
+        claim_type: guard
+        claim: >-
+          Validates each entry in names against ENDPOINT_NAME_REGEX (raising ValidationError on invalid names) and
+          returns HTTP 200 with an empty complete QueryStatusResponse when names is empty.
+        quote: '                if not isinstance(name, str) or not re.fullmatch(ENDPOINT_NAME_REGEX, name):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cfbbdbbcd7c4a3c09b015d5cdf17d030
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cfbbdbbcd7c4a3c09b015d5cdf17d030
+      - code: EP-MCP-F-000031
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: EndpointCreateSchema
+        lines: 9-19
+        claim_type: schema
+        claim: >-
+          EndpointCreateSchema derives from EndpointsCreateBody while omitting is_active, derived_from_insight, version,
+          bucket_overrides, deleted, and optional_breakdown_properties.
+        quote: '    return EndpointsCreateBody.omit({'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2652cd1380d7e411af5e403d851a7555
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2652cd1380d7e411af5e403d851a7555
+      - code: EP-MCP-F-000061
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: EndpointUpdateSchema
+        lines: 226-238
+        claim_type: schema
+        claim: >-
+          EndpointUpdateSchema combines EndpointsPartialUpdateParams (omitting project_id) with
+          EndpointsPartialUpdateBody omitting name, derived_from_insight, bucket_overrides, deleted, and
+          optional_breakdown_properties.
+        quote: '    return EndpointsPartialUpdateParams.omit({ project_id: true }).extend('
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a30495c4fc10d10ba86fb5046e75ac90
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a30495c4fc10d10ba86fb5046e75ac90
+      - code: EP-UI-F-000006
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/common.ts
+        symbol: ENDPOINT_NAME_REGEX
+        lines: 6-6
+        claim_type: limit
+        claim: >-
+          Valid endpoint names must match /^[a-zA-Z][a-zA-Z0-9_-]{0,127}$/ (start with an ASCII letter and contain 1 to
+          128 letters, digits, underscores, or hyphens).
+        quote: const ENDPOINT_NAME_REGEX = /^[a-zA-Z][a-zA-Z0-9_-]{0,127}$/
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f8d2423cf907a80be693bdaf2f4c60ed
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f8d2423cf907a80be693bdaf2f4c60ed
+      - code: EP-UI-F-000007
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/common.ts
+        symbol: humanizeQueryKind
+        lines: 34-36
+        claim_type: fact
+        claim: Strips a trailing 'Query' suffix when humanizing a query NodeKind.
+        quote: '    return kind.endsWith(''Query'') ? kind.slice(0, -5) : kind'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ff5b31427a95e19e5949cad14539f1eb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ff5b31427a95e19e5949cad14539f1eb
+      - code: EP-UI-F-000008
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/common.ts
+        symbol: validateEndpointName
+        lines: 8-28
+        claim_type: error
+        claim: >-
+          Allows spaces (converted to hyphens during regex validation) and rejects other unsupported characters with
+          'Name contains unsupported characters: ...'.
+        quote: '    const invalidChars = name.match(/[^a-zA-Z0-9_\s-]/g)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6c9e3ac154fea1b96c165d8d2a28b31f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6c9e3ac154fea1b96c165d8d2a28b31f
+      - code: EP-UI-F-000009
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/common.ts
+        symbol: validateEndpointName
+        lines: 8-28
+        claim_type: guard
+        claim: Rejects endpoint names that do not start with an ASCII letter with 'Name must start with a letter.'.
+        quote: '        return ''Name must start with a letter.'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6c9e3ac154fea1b96c165d8d2a28b31f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6c9e3ac154fea1b96c165d8d2a28b31f
+      - code: EP-UI-F-000010
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/common.ts
+        symbol: validateEndpointName
+        lines: 8-28
+        claim_type: limit
+        claim: >-
+          Requires a non-empty endpoint name ('Endpoint name is required') up to 128 characters ('Name is too long
+          (.../128 characters).').
+        quote: '        return ''Endpoint name is required'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6c9e3ac154fea1b96c165d8d2a28b31f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6c9e3ac154fea1b96c165d8d2a28b31f
+      - code: EP-UI-F-000055
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointQuery.tsx
+        symbol: DEFAULT_EDITOR_HEIGHT
+        lines: 132-132
+        claim_type: default
+        claim: Default height of the endpoint SQL editor container is `608` pixels.
+        quote: const DEFAULT_EDITOR_HEIGHT = 608
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-85121ebb150cb802637d0b51b0fa15d0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-85121ebb150cb802637d0b51b0fa15d0
+      - code: EP-UI-F-000057
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointQuery.tsx
+        symbol: EndpointHogQLQuery
+        lines: 63-130
+        claim_type: fact
+        claim: >-
+          Renders `SQLEditor` in `SQLEditorMode.Embedded` with `defaultShowDatabaseTree={false}` inside
+          `ResizableSQLEditorContainer`.
+        quote: '                    <SQLEditor tabId={sqlEditorTabId} mode={SQLEditorMode.Embedded} defaultShowDatabaseTree={false} />'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-df938255ea58d91eb12580cdf1ac7623
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-df938255ea58d91eb12580cdf1ac7623
+      - code: EP-UI-F-000060
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointQuery.tsx
+        symbol: EndpointQuery
+        lines: 18-61
+        claim_type: branch
+        claim: >-
+          Renders EndpointHogQLQuery when effectiveQuery (viewingVersion?.query || endpoint?.query) is a HogQL query,
+          and otherwise renders an editable Query component with showOpenEditorButton: false that calls setLocalQuery on
+          change.
+        quote: '    if (effectiveQuery && isHogQLQuery(effectiveQuery)) {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0b0583d8f6b88c7f6acdfa6383840594
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0b0583d8f6b88c7f6acdfa6383840594
+      - code: EP-UI-F-000061
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointQuery.tsx
+        symbol: EndpointQuery
+        lines: 18-61
+        claim_type: guard
+        claim: >-
+          Renders a loading Spinner when endpointLoading && !endpoint, and renders 'No query available' when !endpoint
+          || !queryToRender.
+        quote: '        return <div>No query available</div>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0b0583d8f6b88c7f6acdfa6383840594
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0b0583d8f6b88c7f6acdfa6383840594
+  - key: sec-catalog-lifecycle-access
+    title: Catalog, tags, activation, and access control
+    kind: setting
+    status: stable
+    prereqs:
+      - sec-create-sql-insight
+    prereq_codes:
+      - EP-UI-P-02
+      - EP-API-P-02
+    summary: >-
+      Browse, search, filter, tag, activate or deactivate, and soft-delete endpoints across the web UI and REST API,
+      governed by resource-level RBAC (AccessControlResourceType.Endpoint) and endpoint:read / endpoint:write API
+      scopes.
+    procedures:
+      - code: EP-UI-PR-02
+        id: ui-browse-filter-endpoints
+        surface: ui
+        surface_code: UI
+        goal: Browse, search, filter by tags, and open endpoints or their usage in the PostHog web app.
+        entry: Data navigation tree -> Endpoints
+        steps:
+          - text: >-
+              Open Endpoints from the Data navigation tree (searchable via 'rest api' or 'query api'); depending on the
+              TODAY_RAIL_NAV feature flag, the index renders either QuillEndpointsTable or EndpointsTable.
+            facts:
+              - EP-UI-F-000294
+              - EP-UI-F-000097
+          - text: >-
+              Use the 'Search for endpoints' input, the 'Any tags' TagSelect filter, and the 'Reload' button (which
+              invokes loadEndpoints()) to locate endpoints in the table.
+            facts:
+              - EP-UI-F-000098
+          - text: >-
+              Click an endpoint row's Name to open it at urls.endpoint(record.name), or click 'View usage' to navigate
+              to urls.endpointsUsage({ endpointFilter: [record.name] }) (available without Editor access).
+            facts:
+              - EP-UI-F-000101
+              - EP-UI-F-000100
+          - text: >-
+              From an open endpoint, switch between other endpoints or return to the index via 'Browse all endpoints' in
+              the Open endpoint submenu, or navigate across the seven EndpointTab views ('query', 'configuration',
+              'versions', 'playground', 'logs', 'lineage', 'history') and inspect activity in the History tab.
+            facts:
+              - EP-UI-F-000114
+              - EP-UI-F-000133
+              - EP-UI-F-000113
+        facts:
+          - EP-UI-F-000294
+          - EP-UI-F-000097
+          - EP-UI-F-000098
+          - EP-UI-F-000101
+          - EP-UI-F-000100
+          - EP-UI-F-000114
+          - EP-UI-F-000133
+          - EP-UI-F-000113
+      - code: EP-UI-PR-03
+        id: ui-manage-endpoint-lifecycle-access
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Activate, deactivate, duplicate, or delete endpoints and review RBAC Editor permissions and endpoint status in
+          the web UI.
+        entry: EndpointsTable row actions or EndpointScene (urls.endpoint(':name'))
+        steps:
+          - text: >-
+              Ensure you hold AccessControlLevel.Editor or higher on AccessControlResourceType.Endpoint to use 'Create
+              your first endpoint', edit descriptions or save changes (renaming via SceneTitleSection is disallowed), or
+              run row actions 'Duplicate endpoint', 'Activate endpoint' / 'Deactivate endpoint', and 'Delete endpoint'.
+            facts:
+              - EP-UI-F-000012
+              - EP-UI-F-000080
+              - EP-UI-F-000100
+          - text: >-
+              Toggle activation or delete an endpoint from the EndpointsTable row actions, the Edit menu
+              ('endpoint-menubar-active-toggle' when SCENE_MENU_BAR is enabled), or ScenePanelActionsSection using
+              'Activate endpoint', 'Deactivate endpoint', and 'Delete endpoint'.
+            facts:
+              - EP-UI-F-000100
+              - EP-UI-F-000105
+              - EP-UI-F-000108
+          - text: >-
+              When an endpoint is deactivated (!endpoint.is_active), confirm the destructive banner warning that the
+              endpoint cannot be accessed via the API and that endpoint status overrules active version status (rendered
+              with Quill or Lemon components depending on TODAY_RAIL_NAV).
+            facts:
+              - EP-UI-F-000106
+              - EP-UI-F-000109
+          - text: >-
+              If you also need API key access for API calls, open the Playground tab's Example usage section and follow
+              the 'Project secret API keys' link to settings section 'environment-secret-api-keys'.
+            facts:
+              - EP-UI-F-000048
+        facts:
+          - EP-UI-F-000012
+          - EP-UI-F-000080
+          - EP-UI-F-000100
+          - EP-UI-F-000105
+          - EP-UI-F-000108
+          - EP-UI-F-000106
+          - EP-UI-F-000109
+          - EP-UI-F-000048
+      - code: EP-API-PR-02
+        id: api-filter-tag-delete-endpoints
+        surface: api
+        surface_code: API
+        goal: Filter, tag, authorize, and soft-delete endpoints through the Endpoints REST API.
+        entry: EndpointViewSet REST API (endpoint API scope)
+        steps:
+          - text: >-
+              Authenticate with an API key carrying the endpoint scope (covering runs, versions, materialization, and
+              OpenAPI specs); EndpointViewSet enforces team scoping, deleted=False, 404 on missing endpoints, and
+              per-object RBAC via check_object_permissions (while the 'run' action uses IsAuthenticated,
+              APIScopePermission, and TeamMemberAccessPermission).
+            facts:
+              - EP-API-F-000443
+              - EP-API-F-000384
+              - EP-API-F-000401
+          - text: >-
+              Filter list queries in EndpointViewSet using the is_active and created_by query parameters via
+              DjangoFilterBackend.
+            facts:
+              - EP-API-F-000377
+          - text: >-
+              Update endpoint tags via apply_tags by passing a list of tags to replace existing tags, or omit the field
+              (tags=None) to leave existing tags unchanged.
+            facts:
+              - EP-API-F-000050
+          - text: >-
+              Delete endpoints through EndpointCrudService.destroy / soft_delete rather than hard deletion
+              (Endpoint.delete() raises an Exception); deletion checks check_deletable on materialized versions (raising
+              HasDependentsError if dependents exist), disables materialization on versions with a saved_query, and sets
+              deleted=True and deleted_at.
+            facts:
+              - EP-API-F-000068
+              - EP-API-F-000312
+              - EP-API-F-000320
+        facts:
+          - EP-API-F-000443
+          - EP-API-F-000384
+          - EP-API-F-000401
+          - EP-API-F-000377
+          - EP-API-F-000050
+          - EP-API-F-000068
+          - EP-API-F-000312
+          - EP-API-F-000320
+    unsupported_surfaces: []
+    refs:
+      - code: EP-API-F-000384
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet._get_endpoint_with_object_access
+        lines: 248-258
+        claim_type: guard
+        claim: >-
+          Endpoint lookup by name filters by team and deleted=False, returning 404 if missing, and enforces per-object
+          RBAC permissions via check_object_permissions.
+        quote: '        endpoint = get_object_or_404(Endpoint, team=self.team, name=name, deleted=False)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7adc187a6ff7b6670f9a4e7acc36530a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7adc187a6ff7b6670f9a4e7acc36530a
+      - code: EP-API-F-000401
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet.dangerously_get_permissions
+        lines: 234-242
+        claim_type: guard
+        claim: >-
+          The "run" execution action requires IsAuthenticated, APIScopePermission, and TeamMemberAccessPermission,
+          bypassing default resource-level AccessControlPermission so restrictive defaults do not break API execution.
+        quote: '            return [permission() for permission in (IsAuthenticated, APIScopePermission, TeamMemberAccessPermission)]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a7078deee391e4198e05825f31f68d92
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a7078deee391e4198e05825f31f68d92
+      - code: EP-API-F-000443
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/scopes.py
+        symbol: SCOPE_DOCS
+        lines: 5-14
+        claim_type: fact
+        claim: >-
+          Exposes the endpoint API scope (plural endpoints, group Data warehouse & pipelines) covering runs, versions,
+          materialization, and OpenAPI specs.
+        quote: '        object="endpoint",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-341ccd4438feaab6d39dccf9609c937c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-341ccd4438feaab6d39dccf9609c937c
+      - code: EP-UI-F-000030
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointConfiguration.tsx
+        symbol: MaterializationContent
+        lines: 341-535
+        claim_type: default
+        claim: >-
+          When materialization is enabled and range_pairs is non-empty, MaterializationContent renders a bucket size
+          selector per date-range column (defaulting to 'day') gated by AccessControlLevel.Editor on
+          AccessControlResourceType.Endpoint.
+        quote: '                                                BUCKET_FN_TO_KEY[pair.bucket_fn] ||'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-62360707f6f8ec8d8d791b298289b8ed
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-62360707f6f8ec8d8d791b298289b8ed
+      - code: EP-UI-F-000048
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointPlayground.tsx
+        symbol: EndpointPlayground
+        lines: 186-409
+        claim_type: wiring
+        claim: >-
+          Example usage section provides version selection (v1..v{current_version}), language selection (Terminal,
+          Python, Node.js), and a 'Project secret API keys' link to settings section 'environment-secret-api-keys'
+          noting endpoint:read access is needed.
+        quote: '                        to={urls.settings(PROJECT_SECRET_API_KEY_SETTINGS_SECTION)}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-560682b85b9b0f36cccd05e6a963645a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-560682b85b9b0f36cccd05e6a963645a
+      - code: EP-UI-F-000101
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/Endpoints.tsx
+        symbol: EndpointsTable
+        lines: 36-249
+        claim_type: port
+        claim: >-
+          Clicking an endpoint row's Name navigates to urls.endpoint(record.name), and clicking 'View usage' navigates
+          to urls.endpointsUsage({ endpointFilter: [record.name] }).
+        quote: to={urls.endpoint(record.name)}
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1b0eaafd799ef88162b2e44a0aa86428
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1b0eaafd799ef88162b2e44a0aa86428
+      - code: EP-UI-F-000105
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointScene.tsx
+        symbol: EndpointScene
+        lines: 75-441
+        claim_type: control
+        claim: >-
+          Both the Edit menu (`endpoint-menubar-active-toggle`) and `ScenePanelActionsSection` provide `Deactivate
+          endpoint` / `Activate endpoint` and `Delete endpoint` actions.
+        quote: '{endpoint.is_active ? ''Deactivate endpoint'' : ''Activate endpoint''}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+      - code: EP-UI-F-000106
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointScene.tsx
+        symbol: EndpointScene
+        lines: 75-441
+        claim_type: error
+        claim: >-
+          When `endpoint && !endpoint.is_active`, an error/destructive banner warns that the endpoint is deactivated,
+          cannot be accessed via the API, and that endpoint status overrules active version status.
+        quote: This endpoint is deactivated and cannot be accessed via the API. This applies to all
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+      - code: EP-UI-F-000116
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointScene.tsx
+        symbol: OpenVersionSubMenu
+        lines: 484-534
+        claim_type: port
+        claim: Selecting 'Manage versions' in the Open version submenu navigates to the endpoint's Versions tab.
+        quote: 'router.actions.push(combineUrl(urls.endpoint(endpointName), { tab: EndpointTab.VERSIONS }).url)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7408ea67c4efed60a7b1e084292ff2f6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7408ea67c4efed60a7b1e084292ff2f6
+      - code: EP-UI-F-000123
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointSceneLogic.tsx
+        symbol: endpointSceneLogic
+        lines: 334-778
+        claim_type: port
+        claim: >-
+          On loadEndpointSuccess, endpointSceneLogic loads versions, loads materializationPreview when tab is
+          configuration, and fetches api.endpoint.get(endpoint.name, versionNumber) if the URL version param differs
+          from current_version (clearing the version param if not found).
+        quote: '                        const versionData = await api.endpoint.get(endpoint.name, versionNumber)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-087282cc061f8802b647d3bc5f607a21
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-087282cc061f8802b647d3bc5f607a21
+      - code: EP-UI-F-000124
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointSceneLogic.tsx
+        symbol: endpointSceneLogic
+        lines: 334-778
+        claim_type: port
+        claim: >-
+          The urls.endpoint(':name') route handler reloads the endpoint when the path changes to a different name, syncs
+          activeTab from the tab query param (defaulting to EndpointTab.QUERY), and fetches or clears viewingVersion
+          when the version query param changes.
+        quote: '        [urls.endpoint('':name'')]: ({ name }: { name?: string }, _, __, currentLocation, previousLocation) => {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-087282cc061f8802b647d3bc5f607a21
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-087282cc061f8802b647d3bc5f607a21
+      - code: EP-UI-F-000128
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointSceneLogic.tsx
+        symbol: endpointSceneLogic
+        lines: 334-778
+        claim_type: port
+        claim: >-
+          loadEndpointResult({ name, data }) calls api.endpoint.run(name, data), strips any top-level clickhouse
+          property before 2-space JSON formatting, and formats errors as JSON with error: true, message (default
+          'Unknown error'), status, and detail.
+        quote: '                    const result = await api.endpoint.run(name, data)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-087282cc061f8802b647d3bc5f607a21
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-087282cc061f8802b647d3bc5f607a21
+      - code: EP-UI-F-000133
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointSceneLogic.tsx
+        symbol: EndpointTab
+        lines: 107-115
+        claim_type: schema
+        claim: >-
+          EndpointTab defines seven visible endpoint scene tabs: 'query', 'configuration', 'versions', 'playground',
+          'logs', 'lineage', and 'history'.
+        quote: export enum EndpointTab {
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fbd2a3c3572d0958a891800a270be975
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fbd2a3c3572d0958a891800a270be975
+      - code: EP-UI-F-000186
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/newEndpointMenu.tsx
+        symbol: OverlayForNewEndpointMenu
+        lines: 22-66
+        claim_type: fact
+        claim: >-
+          Selecting 'Insight-based endpoint' (data-attr='new-endpoint-overlay-insight') opens the insight picker
+          endpoint modal.
+        quote: '            name: ''Insight-based endpoint'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dd8383c02d27d59cb29e3cb128a03cb9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dd8383c02d27d59cb29e3cb128a03cb9
+      - code: EP-UI-F-000188
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/newEndpointMenu.tsx
+        symbol: OverlayForNewEndpointMenu
+        lines: 22-66
+        claim_type: port
+        claim: >-
+          Selecting 'SQL-based endpoint' (data-attr='new-endpoint-overlay-hogql') navigates to urls.sqlEditor({ source:
+          'endpoint' }).
+        quote: '            onClick: () => router.actions.push(urls.sqlEditor({ source: ''endpoint'' })),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dd8383c02d27d59cb29e3cb128a03cb9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dd8383c02d27d59cb29e3cb128a03cb9
+      - code: EP-UI-F-000238
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/QuillEndpointHeaderActions.tsx
+        symbol: QuillEndpointHeaderActions
+        lines: 21-85
+        claim_type: guard
+        claim: >-
+          "Save changes" button requires AccessControlResourceType.Endpoint at AccessControlLevel.Editor and is disabled
+          with "Endpoint not loaded", "Update in progress", "No changes to save", or "Query can only be changed when on
+          the latest version" (when hasQueryChange && targetVersion).
+        quote: '                                  ? ''Query can only be changed when on the latest version'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e62c835de2837249330e87ba04282034
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e62c835de2837249330e87ba04282034
+      - code: EP-UI-F-000294
+        surface: UI
+        repo: posthog
+        path: products/endpoints/manifest.tsx
+        symbol: manifest
+        lines: 9-121
+        claim_type: wiring
+        claim: >-
+          Registers 'Endpoints' in the Data navigation tree with search keywords ['rest api', 'query api'], a 'Usage'
+          search tab, and activity describers for ENDPOINT and ENDPOINT_VERSION.
+        quote: '            searchKeywords: [''rest api'', ''query api''],'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2b3ba9adebf8ed9138568ce47ed311c4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2b3ba9adebf8ed9138568ce47ed311c4
+      - code: EP-API-F-000050
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: apply_tags
+        lines: 46-52
+        claim_type: input
+        claim: >-
+          Passing tags=None (omitted field) leaves existing endpoint tags unchanged; passing a list replaces the
+          endpoint's tags.
+        quote: '    """Replace the endpoint''s tags. No-op when tags is None (field omitted)."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6e209d31ef1ee28add867bae9f1a6893
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6e209d31ef1ee28add867bae9f1a6893
+      - code: EP-API-F-000068
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService.destroy
+        lines: 563-603
+        claim_type: guard
+        claim: >-
+          Deleting an endpoint checks check_deletable on each materialized version and raises HasDependentsError if any
+          saved query has dependents.
+        quote: '                        self.materialization_dependencies.check_deletable(version)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-45bd9b74278b2ef164bbbe8ede9cb74e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-45bd9b74278b2ef164bbbe8ede9cb74e
+      - code: EP-API-F-000312
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: Endpoint
+        lines: 414-547
+        claim_type: error
+        claim: >-
+          Calling Endpoint.delete() raises an Exception ('Cannot hard delete Endpoint. Use soft_delete() instead.');
+          endpoints must be soft-deleted.
+        quote: '        raise Exception("Cannot hard delete Endpoint. Use soft_delete() instead.")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-62d4cc2780ac1b69b7dea91152ed0012
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-62d4cc2780ac1b69b7dea91152ed0012
+      - code: EP-API-F-000320
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: Endpoint.soft_delete
+        lines: 538-544
+        claim_type: storage
+        claim: >-
+          Soft-deleting an `Endpoint` disables materialization on all versions that have a `saved_query` and sets
+          `deleted = True` and `deleted_at`.
+        quote: 'for version in self.versions.filter(saved_query__isnull=False):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e88a29bc7c0787580c3b1fe6d1cea7c1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e88a29bc7c0787580c3b1fe6d1cea7c1
+      - code: EP-API-F-000377
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/views/api.py
+        symbol: EndpointViewSet
+        lines: 172-924
+        claim_type: input
+        claim: EndpointViewSet supports DjangoFilterBackend filtering on list queries by is_active and created_by.
+        quote: filterset_fields = ["is_active", "created_by"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-409535e3fe67a72be95229ff0c490b20
+      - code: EP-API-F-000442
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/scopes.py
+        symbol: <module>
+        lines: 1-3
+        claim_type: fact
+        claim: >-
+          products/endpoints/backend/scopes.py imports ScopeDoc from posthog.scope_docs to define documentation for API
+          scope objects owned by endpoints.
+        quote: from posthog.scope_docs import ScopeDoc
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-91cf3eb8be16b505f75db5a36238d3d7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-91cf3eb8be16b505f75db5a36238d3d7
+      - code: EP-UI-F-000012
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/emptyState/CreateFirstEndpointButton.tsx
+        symbol: CreateFirstEndpointButton
+        lines: 18-49
+        claim_type: guard
+        claim: >-
+          Requires AccessControlResourceType.Endpoint at AccessControlLevel.Editor or higher to use the 'Create your
+          first endpoint' button.
+        quote: '                resourceType={AccessControlResourceType.Endpoint}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-64422b04e94a064b6e861cec3fb9861a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-64422b04e94a064b6e861cec3fb9861a
+      - code: EP-UI-F-000076
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointHeader.tsx
+        symbol: DebugInfoPanel
+        lines: 221-242
+        claim_type: branch
+        claim: >-
+          Displays Endpoint ID, Version ID (if present), and Saved query ID from materialization, or 'Not materialized'
+          when saved_query_id is absent.
+        quote: <span className="text-xs text-muted">Not materialized</span>
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fa1f1ce1f8aa23ef96e669f9f880c757
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fa1f1ce1f8aa23ef96e669f9f880c757
+      - code: EP-UI-F-000077
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointHeader.tsx
+        symbol: EndpointSceneHeader
+        lines: 22-214
+        claim_type: branch
+        claim: >-
+          Checks the TODAY_RAIL_NAV feature flag to render QuillEndpointHeaderActions instead of legacy header buttons,
+          and shows a 'Debug info' switch only when superpowersEnabled is true.
+        quote: const todayRailNav = useFeatureFlag('TODAY_RAIL_NAV')
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-879cba62ee9103c1832141efeed4568e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-879cba62ee9103c1832141efeed4568e
+      - code: EP-UI-F-000078
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointHeader.tsx
+        symbol: EndpointSceneHeader
+        lines: 22-214
+        claim_type: default
+        claim: Defaults data_freshness_seconds to 86400 when neither viewingVersion nor endpoint specifies a value.
+        quote: const baseDataFreshness = viewingVersion?.data_freshness_seconds ?? endpoint?.data_freshness_seconds ?? 86400
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-879cba62ee9103c1832141efeed4568e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-879cba62ee9103c1832141efeed4568e
+      - code: EP-UI-F-000080
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointHeader.tsx
+        symbol: EndpointSceneHeader
+        lines: 22-214
+        claim_type: guard
+        claim: >-
+          Requires AccessControlResourceType.Endpoint at AccessControlLevel.Editor to edit description or save changes;
+          renaming the endpoint via SceneTitleSection is explicitly disallowed.
+        quote: AccessControlResourceType.Endpoint,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-879cba62ee9103c1832141efeed4568e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-879cba62ee9103c1832141efeed4568e
+      - code: EP-UI-F-000097
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/Endpoints.tsx
+        symbol: Endpoints
+        lines: 30-34
+        claim_type: branch
+        claim: >-
+          Endpoints scene switches between QuillEndpointsTable when the TODAY_RAIL_NAV feature flag is enabled and
+          EndpointsTable otherwise.
+        quote: const todayRailNav = useFeatureFlag('TODAY_RAIL_NAV')
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e2f73494acccab3e89f9c212131291dc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e2f73494acccab3e89f9c212131291dc
+      - code: EP-UI-F-000098
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/Endpoints.tsx
+        symbol: EndpointsTable
+        lines: 36-249
+        claim_type: control
+        claim: >-
+          EndpointsTable provides a search input ('Search for endpoints'), a TagSelect filter ('Any tags'), and a
+          'Reload' button that invokes loadEndpoints().
+        quote: placeholder="Search for endpoints"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1b0eaafd799ef88162b2e44a0aa86428
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1b0eaafd799ef88162b2e44a0aa86428
+      - code: EP-UI-F-000100
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/Endpoints.tsx
+        symbol: EndpointsTable
+        lines: 36-249
+        claim_type: guard
+        claim: >-
+          Row actions 'Duplicate endpoint', 'Activate endpoint' / 'Deactivate endpoint', and 'Delete endpoint' require
+          AccessControlResourceType.Endpoint at AccessControlLevel.Editor, while 'View usage' is available without
+          Editor access.
+        quote: minAccessLevel={AccessControlLevel.Editor}
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1b0eaafd799ef88162b2e44a0aa86428
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1b0eaafd799ef88162b2e44a0aa86428
+      - code: EP-UI-F-000103
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointScene.tsx
+        symbol: EndpointScene
+        lines: 75-441
+        claim_type: branch
+        claim: >-
+          When `endpointMissing` is true, `EndpointScene` renders `<NotFound object="endpoint" />` instead of the
+          endpoint UI.
+        quote: return <NotFound object="endpoint" />
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+      - code: EP-UI-F-000104
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointScene.tsx
+        symbol: EndpointScene
+        lines: 75-441
+        claim_type: branch
+        claim: >-
+          The `Lineage` tab (`EndpointTab.LINEAGE`, `data-attr="endpoint-lineage-tab"`) is only shown when
+          `lineageSavedQueryId` (`(viewingVersion ?? endpoint)?.materialization?.saved_query_id`) is present; otherwise
+          `activeTab === EndpointTab.LINEAGE` falls back to `EndpointTab.QUERY`.
+        quote: 'activeTab === EndpointTab.LINEAGE && endpoint && !lineageSavedQueryId ? EndpointTab.QUERY : activeTab'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+      - code: EP-UI-F-000107
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointScene.tsx
+        symbol: EndpointScene
+        lines: 75-441
+        claim_type: guard
+        claim: >-
+          In the Edit menu, `Disable materialization` / `Materialize endpoint`
+          (`data-attr="endpoint-menubar-materialize-toggle"`) is disabled when `hasUnsavedToggle` (`isMaterialized !==
+          null && isMaterialized !== baseIsMaterialized`) is true.
+        quote: disabled={hasUnsavedToggle}
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+      - code: EP-UI-F-000108
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointScene.tsx
+        symbol: EndpointScene
+        lines: 75-441
+        claim_type: guard
+        claim: >-
+          Feature flag `FEATURE_FLAGS.SCENE_MENU_BAR` enables the `SceneMenuBar` (File, Edit, Metadata menus) and hides
+          the inline tab bar.
+        quote: const sceneMenuBarEnabled = !!featureFlags[FEATURE_FLAGS.SCENE_MENU_BAR]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+      - code: EP-UI-F-000109
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointScene.tsx
+        symbol: EndpointScene
+        lines: 75-441
+        claim_type: guard
+        claim: >-
+          Feature flag `TODAY_RAIL_NAV` switches the endpoint deactivated notice and section tabs between Quill
+          components (`Item`, `Tabs`) and Lemon components (`LemonBanner`, `LemonTabs`).
+        quote: const todayRailNav = useFeatureFlag('TODAY_RAIL_NAV')
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+      - code: EP-UI-F-000110
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointScene.tsx
+        symbol: EndpointScene
+        lines: 75-441
+        claim_type: port
+        claim: >-
+          In the File menu (`endpoint-menubar-file`), `New endpoint` -> `From SQL editor`
+          (`data-attr="endpoint-menubar-new-sql"`) navigates to `urls.sqlEditor({ source: 'endpoint' })`, and `From
+          insight` (`data-attr="endpoint-menubar-new-insight"`) opens the insight picker modal.
+        quote: 'onClick={() => router.actions.push(urls.sqlEditor({ source: ''endpoint'' }))}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+      - code: EP-UI-F-000111
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointScene.tsx
+        symbol: EndpointScene
+        lines: 75-441
+        claim_type: port
+        claim: >-
+          In the File menu, `View usage` (`data-attr="endpoint-menubar-view-usage"`) navigates to `urls.endpointsUsage({
+          endpointFilter: [endpoint.name] })`.
+        quote: 'router.actions.push(urls.endpointsUsage({ endpointFilter: [endpoint.name] }))'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+      - code: EP-UI-F-000113
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointScene.tsx
+        symbol: EndpointScene
+        lines: 75-441
+        claim_type: wiring
+        claim: >-
+          The `History` tab (`data-attr="endpoint-history-tab"`) renders `ActivityLog` with
+          `scope={[ActivityScope.ENDPOINT, ActivityScope.ENDPOINT_VERSION]}` and `id={endpoint.id}`.
+        quote: <ActivityLog scope={[ActivityScope.ENDPOINT, ActivityScope.ENDPOINT_VERSION]} id={endpoint.id} />
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+      - code: EP-UI-F-000114
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointScene.tsx
+        symbol: OpenEndpointSubMenu
+        lines: 443-482
+        claim_type: port
+        claim: >-
+          Open endpoint submenu lists other endpoints sorted alphabetically by name (or a disabled 'No other endpoints'
+          item) and includes 'Browse all endpoints' to navigate to the endpoints index.
+        quote: onClick={() => router.actions.push(urls.endpoints())}
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d5d6e70486ccd8fc336e669586e7c8cc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d5d6e70486ccd8fc336e669586e7c8cc
+      - code: EP-UI-F-000115
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointScene.tsx
+        symbol: OpenVersionSubMenu
+        lines: 484-534
+        claim_type: fact
+        claim: >-
+          Open version submenu lists versions sorted descending by version number with '(latest)' on the current
+          version, or a disabled 'No versions yet' item when empty.
+        quote: const sorted = [...versions].sort((a, b) => b.version - a.version)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7408ea67c4efed60a7b1e084292ff2f6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7408ea67c4efed60a7b1e084292ff2f6
+  - key: sec-versioning-history
+    title: Versioning and version-targeted updates
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-create-sql-insight
+    summary: >-
+      Auto-increment EndpointVersion on query changes while carrying over freshness, description, bucket overrides, and
+      pruned optional breakdowns; target specific versions via ?version=N for metadata or active-state updates without
+      altering queries, and navigate versions via banners and pinned URLs.
+    procedures:
+      - code: EP-UI-PR-04
+        id: ui-manage-endpoint-versions
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Navigate endpoint versions, toggle version active state, and update version-specific configuration in the
+          PostHog web app.
+        entry: Endpoint detail page (urls.endpoint(endpoint.name)) -> Versions tab (?tab=versions)
+        steps:
+          - text: >-
+              Open the endpoint detail page and switch to the Versions tab (?tab=versions) to view the Endpoint versions
+              table (Version, Status, Materialized, Created, Created by), where the current version is tagged Latest.
+            facts:
+              - EP-UI-F-000066
+              - EP-UI-F-000067
+              - EP-UI-F-000112
+          - text: >-
+              Select View version from a row's action menu (or follow its ?tab=versions&version=<N> link) to inspect an
+              older version; the overview hides the main Endpoint URL and displays Viewing version (v{version}) and
+              Version status ('Active'/'Inactive'), while syncing bucketOverrides, optionalBreakdownProperties,
+              dataFreshness, and description to that version.
+            facts:
+              - EP-UI-F-000041
+              - EP-UI-F-000064
+              - EP-UI-F-000067
+              - EP-UI-F-000131
+          - text: >-
+              Use Activate version or Deactivate version in the row action menu to toggle is_active for that specific
+              version, or update configuration fields on the viewed version; when viewing an older version, click Return
+              to latest in the warning banner before editing the query so changes auto-increment to a new version.
+            facts:
+              - EP-UI-F-000044
+              - EP-UI-F-000064
+              - EP-UI-F-000070
+              - EP-UI-F-000242
+        facts:
+          - EP-UI-F-000066
+          - EP-UI-F-000067
+          - EP-UI-F-000112
+          - EP-UI-F-000041
+          - EP-UI-F-000064
+          - EP-UI-F-000131
+          - EP-UI-F-000044
+          - EP-UI-F-000070
+          - EP-UI-F-000242
+      - code: EP-API-PR-03
+        id: api-create-endpoint-version-via-query-update
+        surface: api
+        surface_code: API
+        goal: >-
+          Auto-increment an endpoint's version by submitting a modified query while carrying over configuration and
+          reconciling materialization.
+        entry: EndpointRequestSerializer / EndpointCrudService (update endpoint with a modified query)
+        steps:
+          - text: >-
+              Submit an endpoint update with a new HogQL or insight query via EndpointRequestSerializer without
+              targeting a specific version_number; Endpoint.has_query_changed compares normalized JSON with
+              sort_keys=True so key-ordering differences do not trigger a new version.
+            facts:
+              - EP-API-F-000319
+              - EP-API-F-000349
+          - text: >-
+              When the query changes, Endpoint.create_new_version increments current_version by 1 (from the default 1)
+              and inherits cache_ttl_seconds (from previous data_freshness_seconds, defaulting to 86400), description
+              (defaulting to ""), and optional breakdowns, while _apply_query_change clears the materialization cache
+              and carries over bucket_overrides if the previous version was materialized.
+            facts:
+              - EP-API-F-000051
+              - EP-API-F-000311
+              - EP-API-F-000317
+          - text: >-
+              Handle materialization reconciliation and audit logging: if enabling materialization fails after creating
+              the new version, the update still succeeds and returns the error in
+              EndpointUpdateResult.materialization_error, and _log_update_activity records activity='version_created'
+              alongside EndpointContext.
+            facts:
+              - EP-API-F-000049
+              - EP-API-F-000056
+              - EP-API-F-000058
+              - EP-API-F-000072
+        facts:
+          - EP-API-F-000319
+          - EP-API-F-000349
+          - EP-API-F-000051
+          - EP-API-F-000311
+          - EP-API-F-000317
+          - EP-API-F-000049
+          - EP-API-F-000056
+          - EP-API-F-000058
+          - EP-API-F-000072
+      - code: EP-API-PR-04
+        id: api-target-and-inspect-endpoint-versions
+        surface: api
+        surface_code: API
+        goal: >-
+          Target a specific endpoint version for metadata or active-state updates, execute a resolved version, and
+          inspect version records.
+        entry: EndpointCrudService._resolve_target_version_override / EndpointExecutionService.execute
+        steps:
+          - text: >-
+              Pass an existing version_number when updating metadata, data_freshness_seconds, or active state; omit
+              query because providing query with a targeted version raises a ValidationError, and targeting a missing
+              version raises 'Version {version_number} not found for this endpoint.'.
+            facts:
+              - EP-API-F-000056
+              - EP-API-F-000062
+              - EP-API-F-000063
+          - text: >-
+              Deactivate a targeted version to tear down its materialization (even on an inactive endpoint) without
+              enabling materialization; only active EndpointVersions on active, non-deleted endpoints in the same team
+              are scanned as potential materialization dependents.
+            facts:
+              - EP-API-F-000057
+              - EP-API-F-000118
+              - EP-API-F-000143
+          - text: >-
+              Execute or resolve a version via Endpoint.get_version(version) and EndpointExecutionService.execute, which
+              enriches dictionary responses with name, execution_id, endpoint_version, and endpoint_version_created_at
+              (ISO 8601), or returns HTTP 404 when no version is found.
+            facts:
+              - EP-API-F-000103
+              - EP-API-F-000105
+              - EP-API-F-000318
+          - text: >-
+              Inspect read-only EndpointVersion records in Django Admin (EndpointVersionAdmin), which disables adding or
+              deleting versions and exposes version, is_active, data_freshness_seconds, query_pretty, columns_pretty,
+              created_at, created_by, and saved_query_error_preview (truncated at 200 chars).
+            facts:
+              - EP-API-F-000007
+              - EP-API-F-000008
+              - EP-API-F-000011
+              - EP-API-F-000012
+        facts:
+          - EP-API-F-000056
+          - EP-API-F-000062
+          - EP-API-F-000063
+          - EP-API-F-000057
+          - EP-API-F-000118
+          - EP-API-F-000143
+          - EP-API-F-000103
+          - EP-API-F-000105
+          - EP-API-F-000318
+          - EP-API-F-000007
+          - EP-API-F-000008
+          - EP-API-F-000011
+          - EP-API-F-000012
+      - code: EP-MCP-PR-02
+        id: mcp-list-endpoint-versions
+        surface: mcp
+        surface_code: MCP
+        goal: >-
+          List all versions of an endpoint in descending order to inspect query snapshots, freshness, and
+          materialization status.
+        entry: endpoint-versions
+        steps:
+          - text: >-
+              Call the endpoint-versions MCP tool for the target endpoint to retrieve all versions in descending order
+              (latest first), including each version's query snapshot, description, data freshness, last execution time,
+              and materialization status.
+            facts:
+              - EP-MCP-F-000021
+        facts:
+          - EP-MCP-F-000021
+    unsupported_surfaces: []
+    refs:
+      - code: EP-API-F-000051
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService._apply_query_change
+        lines: 329-349
+        claim_type: branch
+        claim: >-
+          Changing the query creates a new endpoint version, clears the endpoint materialization cache, and carries over
+          bucket_overrides if the previous version was materialized.
+        quote: '        new_version = endpoint.create_new_version(query=new_query_dict, user=self.user)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4ee2e755b5e3ae9b4db09f24e71d01ed
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4ee2e755b5e3ae9b4db09f24e71d01ed
+      - code: EP-API-F-000056
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService._log_update_activity
+        lines: 494-557
+        claim_type: fact
+        claim: >-
+          Records activity log entries for endpoint updates (activity='updated'), new versions created by query changes
+          (activity='version_created'), and version metadata or data_freshness_seconds changes
+          (activity='version_updated').
+        quote: '                activity="version_created",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6fcf958c34bf27beba7e487ba516b958
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6fcf958c34bf27beba7e487ba516b958
+      - code: EP-API-F-000057
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService._reconcile_materialization
+        lines: 389-492
+        claim_type: branch
+        claim: >-
+          Deactivating a targeted version tears down its materialization (even on an inactive endpoint) and never
+          enables materialization.
+        quote: '        if version_targeted and not target_version.is_active:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-45c73a9ba4ffb58a41fcd017377007d4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-45c73a9ba4ffb58a41fcd017377007d4
+      - code: EP-API-F-000062
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService._resolve_target_version_override
+        lines: 288-301
+        claim_type: error
+        claim: >-
+          Targeting a non-existent version_number raises ValidationError: 'Version {version_number} not found for this
+          endpoint.'.
+        quote: '            raise ValidationError({"version": f"Version {version_number} not found for this endpoint."})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-542f84e14461b18a3806bfb68dbbc88d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-542f84e14461b18a3806bfb68dbbc88d
+      - code: EP-API-F-000105
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService.execute
+        lines: 534-793
+        claim_type: schema
+        claim: >-
+          Enriches dictionary responses with "name", "execution_id", "endpoint_version", and
+          "endpoint_version_created_at" (ISO 8601).
+        quote: result.data["endpoint_version_created_at"] = version_obj.created_at.isoformat()
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1665d92b3215bf35fc5109012fc9244d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1665d92b3215bf35fc5109012fc9244d
+      - code: EP-API-F-000311
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: Endpoint
+        lines: 414-547
+        claim_type: default
+        claim: Endpoint.is_active defaults to True and Endpoint.current_version defaults to 1.
+        quote: '    is_active = models.BooleanField(default=True, help_text="Whether this endpoint is available via the API")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-62d4cc2780ac1b69b7dea91152ed0012
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-62d4cc2780ac1b69b7dea91152ed0012
+      - code: EP-API-F-000318
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: Endpoint.get_version
+        lines: 525-536
+        claim_type: error
+        claim: >-
+          Retrieves the `EndpointVersion` matching `version`, or the latest version when `version` is `None`; raises
+          `EndpointVersion.DoesNotExist` if no matching version exists.
+        quote: raise EndpointVersion.DoesNotExist("Endpoint has no versions")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ed05af195e19bc6c2652cdbdaccd4f17
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ed05af195e19bc6c2652cdbdaccd4f17
+      - code: EP-API-F-000349
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/presentation/serializers.py
+        symbol: EndpointRequestSerializer
+        lines: 14-85
+        claim_type: input
+        claim: >-
+          EndpointRequestSerializer accepts optional nullable 'query' (HogQL or insight query); changing it auto-creates
+          a new endpoint version.
+        quote: '        help_text="HogQL or insight query this endpoint executes. Changing this auto-creates a new version.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2d6b2a6ceff3ccc22e578f51b55cf20c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2d6b2a6ceff3ccc22e578f51b55cf20c
+      - code: EP-MCP-F-000021
+        surface: MCP
+        repo: posthog
+        path: products/endpoints/mcp/tools.yaml
+        symbol: endpoint-versions
+        lines: 165-180
+        claim_type: fact
+        claim: >-
+          endpoint-versions lists all versions for an endpoint in descending order (latest first), with each version
+          containing query snapshot, description, data freshness, last execution time, and materialization status.
+        quote: '            List all versions for an endpoint, in descending order (latest first). Each version contains the query'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1e920e5421d24865358d092f8daab3c9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1e920e5421d24865358d092f8daab3c9
+      - code: EP-MCP-F-000029
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/endpoints.ts
+        symbol: endpointCreate
+        lines: 21-55
+        claim_type: port
+        claim: >-
+          endpoint-create sends POST /api/projects/{project_id}/endpoints/ with optional name, query, description,
+          data_freshness_seconds, is_materialized, and tags fields, and attaches a PostHog URL to
+          /endpoints/{result.name}.
+        quote: '            path: `/api/projects/${encodeURIComponent(String(projectId))}/endpoints/`,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1236778a0864aad386efbd7c12175b15
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1236778a0864aad386efbd7c12175b15
+      - code: EP-UI-F-000041
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointOverview.tsx
+        symbol: EndpointOverview
+        lines: 15-118
+        claim_type: branch
+        claim: >-
+          When viewing an older version (viewingVersion.version !== endpoint.current_version), hides the main Endpoint
+          URL and displays a second row with Version status ('Active'/'Inactive'), Viewing version ('v{version}'), and
+          click-to-copy Version URL ('{endpoint_path}?version={version}').
+        quote: '    const versionUrl = isViewingOldVersion ? `${endpoint.endpoint_path}?version=${viewingVersion.version}` : null'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c34801256cf391770acb8562f3ebdb5f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c34801256cf391770acb8562f3ebdb5f
+      - code: EP-UI-F-000044
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointOverview.tsx
+        symbol: EndpointOverview
+        lines: 15-118
+        claim_type: wiring
+        claim: >-
+          Current version tooltip states that versions auto-increment when the query changes and links to the endpoint
+          Versions tab via ?tab=versions.
+        quote: '                                    <Link to={`${urls.endpoint(endpoint.name)}?tab=${EndpointTab.VERSIONS}`}>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c34801256cf391770acb8562f3ebdb5f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c34801256cf391770acb8562f3ebdb5f
+      - code: EP-UI-F-000064
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointVersions.tsx
+        symbol: EndpointVersions
+        lines: 35-176
+        claim_type: control
+        claim: >-
+          Row action menu provides `View version` and `Activate version` / `Deactivate version`, toggling `is_active`
+          for that specific `version` via `updateEndpoint`.
+        quote: '                                            { is_active: !record.is_active },'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-632c591f8b70025c0d9c37d8f99ab499
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-632c591f8b70025c0d9c37d8f99ab499
+      - code: EP-UI-F-000066
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointVersions.tsx
+        symbol: EndpointVersions
+        lines: 35-176
+        claim_type: fact
+        claim: >-
+          Renders the `Endpoint versions` table (`data-attr="endpoint-versions-table"`) with columns `Version`,
+          `Status`, `Materialized`, `Created`, `Created by`, and row actions, showing `"No versions found"` when empty.
+        quote: '                data-attr="endpoint-versions-table"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-632c591f8b70025c0d9c37d8f99ab499
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-632c591f8b70025c0d9c37d8f99ab499
+      - code: EP-UI-F-000067
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/EndpointVersions.tsx
+        symbol: EndpointVersions
+        lines: 35-176
+        claim_type: port
+        claim: >-
+          Links each version row to `urls.endpoint(endpoint.name)` with `tab: EndpointTab.VERSIONS` (and `version` query
+          param for non-current versions), tagging the current version `Latest` and a non-current viewed version
+          `Viewing`.
+        quote: '                const versionUrl = combineUrl(urls.endpoint(endpoint.name), {'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-632c591f8b70025c0d9c37d8f99ab499
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-632c591f8b70025c0d9c37d8f99ab499
+      - code: EP-UI-F-000070
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpoint-tabs/VersionBanner.tsx
+        symbol: VersionBanner
+        lines: 14-51
+        claim_type: guard
+        claim: >-
+          Renders nothing when `version.version === currentVersion`; for older versions, displays a warning banner
+          stating configuration is allowed but query changes require returning to the latest version, with a `Return to
+          latest` action.
+        quote: '    const message = `You are viewing version v${version.version}. You can still configure an old version, but to change the underlying query you will need to return to the latest version.`'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6755672fa4aa00573b77bdb440da0327
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6755672fa4aa00573b77bdb440da0327
+      - code: EP-UI-F-000102
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointScene.tsx
+        symbol: <module>
+        lines: 1-67
+        claim_type: wiring
+        claim: >-
+          EndpointScene wires the endpoint detail UI tabs: EndpointOverview, EndpointQuery, EndpointConfiguration,
+          EndpointPlayground, EndpointVersions, EndpointLineage, and EndpointLogs, along with VersionBanner,
+          ActivityLog, and SceneTags.
+        quote: import { EndpointPlayground } from './endpoint-tabs/EndpointPlayground'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ca60cecf9dc15e50b449a0a0bdea3af6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ca60cecf9dc15e50b449a0a0bdea3af6
+      - code: EP-UI-F-000112
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/EndpointScene.tsx
+        symbol: EndpointScene
+        lines: 75-441
+        claim_type: port
+        claim: >-
+          EndpointScene exposes `Query`, `Configuration`, `Versions`, `Playground`, `Logs`, optional `Lineage`, and
+          `History` tabs that navigate to `urls.endpoint(endpoint.name)` with `?tab=<EndpointTab>`.
+        quote: 'combineUrl(urls.endpoint(endpoint.name), { ...searchParams, tab: EndpointTab.QUERY }).url'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d58bfea45e7713c699704daf52c31ee2
+      - code: EP-UI-F-000131
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/endpointSceneLogic.tsx
+        symbol: endpointSceneLogic
+        lines: 334-778
+        claim_type: wiring
+        claim: >-
+          setViewingVersion resets localQuery and isMaterialized to null, syncs bucketOverrides,
+          optionalBreakdownProperties, dataFreshness, and description to the viewed version, includes version in
+          payloadJson when non-current, and updates or clears the URL version query parameter.
+        quote: '                    const payloadWithVersion = { ...basePayload, version: version.version }'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-087282cc061f8802b647d3bc5f607a21
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-087282cc061f8802b647d3bc5f607a21
+      - code: EP-UI-F-000224
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/queries.tsx
+        symbol: createApiQueriesCountQuery
+        lines: 146-162
+        claim_type: port
+        claim: >-
+          Queries query_log for is_personal_api_key_request within [dateFrom, dateTo] and optional requestNameFilter,
+          returning event_date and number_of_queries (count(1)), optionally broken down by name.
+        quote: '    from query_log'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-49ecca5397bf45094d128bd732a4a29a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-49ecca5397bf45094d128bd732a4a29a
+      - code: EP-UI-F-000242
+        surface: UI
+        repo: posthog
+        path: products/endpoints/frontend/QuillEndpointOverview.tsx
+        symbol: QuillEndpointOverview
+        lines: 58-149
+        claim_type: fact
+        claim: >-
+          Overview displays "Endpoint status" ("Active" or "Inactive"), "Current version" (v{endpoint.current_version})
+          with tooltip noting versions auto-increment when the query changes, "Last executed" (timestamp or "Never"),
+          and "Created by" when created_by is present.
+        quote: '                            Versions auto-increment when the query changes. Access older versions in the{'' ''}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-642ac481fd9b4b0d3f37d0b06a7db8f5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-642ac481fd9b4b0d3f37d0b06a7db8f5
+      - code: EP-API-F-000001
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/activity_log_config.py
+        symbol: FIELD_EXCLUSIONS
+        lines: 1-9
+        claim_type: guard
+        claim: >-
+          Activity logging excludes `saved_query` and `current_version` changes on `Endpoint`, and excludes
+          `saved_query` changes on `EndpointVersion`.
+        quote: '        "current_version",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6e139b1cce79dd5e61ae175066982da3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6e139b1cce79dd5e61ae175066982da3
+      - code: EP-API-F-000007
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/admin.py
+        symbol: EndpointVersionAdmin
+        lines: 152-299
+        claim_type: control
+        claim: >-
+          EndpointVersionAdmin supports searching by id, endpoint__name, endpoint__team__name, endpoint__id, and
+          saved_query__name.
+        quote: '        "saved_query__name",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4e9c92f29dae41987a1458c916deb414
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4e9c92f29dae41987a1458c916deb414
+      - code: EP-API-F-000008
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/admin.py
+        symbol: EndpointVersionAdmin
+        lines: 152-299
+        claim_type: guard
+        claim: >-
+          EndpointVersionAdmin disables adding and deleting EndpointVersion records and renders query_pretty ('Query')
+          and columns_pretty ('Columns') as read-only formatted JSON <pre> blocks alongside saved_query_error_full.
+        quote: '            return format_html("<pre>{}</pre>", json.dumps(obj.query, indent=2))'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4e9c92f29dae41987a1458c916deb414
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4e9c92f29dae41987a1458c916deb414
+      - code: EP-API-F-000010
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/admin.py
+        symbol: EndpointVersionAdmin.endpoint_link
+        lines: 240-246
+        claim_type: wiring
+        claim: >-
+          Django Admin for `EndpointVersion` renders `endpoint_link` as a hyperlink to `admin:endpoints_endpoint_change`
+          for `obj.endpoint_id`.
+        quote: '            reverse("admin:endpoints_endpoint_change", args=[obj.endpoint_id]),'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-49f2a7369fa496ee72d9f4016c446d13
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-49f2a7369fa496ee72d9f4016c446d13
+      - code: EP-API-F-000011
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/admin.py
+        symbol: EndpointVersionAdmin.fieldsets
+        lines: 195-223
+        claim_type: schema
+        claim: >-
+          Django Admin for `EndpointVersion` exposes `id`, `endpoint`, `version`, `is_active`, `data_freshness_seconds`,
+          `query_pretty`, `columns_pretty`, `created_at`, `created_by`, and a `Materialization` section with
+          `is_materialized_display`, `saved_query_name`, `saved_query_status`, and `saved_query_error_full`.
+        quote: '            "Materialization",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2c16c1217b1523ba5c6c46144c49bdb0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2c16c1217b1523ba5c6c46144c49bdb0
+      - code: EP-API-F-000012
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/admin.py
+        symbol: EndpointVersionAdmin.saved_query_error_preview
+        lines: 276-281
+        claim_type: limit
+        claim: >-
+          Django Admin `EndpointVersionAdmin.saved_query_error_preview` truncates `saved_query.latest_error` at 200
+          characters with `"…"` or returns `"—"`.
+        quote: '            return (error[:200] + "…") if len(error) > 200 else error'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dabc930afcabb9051a4d28db44d33bd2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dabc930afcabb9051a4d28db44d33bd2
+      - code: EP-API-F-000013
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/admin.py
+        symbol: EndpointVersionAdmin.saved_query_name
+        lines: 258-268
+        claim_type: wiring
+        claim: >-
+          Django Admin for `EndpointVersion` links `saved_query_name` to
+          `admin:data_warehouse_datawarehousetable_change` when `saved_query.table_id` is present, otherwise shows
+          `saved_query.name`, `saved_query_id`, or `"—"`.
+        quote: '                url = reverse("admin:data_warehouse_datawarehousetable_change", args=[sq.table_id])'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f268e9f8331acd2d6022be4305c2caae
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f268e9f8331acd2d6022be4305c2caae
+      - code: EP-API-F-000014
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/admin.py
+        symbol: EndpointVersionInline
+        lines: 10-61
+        claim_type: default
+        claim: >-
+          EndpointVersionInline.query_kind returns the query's 'kind' value or '—' when absent, and saved_query_status
+          returns saved_query.status or '—' when absent.
+        quote: '            return obj.query.get("kind") or "—"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6cbece4e044dd1a4edde151a6cbf59a0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6cbece4e044dd1a4edde151a6cbf59a0
+      - code: EP-API-F-000015
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/admin.py
+        symbol: EndpointVersionInline
+        lines: 10-61
+        claim_type: guard
+        claim: EndpointVersionInline disables adding and deleting EndpointVersion records in Django admin.
+        quote: '    can_delete = False'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6cbece4e044dd1a4edde151a6cbf59a0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6cbece4e044dd1a4edde151a6cbf59a0
+      - code: EP-API-F-000017
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/admin.py
+        symbol: EndpointVersionInline.saved_query_error_preview
+        lines: 63-68
+        claim_type: limit
+        claim: >-
+          Django Admin inline `saved_query_error_preview` truncates `saved_query.latest_error` to 200 characters with a
+          trailing `"…"`, or displays `"—"` when absent.
+        quote: '            return (error[:200] + "…") if len(error) > 200 else error'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-dabc930afcabb9051a4d28db44d33bd2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-dabc930afcabb9051a4d28db44d33bd2
+      - code: EP-API-F-000018
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/admin.py
+        symbol: EndpointVersionInline.saved_query_name
+        lines: 45-55
+        claim_type: ui_nav
+        claim: >-
+          Django Admin inline for `EndpointVersion` links `saved_query_name` to the Data Warehouse table change page
+          when `saved_query.table_id` is set, otherwise displays `saved_query.name`, `saved_query_id`, or `"—"`.
+        quote: '                url = reverse("admin:data_warehouse_datawarehousetable_change", args=[sq.table_id])'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f268e9f8331acd2d6022be4305c2caae
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f268e9f8331acd2d6022be4305c2caae
+      - code: EP-API-F-000041
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/facade/models.py
+        symbol: __all__
+        lines: 12-12
+        claim_type: wiring
+        claim: facade.models exports Endpoint and EndpointVersion model classes.
+        quote: __all__ = ["Endpoint", "EndpointVersion"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-95c90dff03a4d277ca793e356c6e346a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-95c90dff03a4d277ca793e356c6e346a
+      - code: EP-API-F-000049
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/activity.py
+        symbol: EndpointContext
+        lines: 7-11
+        claim_type: schema
+        claim: >-
+          EndpointContext is a frozen ActivityContextBase dataclass with optional fields id (int | None), version (int |
+          None), and reason (str | None), all defaulting to None.
+        quote: '    reason: Optional[str] = None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6e0f98127f20cde26886b4991979582e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6e0f98127f20cde26886b4991979582e
+      - code: EP-API-F-000055
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService._log_activity
+        lines: 75-85
+        claim_type: fact
+        claim: >-
+          Endpoint CRUD activity logs record the organization, team, user, and whether the request was made via
+          impersonation.
+        quote: was_impersonated=is_impersonated(self.request),
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f47715fd12c725d5dde11e71bf31dbe7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f47715fd12c725d5dde11e71bf31dbe7
+      - code: EP-API-F-000058
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService._reconcile_materialization
+        lines: 389-492
+        claim_type: branch
+        claim: >-
+          If enabling materialization fails after a new version was created, the version update still succeeds and
+          returns the error message in materialization_error; otherwise the exception is raised.
+        quote: '            if not version_was_created:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-45c73a9ba4ffb58a41fcd017377007d4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-45c73a9ba4ffb58a41fcd017377007d4
+      - code: EP-API-F-000063
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointCrudService._resolve_target_version_override
+        lines: 288-301
+        claim_type: guard
+        claim: >-
+          Providing a query when targeting a specific version_number is rejected with ValidationError: 'Cannot change
+          query when targeting a specific version. Query changes create a new version.'.
+        quote: '                {"query": "Cannot change query when targeting a specific version. Query changes create a new version."}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-542f84e14461b18a3806bfb68dbbc88d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-542f84e14461b18a3806bfb68dbbc88d
+      - code: EP-API-F-000072
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/crud.py
+        symbol: EndpointUpdateResult
+        lines: 55-62
+        claim_type: schema
+        claim: >-
+          EndpointUpdateResult is a frozen dataclass with fields endpoint (Endpoint), target_version (EndpointVersion),
+          version_targeted (bool), and materialization_error (str | None = None).
+        quote: '    materialization_error: str | None = None'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-036f58e11068b8089c4fd2f263ef1d4c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-036f58e11068b8089c4fd2f263ef1d4c
+      - code: EP-API-F-000103
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/execution.py
+        symbol: EndpointExecutionService.execute
+        lines: 534-793
+        claim_type: error
+        claim: 'Returns HTTP 404 with {"error": "No version found for this endpoint"} when no EndpointVersion is resolved.'
+        quote: '{"error": "No version found for this endpoint"},'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1665d92b3215bf35fc5109012fc9244d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1665d92b3215bf35fc5109012fc9244d
+      - code: EP-API-F-000118
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization_dependencies.py
+        symbol: EndpointMaterializationDependencyService._get_endpoint_readers
+        lines: 71-83
+        claim_type: guard
+        claim: >-
+          Only active EndpointVersions belonging to active, non-deleted endpoints on the same team are scanned as
+          potential endpoint dependents.
+        quote: endpoint__deleted=False,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-61bc8815f621186878effc8f206dfb9c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-61bc8815f621186878effc8f206dfb9c
+      - code: EP-API-F-000143
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/logic/materialization.py
+        symbol: log_materialization_activity
+        lines: 71-98
+        claim_type: wiring
+        claim: >-
+          Materialization lifecycle changes log activity records under both `DataWarehouseSavedQuery` and
+          `EndpointVersion` scopes with the version number and optional reason.
+        quote: (str(endpoint.id), "EndpointVersion", endpoint.name),
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3e0d5723782b834460e5b6cbf75b5c3b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3e0d5723782b834460e5b6cbf75b5c3b
+      - code: EP-API-F-000306
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: _ReplacePlaceholdersWithDummies
+        lines: 38-42
+        claim_type: fact
+        claim: _ReplacePlaceholdersWithDummies replaces all ast.Placeholder nodes in an AST with ast.Constant(value="").
+        quote: '        return ast.Constant(value="")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-20de2bfff514c5f13af045dac2d6db46
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-20de2bfff514c5f13af045dac2d6db46
+      - code: EP-API-F-000314
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: Endpoint
+        lines: 414-547
+        claim_type: limit
+        claim: >-
+          Endpoint.name is a URL-safe string with a maximum length of 128 characters validated by
+          validate_endpoint_name.
+        quote: '        max_length=128,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-62d4cc2780ac1b69b7dea91152ed0012
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-62d4cc2780ac1b69b7dea91152ed0012
+      - code: EP-API-F-000317
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: Endpoint.create_new_version
+        lines: 482-523
+        claim_type: default
+        claim: >-
+          Creating a new `EndpointVersion` increments `current_version` by 1 and inherits `cache_ttl_seconds` (from
+          previous `data_freshness_seconds`, defaulting to `86400`), `description` (defaulting to `""`), and
+          `optional_breakdown_properties` pruned to properties present in the new query's `breakdownFilter`.
+        quote: previous_data_freshness = previous_version.data_freshness_seconds if previous_version else 86400
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4592852d3e088d210c737ed030326dbf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4592852d3e088d210c737ed030326dbf
+      - code: EP-API-F-000319
+        surface: API
+        repo: posthog
+        path: products/endpoints/backend/models.py
+        symbol: Endpoint.has_query_changed
+        lines: 470-480
+        claim_type: fact
+        claim: >-
+          Detects query changes against the current `EndpointVersion` using JSON normalization with `sort_keys=True` so
+          key-ordering differences do not count as changes.
+        quote: current_normalized = json.loads(json.dumps(current_query, sort_keys=True))
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b2417365275f6b9cb44ba557494403bd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b2417365275f6b9cb44ba557494403bd

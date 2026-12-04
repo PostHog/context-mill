@@ -1,0 +1,3224 @@
+key: ch-alerting
+title: Log Alerting, Simulation & Notifications
+status: stable
+prereqs:
+  - ch-ingestion-enrichment
+intro: >-
+  Configure threshold and grouped alerts on log streams, simulate historical trigger behavior to eliminate alert
+  fatigue, track evaluation state transitions, and deliver signed notifications to incident tools.
+sections:
+  - key: sec-alert-configuration
+    title: Alert Conditions, Grouping & Project Limits
+    kind: setting
+    status: stable
+    prereqs:
+      - sec-sdk-otlp-ingestion
+    prereq_codes:
+      - LOG-UI-P-03
+      - LOG-API-P-04
+      - LOG-MCP-P-02
+    summary: >-
+      Author log alerts using guided wizard steps or detail editors with severity, service, and attribute filters,
+      above/below count thresholds, rolling windows, optional group-by dimensions, schedule restrictions, and the
+      20-alert per-team limit.
+    procedures:
+      - code: LOG-UI-PR-11
+        id: ui-configure-log-alert
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Create or edit a log alert in the PostHog web app with filters, threshold conditions, grouping, and schedule
+          restrictions.
+        entry: Logs Alerts list (LogsAlertList / QuillLogsAlertList) -> 'New alert' button or alert row 'Edit' action
+        steps:
+          - text: >-
+              Click the 'New alert' primary button (data-attr='logs-alerts-new') on LogsAlertList to open the create
+              alert modal, or open an existing alert in QuillLogsAlertList by clicking its name or selecting 'Edit' from
+              the 'More options for <name>' row menu.
+            facts:
+              - LOG-UI-F-000136
+              - LOG-UI-F-000218
+              - LOG-UI-F-000226
+          - text: >-
+              Complete the four wizard steps in order (Configure, Set trigger, Notify, Review), providing an alert name
+              and at least one severity level, service name, or attribute filter; otherwise validation returns 'Select
+              at least one severity or service, or add an attribute filter.' (or 'Add at least one filter to enable' on
+              draft detail scenes).
+            facts:
+              - LOG-UI-F-000024
+              - LOG-UI-F-000028
+              - LOG-UI-F-000054
+              - LOG-UI-F-001293
+          - text: >-
+              Adjust trigger settings in QuillLogsAlertTrigger—starting from new-alert defaults (thresholdOperator
+              Above, thresholdCount 100, windowMinutes 10, evaluationPeriods 1, datapointsToAlarm 1)—to choose window
+              options, threshold operator ('>' or '<'), evaluation periods, optional grouping
+              (QuillLogsAlertGroupByField), quiet hours, and advanced options.
+            facts:
+              - LOG-UI-F-000099
+              - LOG-UI-F-000261
+              - LOG-UI-F-000023
+          - text: >-
+              Verify the simulated threshold condition in SimulationResults and track active alerts in
+              QuillLogsAlertList using the 'Threshold', 'Last checked' ('Never' when unset), and 'Next check' ('Pending'
+              when unset) columns.
+            facts:
+              - LOG-UI-F-000154
+              - LOG-UI-F-000220
+              - LOG-UI-F-000223
+        facts:
+          - LOG-UI-F-000136
+          - LOG-UI-F-000218
+          - LOG-UI-F-000226
+          - LOG-UI-F-000024
+          - LOG-UI-F-000028
+          - LOG-UI-F-000054
+          - LOG-UI-F-001293
+          - LOG-UI-F-000099
+          - LOG-UI-F-000261
+          - LOG-UI-F-000023
+          - LOG-UI-F-000154
+          - LOG-UI-F-000220
+          - LOG-UI-F-000223
+      - code: LOG-API-PR-26
+        id: api-configure-log-alert
+        surface: api
+        surface_code: API
+        goal: >-
+          Configure log alert thresholds, rolling windows, projection-eligible filters, and schedule restrictions within
+          the 20-alert per-team limit via the backend API.
+        entry: LogsAlertConfigurationSerializer / logs alert creation endpoint
+        steps:
+          - text: >-
+              Set threshold_operator ('above' or 'below', defaulting to 'above'), threshold_count (integer >= 0,
+              defaulting to 100; 0 with 'above' fires on any matching log), and window_minutes (default 5; allowed
+              values 5, 10, 15, 30, 60) with the default 5-minute check interval.
+            facts:
+              - LOG-API-F-000856
+              - LOG-API-F-000857
+              - LOG-API-F-000823
+              - LOG-API-F-000851
+          - text: >-
+              Use only serviceNames and severityLevels filters without filterGroup values when configuring alerts that
+              should remain eligible for projection_aggregate_counts query optimization.
+            facts:
+              - LOG-API-F-000079
+              - LOG-API-F-000160
+          - text: >-
+              Stay within MAX_ALERTS_PER_TEAM (20 combined logs-owned and platform-held logs alerts); creating an alert
+              past the cap raises AlertLimitReached ('Maximum number of alerts (20) reached for this team.') unless the
+              team ID is in LOGS_ALERTS_UNCAPPED_TEAM_IDS.
+            facts:
+              - LOG-API-F-000091
+              - LOG-API-F-000092
+              - LOG-API-F-000093
+              - LOG-API-F-000094
+              - LOG-API-F-000096
+              - LOG-API-F-000097
+          - text: >-
+              Supply schedule_restriction if check hours should be constrained so first_check_at schedules
+              next_allowed_check_at in the team's timezone.
+            facts:
+              - LOG-API-F-000095
+        facts:
+          - LOG-API-F-000856
+          - LOG-API-F-000857
+          - LOG-API-F-000823
+          - LOG-API-F-000851
+          - LOG-API-F-000079
+          - LOG-API-F-000160
+          - LOG-API-F-000091
+          - LOG-API-F-000092
+          - LOG-API-F-000093
+          - LOG-API-F-000094
+          - LOG-API-F-000096
+          - LOG-API-F-000097
+          - LOG-API-F-000095
+      - code: LOG-API-PR-27
+        id: api-manage-log-alert-state
+        surface: api
+        surface_code: API
+        goal: >-
+          Reset broken log alerts, handle environment-owned deletion guards, and inspect alert activity and event
+          history via the backend API.
+        entry: POST /api/projects/{project_id}/logs/alerts/{id}/reset/ (LogsAlertViewSet.reset)
+        steps:
+          - text: >-
+              Send a POST request to the logs alert detail reset endpoint (requires logs:write scope) to reset a broken
+              alert, clear consecutive_failures to 0, schedule an immediate recheck, and return the updated
+              configuration.
+            facts:
+              - LOG-API-F-000958
+          - text: >-
+              Delete alerts from the owning environment; attempting to delete a platform-owned alert from another
+              environment raises PlatformAlertNotEditable ('This alert belongs to one of this project's environments.
+              Delete it on that environment's logs alerts page.').
+            facts:
+              - LOG-API-F-000099
+          - text: >-
+              Audit configuration changes via LogsAlertConfiguration activity logs (which exclude runtime fields
+              next_check_at, last_notified_at, last_checked_at, consecutive_failures, and state) and inspect state
+              transitions via LogsAlertEvent rows (id, alert_id, kind, created_at, state_before, state_after) or
+              'firing'/'broken' alert signals.
+            facts:
+              - LOG-API-F-000037
+              - LOG-API-F-000038
+              - LOG-API-F-000080
+              - LOG-API-F-000145
+              - LOG-API-F-000146
+        facts:
+          - LOG-API-F-000958
+          - LOG-API-F-000099
+          - LOG-API-F-000037
+          - LOG-API-F-000038
+          - LOG-API-F-000080
+          - LOG-API-F-000145
+          - LOG-API-F-000146
+      - code: LOG-MCP-PR-05
+        id: mcp-manage-log-alerts
+        surface: mcp
+        surface_code: MCP
+        goal: >-
+          Create, inspect, update, and delete log alert configurations and view alert event history using PostHog MCP
+          tools.
+        entry: logs-alerts-create / logs-alerts-retrieve / logs-alerts-partial-update / logs-alerts-destroy
+        steps:
+          - text: >-
+              Invoke logs-alerts-create (POST /api/projects/${projectId}/logs/alerts/) with optional fields name,
+              enabled, filters, threshold_count, threshold_operator, window_minutes, evaluation_periods, and
+              datapoints_to_alarm to create an alert.
+            facts:
+              - LOG-MCP-F-000049
+          - text: >-
+              Invoke logs-alerts-retrieve (GET /api/projects/{projectId}/logs/alerts/{id}/) to fetch the alert
+              configuration and execution status fields including state, check_interval_minutes, next_check_at,
+              last_notified_at, and last_checked_at.
+            facts:
+              - LOG-MCP-F-000018
+              - LOG-MCP-F-000076
+          - text: >-
+              Invoke logs-alerts-partial-update (PATCH /api/projects/{projectId}/logs/alerts/{id}/) to update name,
+              enabled, filters, threshold_count, threshold_operator, window_minutes, or evaluation_periods, and use
+              logs-alerts-events-list (with optional kind filter) to list paginated fires, resolves, errors, toggles,
+              and threshold changes.
+            facts:
+              - LOG-MCP-F-000072
+              - LOG-MCP-F-000008
+              - LOG-MCP-F-000065
+          - text: >-
+              Invoke logs-alerts-destinations-delete-create to remove notification destinations from an alert, or
+              logs-alerts-destroy (DELETE /api/projects/{projectId}/logs/alerts/{id}/) to delete the alert.
+            facts:
+              - LOG-MCP-F-000059
+              - LOG-MCP-F-000061
+        facts:
+          - LOG-MCP-F-000049
+          - LOG-MCP-F-000018
+          - LOG-MCP-F-000076
+          - LOG-MCP-F-000072
+          - LOG-MCP-F-000008
+          - LOG-MCP-F-000065
+          - LOG-MCP-F-000059
+          - LOG-MCP-F-000061
+    unsupported_surfaces: []
+    refs:
+      - code: LOG-API-F-000141
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_signal_emitter.py
+        symbol: _ACTION_WEIGHT
+        lines: 31-34
+        claim_type: default
+        claim: '`NotificationAction.FIRE` maps to `("firing", 1.0)` and `NotificationAction.BROKEN` maps to `("broken", 1.0)`.'
+        quote: 'NotificationAction.FIRE: ("firing", 1.0),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d1503a922400eff92c8900fa5a3457da
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d1503a922400eff92c8900fa5a3457da
+      - code: LOG-API-F-000145
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_signal_emitter.py
+        symbol: AlertSignalAction
+        lines: 25-25
+        claim_type: schema
+        claim: '`AlertSignalAction` restricts signal actions to `"firing"` or `"broken"`.'
+        quote: AlertSignalAction = Literal["firing", "broken"]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cd006b6346dc3c495fa4896b46c61a9d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cd006b6346dc3c495fa4896b46c61a9d
+      - code: LOG-API-F-000146
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_signal_emitter.py
+        symbol: build_signal_description
+        lines: 113-134
+        claim_type: fact
+        claim: >-
+          `build_signal_description(na)` formats firing descriptions with `alert_name`, `threshold_operator`,
+          `threshold_count`, `window_minutes`, and `result_count`, or auto-disabled descriptions with
+          `consecutive_failures`, appending optional `Services:`, `Severities:`, and sorted `Group:` labels.
+        quote: 'f''Logs alert "{na.alert_name}" is firing: log count went {na.threshold_operator} '''
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1dc4585b2591f5bf2dba0507b31e6923
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1dc4585b2591f5bf2dba0507b31e6923
+      - code: LOG-API-F-000154
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_signal_emitter.py
+        symbol: signal_action_and_weight
+        lines: 87-89
+        claim_type: fact
+        claim: >-
+          `signal_action_and_weight(notification)` returns `(AlertSignalAction, float)` for `FIRE` and `BROKEN`, or
+          `None` when the notification is not signalable.
+        quote: 'def signal_action_and_weight(notification: NotificationAction) -> tuple[AlertSignalAction, float] | None:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-54ca6d00f6041a28190b7f78569e44a7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-54ca6d00f6041a28190b7f78569e44a7
+      - code: LOG-API-F-000160
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_source_cycle.py
+        symbol: _QueryShape.of
+        lines: 239-245
+        claim_type: branch
+        claim: >-
+          Logs alert check query batching reads window_minutes from check.condition, evaluation_periods, and projection
+          eligibility from check.source_config filters.
+        quote: window_minutes=check.condition.get("window_minutes"),
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4b3df9a7f622415c57d56f4b68289e73
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4b3df9a7f622415c57d56f4b68289e73
+      - code: LOG-API-F-000581
+        surface: API
+        repo: posthog
+        path: products/logs/backend/models.py
+        symbol: CHECK_INTERVAL_MINUTES
+        lines: 246-246
+        claim_type: default
+        claim: CHECK_INTERVAL_MINUTES defaults to 5 minutes.
+        quote: 'CHECK_INTERVAL_MINUTES: Final = 5'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6d535f77a4c68b54027a11723b76fb53
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6d535f77a4c68b54027a11723b76fb53
+      - code: LOG-API-F-000583
+        surface: API
+        repo: posthog
+        path: products/logs/backend/models.py
+        symbol: DEFAULT_LOGS_DISTINCT_ID_ATTRIBUTE_KEY
+        lines: 35-35
+        claim_type: default
+        claim: Default distinct ID attribute key for logs is "posthogDistinctId".
+        quote: DEFAULT_LOGS_DISTINCT_ID_ATTRIBUTE_KEY = "posthogDistinctId"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b479f65da07d0c4742c96a35edf1f0f4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b479f65da07d0c4742c96a35edf1f0f4
+      - code: LOG-API-F-000590
+        surface: API
+        repo: posthog
+        path: products/logs/backend/models.py
+        symbol: DISTINCT_ID_ATTRIBUTE_KEY_CONVENTIONS
+        lines: 51-61
+        claim_type: default
+        claim: >-
+          Built-in distinct ID attribute key conventions for logs are distinct.id, distinct_id, distinctId, distinctID,
+          posthogDistinctId, posthogDistinctID, posthog_distinct_id, posthog.distinct.id, and posthog.distinct_id.
+        quote: '"posthog.distinct_id",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cb2613f280a9634e6538cd7311cc634e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cb2613f280a9634e6538cd7311cc634e
+      - code: LOG-API-F-000609
+        surface: API
+        repo: posthog
+        path: products/logs/backend/models.py
+        symbol: LogsMetricRule
+        lines: 539-586
+        claim_type: default
+        claim: >-
+          LogsMetricRule defaults to enabled=False and filter_group=None (matching every ingested record), with group_by
+          creating a metric series per distinct value combination.
+        quote: '    # Null = every ingested log record matches.'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-02daef122f6af13ac7cdf07b99f825e1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-02daef122f6af13ac7cdf07b99f825e1
+      - code: LOG-API-F-000614
+        surface: API
+        repo: posthog
+        path: products/logs/backend/models.py
+        symbol: MAX_ENABLED_METRIC_RULES
+        lines: 523-523
+        claim_type: limit
+        claim: MAX_ENABLED_METRIC_RULES limits enabled metric rules to 10.
+        quote: MAX_ENABLED_METRIC_RULES = 10
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f533c7bb47e2760f06af1de20e21d1b8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f533c7bb47e2760f06af1de20e21d1b8
+      - code: LOG-API-F-000616
+        surface: API
+        repo: posthog
+        path: products/logs/backend/models.py
+        symbol: MAX_METRIC_RULE_GROUP_BY_KEYS
+        lines: 527-527
+        claim_type: limit
+        claim: MAX_METRIC_RULE_GROUP_BY_KEYS limits group_by keys per metric rule to 5.
+        quote: MAX_METRIC_RULE_GROUP_BY_KEYS = 5
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-98e765e49d39e5f7f7f528e5721985c8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-98e765e49d39e5f7f7f528e5721985c8
+      - code: LOG-API-F-000619
+        surface: API
+        repo: posthog
+        path: products/logs/backend/models.py
+        symbol: resolved_distinct_id_attribute_keys
+        lines: 109-115
+        claim_type: fact
+        claim: >-
+          Resolves a team's distinct ID attribute keys as TeamLogsConfig.logs_distinct_id_attribute_keys (or
+          ["posthogDistinctId"] if unconfigured) followed by DISTINCT_ID_ATTRIBUTE_KEY_CONVENTIONS, deduplicated with
+          configured keys first.
+        quote: return list(dict.fromkeys([*configured, *DISTINCT_ID_ATTRIBUTE_KEY_CONVENTIONS]))
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-26258db0da213d31fc2bea8cc4ba2c68
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-26258db0da213d31fc2bea8cc4ba2c68
+      - code: LOG-API-F-000823
+        surface: API
+        repo: posthog
+        path: products/logs/backend/platform_source_config.py
+        symbol: ALLOWED_WINDOW_MINUTES
+        lines: 17-17
+        claim_type: limit
+        claim: 'ALLOWED_WINDOW_MINUTES is the frozenset of allowed window_minutes values: {5, 10, 15, 30, 60}.'
+        quote: 'ALLOWED_WINDOW_MINUTES: Final[frozenset[int]] = frozenset(get_args(WindowMinutes))'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-487777aa5283908fedfd6894e6c7f2a4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-487777aa5283908fedfd6894e6c7f2a4
+      - code: LOG-API-F-000851
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/alerts_api.py
+        symbol: DEFAULT_CHECK_INTERVAL_MINUTES
+        lines: 163-163
+        claim_type: default
+        claim: Logs alerts default to a 5-minute check interval (`DEFAULT_CHECK_INTERVAL_MINUTES = 5`).
+        quote: DEFAULT_CHECK_INTERVAL_MINUTES = 5
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cee4e07432eec24efa4f093efdfe1e1d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cee4e07432eec24efa4f093efdfe1e1d
+      - code: LOG-API-F-000856
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/alerts_api.py
+        symbol: LogsAlertConfigurationSerializer
+        lines: 476-960
+        claim_type: default
+        claim: >-
+          The `threshold_count` integer field has `min_value=0` and `default=100`; setting `0` with `threshold_operator`
+          set to `above` fires on any matching log.
+        quote: '        help_text="Number of matching log entries that constitutes a threshold breach within the evaluation window. Defaults to 100. Use 0 with the ''above'' operator to fire on any matching log.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-25c461791769c1c059a21001c9b7ba67
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-25c461791769c1c059a21001c9b7ba67
+      - code: LOG-API-F-000857
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/alerts_api.py
+        symbol: LogsAlertConfigurationSerializer
+        lines: 476-960
+        claim_type: default
+        claim: >-
+          The `threshold_operator` defaults to `LogsAlertConfiguration.ThresholdOperator.ABOVE` (choices: above or
+          below), and `window_minutes` defaults to `5` with allowed values `5, 10, 15, 30, 60`.
+        quote: '        help_text="Time window in minutes over which log entries are counted. Allowed values: 5, 10, 15, 30, 60.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-25c461791769c1c059a21001c9b7ba67
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-25c461791769c1c059a21001c9b7ba67
+      - code: LOG-API-F-000958
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/alerts_api.py
+        symbol: LogsAlertViewSet.reset
+        lines: 2200-2252
+        claim_type: port
+        claim: >-
+          Exposes POST reset on a logs alert detail endpoint (requires logs:write scope) to reset a broken alert, clear
+          consecutive_failures to 0, schedule an immediate recheck, and return the updated alert configuration.
+        quote: '    @action(detail=True, methods=["POST"], url_path="reset", required_scopes=["logs:write"])'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ec391fce7ca85304ab1d1b0d16603497
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ec391fce7ca85304ab1d1b0d16603497
+      - code: LOG-API-F-000987
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: _LogAttributeValueSerializer
+        lines: 1493-1499
+        claim_type: schema
+        claim: >-
+          _LogAttributeValueSerializer includes optional `count` (`required=False`) giving matching log record count
+          scoped to date range, service, and resource filters.
+        quote: '        help_text="Number of log records with this attribute value, scoped to the current date range, service, and resource filters.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f912047c6dbc9cca899f6e18a3b76a80
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f912047c6dbc9cca899f6e18a3b76a80
+      - code: LOG-MCP-F-000008
+        surface: MCP
+        repo: posthog
+        path: products/logs/mcp/tools.yaml
+        symbol: logs-alerts-events-list
+        lines: 130-156
+        claim_type: fact
+        claim: >-
+          logs-alerts-events-list lists historical alert events (fires, resolves, errors, enable/disable toggles,
+          threshold changes), filters out quiet no-op check rows server-side, and accepts an optional kind query
+          parameter.
+        quote: '            thresholds. Quiet no-op check rows are filtered out server-side. Optional `kind` query param narrows to a'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7c2d435c1d6fe8872060cf337fcf5cc0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7c2d435c1d6fe8872060cf337fcf5cc0
+      - code: LOG-MCP-F-000018
+        surface: MCP
+        repo: posthog
+        path: products/logs/mcp/tools.yaml
+        symbol: logs-alerts-retrieve
+        lines: 238-277
+        claim_type: schema
+        claim: >-
+          logs-alerts-retrieve fetches a log alert configuration by ID and returns id, name, enabled, state, filters,
+          threshold_count, threshold_operator, window_minutes, check_interval_minutes, evaluation_periods,
+          datapoints_to_alarm, cooldown_minutes, schedule_restriction, snooze_until, grouping, labels, annotations,
+          platform_owned, next_check_at, last_notified_at, last_checked_at, consecutive_failures, last_error_message,
+          created_at, and updated_at.
+        quote: '            Get a log alert configuration by ID. Returns full details including current state, threshold settings,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e26ea2349cfea99644764afd4bcda879
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e26ea2349cfea99644764afd4bcda879
+      - code: LOG-MCP-F-000049
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsAlertsCreate
+        lines: 23-105
+        claim_type: port
+        claim: >-
+          MCP tool logs-alerts-create sends POST /api/projects/${projectId}/logs/alerts/ with optional fields name,
+          enabled, filters, threshold_count, threshold_operator, window_minutes, evaluation_periods,
+          datapoints_to_alarm, cooldown_minutes, schedule_restriction, snooze_until, grouping, labels, and annotations.
+        quote: '            path: `/api/projects/${encodeURIComponent(String(projectId))}/logs/alerts/`,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f66d27d5a1ec373664b386f41e00ae84
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f66d27d5a1ec373664b386f41e00ae84
+      - code: LOG-MCP-F-000059
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsAlertsDestinationsDeleteCreate
+        lines: 191-213
+        claim_type: port
+        claim: MCP tool `logs-alerts-destinations-delete-create` deletes destinations from a logs alert.
+        quote: 'name: ''logs-alerts-destinations-delete-create'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9976b1009d1ddb3034e76a1cbda60a34
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9976b1009d1ddb3034e76a1cbda60a34
+      - code: LOG-MCP-F-000061
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsAlertsDestroy
+        lines: 220-231
+        claim_type: port
+        claim: '`logs-alerts-destroy` sends `DELETE /api/projects/{projectId}/logs/alerts/{id}/`.'
+        quote: >-
+          path:
+          `/api/projects/${encodeURIComponent(String(projectId))}/logs/alerts/${encodeURIComponent(String(params.id))}/`,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-77559d30a5ec75cee520c237b67b3483
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-77559d30a5ec75cee520c237b67b3483
+      - code: LOG-MCP-F-000065
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsAlertsEventsList
+        lines: 239-273
+        claim_type: port
+        claim: MCP tool `logs-alerts-events-list` lists paginated events for a logs alert.
+        quote: 'name: ''logs-alerts-events-list'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8b70d0cd697421982dd7988b239d1f5f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8b70d0cd697421982dd7988b239d1f5f
+      - code: LOG-MCP-F-000072
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsAlertsPartialUpdate
+        lines: 328-413
+        claim_type: port
+        claim: >-
+          `logs-alerts-partial-update` sends `PATCH /api/projects/{projectId}/logs/alerts/{id}/` with optional `name`,
+          `enabled`, `filters`, `threshold_count`, `threshold_operator`, `window_minutes`, `evaluation_periods`,
+          `datapoints_to_alarm`, `cooldown_minutes`, `schedule_restriction`, `snooze_until`, `grouping`, `labels`, and
+          `annotations`.
+        quote: >-
+          path:
+          `/api/projects/${encodeURIComponent(String(projectId))}/logs/alerts/${encodeURIComponent(String(params.id))}/`,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e166b5472cde5e5b6d4e085d4420d9b2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e166b5472cde5e5b6d4e085d4420d9b2
+      - code: LOG-MCP-F-000076
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsAlertsRetrieve
+        lines: 420-461
+        claim_type: port
+        claim: >-
+          `logs-alerts-retrieve` sends `GET /api/projects/{projectId}/logs/alerts/{id}/` and picks the alert
+          configuration and execution status fields (`check_interval_minutes`, `next_check_at`, `last_notified_at`,
+          `last_checked_at`, `consecutive_failures`, `last_error_message`, etc.).
+        quote: >-
+          path:
+          `/api/projects/${encodeURIComponent(String(projectId))}/logs/alerts/${encodeURIComponent(String(params.id))}/`,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-52ba36085782562f30c14359c51f8cfb
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-52ba36085782562f30c14359c51f8cfb
+      - code: LOG-MCP-F-000090
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsAttributesList
+        lines: 621-647
+        claim_type: port
+        claim: MCP tool `logs-attributes-list` lists log attributes.
+        quote: 'name: ''logs-attributes-list'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e2fabb58f727fb26f716dcfd266410eb
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e2fabb58f727fb26f716dcfd266410eb
+      - code: LOG-MCP-F-000094
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsAttributeValuesList
+        lines: 588-614
+        claim_type: port
+        claim: >-
+          MCP tool `logs-attribute-values-list` lists log attribute values (wrapped with
+          `hooks_logsAttributeValuesList`).
+        quote: 'name: ''logs-attribute-values-list'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-05c1a85693f135f5788d0291b1948a2e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-05c1a85693f135f5788d0291b1948a2e
+      - code: LOG-MCP-F-000099
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsContext
+        lines: 654-673
+        claim_type: port
+        claim: >-
+          MCP tool `logs-context` fetches surrounding log context (wrapped with `hooks_logsContext` and
+          `transformRequestBody`).
+        quote: 'name: ''logs-context'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-dc40307752e3145f8a8db84c5ba37df5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-dc40307752e3145f8a8db84c5ba37df5
+      - code: LOG-MCP-F-000101
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsCount
+        lines: 680-697
+        claim_type: port
+        claim: >-
+          MCP tool `logs-count` sends `POST /api/projects/${projectId}/logs/count/` with an optional `query` field in
+          the JSON body.
+        quote: '            path: `/api/projects/${encodeURIComponent(String(projectId))}/logs/count/`,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ca8b4f516eb8eefc477f1d6dc792ca24
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ca8b4f516eb8eefc477f1d6dc792ca24
+      - code: LOG-MCP-F-000110
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsGroupBy
+        lines: 758-778
+        claim_type: port
+        claim: >-
+          MCP tool `logs-group-by` sends `POST /api/projects/${projectId}/logs/group-by/` with an optional `query` field
+          transformed by `hooks_logsGroupBy`.
+        quote: '                path: `/api/projects/${encodeURIComponent(String(projectId))}/logs/group-by/`,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7a67cd673d92ec705caa6e937712631e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7a67cd673d92ec705caa6e937712631e
+      - code: LOG-RB-F-000032
+        surface: RB
+        repo: posthog-ruby
+        path: posthog-rails/lib/posthog/rails/logs/notifications.rb
+        symbol: PostHog.Rails.Logs.Notifications.filtered_params
+        lines: 195-212
+        claim_type: guard
+        claim: >-
+          Hash parameters are filtered using Rails.application.config.filter_parameters and replaced with '[FILTERED]'
+          if filter_parameters is empty or traversal limits are exceeded.
+        quote: '            return ''[FILTERED]'' if filters.empty?'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-de4f9bbbcec5761e606321df77868868
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-de4f9bbbcec5761e606321df77868868
+      - code: LOG-UI-F-000023
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/formatLogsAlertThreshold.ts
+        symbol: formatThreshold
+        lines: 6-9
+        claim_type: fact
+        claim: >-
+          Formats a LogsAlertConfigurationApi threshold as '< ${threshold_count} in ${window_minutes}m' when
+          threshold_operator is Below, or '> ${threshold_count} in ${window_minutes}m' otherwise.
+        quote: 'const operator = alert.threshold_operator === LogsAlertConfigurationThresholdOperatorEnumApi.Below ? ''<'' : ''>'''
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b1de9e80c287d445754664aa740185ba
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b1de9e80c287d445754664aa740185ba
+      - code: LOG-UI-F-000024
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/LogsAlertCreateModal.tsx
+        symbol: buildLogsAlertWizardSteps
+        lines: 74-137
+        claim_type: fact
+        claim: 'The alert creation wizard presents four steps in order: Configure, Set trigger, Notify, and Review.'
+        quote: 'title: ''Set trigger'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-44db8f6e5f0fe59bb355c9122e4c07ec
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-44db8f6e5f0fe59bb355c9122e4c07ec
+      - code: LOG-UI-F-000028
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/LogsAlertCreateModal.tsx
+        symbol: LogsAlertCreateModalContent
+        lines: 33-72
+        claim_type: control
+        claim: >-
+          Attempting to submit the New alert wizard touches the 'name' field on logsAlertFormLogic to surface validation
+          errors.
+        quote: onSubmitAttempted={() => touchAlertFormField('name')}
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5ceaa7d10b7633892883759a76c2395d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5ceaa7d10b7633892883759a76c2395d
+      - code: LOG-UI-F-000054
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/logsAlertEditorModel.ts
+        symbol: getLogsAlertCreateValidation
+        lines: 20-33
+        claim_type: error
+        claim: >-
+          Requires at least one severity level, service name, or attribute filter; otherwise returns filterError 'Select
+          at least one severity or service, or add an attribute filter.'
+        quote: ': ''Select at least one severity or service, or add an attribute filter.'''
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e0a2ad632f7e354c926661a212de1e8f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e0a2ad632f7e354c926661a212de1e8f
+      - code: LOG-UI-F-000099
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/logsAlertFormLogic.ts
+        symbol: buildFormDefaults
+        lines: 98-123
+        claim_type: default
+        claim: >-
+          buildFormDefaults sets new-alert defaults: name '', severityLevels DEFAULT_SEVERITY_LEVELS, serviceNames [],
+          thresholdOperator Above, thresholdCount 100, windowMinutes 10, evaluationPeriods 1, datapointsToAlarm 1,
+          cooldownMinutes 0, scheduleRestriction null.
+        quote: '        thresholdOperator: alert?.threshold_operator ?? LogsAlertConfigurationThresholdOperatorEnumApi.Above,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0b3eed29938923e3ca651c207d27cee7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0b3eed29938923e3ca651c207d27cee7
+      - code: LOG-UI-F-000136
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/LogsAlertList.tsx
+        symbol: LogsAlertList
+        lines: 45-255
+        claim_type: control
+        claim: >-
+          LogsAlertList provides a 'Created by:' MemberSelect filter and a 'New alert' primary button
+          (data-attr='logs-alerts-new') to open the create alert modal.
+        quote: <LemonButton type="primary" size="small" onClick={openCreateAlertModal} data-attr="logs-alerts-new">
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6cfd368a32af43b0a041e3c9ffa9f257
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6cfd368a32af43b0a041e3c9ffa9f257
+      - code: LOG-UI-F-000154
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/LogsAlertSimulation.tsx
+        symbol: SimulationResults
+        lines: 116-131
+        claim_type: fact
+        claim: >-
+          Displays the simulated threshold condition using '>' when threshold_operator === 'above' or '<' otherwise
+          along with result.threshold_count.
+        quote: '                Simulated with current form settings: {op} {result.threshold_count} logs in window. Edit the form and'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0e607b5c2277edc4ca523ec1530042d6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0e607b5c2277edc4ca523ec1530042d6
+      - code: LOG-UI-F-000218
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertList.tsx
+        symbol: QuillLogsAlertList
+        lines: 56-362
+        claim_type: control
+        claim: >-
+          The 'Name' column renders each alert's name as a link-foreground button that opens the edit alert modal via
+          openEditAlertModal(row.original).
+        quote: '                    <Button variant="link-foreground" size="sm" onClick={() => openEditAlertModal(row.original)}>'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1e6fe04872724f354e751f673f81c321
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1e6fe04872724f354e751f673f81c321
+      - code: LOG-UI-F-000220
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertList.tsx
+        symbol: QuillLogsAlertList
+        lines: 56-362
+        claim_type: fact
+        claim: >-
+          The 'Threshold' column displays formatThreshold(row.original), and 'Last checked' displays TZLabel for
+          last_checked_at or 'Never' when unset.
+        quote: '                        {formatThreshold(row.original)}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1e6fe04872724f354e751f673f81c321
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1e6fe04872724f354e751f673f81c321
+      - code: LOG-UI-F-000223
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertList.tsx
+        symbol: QuillLogsAlertList
+        lines: 56-362
+        claim_type: fact
+        claim: >-
+          The 'Next check' column displays a tooltip explaining cadence spreading across the cadence period and renders
+          TZLabel for next_check_at or 'Pending' when unset.
+        quote: '                        help="When this alert is next scheduled to be evaluated. Alerts of the same cadence are spread across the cadence period to smooth load on the database."'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1e6fe04872724f354e751f673f81c321
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1e6fe04872724f354e751f673f81c321
+      - code: LOG-UI-F-000226
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertList.tsx
+        symbol: QuillLogsAlertList
+        lines: 56-362
+        claim_type: port
+        claim: >-
+          The row actions menu ('More options for <name>') provides 'Edit' (openEditAlertModal) and 'View history'
+          (navigates to urls.logsAlertDetail(alert.id, 'history')).
+        quote: '                                    onClick={() => router.actions.push(urls.logsAlertDetail(alert.id, ''history''))}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1e6fe04872724f354e751f673f81c321
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1e6fe04872724f354e751f673f81c321
+      - code: LOG-UI-F-000261
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertTrigger.tsx
+        symbol: <module>
+        lines: 1-41
+        claim_type: wiring
+        claim: >-
+          QuillLogsAlertTrigger configures alert trigger windows (WINDOW_OPTIONS), threshold operators, evaluation
+          periods, grouping (QuillLogsAlertGroupByField), quiet hours, and advanced options via logsAlertFormLogic.
+        quote: import { QuillAlertAdvancedOptions } from 'products/alerts/frontend/components/QuillAlertAdvancedOptions'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-90a4eb86423e2349f1e6fb0f31af0615
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-90a4eb86423e2349f1e6fb0f31af0615
+      - code: LOG-UI-F-001293
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/scenes/LogsAlertDetailScene/LogsAlertDetailScene.tsx
+        symbol: primaryDisabledReason
+        lines: 124-151
+        claim_type: guard
+        claim: >-
+          Disables the primary action for draft alerts with 'Add at least one filter to enable' when no severity level,
+          service name, or filter group filter is configured, and for existing alerts with 'No changes to save' when
+          neither form nor pending notifications changed.
+        quote: '? ''Add at least one filter to enable'''
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-553ee9e0543a3173c9b1b29a1d160a00
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-553ee9e0543a3173c9b1b29a1d160a00
+      - code: LOG-API-F-000037
+        surface: API
+        repo: posthog
+        path: products/logs/backend/activity_log_config.py
+        symbol: SIGNAL_EXCLUSIONS
+        lines: 1-9
+        claim_type: guard
+        claim: >-
+          SIGNAL_EXCLUSIONS excludes "next_check_at", "last_notified_at", "last_checked_at", "consecutive_failures", and
+          "state" from activity log change tracking for "LogsAlertConfiguration".
+        quote: '    "LogsAlertConfiguration": ['
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-84232a2c1b8703231df6b52850e76870
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-84232a2c1b8703231df6b52850e76870
+      - code: LOG-API-F-000038
+        surface: API
+        repo: posthog
+        path: products/logs/backend/activity_logging.py
+        symbol: handle_logs_alert_activity
+        lines: 14-38
+        claim_type: port
+        claim: >-
+          handle_logs_alert_activity listens to model_activity_signal for LogsAlertConfiguration and records an activity
+          log entry with organization_id, team_id, user, was_impersonated (default False), item_id, scope, activity, and
+          Detail(changes, name).
+        quote: '@mutable_receiver(model_activity_signal, sender=LogsAlertConfiguration)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3abe3f41f720879899ca3e69194134d4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3abe3f41f720879899ca3e69194134d4
+      - code: LOG-API-F-000051
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: AlertCheckQuery.execute_bucketed
+        lines: 276-320
+        claim_type: limit
+        claim: >-
+          AlertCheckQuery.execute_bucketed(interval_minutes, *, limit=10_000) queries logs grouped by
+          toStartOfInterval(..., toIntervalMinute(interval_minutes)) ordered ASC with LIMIT {limit} (default 10_000),
+          wrapping timestamp in toStartOfMinute when is_projection_eligible(self.alert.filters) is true.
+        quote: '    def execute_bucketed(self, interval_minutes: int, *, limit: int = 10_000) -> list[BucketedCount]:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-844eadd108d3e34243d7969950d77ef4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-844eadd108d3e34243d7969950d77ef4
+      - code: LOG-API-F-000059
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: BatchedAlertCheckQuery._build_bucketed_query
+        lines: 518-549
+        claim_type: fact
+        claim: >-
+          BatchedAlertCheckQuery._build_bucketed_query selects bucket via toStartOfInterval(...,
+          toIntervalMinute(interval_minutes)) and countIf(alert_expr) AS alert_{i} from logs, grouped by bucket, ordered
+          ASC, and limited to {limit}, using toStartOfMinute(timestamp) when _all_projection_eligible is true.
+        quote: '                    alias=f"alert_{i}",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-203f490baaf04e30f2482e219d70ff31
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-203f490baaf04e30f2482e219d70ff31
+      - code: LOG-API-F-000078
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: GroupedRollingResult
+        lines: 591-601
+        claim_type: schema
+        claim: >-
+          GroupedRollingResult is a frozen dataclass with fields groups (list[GroupCounts]), period_starts
+          (list[dt.datetime]), query_duration_ms (int), and truncated (bool); when truncated is true, the last group is
+          the row past the query's limit (the worst group cut).
+        quote: '# When `truncated`, the last group is the row past the query''s limit: the worst group it cut.'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-30d2f1054b9b0e64309a5fe0a5c6530b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-30d2f1054b9b0e64309a5fe0a5c6530b
+      - code: LOG-API-F-000079
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: is_projection_eligible
+        lines: 744-769
+        claim_type: guard
+        claim: >-
+          is_projection_eligible(filters) returns True when filters use only serviceNames and severityLevels (no
+          filterGroup values) for projection_aggregate_counts eligibility, and False on non-empty or malformed
+          filterGroup values.
+        quote: '"""True when filters use only serviceNames + severityLevels (no filterGroup values).'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d4295122b684e511f94bdcf64c1071a6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d4295122b684e511f94bdcf64c1071a6
+      - code: LOG-API-F-000080
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_comparison.py
+        symbol: _CHAIN_FIELDS
+        lines: 58-58
+        claim_type: schema
+        claim: _CHAIN_FIELDS selects id, alert_id, kind, created_at, state_before, and state_after from LogsAlertEvent.
+        quote: _CHAIN_FIELDS = ("id", "alert_id", "kind", "created_at", "state_before", "state_after")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-91da20de4489f8e799aad4817b50e859
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-91da20de4489f8e799aad4817b50e859
+      - code: LOG-API-F-000081
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_comparison.py
+        symbol: _TOGGLE_KINDS
+        lines: 57-57
+        claim_type: fact
+        claim: '_TOGGLE_KINDS defines the LogsAlertEvent.Kind values that toggle enabled state: ENABLE and DISABLE.'
+        quote: _TOGGLE_KINDS = frozenset({LogsAlertEvent.Kind.ENABLE, LogsAlertEvent.Kind.DISABLE})
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2677fb01037490a3551be59532f5674e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2677fb01037490a3551be59532f5674e
+      - code: LOG-API-F-000082
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_comparison.py
+        symbol: <module>
+        lines: 1-46
+        claim_type: fact
+        claim: >-
+          alert_comparison reconstructs historical production logs alert state by walking backwards from
+          LogsAlertConfiguration's current state and enabled flag using state_before on LogsAlertEvent rows.
+        quote: at any past instant the `state_before` of the first event after it. An alert that never moved
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-64dee7763cb8dbf78c74c5b3cf136a18
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-64dee7763cb8dbf78c74c5b3cf136a18
+      - code: LOG-API-F-000084
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_comparison.py
+        symbol: LogsCorrespondence
+        lines: 92-96
+        claim_type: wiring
+        claim: >-
+          LogsCorrespondence implements SourceCorrespondence for SourceKind.LOGS with LOGS_ALERT_POLICY,
+          PLATFORM_LOGS_ALERT_POLICY, and LOGS_INTENTIONAL_DIVERGENCES.
+        quote: 'class LogsCorrespondence(SourceCorrespondence):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-883460c237a2413e9b3bfc5cd88e3d78
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-883460c237a2413e9b3bfc5cd88e3d78
+      - code: LOG-API-F-000085
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_comparison.py
+        symbol: LogsCorrespondence._chains
+        lines: 138-183
+        claim_type: guard
+        claim: >-
+          LogsCorrespondence._chains drops any alert with more than MAX_EVENTS_PER_WINDOW transitions or truncated by
+          MAX_EVENTS_PER_BATCH and logs a warning instead of returning an incomplete chain.
+        quote: '"Logs alert comparison could not read every transition it needs",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-45de5965d79b8aebfd3f105f61456675
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-45de5965d79b8aebfd3f105f61456675
+      - code: LOG-API-F-000086
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_comparison.py
+        symbol: LogsCorrespondence._events
+        lines: 202-207
+        claim_type: port
+        claim: >-
+          LogsCorrespondence._events queries LogsAlertEvent filtered by alert_id__in and alert__team_id__in with
+          _CHAIN_FIELDS.
+        quote: return LogsAlertEvent.objects.filter(
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-54950a30c90852d8073ffa889ab5a86a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-54950a30c90852d8073ffa889ab5a86a
+      - code: LOG-API-F-000087
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_comparison.py
+        symbol: LogsCorrespondence._first_of_each_kind_and_state_after
+        lines: 185-200
+        claim_type: port
+        claim: >-
+          LogsCorrespondence._first_of_each_kind_and_state_after queries the earliest LogsAlertEvent after moment per
+          distinct (alert_id, kind, state_after).
+        quote: .distinct("alert_id", "kind", "state_after")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bb0113c295d4ba3d5adf83e99e330772
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bb0113c295d4ba3d5adf83e99e330772
+      - code: LOG-API-F-000088
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_comparison.py
+        symbol: LogsCorrespondence.verdicts_for
+        lines: 98-136
+        claim_type: error
+        claim: >-
+          LogsCorrespondence.verdicts_for returns _unknown('the platform configuration names no logs alert') when
+          legacy_configuration_id is None, _unknown('no logs alert with that id in this project') when the configuration
+          is missing, and _unknown('too many logs transitions to date this check against') when the event chain is
+          omitted.
+        quote: verdicts[check.ref] = _unknown("the platform configuration names no logs alert")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-975a3fcc61a91a00afffd14afc5c08e7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-975a3fcc61a91a00afffd14afc5c08e7
+      - code: LOG-API-F-000089
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_comparison.py
+        symbol: MAX_EVENTS_PER_BATCH
+        lines: 55-55
+        claim_type: limit
+        claim: MAX_EVENTS_PER_BATCH caps the total LogsAlertEvent rows fetched per comparison batch at 100_000.
+        quote: MAX_EVENTS_PER_BATCH = 100_000
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0dd7d9d22e4ac421d65bea7cf18a8156
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0dd7d9d22e4ac421d65bea7cf18a8156
+      - code: LOG-API-F-000090
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_comparison.py
+        symbol: MAX_EVENTS_PER_WINDOW
+        lines: 52-52
+        claim_type: limit
+        claim: MAX_EVENTS_PER_WINDOW caps the number of LogsAlertEvent rows per alert in a comparison window at 5000.
+        quote: MAX_EVENTS_PER_WINDOW = 5000
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0a29cbdcb578475fe8cd3d4682d50c05
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0a29cbdcb578475fe8cd3d4682d50c05
+      - code: LOG-API-F-000091
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_creation.py
+        symbol: <module>
+        lines: 1-13
+        claim_type: guard
+        claim: Every route that creates a logs alert enforces the per-team cap and schedules the first check.
+        quote: '"""What every route that creates a logs alert shares: the per-team cap and the first check."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7bcf7d2fc056ee98e2cf9d88ef8f30af
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7bcf7d2fc056ee98e2cf9d88ef8f30af
+      - code: LOG-API-F-000092
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_creation.py
+        symbol: AlertLimitReached
+        lines: 26-28
+        claim_type: error
+        claim: AlertLimitReached raises with message 'Maximum number of alerts (20) reached for this team.'
+        quote: super().__init__(f"Maximum number of alerts ({MAX_ALERTS_PER_TEAM}) reached for this team.")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-05aefaf7a90ca33ae1025e3607304784
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-05aefaf7a90ca33ae1025e3607304784
+      - code: LOG-API-F-000093
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_creation.py
+        symbol: check_alert_slot
+        lines: 38-53
+        claim_type: limit
+        claim: >-
+          check_alert_slot(team_id) skips teams in UNCAPPED_ALERT_TEAM_IDS and otherwise raises AlertLimitReached when
+          combined logs-owned and platform-held logs alerts reach MAX_ALERTS_PER_TEAM (20).
+        quote: 'if alerts >= MAX_ALERTS_PER_TEAM:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d6aa199f9454c72c7f341e1d43e743de
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d6aa199f9454c72c7f341e1d43e743de
+      - code: LOG-API-F-000094
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_creation.py
+        symbol: claim_alert_slot
+        lines: 31-35
+        claim_type: guard
+        claim: >-
+          claim_alert_slot(team_id) acquires the per-team cap lock for SourceKind.LOGS for the current transaction and
+          enforces check_alert_slot(team_id).
+        quote: hold_cap_lock(team_id=team_id, source_kind=SourceKind.LOGS)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-12f14e94502ed5a577db1134da2b780c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-12f14e94502ed5a577db1134da2b780c
+      - code: LOG-API-F-000095
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_creation.py
+        symbol: first_check_at
+        lines: 56-62
+        claim_type: schedule
+        claim: first_check_at(team_id, schedule_restriction) returns next_allowed_check_at from now in the team's timezone.
+        quote: team_timezone=Team.objects.only("timezone").get(id=team_id).timezone,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3fd9b465a44ada79132469cfbfc84c18
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3fd9b465a44ada79132469cfbfc84c18
+      - code: LOG-API-F-000096
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_creation.py
+        symbol: MAX_ALERTS_PER_TEAM
+        lines: 15-15
+        claim_type: limit
+        claim: MAX_ALERTS_PER_TEAM limits each team to 20 logs alerts.
+        quote: MAX_ALERTS_PER_TEAM = 20
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cce5d48f713d5976fb89a2e05d25bbe2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cce5d48f713d5976fb89a2e05d25bbe2
+      - code: LOG-API-F-000097
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_creation.py
+        symbol: UNCAPPED_ALERT_TEAM_IDS
+        lines: 21-23
+        claim_type: fact
+        claim: >-
+          UNCAPPED_ALERT_TEAM_IDS reads comma-separated integer team IDs exempt from the logs alert cap from the
+          LOGS_ALERTS_UNCAPPED_TEAM_IDS environment variable.
+        quote: int(t) for x in os.environ.get("LOGS_ALERTS_UNCAPPED_TEAM_IDS", "").split(",") if (t := x.strip()).isdigit()
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-10d96850b7c6831e6e95e1fdd83f3135
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-10d96850b7c6831e6e95e1fdd83f3135
+      - code: LOG-API-F-000099
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_deletion.py
+        symbol: delete_platform_owned
+        lines: 32-48
+        claim_type: error
+        claim: >-
+          delete_platform_owned(*, team_id, legacy_configuration_id) raises PlatformAlertNotEditable with "This alert
+          belongs to one of this project's environments. Delete it on that environment's logs alerts page." when the
+          LogsAlertConfiguration belongs to a different team_id.
+        quote: '"This alert belongs to one of this project''s environments. Delete it on that environment''s logs alerts page."'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f163a7822687b5feed1c64fba125f2f4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f163a7822687b5feed1c64fba125f2f4
+  - key: sec-alert-simulation-tuning
+    title: Historical Simulation & Noise Reduction
+    kind: workflow
+    status: stable
+    prereqs:
+      - sec-sdk-otlp-ingestion
+      - sec-alert-configuration
+    summary: >-
+      Preview when an ungrouped alert would have fired and resolved against historical log data, tuning N-of-M
+      evaluation periods and notification cooldowns before activating live checks.
+    procedures:
+      - code: LOG-UI-PR-12
+        id: ui-simulate-tune-alert
+        surface: ui
+        surface_code: UI
+        goal: Simulate an alert against historical log data and tune N-of-M evaluation checks to reduce notification noise.
+        entry: LogsAlertDetailScene > ConfigurationTab > 'Simulate' button
+        steps:
+          - text: >-
+              Click the 'Simulate' button on ConfigurationTab to open the 'Alert simulation' modal (width 960) and
+              preview threshold evaluation, N-of-M noise reduction, and cooldown against historical data.
+            facts:
+              - LOG-UI-F-001285
+              - LOG-UI-F-001289
+          - text: >-
+              Inspect the simulation incidents table with 'Started', 'Duration', 'Peak / threshold', and 'Outcome'
+              columns, where events display 'Fired' when transitioning into 'firing' and 'Resolved' when transitioning
+              out of 'firing' with '<result_count> logs'.
+            facts:
+              - LOG-UI-F-000243
+              - LOG-UI-F-000059
+          - text: >-
+              Adjust the trigger condition in LogsAlertForm using the 'Alert if count goes' segmented control (checks
+              run every 5 minutes), and verify destinations are configured so AlertStatusBand does not show 'No
+              notifications configured — this alert will fire silently.'.
+            facts:
+              - LOG-UI-F-000088
+              - LOG-UI-F-000089
+              - LOG-UI-F-001283
+          - text: >-
+              Tune the 'Reduce noise' settings by setting datapointsToAlarm between 1 and evaluationPeriods (default 1)
+              and evaluationPeriods ('Checks') between datapointsToAlarm and 10, using the check dots tooltip
+              ('<datapoints> of <periods> checks must match to fire') to verify the match pattern and auto-resolve
+              behavior.
+            facts:
+              - LOG-UI-F-000091
+              - LOG-UI-F-000094
+              - LOG-UI-F-000268
+              - LOG-UI-F-000085
+              - LOG-UI-F-000262
+              - LOG-UI-F-000051
+        facts:
+          - LOG-UI-F-001285
+          - LOG-UI-F-001289
+          - LOG-UI-F-000243
+          - LOG-UI-F-000059
+          - LOG-UI-F-000088
+          - LOG-UI-F-000089
+          - LOG-UI-F-001283
+          - LOG-UI-F-000091
+          - LOG-UI-F-000094
+          - LOG-UI-F-000268
+          - LOG-UI-F-000085
+          - LOG-UI-F-000262
+          - LOG-UI-F-000051
+      - code: LOG-API-PR-28
+        id: api-configure-noise-reduction
+        surface: api
+        surface_code: API
+        goal: >-
+          Configure N-of-M sliding evaluation window parameters and notification cooldowns on a logs alert via the API
+          serializer.
+        entry: LogsAlertConfigurationSerializer (products/logs/backend/presentation/views/alerts_api.py)
+        steps:
+          - text: >-
+              Set `evaluation_periods` (M) and `datapoints_to_alarm` (N) as integer fields with `default=1`,
+              `min_value=1`, and `max_value=MAX_EVALUATION_PERIODS` to define the N-of-M sliding evaluation window.
+            facts:
+              - LOG-API-F-000862
+          - text: >-
+              Set `cooldown_minutes` as an integer field (`default=0`, `min_value=0`) so fire or resolve notifications
+              inside the cooldown window are skipped, noting that cooldown does not apply to PagerDuty incidents.
+            facts:
+              - LOG-API-F-000858
+        facts:
+          - LOG-API-F-000862
+          - LOG-API-F-000858
+      - code: LOG-API-PR-29
+        id: api-run-alert-check-queries
+        surface: api
+        surface_code: API
+        goal: >-
+          Execute single or batched historical alert check queries to evaluate log counts across periods and rolling
+          windows.
+        entry: AlertCheckQuery / BatchedAlertCheckQuery (products/logs/backend/alert_check_query.py)
+        steps:
+          - text: >-
+              Instantiate `AlertCheckQuery(*, team, alert, date_from, date_to)` with an `AlertQuerySubject` (`id`,
+              `team_id`, `filters`) matching `team.id`, or `BatchedAlertCheckQuery` with a non-empty list of same-team
+              alerts and optional `max_execution_time`.
+            facts:
+              - LOG-API-F-000049
+              - LOG-API-F-000054
+              - LOG-API-F-000056
+              - LOG-API-F-000057
+              - LOG-API-F-000058
+          - text: >-
+              Build the ClickHouse query via `build_alert_where_expr` (UTC, 1-minute interval, `exact_timerange=True`)
+              and `_StripIndexHints`, tagging queries with `source="logs_alert"` or `source="logs_alert_batched"`.
+            facts:
+              - LOG-API-F-000043
+              - LOG-API-F-000045
+              - LOG-API-F-000048
+              - LOG-API-F-000062
+              - LOG-API-F-000067
+          - text: >-
+              Run `execute()`, `execute_periods(period_minutes, period_count)`, or `execute_rolling_checks(nca,
+              window_minutes, cadence_minutes, period_count)` to return `AlertCheckCountResult` or
+              `BatchedBucketedResult` with `BucketedCount` entries defaulting empty counts to 0.
+            facts:
+              - LOG-API-F-000044
+              - LOG-API-F-000046
+              - LOG-API-F-000050
+              - LOG-API-F-000052
+              - LOG-API-F-000053
+              - LOG-API-F-000064
+          - text: >-
+              Use `BatchedAlertCheckQuery.execute_bucketed(interval_minutes, limit=10_000)` or `execute_periods` for
+              per-alert results keyed by `str(alert.id)`, and call `fetch_live_logs_checkpoint(team)` to read the
+              `logs_kafka_metrics` ingestion checkpoint.
+            facts:
+              - LOG-API-F-000055
+              - LOG-API-F-000060
+              - LOG-API-F-000061
+              - LOG-API-F-000063
+              - LOG-API-F-000065
+              - LOG-API-F-000068
+        facts:
+          - LOG-API-F-000049
+          - LOG-API-F-000054
+          - LOG-API-F-000056
+          - LOG-API-F-000057
+          - LOG-API-F-000058
+          - LOG-API-F-000043
+          - LOG-API-F-000045
+          - LOG-API-F-000048
+          - LOG-API-F-000062
+          - LOG-API-F-000067
+          - LOG-API-F-000044
+          - LOG-API-F-000046
+          - LOG-API-F-000050
+          - LOG-API-F-000052
+          - LOG-API-F-000053
+          - LOG-API-F-000064
+          - LOG-API-F-000055
+          - LOG-API-F-000060
+          - LOG-API-F-000061
+          - LOG-API-F-000063
+          - LOG-API-F-000065
+          - LOG-API-F-000068
+      - code: LOG-MCP-PR-06
+        id: mcp-simulate-logs-alert
+        surface: mcp
+        surface_code: MCP
+        goal: Simulate a logs alert configuration against historical log data using the PostHog MCP tool.
+        entry: logs-alerts-simulate-create
+        steps:
+          - text: >-
+              Invoke the `logs-alerts-simulate-create` MCP tool with the alert configuration to simulate when it would
+              have fired over historical data.
+            facts:
+              - LOG-MCP-F-000080
+        facts:
+          - LOG-MCP-F-000080
+      - code: LOG-RB-PR-06
+        id: rb-configure-rails-logs-notifications
+        surface: sdk:ruby
+        surface_code: RB
+        goal: Configure optional Rails ActiveSupport log notifications in the Ruby SDK to emit structured component logs.
+        entry: PostHog::Rails.config.logs_notifications / PostHog::Rails::Logs::Notifications.install
+        steps:
+          - text: >-
+              Select components in `PostHog::Rails.config.logs_notifications` from `:action_controller`,
+              `:active_record`, `:active_job`, and `:action_mailer` (unknown entries warn and are ignored), then call
+              `PostHog::Rails::Logs::Notifications.install` to subscribe to Rails events.
+            facts:
+              - LOG-RB-F-000021
+              - LOG-RB-F-000033
+          - text: >-
+              Rely on automatic argument scrubbing for `rails.job.arguments`, which is omitted when
+              `job.class.log_arguments?` is false or the job is `ActionMailer::MailDeliveryJob` or
+              `ActionMailer::DeliveryJob`.
+            facts:
+              - LOG-RB-F-000035
+        facts:
+          - LOG-RB-F-000021
+          - LOG-RB-F-000033
+          - LOG-RB-F-000035
+    unsupported_surfaces: []
+    refs:
+      - code: LOG-API-F-000858
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/alerts_api.py
+        symbol: LogsAlertConfigurationSerializer
+        lines: 476-960
+        claim_type: default
+        claim: >-
+          The `cooldown_minutes` integer field has `default=0` (`min_value=0`, meaning no minimum); fire or resolve
+          notifications inside the cooldown window are skipped, except cooldown does not apply to PagerDuty incidents.
+        quote: '            "notification inside the cooldown is skipped. Cooldown does not apply to PagerDuty incidents. "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-25c461791769c1c059a21001c9b7ba67
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-25c461791769c1c059a21001c9b7ba67
+      - code: LOG-API-F-000862
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/alerts_api.py
+        symbol: LogsAlertConfigurationSerializer
+        lines: 476-960
+        claim_type: limit
+        claim: >-
+          Both `evaluation_periods` (M) and `datapoints_to_alarm` (N) in the N-of-M sliding evaluation window are
+          integer fields with `default=1`, `min_value=1`, and `max_value=MAX_EVALUATION_PERIODS`.
+        quote: '        help_text="Total number of check periods in the sliding evaluation window for firing (M in N-of-M).",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-25c461791769c1c059a21001c9b7ba67
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-25c461791769c1c059a21001c9b7ba67
+      - code: LOG-MCP-F-000080
+        surface: MCP
+        repo: posthog
+        path: services/mcp/src/tools/generated/logs.ts
+        symbol: logsAlertsSimulateCreate
+        lines: 468-519
+        claim_type: port
+        claim: MCP tool `logs-alerts-simulate-create` simulates a logs alert configuration over historical data.
+        quote: 'name: ''logs-alerts-simulate-create'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-981498f4fca35de7424d54736980c8bb
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-981498f4fca35de7424d54736980c8bb
+      - code: LOG-RB-F-000021
+        surface: RB
+        repo: posthog-ruby
+        path: posthog-rails/lib/posthog/rails/logs/notifications.rb
+        symbol: PostHog
+        lines: 9-293
+        claim_type: wiring
+        claim: >-
+          Optional Rails notifications subscribe to :action_controller (process_action.action_controller),
+          :active_record (sql.active_record), :active_job (enqueue, enqueue_at, perform, enqueue_retry, retry_stopped,
+          discard), and :action_mailer (process, deliver).
+        quote: '          action_controller: %w[process_action.action_controller],'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-c630145b5d6ca8a54751d70fda300d48
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-c630145b5d6ca8a54751d70fda300d48
+      - code: LOG-RB-F-000033
+        surface: RB
+        repo: posthog-ruby
+        path: posthog-rails/lib/posthog/rails/logs/notifications.rb
+        symbol: PostHog.Rails.Logs.Notifications.install
+        lines: 36-53
+        claim_type: input
+        claim: >-
+          PostHog::Rails.config.logs_notifications selects components from :action_controller, :active_record,
+          :active_job, and :action_mailer, warning and ignoring unknown entries.
+        quote: '            selections = PostHog::Rails.config.logs_notifications'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-45428d72328bcaeda6df03c0abb4878e
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-45428d72328bcaeda6df03c0abb4878e
+      - code: LOG-RB-F-000035
+        surface: RB
+        repo: posthog-ruby
+        path: posthog-rails/lib/posthog/rails/logs/notifications.rb
+        symbol: PostHog.Rails.Logs.Notifications.job_attributes
+        lines: 151-179
+        claim_type: guard
+        claim: >-
+          rails.job.arguments is omitted when job.class.log_arguments? is false or the job is
+          ActionMailer::MailDeliveryJob or ActionMailer::DeliveryJob.
+        quote: '            return attributes if job.class.respond_to?(:log_arguments?) && !job.class.log_arguments?'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-18d03d9663c347ea7709a87f4fcff19a
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-18d03d9663c347ea7709a87f4fcff19a
+      - code: LOG-UI-F-000021
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/confirmDeleteLogsAlert.ts
+        symbol: confirmDeleteLogsAlert
+        lines: 5-18
+        claim_type: control
+        claim: >-
+          Opens a confirmation dialog titled 'Delete "${alert.name}"?' with description 'This alert will be permanently
+          deleted. This action cannot be undone.', a danger 'Delete' button (data-attr 'logs-alert-delete-confirm')
+          invoking deleteAlert(alert.id), and a 'Cancel' button.
+        quote: 'description: ''This alert will be permanently deleted. This action cannot be undone.'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6fb8df622a630ad592abfbb0d8d5290c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6fb8df622a630ad592abfbb0d8d5290c
+      - code: LOG-UI-F-000051
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/logsAlertEditorModel.ts
+        symbol: buildLogsAlertReviewItems
+        lines: 35-77
+        claim_type: fact
+        claim: >-
+          In buildLogsAlertReviewItems, Fires when formats as 'log count is <thresholdOperator> <thresholdCount> in
+          <windowMinutes> minutes', Noise reduction as '<datapointsToAlarm> of <evaluationPeriods> checks must match',
+          and Notification cooldown as '<cooldownMinutes> minutes'.
+        quote: '            value: `log count is ${alertForm.thresholdOperator} ${alertForm.thresholdCount} in ${alertForm.windowMinutes} minutes`,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b3ceda1f9a60002fbb9bcb90aaa9526e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b3ceda1f9a60002fbb9bcb90aaa9526e
+      - code: LOG-UI-F-000059
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/logsAlertEventDescriptions.ts
+        symbol: describeEvent
+        lines: 56-86
+        claim_type: branch
+        claim: >-
+          describeEvent returns label 'Fired' ('danger') when transitioning into 'firing' and label 'Resolved'
+          ('success') when transitioning out of 'firing', including '<result_count> logs' when result_count is non-null.
+        quote: '                event.result_count !== null ? `${event.result_count} logs · threshold breached` : ''threshold breached'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2581c0e7beed6e6a045e998eaa55be5c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2581c0e7beed6e6a045e998eaa55be5c
+      - code: LOG-UI-F-000085
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/LogsAlertForm.tsx
+        symbol: CheckDotsTooltip
+        lines: 48-79
+        claim_type: fact
+        claim: >-
+          CheckDotsTooltip displays an info tooltip stating '<datapoints> of <periods> checks must match to fire' with a
+          visual matched/OK check pattern leading to 'fires'.
+        quote: '{datapoints} of {periods} checks must match to fire'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-768685130f8c56e6e2f508712c073aa5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-768685130f8c56e6e2f508712c073aa5
+      - code: LOG-UI-F-000088
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/LogsAlertForm.tsx
+        symbol: LogsAlertForm
+        lines: 81-95
+        claim_type: schedule
+        claim: >-
+          LogsAlertForm renders a 'Definition' section stating 'Checks run every 5 minutes. Each check queries logs
+          matching these filters.' containing LogsAlertFilters and LogsAlertTrigger.
+        quote: description="Checks run every 5 minutes. Each check queries logs matching these filters."
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-38e5008a0c8ae7b1a24694a76979d250
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-38e5008a0c8ae7b1a24694a76979d250
+      - code: LOG-UI-F-000089
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/LogsAlertForm.tsx
+        symbol: LogsAlertTrigger
+        lines: 131-253
+        claim_type: control
+        claim: >-
+          LogsAlertTrigger renders a Trigger condition section with an 'Alert if count goes' segmented control for above
+          and below threshold operators.
+        quote: <AlertDefinitionRow label="Alert if count goes">
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a60613a01536ac4ca01bbca0c6b35013
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a60613a01536ac4ca01bbca0c6b35013
+      - code: LOG-UI-F-000091
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/LogsAlertForm.tsx
+        symbol: LogsAlertTrigger
+        lines: 131-253
+        claim_type: fact
+        claim: The 'Reduce noise' section states that the alert auto-resolves once the condition is no longer met.
+        quote: The alert auto-resolves once the condition is no longer met.
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a60613a01536ac4ca01bbca0c6b35013
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a60613a01536ac4ca01bbca0c6b35013
+      - code: LOG-UI-F-000094
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/LogsAlertForm.tsx
+        symbol: LogsAlertTrigger
+        lines: 131-253
+        claim_type: limit
+        claim: >-
+          Advanced 'Reduce noise' settings constrain datapointsToAlarm between 1 and alertForm.evaluationPeriods
+          (defaulting to 1) and evaluationPeriods between alertForm.datapointsToAlarm and 10.
+        quote: max={alertForm.evaluationPeriods}
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a60613a01536ac4ca01bbca0c6b35013
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a60613a01536ac4ca01bbca0c6b35013
+      - code: LOG-UI-F-000243
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertSimulation.tsx
+        symbol: QuillSimulationIncidents
+        lines: 74-143
+        claim_type: fact
+        claim: >-
+          Renders a simulation incidents table with columns 'Started', 'Duration', 'Peak / threshold', and 'Outcome',
+          each with explanatory tooltip help text.
+        quote: '                                help="Highest rolling window count during this alert vs your configured threshold"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9933b0d41df9a1f5add648d0ec5d725d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9933b0d41df9a1f5add648d0ec5d725d
+      - code: LOG-UI-F-000262
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertTrigger.tsx
+        symbol: QuillCheckDotsTooltip
+        lines: 43-89
+        claim_type: fact
+        claim: >-
+          Displays an info icon tooltip with aria-label and text '${datapoints} of ${periods} checks must match to fire'
+          and dot indicators titled 'Check ${i + 1}: matched' or 'ok'.
+        quote: aria-label={`${datapoints} of ${periods} checks must match to fire`}
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-86d410de01044ea2a242314ca33a1ebc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-86d410de01044ea2a242314ca33a1ebc
+      - code: LOG-UI-F-000268
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertTrigger.tsx
+        symbol: QuillLogsAlertTrigger
+        lines: 91-255
+        claim_type: limit
+        claim: >-
+          Under 'Reduce noise', datapointsToAlarm is bounded between 1 and alertForm.evaluationPeriods (defaulting null
+          to 1), and evaluationPeriods ('Checks') is bounded between alertForm.datapointsToAlarm and 10.
+        quote: max={10}
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7daf00538aeb787b06a8489385b72aa7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7daf00538aeb787b06a8489385b72aa7
+      - code: LOG-UI-F-001283
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/scenes/LogsAlertDetailScene/LogsAlertDetailScene.tsx
+        symbol: AlertStatusBand
+        lines: 271-351
+        claim_type: guard
+        claim: >-
+          When an alert is enabled, destinations have finished loading, and destinations.length === 0, AlertStatusBand
+          renders a warning banner 'No notifications configured — this alert will fire silently.' with an 'Add
+          notification' button (data-attr='logs-alert-banner-add-notification') that switches to the 'notifications'
+          tab.
+        quote: No notifications configured — this alert will fire silently.
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7c8873cd923ea42a73197ef69f9a70c0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7c8873cd923ea42a73197ef69f9a70c0
+      - code: LOG-UI-F-001285
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/scenes/LogsAlertDetailScene/LogsAlertDetailScene.tsx
+        symbol: ConfigurationTab
+        lines: 353-389
+        claim_type: control
+        claim: >-
+          ConfigurationTab provides a 'Simulate' button with tooltip 'Run this alert against historical data to see when
+          it would have fired' that opens the historical simulation panel via openSimulationPanel.
+        quote: tooltip="Run this alert against historical data to see when it would have fired"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6a69458db002752313071044096797d1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6a69458db002752313071044096797d1
+      - code: LOG-UI-F-001289
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/scenes/LogsAlertDetailScene/LogsAlertDetailScene.tsx
+        symbol: LogsAlertDetailScene
+        lines: 50-122
+        claim_type: fact
+        claim: >-
+          Renders an 'Alert simulation' modal (width 960) to preview when the alert would have fired against historical
+          data, including threshold evaluation, N-of-M noise reduction, and cooldown.
+        quote: title="Alert simulation"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a330ec097cf396a8219e661fe53a75bc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a330ec097cf396a8219e661fe53a75bc
+      - code: LOG-API-F-000043
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: _StripIndexHints
+        lines: 203-214
+        claim_type: fact
+        claim: _StripIndexHints.visit_call replaces indexHint(...) AST calls with ast.Constant(value=True).
+        quote: '        if node.name == "indexHint":'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0f85626f4fb29d6c4890ac5433bf67bd
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0f85626f4fb29d6c4890ac5433bf67bd
+      - code: LOG-API-F-000044
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: AlertCheckCountResult
+        lines: 62-65
+        claim_type: schema
+        claim: 'AlertCheckCountResult is a frozen dataclass with fields count: int and query_duration_ms: int.'
+        quote: 'class AlertCheckCountResult:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9326f4766107c30c15899f2a338dd77c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9326f4766107c30c15899f2a338dd77c
+      - code: LOG-API-F-000045
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: AlertCheckQuery
+        lines: 221-357
+        claim_type: error
+        claim: >-
+          AlertCheckQuery._run_query raises ValueError("Failed to build alert check query") when query is not an
+          ast.SelectQuery and runs with ClickHouseUser.DEFAULT.
+        quote: '            raise ValueError("Failed to build alert check query")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-68f62adc12518fac81e8bc6baa7d5cdd
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-68f62adc12518fac81e8bc6baa7d5cdd
+      - code: LOG-API-F-000046
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: AlertCheckQuery
+        lines: 221-357
+        claim_type: fact
+        claim: >-
+          AlertCheckQuery.execute_periods(period_minutes, period_count) returns oldest-first BucketedCount entries
+          anchored to date_from.
+        quote: '    def execute_periods(self, period_minutes: int, period_count: int) -> list[BucketedCount]:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-68f62adc12518fac81e8bc6baa7d5cdd
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-68f62adc12518fac81e8bc6baa7d5cdd
+      - code: LOG-API-F-000048
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: AlertCheckQuery
+        lines: 221-357
+        claim_type: wiring
+        claim: AlertCheckQuery._tag tags alert queries with alert_config_id=str(self.alert.id) and source="logs_alert".
+        quote: '        _tag_alert_query(team=self.team, alert_config_id=str(self.alert.id), source="logs_alert")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-68f62adc12518fac81e8bc6baa7d5cdd
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-68f62adc12518fac81e8bc6baa7d5cdd
+      - code: LOG-API-F-000049
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: AlertCheckQuery.__init__
+        lines: 239-254
+        claim_type: error
+        claim: AlertCheckQuery(*, team, alert, date_from, date_to) raises ValueError if alert.team_id != team.id.
+        quote: '            raise ValueError(f"Alert {alert.id} belongs to team {alert.team_id}, not {team.id}")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4731a69f5ea7e2ad5f8d969ac2bd4418
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4731a69f5ea7e2ad5f8d969ac2bd4418
+      - code: LOG-API-F-000050
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: AlertCheckQuery._execute_count_per_range
+        lines: 340-348
+        claim_type: default
+        claim: >-
+          AlertCheckQuery._execute_count_per_range queries logs and defaults counts to 0 for each CheckWindow when
+          response.results is empty.
+        quote: '        row = response.results[0] if response.results else [0] * len(ranges)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2ad67316d946648060e001775e60962a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2ad67316d946648060e001775e60962a
+      - code: LOG-API-F-000052
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: AlertCheckQuery.execute_rolling_checks
+        lines: 328-338
+        claim_type: fact
+        claim: >-
+          AlertCheckQuery.execute_rolling_checks(nca, window_minutes, cadence_minutes, period_count) returns
+          oldest-first BucketedCount entries for period_count cadence-stepped rolling windows ending at nca.
+        quote: '    def execute_rolling_checks('
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-927d486dbb3c4ce24f91374725a063f3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-927d486dbb3c4ce24f91374725a063f3
+      - code: LOG-API-F-000053
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: AlertCheckQuery.execute
+        lines: 256-274
+        claim_type: fact
+        claim: >-
+          AlertCheckQuery.execute() queries SELECT count() AS total FROM logs and returns AlertCheckCountResult with
+          count defaulting to 0 when results are empty and elapsed query_duration_ms.
+        quote: '    def execute(self) -> AlertCheckCountResult:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2097cd328ed4e899f335ad0d550aa074
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2097cd328ed4e899f335ad0d550aa074
+      - code: LOG-API-F-000054
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: AlertQuerySubject
+        lines: 42-59
+        claim_type: schema
+        claim: 'AlertQuerySubject protocol requires read-only properties id: UUID, team_id: int, and filters: dict[str, Any].'
+        quote: 'class AlertQuerySubject(Protocol):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-941c8fc3a4e338cf2fe02af62a77509b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-941c8fc3a4e338cf2fe02af62a77509b
+      - code: LOG-API-F-000055
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: BatchedAlertCheckQuery
+        lines: 368-571
+        claim_type: fact
+        claim: >-
+          BatchedAlertCheckQuery.SETTINGS reuses AlertCheckQuery.SETTINGS and execute_periods(period_minutes,
+          period_count) returns BatchedBucketedResult anchored to date_from.
+        quote: '    def execute_periods(self, period_minutes: int, period_count: int) -> BatchedBucketedResult:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-34b5b3d30d3e7cc298011c58a0e97df5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-34b5b3d30d3e7cc298011c58a0e97df5
+      - code: LOG-API-F-000056
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: BatchedAlertCheckQuery.__init__
+        lines: 389-457
+        claim_type: default
+        claim: >-
+          BatchedAlertCheckQuery.__init__ defaults ch_user to ClickHouseUser.DEFAULT, applies
+          _bounded_settings(max_execution_time) when max_execution_time is set, and builds _outer_where with time_bucket
+          day bounds, [date_from, date_to) timestamp bounds, and the OR of index-hint-stripped per-alert predicates.
+        quote: '        ch_user: ClickHouseUser = ClickHouseUser.DEFAULT,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-db4736f73da980fdd8ba494d5c5ede69
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-db4736f73da980fdd8ba494d5c5ede69
+      - code: LOG-API-F-000057
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: BatchedAlertCheckQuery.__init__
+        lines: 389-457
+        claim_type: error
+        claim: >-
+          BatchedAlertCheckQuery.__init__ raises ValueError("All alerts in a batch must belong to the same team") when
+          any alert has team_id != team.id.
+        quote: '            raise ValueError("All alerts in a batch must belong to the same team")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-db4736f73da980fdd8ba494d5c5ede69
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-db4736f73da980fdd8ba494d5c5ede69
+      - code: LOG-API-F-000058
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: BatchedAlertCheckQuery.__init__
+        lines: 389-457
+        claim_type: error
+        claim: >-
+          BatchedAlertCheckQuery.__init__ raises ValueError("BatchedAlertCheckQuery requires at least one alert") when
+          alerts is empty.
+        quote: '            raise ValueError("BatchedAlertCheckQuery requires at least one alert")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-db4736f73da980fdd8ba494d5c5ede69
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-db4736f73da980fdd8ba494d5c5ede69
+      - code: LOG-API-F-000060
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: BatchedAlertCheckQuery._build_count_per_range_query
+        lines: 551-568
+        claim_type: fact
+        claim: >-
+          BatchedAlertCheckQuery._build_count_per_range_query selects countIf(alert_expr AND
+          _timestamp_in_range(window.start, window.end)) AS alert_{alert_i}_period_{period_i} from logs filtered by
+          _outer_where.
+        quote: '                alias=f"alert_{alert_i}_period_{period_i}",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fb6772b40044b38277daf14fa89e7b30
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fb6772b40044b38277daf14fa89e7b30
+      - code: LOG-API-F-000061
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: BatchedAlertCheckQuery._execute_count_per_range
+        lines: 499-516
+        claim_type: default
+        claim: >-
+          BatchedAlertCheckQuery._execute_count_per_range defaults all alert-period counts to 0 when response.results is
+          empty.
+        quote: '        row = response.results[0] if response.results else [0] * (len(self.alerts) * len(ranges))'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-029dbf6450fc8218a905cf3cb65000b0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-029dbf6450fc8218a905cf3cb65000b0
+      - code: LOG-API-F-000062
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: BatchedAlertCheckQuery._tag
+        lines: 573-582
+        claim_type: wiring
+        claim: >-
+          BatchedAlertCheckQuery._tag tags batched alert queries with source="logs_alert_batched" and
+          alert_config_id=str(self.alerts[0].id).
+        quote: '            source="logs_alert_batched",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-157d4e8b241d7938f00615c77e1c5bbb
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-157d4e8b241d7938f00615c77e1c5bbb
+      - code: LOG-API-F-000063
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: BatchedAlertCheckQuery.execute_bucketed
+        lines: 459-479
+        claim_type: limit
+        claim: >-
+          BatchedAlertCheckQuery.execute_bucketed(interval_minutes, *, limit=10_000) returns BatchedBucketedResult keyed
+          by str(alert.id) with default row limit 10_000.
+        quote: '    def execute_bucketed(self, interval_minutes: int, *, limit: int = 10_000) -> BatchedBucketedResult:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d91da83c639f17480653b54f38f3ef13
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d91da83c639f17480653b54f38f3ef13
+      - code: LOG-API-F-000064
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: BatchedAlertCheckQuery.execute_rolling_checks
+        lines: 487-497
+        claim_type: fact
+        claim: >-
+          BatchedAlertCheckQuery.execute_rolling_checks(nca, window_minutes, cadence_minutes, period_count) returns
+          BatchedBucketedResult for period_count cadence-stepped rolling windows ending at nca.
+        quote: '    def execute_rolling_checks('
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4f40a7ffd1216d338cd7689fafbd27a5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4f40a7ffd1216d338cd7689fafbd27a5
+      - code: LOG-API-F-000065
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: BatchedBucketedResult
+        lines: 360-365
+        claim_type: schema
+        claim: >-
+          BatchedBucketedResult is a frozen dataclass with fields per_alert: dict[str, list[BucketedCount]] and
+          query_duration_ms: int.
+        quote: 'class BatchedBucketedResult:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-539c79860a3e934cc5c7c21adf1fddfa
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-539c79860a3e934cc5c7c21adf1fddfa
+      - code: LOG-API-F-000066
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: BucketedCount
+        lines: 68-71
+        claim_type: schema
+        claim: 'BucketedCount is a frozen dataclass with fields timestamp: dt.datetime and count: int.'
+        quote: 'class BucketedCount:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c7f824f72e422b10308df547e47e826f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c7f824f72e422b10308df547e47e826f
+      - code: LOG-API-F-000067
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: build_alert_where_expr
+        lines: 162-200
+        claim_type: fact
+        claim: >-
+          build_alert_where_expr(*, team, alert, date_from, date_to) evaluates LogsFilterBuilder.where() in
+          ZoneInfo("UTC") with IntervalType.MINUTE, interval_count=1, and exact_timerange=True, and appends half-open
+          bounds timestamp >= {date_from} AND timestamp < {date_to}.
+        quote: '                "timestamp >= {date_from} AND timestamp < {date_to}",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bad07160707703caf75d3c2cd34a2f83
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bad07160707703caf75d3c2cd34a2f83
+      - code: LOG-API-F-000068
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: fetch_live_logs_checkpoint
+        lines: 731-741
+        claim_type: port
+        claim: >-
+          fetch_live_logs_checkpoint(team, *, ch_user=ClickHouseUser.DEFAULT, max_execution_time=None) fetches the
+          ingestion checkpoint for Product.LOGS from consumption_table=('logs_kafka_metrics',) with source='logs_alert'.
+        quote: consumption_table=("logs_kafka_metrics",),
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0437ec50e1535e3c7caf209f5bf2b42a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0437ec50e1535e3c7caf209f5bf2b42a
+      - code: LOG-API-F-000069
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_check_query.py
+        symbol: GroupCounts
+        lines: 585-588
+        claim_type: schema
+        claim: 'GroupCounts is a frozen dataclass with fields labels: dict[str, str] and counts: list[BucketedCount].'
+        quote: 'class GroupCounts:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-08f90da6f854907c4f7e3ff242518b1d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-08f90da6f854907c4f7e3ff242518b1d
+  - key: sec-alert-lifecycle-history
+    title: Evaluation Engine, State Machine & Audit History
+    kind: behavior
+    status: stable
+    prereqs:
+      - sec-alert-configuration
+    summary: >-
+      Evaluate alerts on scheduled Temporal workflows across firing, pending-resolve, errored, broken, draft, disabled,
+      and snoozed states, with controls to enable, disable, snooze, reset broken alerts, and inspect check history.
+    procedures:
+      - code: LOG-UI-PR-13
+        id: ui-manage-alert-lifecycle-and-history
+        surface: ui
+        surface_code: UI
+        goal: Monitor log alert states, snooze or reset alerts, and inspect evaluation audit history in the PostHog web app.
+        entry: Logs alerting table (`LogsAlertList` / `QuillLogsAlertList`) and alert detail page (`LogsAlertDetailScene`)
+        steps:
+          - text: >-
+              Review the alerts table (paginated at 30 rows per page) to check each alert's Status badge (`OK`,
+              `Firing`, `Resolving`, `Errored`, `Snoozed`, or `Broken`), Last checked, Next check, and Last 24h timeline
+              (green = OK, red = firing, orange = resolving/errored, grey = snoozed/disabled), and hover the status tag
+              to view `lastErrorMessage` or `snoozeUntil`.
+            facts:
+              - LOG-UI-F-000137
+              - LOG-UI-F-000166
+              - LOG-UI-F-000164
+              - LOG-UI-F-000221
+          - text: >-
+              Snooze an enabled alert from the row actions menu using the `Snooze` submenu (`SNOOZE_DURATIONS`) to set
+              `snooze_until`, or select `Unsnooze` from the row actions menu or the `AlertStatusBand` banner on the
+              detail page.
+            facts:
+              - LOG-UI-F-000124
+              - LOG-UI-F-000217
+              - LOG-UI-F-001281
+          - text: >-
+              When an alert enters the `Broken` state (which disables the `Enabled` switch with 'Reset this alert to
+              re-enable checks' and shows an auto-disabled error banner), choose `Reset alert` from the row actions menu
+              or reset it from `AlertStatusBand` before re-enabling.
+            facts:
+              - LOG-UI-F-000138
+              - LOG-UI-F-000219
+              - LOG-UI-F-000224
+              - LOG-UI-F-001282
+          - text: >-
+              Open `View history` from the row actions menu to navigate to the alert's `history` tab and inspect check
+              outcomes (including `Auto-disabled` after 5 consecutive errors) alongside control-plane events (`Reset`,
+              `Enabled`, `Disabled`, `Snoozed`, `Unsnooze`).
+            facts:
+              - LOG-UI-F-000139
+              - LOG-UI-F-000057
+              - LOG-UI-F-000061
+        facts:
+          - LOG-UI-F-000137
+          - LOG-UI-F-000166
+          - LOG-UI-F-000164
+          - LOG-UI-F-000221
+          - LOG-UI-F-000124
+          - LOG-UI-F-000217
+          - LOG-UI-F-001281
+          - LOG-UI-F-000138
+          - LOG-UI-F-000219
+          - LOG-UI-F-000224
+          - LOG-UI-F-001282
+          - LOG-UI-F-000139
+          - LOG-UI-F-000057
+          - LOG-UI-F-000061
+      - code: LOG-API-PR-30
+        id: api-inspect-alert-history-and-simulate
+        surface: api
+        surface_code: API
+        goal: Query paginated alert lifecycle events and run read-only historical simulations via the Logs Alerts REST API.
+        entry: >-
+          GET /api/projects/{project_id}/logs/alerts/{id}/events/ and POST
+          /api/projects/{project_id}/logs/alerts/simulate/
+        steps:
+          - text: >-
+              Send a paginated `GET` request to the `LogsAlertViewSet.events` detail endpoint (requires `logs:read`
+              scope) to retrieve state transitions, errored checks, and control-plane events ordered newest first,
+              excluding quiet no-op `CHECK` rows.
+            facts:
+              - LOG-API-F-000947
+              - LOG-API-F-000322
+          - text: >-
+              Send a `POST` request to the `LogsAlertViewSet.simulate` list endpoint (requires `logs:read` scope) to
+              execute a read-only state-machine simulation over historical log data without persisting alert check
+              records.
+            facts:
+              - LOG-API-F-000962
+        facts:
+          - LOG-API-F-000947
+          - LOG-API-F-000322
+          - LOG-API-F-000962
+      - code: LOG-API-PR-31
+        id: api-evaluate-and-transition-alert-state
+        surface: api
+        surface_code: API
+        goal: Schedule alert evaluations on Temporal workflows and apply state-machine and control-plane transitions.
+        entry: products.logs.backend.alert_state_machine, alert_utils, and facade.temporal
+        steps:
+          - text: >-
+              Select due enabled alerts using `due_alerts_q` (excluding `broken` and active `snoozed` alerts where
+              `snooze_until > now`) on the 60-second `SCHEDULE_INTERVAL_SECONDS` cadence, and run evaluation and
+              delivery on the `ALERTS_PLATFORM_EVALUATION_TASK_QUEUE` and `ALERTS_PLATFORM_DELIVERY_TASK_QUEUE` Temporal
+              task queues within the 5 GiB `MAX_BYTES_TO_READ` default limit.
+            facts:
+              - LOG-API-F-000201
+              - LOG-API-F-000202
+              - LOG-API-F-000205
+              - LOG-API-F-000350
+          - text: >-
+              Evaluate checks with `evaluate_alert_check` producing `CheckResult` records across `not_firing`, `firing`,
+              `pending_resolve`, `errored`, `snoozed`, and `broken` states, and persist state and `consecutive_failures`
+              updates via `apply_outcome`.
+            facts:
+              - LOG-API-F-000594
+              - LOG-API-F-000187
+              - LOG-API-F-000194
+              - LOG-API-F-000193
+          - text: >-
+              Apply control-plane transitions using `apply_enabled` (which no-ops if `alert.enabled` already matches and
+              sets `first_enabled_at` on first enable), `apply_snooze`, `apply_unsnooze`, and `apply_user_reset`, and
+              compute incident lifecycle edges (`opened` or `closed` with reasons such as `resolved`, `broken`,
+              `disabled`, `snoozed`, `config_changed`, or `deleted`) via `incident_edge`.
+            facts:
+              - LOG-API-F-000186
+              - LOG-API-F-000191
+              - LOG-API-F-000192
+              - LOG-API-F-000196
+              - LOG-API-F-000197
+              - LOG-API-F-000198
+        facts:
+          - LOG-API-F-000201
+          - LOG-API-F-000202
+          - LOG-API-F-000205
+          - LOG-API-F-000350
+          - LOG-API-F-000594
+          - LOG-API-F-000187
+          - LOG-API-F-000194
+          - LOG-API-F-000193
+          - LOG-API-F-000186
+          - LOG-API-F-000191
+          - LOG-API-F-000192
+          - LOG-API-F-000196
+          - LOG-API-F-000197
+          - LOG-API-F-000198
+    unsupported_surfaces: []
+    refs:
+      - code: LOG-API-F-000083
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_comparison.py
+        symbol: LOGS_INTENTIONAL_DIVERGENCES
+        lines: 77-89
+        claim_type: fact
+        claim: >-
+          LOGS_INTENTIONAL_DIVERGENCES registers 'mute_gates_notification_only' because the alerts platform evaluates
+          muted/snoozed/restricted alerts while holding notifications, whereas production logs skips snoozed alerts and
+          reschedules restricted ones.
+        quote: cause="mute_gates_notification_only",
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4024349f9ff1950dd2849516b58778a0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4024349f9ff1950dd2849516b58778a0
+      - code: LOG-API-F-000594
+        surface: API
+        repo: posthog
+        path: products/logs/backend/models.py
+        symbol: LogsAlertConfiguration
+        lines: 255-385
+        claim_type: schema
+        claim: >-
+          LogsAlertConfiguration.State defines states: not_firing, firing, pending_resolve, errored, snoozed, and
+          broken.
+        quote: '    class State(models.TextChoices):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d04c4d43315bdf389e70e14d1b8f439e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d04c4d43315bdf389e70e14d1b8f439e
+      - code: LOG-API-F-000947
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/alerts_api.py
+        symbol: LogsAlertViewSet.events
+        lines: 2155-2198
+        claim_type: port
+        claim: >-
+          Exposes paginated GET events on a logs alert detail endpoint (requires logs:read scope) returning state
+          transitions, errored checks, and control-plane rows newest first while excluding quiet no-op CHECK rows.
+        quote: '    @action(detail=True, methods=["GET"], url_path="events", required_scopes=["logs:read"])'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-aec5ecc76ad47348f94bc342eb6f8537
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-aec5ecc76ad47348f94bc342eb6f8537
+      - code: LOG-API-F-000962
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/alerts_api.py
+        symbol: LogsAlertViewSet.simulate
+        lines: 2275-2418
+        claim_type: port
+        claim: >-
+          Exposes POST simulate on the logs alerts list endpoint (requires logs:read scope) to run a read-only
+          state-machine simulation on historical data without creating alert check records.
+        quote: '    @action(detail=False, methods=["POST"], url_path="simulate", required_scopes=["logs:read"])'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c134acd94f283b5f9166f3043b40f328
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c134acd94f283b5f9166f3043b40f328
+      - code: LOG-UI-F-000057
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/logsAlertEventDescriptions.ts
+        symbol: CONTROL_PLANE_DESCRIPTIONS
+        lines: 42-54
+        claim_type: fact
+        claim: >-
+          CONTROL_PLANE_DESCRIPTIONS maps non-Check event kinds to display labels and tag types: Reset ('Reset',
+          'primary'), Enable ('Enabled', 'success'), Disable ('Disabled', 'muted'), Snooze ('Snoozed', 'highlight'),
+          Unsnooze ('Unsnoozed', 'highlight'), ThresholdChange ('Threshold changed', 'completion'), BrokenConfig
+          ('Broken config', 'caution'), and Handback ('State restored', 'default').
+        quote: '    [LogsAlertEventKindEnumApi.BrokenConfig]: { label: ''Broken config'', type: ''caution'' },'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4fa28354513e3dbf584fca47e98ea550
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4fa28354513e3dbf584fca47e98ea550
+      - code: LOG-UI-F-000061
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/logsAlertEventDescriptions.ts
+        symbol: describeEvent
+        lines: 56-86
+        claim_type: error
+        claim: >-
+          describeEvent returns { label: 'Auto-disabled', type: 'caution', detail: '5 consecutive errors' } for a Check
+          event with error_message and state_after === 'broken'.
+        quote: '        return { label: ''Auto-disabled'', type: ''caution'', detail: ''5 consecutive errors'' }'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2581c0e7beed6e6a045e998eaa55be5c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2581c0e7beed6e6a045e998eaa55be5c
+      - code: LOG-UI-F-000124
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/logsAlertingLogic.ts
+        symbol: logsAlertingLogic
+        lines: 122-323
+        claim_type: control
+        claim: >-
+          snoozeAlert and snoozeAlertUntil set snooze_until via logsAlertsPartialUpdate and show "Alert snoozed" or
+          "Failed to snooze alert" toast.
+        quote: '                const updatedAlert = await logsAlertsPartialUpdate(projectId, alertId, { snooze_until: snoozeUntil })'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8419dc316f5fd8e5bf5fdad6ac3523c5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8419dc316f5fd8e5bf5fdad6ac3523c5
+      - code: LOG-UI-F-000137
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/LogsAlertList.tsx
+        symbol: LogsAlertList
+        lines: 45-255
+        claim_type: fact
+        claim: >-
+          The alerts table displays Name, Status, Threshold, Last checked ('Never' if unset), Next check ('Pending' if
+          unset), Last 24h timeline, Notifications, Created by, Enabled, and an actions menu, paginated at 30 rows per
+          page.
+        quote: 'pagination={{ pageSize: 30 }}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6cfd368a32af43b0a041e3c9ffa9f257
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6cfd368a32af43b0a041e3c9ffa9f257
+      - code: LOG-UI-F-000138
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/LogsAlertList.tsx
+        symbol: LogsAlertList
+        lines: 45-255
+        claim_type: guard
+        claim: >-
+          The Enabled switch (data-attr='logs-alert-row-toggle') is disabled with 'Reset this alert to re-enable checks'
+          when alert.state is Broken.
+        quote: '''Reset this alert to re-enable checks'''
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6cfd368a32af43b0a041e3c9ffa9f257
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6cfd368a32af43b0a041e3c9ffa9f257
+      - code: LOG-UI-F-000139
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/LogsAlertList.tsx
+        symbol: LogsAlertList
+        lines: 45-255
+        claim_type: port
+        claim: >-
+          Each row's actions menu includes 'Edit', 'View history' linking to urls.logsAlertDetail(alert.id, 'history'),
+          conditional 'Snooze' (using SNOOZE_DURATIONS) or 'Unsnooze' when enabled, conditional 'Reset alert' when
+          Broken, and 'Delete' (data-attr='logs-alert-row-delete').
+        quote: '{ label: ''View history'', to: urls.logsAlertDetail(alert.id, ''history'') },'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6cfd368a32af43b0a041e3c9ffa9f257
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6cfd368a32af43b0a041e3c9ffa9f257
+      - code: LOG-UI-F-000164
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/LogsAlertStateIndicator.tsx
+        symbol: LogsAlertStateIndicator
+        lines: 22-72
+        claim_type: branch
+        claim: >-
+          Wraps the state tag in a Tooltip displaying lastErrorMessage for Errored/Broken states, or 'Until <TZLabel>'
+          when state is Snoozed and snoozeUntil is set.
+        quote: '    if (state === LogsAlertConfigurationStateEnumApi.Snoozed && snoozeUntil) {'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-11a3615f06431e3661f993ec271d80a3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-11a3615f06431e3661f993ec271d80a3
+      - code: LOG-UI-F-000166
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/LogsAlertStateIndicator.tsx
+        symbol: STATE_CONFIG
+        lines: 8-15
+        claim_type: fact
+        claim: >-
+          Maps alert states to labels and tag types: NotFiring -> 'OK' (success), Firing -> 'Firing' (danger),
+          PendingResolve -> 'Resolving' (warning), Errored -> 'Errored' (danger), Snoozed -> 'Snoozed' (muted), Broken
+          -> 'Broken' (danger).
+        quote: '    [LogsAlertConfigurationStateEnumApi.NotFiring]: { label: ''OK'', type: ''success'' },'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f3268935120da97aa82197baac5f8c7a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f3268935120da97aa82197baac5f8c7a
+      - code: LOG-UI-F-000217
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertList.tsx
+        symbol: QuillLogsAlertList
+        lines: 56-362
+        claim_type: control
+        claim: >-
+          When an alert is enabled and Snoozed, the row actions menu offers 'Unsnooze' (or 'Unsnoozing…' disabled with
+          'Updating snooze'); when enabled and not Snoozed, it offers a 'Snooze' submenu with SNOOZE_DURATIONS.
+        quote: '                                                    onClick={() => snoozeAlert(alert.id, duration.minutes)}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1e6fe04872724f354e751f673f81c321
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1e6fe04872724f354e751f673f81c321
+      - code: LOG-UI-F-000219
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertList.tsx
+        symbol: QuillLogsAlertList
+        lines: 56-362
+        claim_type: control
+        claim: >-
+          When alert state is Broken, the row actions menu offers 'Reset alert' (or 'Resetting…' disabled with 'Reset in
+          progress'), and always includes a destructive 'Delete' item (data-attr='logs-alert-row-delete') calling
+          confirmDeleteLogsAlert(alert, deleteAlert).
+        quote: '                                    onClick={() => confirmDeleteLogsAlert(alert, deleteAlert)}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1e6fe04872724f354e751f673f81c321
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1e6fe04872724f354e751f673f81c321
+      - code: LOG-UI-F-000221
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertList.tsx
+        symbol: QuillLogsAlertList
+        lines: 56-362
+        claim_type: fact
+        claim: >-
+          The 'Last 24h' column renders PlatformAlertStateTimeline with tooltip explaining Green = OK, red = firing,
+          orange = resolving/errored, and grey = snoozed or disabled.
+        quote: '                        help="Alert state over the last 24 hours. Green = OK, red = firing, orange = resolving/errored, grey = snoozed or disabled. Hover to see the state at a point in time."'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1e6fe04872724f354e751f673f81c321
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1e6fe04872724f354e751f673f81c321
+      - code: LOG-UI-F-000224
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertList.tsx
+        symbol: QuillLogsAlertList
+        lines: 56-362
+        claim_type: guard
+        claim: >-
+          The 'Enabled' Switch (data-attr='logs-alert-row-toggle', aria-label='Enable <name>') calls toggleAlertEnabled
+          and is disabled with reason 'Reset this alert to re-enable checks' when alert state is Broken.
+        quote: '                                ? ''Reset this alert to re-enable checks'''
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1e6fe04872724f354e751f673f81c321
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1e6fe04872724f354e751f673f81c321
+      - code: LOG-UI-F-000254
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertStateIndicator.tsx
+        symbol: STATE_CONFIG
+        lines: 9-16
+        claim_type: fact
+        claim: Maps alert state Errored to badge label 'Errored' with variant 'destructive'.
+        quote: '[LogsAlertConfigurationStateEnumApi.Errored]: { label: ''Errored'', variant: ''destructive'' },'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-31c0bd84f8460a07e6a327abd92df62e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-31c0bd84f8460a07e6a327abd92df62e
+      - code: LOG-UI-F-000255
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertStateIndicator.tsx
+        symbol: STATE_CONFIG
+        lines: 9-16
+        claim_type: fact
+        claim: Maps alert state NotFiring to badge label 'OK' with variant 'success'.
+        quote: '[LogsAlertConfigurationStateEnumApi.NotFiring]: { label: ''OK'', variant: ''success'' },'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-31c0bd84f8460a07e6a327abd92df62e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-31c0bd84f8460a07e6a327abd92df62e
+      - code: LOG-UI-F-000256
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertStateIndicator.tsx
+        symbol: STATE_CONFIG
+        lines: 9-16
+        claim_type: fact
+        claim: Maps alert state Broken to badge label 'Broken' with variant 'destructive'.
+        quote: '[LogsAlertConfigurationStateEnumApi.Broken]: { label: ''Broken'', variant: ''destructive'' },'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-31c0bd84f8460a07e6a327abd92df62e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-31c0bd84f8460a07e6a327abd92df62e
+      - code: LOG-UI-F-000257
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertStateIndicator.tsx
+        symbol: STATE_CONFIG
+        lines: 9-16
+        claim_type: fact
+        claim: Maps alert state Snoozed to badge label 'Snoozed' with variant 'default'.
+        quote: '[LogsAlertConfigurationStateEnumApi.Snoozed]: { label: ''Snoozed'', variant: ''default'' },'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-31c0bd84f8460a07e6a327abd92df62e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-31c0bd84f8460a07e6a327abd92df62e
+      - code: LOG-UI-F-000258
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertStateIndicator.tsx
+        symbol: STATE_CONFIG
+        lines: 9-16
+        claim_type: fact
+        claim: Maps alert state Firing to badge label 'Firing' with variant 'destructive'.
+        quote: '[LogsAlertConfigurationStateEnumApi.Firing]: { label: ''Firing'', variant: ''destructive'' },'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-31c0bd84f8460a07e6a327abd92df62e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-31c0bd84f8460a07e6a327abd92df62e
+      - code: LOG-UI-F-000259
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/QuillLogsAlertStateIndicator.tsx
+        symbol: STATE_CONFIG
+        lines: 9-16
+        claim_type: fact
+        claim: Maps alert state PendingResolve to badge label 'Resolving' with variant 'warning'.
+        quote: '[LogsAlertConfigurationStateEnumApi.PendingResolve]: { label: ''Resolving'', variant: ''warning'' },'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-31c0bd84f8460a07e6a327abd92df62e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-31c0bd84f8460a07e6a327abd92df62e
+      - code: LOG-UI-F-001281
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/scenes/LogsAlertDetailScene/LogsAlertDetailScene.tsx
+        symbol: AlertStatusBand
+        lines: 271-351
+        claim_type: branch
+        claim: >-
+          When alert.state is Snoozed and alert.snooze_until is set, AlertStatusBand renders an info banner showing
+          'Snoozed until <timestamp>.' with an 'Unsnooze' action button calling unsnoozeAlert.
+        quote: '<LemonBanner key="snoozed" type="info" action={{ children: ''Unsnooze'', onClick: unsnoozeAlert }}>'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7c8873cd923ea42a73197ef69f9a70c0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7c8873cd923ea42a73197ef69f9a70c0
+      - code: LOG-UI-F-001282
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/scenes/LogsAlertDetailScene/LogsAlertDetailScene.tsx
+        symbol: AlertStatusBand
+        lines: 271-351
+        claim_type: error
+        claim: >-
+          When alert.state is Broken, AlertStatusBand renders an error banner stating 'Auto-disabled after
+          <consecutive_failures or repeated> consecutive check failures.', displays alert.last_error_message if present,
+          and provides a 'Reset alert' button calling resetAlert.
+        quote: Auto-disabled after {alert.consecutive_failures ?? 'repeated'} consecutive check failures.
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7c8873cd923ea42a73197ef69f9a70c0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7c8873cd923ea42a73197ef69f9a70c0
+      - code: LOG-API-F-000186
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_state_machine.py
+        symbol: __all__
+        lines: 50-72
+        claim_type: control
+        claim: >-
+          products.logs.backend.alert_state_machine exports control-plane transition functions apply_disable,
+          apply_enable, apply_outcome, apply_snooze, apply_threshold_change, apply_unsnooze, and apply_user_reset along
+          with ControlPlaneOutcome and InvalidTransition.
+        quote: '    "apply_snooze",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6a966601d826d03196cc2538a06c0f6e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6a966601d826d03196cc2538a06c0f6e
+      - code: LOG-API-F-000187
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_state_machine.py
+        symbol: __all__
+        lines: 50-72
+        claim_type: fact
+        claim: >-
+          products.logs.backend.alert_state_machine exports evaluate_alert_check, AlertCheckOutcome, CheckResult,
+          Outcome, AlertSnapshot, AlertState, FIRING_STATES, and MAX_CONSECUTIVE_FAILURES for evaluating logs alert
+          checks.
+        quote: '    "evaluate_alert_check",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6a966601d826d03196cc2538a06c0f6e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6a966601d826d03196cc2538a06c0f6e
+      - code: LOG-API-F-000188
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_state_machine.py
+        symbol: __all__
+        lines: 50-72
+        claim_type: fact
+        claim: >-
+          products.logs.backend.alert_state_machine exports incident_edge, IncidentEdge, IncidentCloseReason, and
+          NotificationAction for determining incident lifecycle edges and notification actions.
+        quote: '    "incident_edge",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6a966601d826d03196cc2538a06c0f6e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6a966601d826d03196cc2538a06c0f6e
+      - code: LOG-API-F-000191
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_state_machine.py
+        symbol: apply_enabled
+        lines: 180-196
+        claim_type: branch
+        claim: >-
+          apply_enabled(alert, enabled, *, now) returns [] without mutating or writing an event if alert.enabled already
+          equals enabled.
+        quote: 'if alert.enabled == enabled:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c8564e0b809f94250b9d3fd589885406
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c8564e0b809f94250b9d3fd589885406
+      - code: LOG-API-F-000192
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_state_machine.py
+        symbol: apply_enabled
+        lines: 180-196
+        claim_type: fact
+        claim: >-
+          When enabling an alert, apply_enabled applies apply_enable with LogsAlertEvent.Kind.ENABLE and sets
+          alert.first_enabled_at = now if unset; when disabling, it applies apply_disable with
+          LogsAlertEvent.Kind.DISABLE, returning all modified field names including "enabled".
+        quote: 'if alert.first_enabled_at is None:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c8564e0b809f94250b9d3fd589885406
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c8564e0b809f94250b9d3fd589885406
+      - code: LOG-API-F-000193
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_state_machine.py
+        symbol: apply_outcome
+        lines: 148-177
+        claim_type: port
+        claim: >-
+          apply_outcome(alert, outcome, *, kind=None) updates alert.state and alert.consecutive_failures, returns
+          ["state", "consecutive_failures"], and writes a LogsAlertEvent audit row (with threshold_breached=False)
+          whenever kind is provided even if state_before == state_after.
+        quote: LogsAlertEvent.objects.create(
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a2c0ddc59fa1ee463d758fc0f8fc7e9a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a2c0ddc59fa1ee463d758fc0f8fc7e9a
+      - code: LOG-API-F-000194
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_state_machine.py
+        symbol: CheckResult
+        lines: 75-81
+        claim_type: schema
+        claim: >-
+          CheckResult is a frozen dataclass with result_count (int | None), threshold_breached (bool), error_message
+          (str | None = None), query_duration_ms (int | None = None), and is_transient_error (bool = False).
+        quote: 'is_transient_error: bool = False'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-db77132cc4c76c9c38ad8c7229001b11
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-db77132cc4c76c9c38ad8c7229001b11
+      - code: LOG-API-F-000196
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_state_machine.py
+        symbol: incident_edge
+        lines: 110-115
+        claim_type: branch
+        claim: >-
+          incident_edge(state_before, new_state) uses LOGS_ALERT_POLICY via decide_incident_action and returns
+          IncidentEdge.OPENED for IncidentAction.TRIGGER, IncidentEdge.CLOSED for other actions, or None when no
+          incident edge occurred.
+        quote: return IncidentEdge.OPENED if action == IncidentAction.TRIGGER else IncidentEdge.CLOSED
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-158f52a34917c85f36589d9c18a6fd68
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-158f52a34917c85f36589d9c18a6fd68
+      - code: LOG-API-F-000197
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_state_machine.py
+        symbol: IncidentCloseReason
+        lines: 101-107
+        claim_type: schema
+        claim: >-
+          IncidentCloseReason enum defines values "resolved", "broken", "disabled", "snoozed", "config_changed", and
+          "deleted".
+        quote: CONFIG_CHANGED = "config_changed"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b7b3a6f371ee0b48fbf5a01980f6aea0
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b7b3a6f371ee0b48fbf5a01980f6aea0
+      - code: LOG-API-F-000198
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_state_machine.py
+        symbol: IncidentEdge
+        lines: 96-98
+        claim_type: schema
+        claim: IncidentEdge enum defines values "opened" (OPENED) and "closed" (CLOSED).
+        quote: OPENED = "opened"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-aa66337cfcd0dfe285898e5bb0b3e460
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-aa66337cfcd0dfe285898e5bb0b3e460
+      - code: LOG-API-F-000199
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_utils.py
+        symbol: __all__
+        lines: 20-27
+        claim_type: fact
+        claim: >-
+          products.logs.backend.alert_utils exports MAX_BYTES_TO_READ, SCHEDULE_INTERVAL_SECONDS, advance_next_check_at,
+          compute_shard_offset_seconds, due_alerts_q, and next_allowed_check_at via __all__.
+        quote: '    "MAX_BYTES_TO_READ",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e5421c8997c4c904669b0f88c2cf614f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e5421c8997c4c904669b0f88c2cf614f
+      - code: LOG-API-F-000200
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_utils.py
+        symbol: compute_shard_offset_seconds
+        lines: 48-51
+        claim_type: fact
+        claim: >-
+          compute_shard_offset_seconds(team_id: int, check_interval_minutes: int) -> int delegates to
+          compute_team_shard_offset_seconds with schedule_interval_seconds=SCHEDULE_INTERVAL_SECONDS (60).
+        quote: 'def compute_shard_offset_seconds(team_id: int, check_interval_minutes: int) -> int:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-81255f29cbd297f3b9d61e3df94f93af
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-81255f29cbd297f3b9d61e3df94f93af
+      - code: LOG-API-F-000201
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_utils.py
+        symbol: due_alerts_q
+        lines: 81-88
+        claim_type: guard
+        claim: >-
+          due_alerts_q(now: datetime, *, broken_state: str, snoozed_state: str) -> Q selects enabled alerts whose
+          next_check_at is <= now or null, excluding alerts in broken_state, alerts in snoozed_state with snooze_until >
+          now, and alerts owned by PlatformAlertOwner.PLATFORM.
+        quote: 'def due_alerts_q(now: datetime, *, broken_state: str, snoozed_state: str) -> Q:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a6d87496c8df3e5ae3f86e91accc3e54
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a6d87496c8df3e5ae3f86e91accc3e54
+      - code: LOG-API-F-000202
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_utils.py
+        symbol: MAX_BYTES_TO_READ
+        lines: 42-42
+        claim_type: limit
+        claim: >-
+          MAX_BYTES_TO_READ is configured via the LOGS_ALERTING_MAX_BYTES_TO_READ environment variable and defaults to
+          5368709120 bytes (5 GiB).
+        quote: MAX_BYTES_TO_READ = int(os.environ.get("LOGS_ALERTING_MAX_BYTES_TO_READ", "5368709120"))
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-34e22f5c45f0b0e7431b771713d33af6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-34e22f5c45f0b0e7431b771713d33af6
+      - code: LOG-API-F-000205
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_utils.py
+        symbol: SCHEDULE_INTERVAL_SECONDS
+        lines: 32-32
+        claim_type: default
+        claim: SCHEDULE_INTERVAL_SECONDS defaults to 60 seconds for logs alert scheduling.
+        quote: SCHEDULE_INTERVAL_SECONDS = 60
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-60b99de5e06c4e2f67370e4722988fe5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-60b99de5e06c4e2f67370e4722988fe5
+      - code: LOG-API-F-000322
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/api.py
+        symbol: <module>
+        lines: 1-27
+        claim_type: fact
+        claim: >-
+          products.logs.backend.facade.api exposes platform alert history and control timeline APIs:
+          platform_check_rows, platform_control_rows, platform_control_timelines, MAX_MERGED_EVENT_ROWS,
+          PLATFORM_CONTROL_KINDS, PlatformCheckRow, PlatformCheckRows, PlatformControlBoundary, PlatformControlRow, and
+          PlatformControlTimeline.
+        quote: '    MAX_MERGED_EVENT_ROWS,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d95e7ad23c1ecb422427a7ade9dd48cc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d95e7ad23c1ecb422427a7ade9dd48cc
+      - code: LOG-API-F-000330
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/platform_ownership.py
+        symbol: __all__
+        lines: 24-37
+        claim_type: wiring
+        claim: >-
+          products.logs.backend.facade.platform_ownership exports create_native, creates_native_alert, delete_alert,
+          delete_native, native_alert_keys, native_alert_view, native_alert_views, on_created, owned_copy_alert_keys,
+          owned_copy_views, refuse_platform_only_settings, and update_native.
+        quote: '    "create_native",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-08658f1fbfd5412d72f9fbbb26d01be6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-08658f1fbfd5412d72f9fbbb26d01be6
+      - code: LOG-API-F-000331
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/platform_ownership.py
+        symbol: <module>
+        lines: 1-22
+        claim_type: schema
+        claim: >-
+          products.logs.backend.facade.platform_ownership exposes platform-owned logs alert operations (delete_alert,
+          create_native, delete_native, native_alert_keys, native_alert_view, native_alert_views, owned_copy_alert_keys,
+          owned_copy_views, update_native, Grouping) for execution inside the caller's transaction.
+        quote: from products.logs.backend.native_alerts import (
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-56e350e833d0c3703d7eee63ef6817a2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-56e350e833d0c3703d7eee63ef6817a2
+      - code: LOG-API-F-000332
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/platform_ownership.py
+        symbol: creates_native_alert
+        lines: 74-76
+        claim_type: fact
+        claim: >-
+          creates_native_alert(team_id: int) -> bool returns whether the team's next logs alert is kept solely by the
+          platform with no logs row created.
+        quote: 'def creates_native_alert(team_id: int) -> bool:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-97717a65ae5b5233027ccb6d501f3d3c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-97717a65ae5b5233027ccb6d501f3d3c
+      - code: LOG-API-F-000333
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/platform_ownership.py
+        symbol: on_created
+        lines: 44-63
+        claim_type: error
+        claim: >-
+          on_created raises InvalidPlatformAlertEdit when labels, annotations, or a grouping other than single are
+          passed for an alert that the platform does not own.
+        quote: '    Raises `InvalidPlatformAlertEdit` when the alert cannot take the grouping, the labels or the'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-649dcb512d8dfcc13bce320854e6a8cc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-649dcb512d8dfcc13bce320854e6a8cc
+      - code: LOG-API-F-000334
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/platform_ownership.py
+        symbol: on_created
+        lines: 44-63
+        claim_type: schema
+        claim: >-
+          on_created(*, team_id: int, alert_id: UUID, at: datetime, grouping: Grouping | None = None, labels: dict[str,
+          str] | None = None, annotations: dict[str, str] | None = None) -> bool hands a new alert to the platform with
+          optional grouping, labels, and annotations (defaulting to None), returning False if the alert is missing or
+          the team keeps alerts on logs.
+        quote: '    """Hands a new alert to the platform, with its copy grouped by `grouping` and carrying `labels` and `annotations`,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-649dcb512d8dfcc13bce320854e6a8cc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-649dcb512d8dfcc13bce320854e6a8cc
+      - code: LOG-API-F-000335
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/platform_ownership.py
+        symbol: refuse_platform_only_settings
+        lines: 66-71
+        claim_type: error
+        claim: >-
+          refuse_platform_only_settings(*, grouping: Grouping | None, labels: dict[str, str] | None, annotations:
+          dict[str, str] | None) -> None raises InvalidPlatformAlertEdit when editing a logs-owned alert with labels,
+          annotations, or a grouping other than single.
+        quote: '    """Raises `InvalidPlatformAlertEdit` for a grouping other than single, labels or annotations on an'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2f71d8a0bd55a5c19bd63519c1b55a42
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2f71d8a0bd55a5c19bd63519c1b55a42
+      - code: LOG-API-F-000350
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/temporal.py
+        symbol: TEMPORAL
+        lines: 76-113
+        claim_type: wiring
+        claim: >-
+          TEMPORAL binds SOURCE_EVALUATION_WORKFLOWS/SOURCE_EVALUATION_ACTIVITIES to
+          ALERTS_PLATFORM_EVALUATION_TASK_QUEUE and PLATFORM_SIGNAL_WORKFLOWS/PLATFORM_SIGNAL_ACTIVITIES to
+          ALERTS_PLATFORM_DELIVERY_TASK_QUEUE.
+        quote: '            queue_setting="ALERTS_PLATFORM_EVALUATION_TASK_QUEUE",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-052bfce12c3b80d846f4bc47cbba96e2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-052bfce12c3b80d846f4bc47cbba96e2
+      - code: LOG-API-F-000445
+        surface: API
+        repo: posthog
+        path: products/logs/backend/legacy_history_copy.py
+        symbol: _CHUNK
+        lines: 21-21
+        claim_type: limit
+        claim: legacy_history_copy iterates LogsAlertEvent rows in chunks of 2_000.
+        quote: '_CHUNK: Final = 2_000'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-839891d0275d6db05f0e77cf88880111
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-839891d0275d6db05f0e77cf88880111
+  - key: sec-alert-destinations-signing
+    title: Alert Destinations, Incident Routing & Webhook Signing
+    kind: integration
+    status: stable
+    prereqs:
+      - sec-alert-configuration
+    summary: >-
+      Connect alert firing and resolution events to HogFunction destinations such as Slack, PagerDuty, and webhooks,
+      manage destination enablement and bulk deletion, and rotate webhook signing secrets with a 48-hour grace period.
+    procedures:
+      - code: LOG-UI-PR-14
+        id: ui-manage-alert-destinations
+        surface: ui
+        surface_code: UI
+        goal: Inspect and open notification destination settings for a logs alert in the PostHog web app.
+        entry: LogsAlertList -> urls.logsAlertDetail(alert.id, 'notifications')
+        steps:
+          - text: >-
+              Check the Notifications column in LogsAlertList to view configured LogsAlertDestinationTags or a warning
+              'None' tag when no destinations are attached, then click the button to open urls.logsAlertDetail(alert.id,
+              'notifications').
+            facts:
+              - LOG-UI-F-000140
+          - text: >-
+              Review destination labels and event routing: Slack destinations resolve their channel label via
+              slackChannelLabel, PagerDuty notifications route 'incident_opened' and 'incident_closed' events, and all
+              other notification types route 'firing', 'resolved', 'broken', and 'errored' events.
+            facts:
+              - LOG-UI-F-000182
+              - LOG-UI-F-000183
+        facts:
+          - LOG-UI-F-000140
+          - LOG-UI-F-000182
+          - LOG-UI-F-000183
+      - code: LOG-API-PR-32
+        id: api-attach-alert-destinations
+        surface: api
+        surface_code: API
+        goal: Attach Slack, Webhook, Teams, or PagerDuty notification destinations to a logs alert via the REST API.
+        entry: LogsAlertViewSet.create_destination
+        steps:
+          - text: >-
+              Call LogsAlertViewSet.create_destination with a destination type from LOGS_DESTINATION_TYPES (Slack,
+              Webhook, Teams, or PagerDuty) to atomically create one HogFunction alert destination configuration per
+              supported event kind.
+            facts:
+              - LOG-API-F-000108
+              - LOG-API-F-000125
+              - LOG-API-F-000934
+          - text: >-
+              Rely on build_logs_destination_configs and logs_destination_event_kinds to map the destination to its
+              supported subset of EVENT_KINDS ('firing', 'resolved', 'broken', 'errored', 'incident_opened',
+              'incident_closed'), routing incident events to incident-holding destinations such as PagerDuty.
+            facts:
+              - LOG-API-F-000109
+              - LOG-API-F-000118
+              - LOG-API-F-000119
+              - LOG-API-F-000124
+              - LOG-API-F-000137
+          - text: >-
+              Read the destination_types field on LogsAlertConfigurationSerializer to verify configured destination
+              types (such as 'slack' or 'webhook'), which returns an empty list when no notifications will fire.
+            facts:
+              - LOG-API-F-000866
+        facts:
+          - LOG-API-F-000108
+          - LOG-API-F-000125
+          - LOG-API-F-000934
+          - LOG-API-F-000109
+          - LOG-API-F-000118
+          - LOG-API-F-000119
+          - LOG-API-F-000124
+          - LOG-API-F-000137
+          - LOG-API-F-000866
+      - code: LOG-API-PR-33
+        id: api-handle-payloads-and-cleanup
+        surface: api
+        surface_code: API
+        goal: Handle logs alert webhook, Slack, and incident payloads and clean up alert destinations on deletion.
+        entry: EVENT_KIND_CONFIG / delete_alert / remove_alert_destinations
+        steps:
+          - text: >-
+              Parse incoming webhook payloads containing id, UTC ISO-8601 timestamp, data, and type
+              ('logs_alert.firing', 'logs_alert.resolved', 'logs_alert.errored', or 'logs_alert.auto_disabled'), with
+              alert links formatted as '{project.url}/logs/alerts/{event.properties.alert_id}'.
+            facts:
+              - LOG-API-F-000101
+              - LOG-API-F-000104
+              - LOG-API-F-000115
+              - LOG-API-F-000116
+              - LOG-API-F-000117
+              - LOG-API-F-000788
+          - text: >-
+              Process Slack context elements (severity, service, and project link via LOGS_ALERT_SLACK_CONTEXT_ELEMENTS)
+              and incident events ($logs_alert_incident_opened for IncidentAction.TRIGGER and
+              $logs_alert_incident_closed for IncidentAction.RESOLVE).
+            facts:
+              - LOG-API-F-000105
+              - LOG-API-F-000111
+              - LOG-API-F-000112
+              - LOG-API-F-000121
+              - LOG-API-F-000122
+              - LOG-API-F-000123
+          - text: >-
+              Soft-delete all HogFunction alert destinations for an alert using remove_alert_destinations(*, team_id,
+              alert_id) matching LOGS_ALERT_EVENT_IDS, or call delete_alert(*, team_id, alert_id) to send pre-delete
+              notifications and atomically delete the destinations and LogsAlertConfiguration row.
+            facts:
+              - LOG-API-F-000098
+              - LOG-API-F-000100
+              - LOG-API-F-000120
+        facts:
+          - LOG-API-F-000101
+          - LOG-API-F-000104
+          - LOG-API-F-000115
+          - LOG-API-F-000116
+          - LOG-API-F-000117
+          - LOG-API-F-000788
+          - LOG-API-F-000105
+          - LOG-API-F-000111
+          - LOG-API-F-000112
+          - LOG-API-F-000121
+          - LOG-API-F-000122
+          - LOG-API-F-000123
+          - LOG-API-F-000098
+          - LOG-API-F-000100
+          - LOG-API-F-000120
+      - code: LOG-MCP-PR-07
+        id: mcp-attach-alert-destination
+        surface: mcp
+        surface_code: MCP
+        goal: Attach a notification destination to a logs alert via the PostHog MCP server.
+        entry: logs-alerts-destinations-create
+        steps:
+          - text: >-
+              Call the logs-alerts-destinations-create MCP tool (operation logs_alerts_destinations_create, scope
+              logs:write) to attach a slack, webhook, teams, or pagerduty destination so the alert does not evaluate
+              silently.
+            facts:
+              - LOG-MCP-F-000005
+        facts:
+          - LOG-MCP-F-000005
+    unsupported_surfaces: []
+    refs:
+      - code: LOG-API-F-000108
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: <module>
+        lines: 1-18
+        claim_type: wiring
+        claim: Logs alert notifications are configured as HogFunction alert destination configurations.
+        quote: '"""Build HogFunction configurations for logs alert notifications."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b364eddd1de4f78aab6d5fe889199b28
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b364eddd1de4f78aab6d5fe889199b28
+      - code: LOG-API-F-000119
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: EventKind
+        lines: 20-20
+        claim_type: schema
+        claim: >-
+          EventKind defines the six supported logs alert notification event kinds: 'firing', 'resolved', 'broken',
+          'errored', 'incident_opened', and 'incident_closed'.
+        quote: EventKind = Literal["firing", "resolved", "broken", "errored", "incident_opened", "incident_closed"]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-520348ee38ca9e0a7a180c09833e835a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-520348ee38ca9e0a7a180c09833e835a
+      - code: LOG-API-F-000788
+        surface: API
+        repo: posthog
+        path: products/logs/backend/platform_alert_wording.py
+        symbol: legacy_logs_webhook_body
+        lines: 164-210
+        claim_type: schema
+        claim: >-
+          legacy_logs_webhook_body returns a dict with id (deterministic uuid5), type (logs_alert.firing,
+          logs_alert.resolved, logs_alert.errored, or logs_alert.auto_disabled), timestamp (UTC ISO-8601), and data.
+        quote: '        "type": _LEGACY_WEBHOOK_TYPES[transition.kind],'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5c13a61752260fc556b01be2742bd0c1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5c13a61752260fc556b01be2742bd0c1
+      - code: LOG-API-F-000866
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/alerts_api.py
+        symbol: LogsAlertConfigurationSerializer
+        lines: 476-960
+        claim_type: schema
+        claim: >-
+          The read-only `destination_types` field lists configured notification destination types (such as `'slack'` or
+          `'webhook'`) and returns an empty list when no notifications will fire.
+        quote: '            "Empty list means no notifications will fire. One or more destinations should be added "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-25c461791769c1c059a21001c9b7ba67
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-25c461791769c1c059a21001c9b7ba67
+      - code: LOG-API-F-000934
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/alerts_api.py
+        symbol: LogsAlertViewSet.create_destination
+        lines: 1918-1969
+        claim_type: fact
+        claim: >-
+          Creates one HogFunction per alert event kind atomically; PagerDuty destinations receive incident opened and
+          incident closed kinds instead.
+        quote: '            "Create a notification destination for this alert. One HogFunction is created per alert event kind "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a054e8c18e9da37f1049f7dbee7b2d08
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a054e8c18e9da37f1049f7dbee7b2d08
+      - code: LOG-MCP-F-000005
+        surface: MCP
+        repo: posthog
+        path: products/logs/mcp/tools.yaml
+        symbol: logs-alerts-destinations-create
+        lines: 61-102
+        claim_type: port
+        claim: >-
+          MCP tool logs-alerts-destinations-create (operation logs_alerts_destinations_create, scope logs:write)
+          attaches a slack, webhook, teams, or pagerduty notification destination; alerts without a destination evaluate
+          silently and never notify.
+        quote: '            Attach a Slack, webhook, Microsoft Teams, or PagerDuty notification destination to a log alert. Without a'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5073d4b7a9a31d0e3b66f0a16d0f9f3e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5073d4b7a9a31d0e3b66f0a16d0f9f3e
+      - code: LOG-UI-F-000100
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/logsAlertFormLogic.ts
+        symbol: DEFAULT_SEVERITY_LEVELS
+        lines: 58-58
+        claim_type: default
+        claim: 'DEFAULT_SEVERITY_LEVELS includes all six severity levels: ''trace'', ''debug'', ''info'', ''warn'', ''error'', ''fatal''.'
+        quote: >-
+          const DEFAULT_SEVERITY_LEVELS: LogMessage['severity_text'][] = ['trace', 'debug', 'info', 'warn', 'error',
+          'fatal']
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b341204ce778697110cdcaf255cdfe83
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b341204ce778697110cdcaf255cdfe83
+      - code: LOG-UI-F-000140
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/LogsAlertList.tsx
+        symbol: LogsAlertList
+        lines: 45-255
+        claim_type: port
+        claim: >-
+          The Notifications column shows a warning 'None' tag when no destinations are configured or
+          LogsAlertDestinationTags otherwise, with a button linking to urls.logsAlertDetail(alert.id, 'notifications').
+        quote: const notifUrl = urls.logsAlertDetail(alert.id, 'notifications')
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6cfd368a32af43b0a041e3c9ffa9f257
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6cfd368a32af43b0a041e3c9ffa9f257
+      - code: LOG-UI-F-000182
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/logsAlertUtils.ts
+        symbol: logsAlertEventKindsFor
+        lines: 123-127
+        claim_type: branch
+        claim: >-
+          logsAlertEventKindsFor returns ['incident_opened', 'incident_closed'] for PagerDuty notifications and
+          ['firing', 'resolved', 'broken', 'errored'] for all other notification types.
+        quote: '        ? [''incident_opened'', ''incident_closed'']'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-45257a6e5edfb0b593833976d103a9fa
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-45257a6e5edfb0b593833976d103a9fa
+      - code: LOG-UI-F-000183
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsAlerting/logsAlertUtils.ts
+        symbol: resolveGroupLabel
+        lines: 197-206
+        claim_type: branch
+        claim: >-
+          resolveGroupLabel resolves Slack notification destination labels using hogFunctions[0].inputs.channel.value
+          via slackChannelLabel, and returns group.label for other destination types.
+        quote: '    if (group.type === LOGS_ALERT_NOTIFICATION_TYPE_SLACK) {'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-813fa9b98ccd034c093930664489dbfc
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-813fa9b98ccd034c093930664489dbfc
+      - code: LOG-API-F-000098
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_deletion.py
+        symbol: delete_alert
+        lines: 15-29
+        claim_type: port
+        claim: >-
+          delete_alert(*, team_id, alert_id) returns False if the alert is absent, otherwise sends pre-delete
+          notifications, atomically deletes platform copies or HogFunction destinations and the LogsAlertConfiguration
+          row, and returns True.
+        quote: 'def delete_alert(*, team_id: int, alert_id: UUID) -> bool:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d4ecfe967f73a9ef8dbd9f7f62cc076a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d4ecfe967f73a9ef8dbd9f7f62cc076a
+      - code: LOG-API-F-000100
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_deletion.py
+        symbol: remove_alert_destinations
+        lines: 51-53
+        claim_type: port
+        claim: >-
+          remove_alert_destinations(*, team_id, alert_id) soft-deletes all HogFunction alert destinations for alert_id
+          matching LOGS_ALERT_EVENT_IDS.
+        quote: >-
+          soft_delete_all_alert_destinations(team_id=team_id, alert_id=str(alert_id),
+          allowed_event_ids=LOGS_ALERT_EVENT_IDS)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9965fffa89a1243f7d8894a04e4911c5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9965fffa89a1243f7d8894a04e4911c5
+      - code: LOG-API-F-000101
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: _ALERT_URL
+        lines: 33-33
+        claim_type: port
+        claim: _ALERT_URL formats the logs alert UI URL as '{project.url}/logs/alerts/{event.properties.alert_id}'.
+        quote: _ALERT_URL = "{project.url}/logs/alerts/{event.properties.alert_id}"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7e206c88ef1a88bdefdeebcc77db1077
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7e206c88ef1a88bdefdeebcc77db1077
+      - code: LOG-API-F-000104
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: _FIRING
+        lines: 57-77
+        claim_type: port
+        claim: >-
+          _FIRING defines the '$logs_alert_firing' EventKindSpec with webhook type 'logs_alert.firing', header "🔴 Log
+          alert '{event.properties.alert_name}' is firing", and 'View logs' primary action linking to
+          '{project.url}/logs?{event.properties.logs_url_params}'.
+        quote: event_id="$logs_alert_firing",
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ed26f68414bfe28a0dbf31ceed26f5cf
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ed26f68414bfe28a0dbf31ceed26f5cf
+      - code: LOG-API-F-000105
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: _INCIDENT_ROW_KINDS
+        lines: 171-174
+        claim_type: wiring
+        claim: >-
+          `IncidentAction.TRIGGER` maps to `AlertEventKind.FIRING` and `IncidentAction.RESOLVE` maps to
+          `AlertEventKind.RESOLVED` for `AlertDestination` row tracking.
+        quote: 'IncidentAction.TRIGGER: AlertEventKind.FIRING,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3f10d7bcee355caf0ea344337c8b3910
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3f10d7bcee355caf0ea344337c8b3910
+      - code: LOG-API-F-000106
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: _PRODUCT_LABEL
+        lines: 32-32
+        claim_type: default
+        claim: Logs alert destinations use the product label "logs alert".
+        quote: _PRODUCT_LABEL = "logs alert"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cdfa1de2f63b6bc34b53ef21f4ac472a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cdfa1de2f63b6bc34b53ef21f4ac472a
+      - code: LOG-API-F-000109
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: build_logs_destination_configs
+        lines: 213-228
+        claim_type: fact
+        claim: >-
+          `build_logs_destination_configs(*, alert_id, alert_name, data, hears=None)` builds one
+          `AlertDestinationConfig` per supported event kind for `DestinationType(data["type"])`, filtering to kinds
+          whose `row_event_kinds` intersect `hears` when `hears` is provided.
+        quote: '*, alert_id: str, alert_name: str, data: AlertDestinationData, hears: Collection[AlertEventKind] | None = None'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8183af36f61726789601146249d7d937
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8183af36f61726789601146249d7d937
+      - code: LOG-API-F-000110
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: EVENT_KIND_CONFIG
+        lines: 80-166
+        claim_type: port
+        claim: >-
+          Errored logs alerts emit internal event `$logs_alert_errored` with `display_kind="errored"`, header `"🟡 Log
+          alert '{event.properties.alert_name}' couldn't evaluate"`, primary action `"View alert"`, and details showing
+          `error_message` and `consecutive_failures`.
+        quote: event_id="$logs_alert_errored",
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3eb78b5ad94529ca1cf8d144b13ca7b1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3eb78b5ad94529ca1cf8d144b13ca7b1
+      - code: LOG-API-F-000111
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: EVENT_KIND_CONFIG
+        lines: 80-166
+        claim_type: port
+        claim: >-
+          `"incident_opened"` emits `LOGS_ALERT_INCIDENT_OPENED_EVENT` (`IncidentAction.TRIGGER`) with
+          `display_kind="incident opened"`, empty `webhook_body`, and an additional `"View alert"` action on every
+          transition into `FIRING` regardless of cooldown.
+        quote: event_id=LOGS_ALERT_INCIDENT_OPENED_EVENT,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3eb78b5ad94529ca1cf8d144b13ca7b1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3eb78b5ad94529ca1cf8d144b13ca7b1
+      - code: LOG-API-F-000112
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: EVENT_KIND_CONFIG
+        lines: 80-166
+        claim_type: port
+        claim: >-
+          `"incident_closed"` emits `LOGS_ALERT_INCIDENT_CLOSED_EVENT` (`IncidentAction.RESOLVE`) with
+          `display_kind="incident closed"`, header `"Log alert '{event.properties.alert_name}' stopped firing"`, reason
+          detail `{event.properties.reason}`, primary action `"View alert"`, and empty `webhook_body`.
+        quote: event_id=LOGS_ALERT_INCIDENT_CLOSED_EVENT,
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3eb78b5ad94529ca1cf8d144b13ca7b1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3eb78b5ad94529ca1cf8d144b13ca7b1
+      - code: LOG-API-F-000113
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: EVENT_KIND_CONFIG
+        lines: 80-166
+        claim_type: port
+        claim: >-
+          Auto-disabled (broken) logs alerts emit internal event `$logs_alert_auto_disabled` with
+          `display_kind="auto-disabled"`, header `"⚠️ Log alert '{event.properties.alert_name}' was auto-disabled"`,
+          primary action `"View alert"`, and details showing `consecutive_failures` and `last_error_message`.
+        quote: event_id="$logs_alert_auto_disabled",
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3eb78b5ad94529ca1cf8d144b13ca7b1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3eb78b5ad94529ca1cf8d144b13ca7b1
+      - code: LOG-API-F-000114
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: EVENT_KIND_CONFIG
+        lines: 80-166
+        claim_type: port
+        claim: >-
+          Resolved logs alerts emit internal event `$logs_alert_resolved` with `display_kind="resolved"`, header `"🟢
+          Log alert '{event.properties.alert_name}' has resolved"`, and primary action `"View logs"` linking to
+          `"{project.url}/logs?{event.properties.logs_url_params}"`.
+        quote: event_id="$logs_alert_resolved",
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3eb78b5ad94529ca1cf8d144b13ca7b1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3eb78b5ad94529ca1cf8d144b13ca7b1
+      - code: LOG-API-F-000115
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: EVENT_KIND_CONFIG
+        lines: 80-166
+        claim_type: schema
+        claim: >-
+          Errored logs alert webhook payloads send `type: "logs_alert.errored"` with `_BROKEN_ERRORED_BASE_DATA` merged
+          with `error_message`.
+        quote: '"type": "logs_alert.errored",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3eb78b5ad94529ca1cf8d144b13ca7b1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3eb78b5ad94529ca1cf8d144b13ca7b1
+      - code: LOG-API-F-000116
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: EVENT_KIND_CONFIG
+        lines: 80-166
+        claim_type: schema
+        claim: >-
+          Resolved logs alert webhook payloads send `type: "logs_alert.resolved"`, `id: "{event.uuid}"`, `timestamp:
+          "{event.properties.triggered_at}"`, and `data` from `_FIRE_RESOLVE_DATA`.
+        quote: '"type": "logs_alert.resolved",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3eb78b5ad94529ca1cf8d144b13ca7b1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3eb78b5ad94529ca1cf8d144b13ca7b1
+      - code: LOG-API-F-000117
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: EVENT_KIND_CONFIG
+        lines: 80-166
+        claim_type: schema
+        claim: >-
+          Auto-disabled logs alert webhook payloads send `type: "logs_alert.auto_disabled"` with
+          `_BROKEN_ERRORED_BASE_DATA` merged with `last_error_message`.
+        quote: '"type": "logs_alert.auto_disabled",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3eb78b5ad94529ca1cf8d144b13ca7b1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3eb78b5ad94529ca1cf8d144b13ca7b1
+      - code: LOG-API-F-000118
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: EVENT_KINDS
+        lines: 168-168
+        claim_type: fact
+        claim: >-
+          `EVENT_KINDS` enumerates the supported logs alert event kinds: `"firing"`, `"resolved"`, `"broken"`,
+          `"errored"`, `"incident_opened"`, and `"incident_closed"`.
+        quote: 'EVENT_KINDS: tuple[EventKind, ...] = tuple(EVENT_KIND_CONFIG.keys())'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cefd20d985bdae03ebc8b2d2e8145fff
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cefd20d985bdae03ebc8b2d2e8145fff
+      - code: LOG-API-F-000120
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: LOGS_ALERT_EVENT_IDS
+        lines: 169-169
+        claim_type: fact
+        claim: '`LOGS_ALERT_EVENT_IDS` exposes a tuple of all internal `event_id` strings defined in `EVENT_KIND_CONFIG`.'
+        quote: 'LOGS_ALERT_EVENT_IDS: tuple[str, ...] = tuple(spec.event_id for spec in EVENT_KIND_CONFIG.values())'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-acd4a747036397aabe4c8d44545ff03d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-acd4a747036397aabe4c8d44545ff03d
+      - code: LOG-API-F-000121
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: LOGS_ALERT_INCIDENT_CLOSED_EVENT
+        lines: 30-30
+        claim_type: port
+        claim: LOGS_ALERT_INCIDENT_CLOSED_EVENT is '$logs_alert_incident_closed'.
+        quote: LOGS_ALERT_INCIDENT_CLOSED_EVENT = "$logs_alert_incident_closed"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d8d4c8a1341ed36e1d3d7e1987201b40
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d8d4c8a1341ed36e1d3d7e1987201b40
+      - code: LOG-API-F-000122
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: LOGS_ALERT_INCIDENT_OPENED_EVENT
+        lines: 29-29
+        claim_type: port
+        claim: LOGS_ALERT_INCIDENT_OPENED_EVENT is '$logs_alert_incident_opened'.
+        quote: LOGS_ALERT_INCIDENT_OPENED_EVENT = "$logs_alert_incident_opened"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b09fed9d6d7212ce2010917f1cf9a580
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b09fed9d6d7212ce2010917f1cf9a580
+      - code: LOG-API-F-000123
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: LOGS_ALERT_SLACK_CONTEXT_ELEMENTS
+        lines: 202-205
+        claim_type: fact
+        claim: >-
+          `LOGS_ALERT_SLACK_CONTEXT_ELEMENTS` includes severity/service context and `"Project:
+          <{project.url}|{project.name}>"`.
+        quote: '"Project: <{project.url}|{project.name}>",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6f0b346402e480c2e1c95ddf5bb97a3a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6f0b346402e480c2e1c95ddf5bb97a3a
+      - code: LOG-API-F-000124
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: logs_destination_event_kinds
+        lines: 208-210
+        claim_type: fact
+        claim: >-
+          `logs_destination_event_kinds(destination_type)` returns the subset of `EVENT_KINDS` supported by
+          `destination_type` according to `destination_handles_event_kind`.
+        quote: 'def logs_destination_event_kinds(destination_type: DestinationType) -> list[EventKind]:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ce0ae7be75204491fed0fab6a6964a7d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ce0ae7be75204491fed0fab6a6964a7d
+      - code: LOG-API-F-000125
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: LOGS_DESTINATION_TYPES
+        lines: 21-26
+        claim_type: fact
+        claim: LOGS_DESTINATION_TYPES supports Slack, Webhook, Teams, and PagerDuty destinations for logs alerts.
+        quote: LOGS_DESTINATION_TYPES = (
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-14af4abeb24a0ff633ebf0b380caaa9a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-14af4abeb24a0ff633ebf0b380caaa9a
+      - code: LOG-API-F-000126
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_destinations.py
+        symbol: row_event_kinds
+        lines: 177-184
+        claim_type: fact
+        claim: >-
+          `row_event_kinds(kinds)` converts HogFunction `EventKind` values to unique, order-preserved `AlertEventKind`
+          values, collapsing incident trigger/resolve kinds into `FIRING`/`RESOLVED`.
+        quote: 'def row_event_kinds(kinds: Collection[EventKind]) -> tuple[AlertEventKind, ...]:'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-87a4ae2af70d7693aadcab7ed990fa83
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-87a4ae2af70d7693aadcab7ed990fa83
+      - code: LOG-API-F-000137
+        surface: API
+        repo: posthog
+        path: products/logs/backend/alert_incidents.py
+        symbol: <module>
+        lines: 1-17
+        claim_type: fact
+        claim: Logs alert incident events target destinations that hold an incident open, such as PagerDuty.
+        quote: '"""Incident events for destinations that hold an incident open, such as PagerDuty."""'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-524d9e9ca38420186ab9baf4baa6837d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-524d9e9ca38420186ab9baf4baa6837d

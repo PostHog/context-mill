@@ -1,0 +1,1592 @@
+key: ch-ingestion-governance
+title: Volume Control, Retention & Cost Governance
+status: stable
+prereqs:
+  - ch-ingestion-enrichment
+intro: >-
+  Control log ingestion volume and storage spend using pre-storage drop and rate-limiting rules, tiered retention
+  policies with projected storage estimates, and plan-based entitlement enforcement.
+sections:
+  - key: sec-sampling-drop-rules
+    title: Ingestion Drop, Sampling & Rate-Limit Rules
+    kind: setting
+    status: stable
+    prereqs:
+      - sec-sdk-otlp-ingestion
+    summary: >-
+      Drop noisy records or enforce logs-per-second and KB-per-second rate limits on logs or spans during ingestion
+      before storage, reorder rule evaluation priority, monitor 24-hour drop impact, and log rule audit activity.
+    procedures:
+      - code: LOG-UI-PR-15
+        id: ui-configure-sampling-drop-rules
+        surface: ui
+        surface_code: UI
+        goal: Configure, reorder, and monitor ingestion drop and rate-limit rules for logs in the PostHog UI.
+        entry: /logs (Logs scene) -> LogsSamplingSection
+        steps:
+          - text: >-
+              Navigate to `/logs` and open `LogsSamplingSection` to manage ingestion exclusion rules, noting that
+              log-based metrics are generated at ingestion time before drop rules run.
+            facts:
+              - LOG-UI-F-001391
+              - LOG-UI-F-000519
+              - LOG-UI-F-000341
+          - text: >-
+              Create or edit a rule in `LogsSamplingForm` by selecting an action: choose 'Drop' (`PathDrop`) to
+              permanently discard matching lines before storage (unrecoverable in UI, exports, and alerts), or 'Rate
+              limit' (`RateLimit`) to drop matching logs above the configured threshold.
+            facts:
+              - LOG-UI-F-000467
+              - LOG-UI-F-000471
+          - text: >-
+              For 'Rate limit' rules, select a unit from 'KB/s', 'MB/s', or 'GB/s' and set a limit between 1 KB/s and 1
+              GB/s (serialized in KB/s).
+            facts:
+              - LOG-UI-F-000473
+              - LOG-UI-F-000474
+          - text: >-
+              Drag row handles in `LogsSamplingSection` to reorder top-to-bottom evaluation priority (saved via
+              `logsSamplingRulesReorderCreate` and `logsSamplingRulesPartialUpdate`), and review 24-hour drop totals
+              loaded by `fetchSamplingRuleDropTotalsLast24h`.
+            facts:
+              - LOG-UI-F-000519
+              - LOG-UI-F-000521
+        facts:
+          - LOG-UI-F-001391
+          - LOG-UI-F-000519
+          - LOG-UI-F-000341
+          - LOG-UI-F-000467
+          - LOG-UI-F-000471
+          - LOG-UI-F-000473
+          - LOG-UI-F-000474
+          - LOG-UI-F-000521
+      - code: LOG-API-PR-34
+        id: api-create-sampling-rate-limit-rules
+        surface: api
+        surface_code: API
+        goal: Create and validate log or span drop, severity sampling, and rate-limit rules via the Logs Sampling Rules API.
+        entry: LogsSamplingRuleViewSet (logs API scope)
+        steps:
+          - text: >-
+              Authenticate with the `logs` API scope; if creating or updating `spans` rules, ensure the
+              `logs-span-drop-rules` feature flag is enabled for the user, organization, and team, and that the caller
+              has tracing `viewer` or `editor` access.
+            facts:
+              - LOG-API-F-001343
+              - LOG-API-F-001264
+              - LOG-API-F-001286
+              - LOG-API-F-001287
+          - text: >-
+              Set `source` to `logs` (default on create, immutable after creation) or `spans`, and set `rule_type` to
+              `severity_sampling`, `path_drop`, or `rate_limit` (noting that `spans` supports `path_drop` and
+              `rate_limit` only).
+            facts:
+              - LOG-API-F-000607
+              - LOG-API-F-001266
+              - LOG-API-F-001278
+              - LOG-API-F-001279
+          - text: >-
+              Provide a non-empty `config.filter_group` conforming to the `PropertyGroupFilter` schema within
+              `MAX_FILTER_GROUP_DEPTH` and `MAX_FILTER_GROUP_NODES` limits; new rules default to `enabled=False` and
+              `priority=0`.
+            facts:
+              - LOG-API-F-000605
+              - LOG-API-F-001269
+              - LOG-API-F-001270
+              - LOG-API-F-001271
+          - text: >-
+              For `rate_limit` rules, specify either `kb_per_second` (integer 1-1000000, optional `burst_kb` >=
+              `kb_per_second` up to 10000000) or `logs_per_second` (integer 1-1000000, optional `burst_logs` >=
+              `logs_per_second` up to 10000000), never both or neither.
+            facts:
+              - LOG-API-F-001272
+              - LOG-API-F-001273
+              - LOG-API-F-001274
+              - LOG-API-F-001275
+              - LOG-API-F-001276
+              - LOG-API-F-001280
+        facts:
+          - LOG-API-F-001343
+          - LOG-API-F-001264
+          - LOG-API-F-001286
+          - LOG-API-F-001287
+          - LOG-API-F-000607
+          - LOG-API-F-001266
+          - LOG-API-F-001278
+          - LOG-API-F-001279
+          - LOG-API-F-000605
+          - LOG-API-F-001269
+          - LOG-API-F-001270
+          - LOG-API-F-001271
+          - LOG-API-F-001272
+          - LOG-API-F-001273
+          - LOG-API-F-001274
+          - LOG-API-F-001275
+          - LOG-API-F-001276
+          - LOG-API-F-001280
+      - code: LOG-API-PR-35
+        id: api-manage-reorder-simulate-rules
+        surface: api
+        surface_code: API
+        goal: List, inspect, reorder, simulate, and audit ingestion sampling rules via the Logs Sampling Rules API.
+        entry: 'LogsSamplingRuleViewSet (lookup_field: id)'
+        steps:
+          - text: >-
+              List or retrieve rules by `id` via `LogsSamplingRuleViewSet` (passing the optional `source` query
+              parameter, defaulting to `logs`), which orders rules by `priority` ascending then `created_at` ascending
+              (lowest priority runs first, first match wins) and checks tracing viewer access for span rules.
+            facts:
+              - LOG-API-F-000605
+              - LOG-API-F-001283
+              - LOG-API-F-001284
+              - LOG-API-F-001285
+          - text: >-
+              Reorder rule evaluation priority by submitting `ordered_ids` as an ordered list of rule UUIDs to
+              `LogsSamplingRuleReorderSerializer`.
+            facts:
+              - LOG-API-F-001265
+          - text: >-
+              Simulate rule impact to obtain `estimated_reduction_pct` (float 0-100) and `notes` from
+              `LogsSamplingRuleSimulateResponseSerializer`.
+            facts:
+              - LOG-API-F-001282
+          - text: >-
+              Audit rule changes through the activity log, where `handle_logs_sampling_rule_activity` records
+              `LogsExclusionRule` updates via `log_activity`.
+            facts:
+              - LOG-API-F-000039
+        facts:
+          - LOG-API-F-000605
+          - LOG-API-F-001283
+          - LOG-API-F-001284
+          - LOG-API-F-001285
+          - LOG-API-F-001265
+          - LOG-API-F-001282
+          - LOG-API-F-000039
+      - code: LOG-IOS-PR-03
+        id: ios-configure-log-drop-and-rate-cap
+        surface: sdk:ios
+        surface_code: IOS
+        goal: Filter or drop log records on iOS before enqueueing using `beforeSend` and the per-window rate cap.
+        entry: PostHogSDK (config.logs.beforeSend)
+        steps:
+          - text: >-
+              Configure `config.logs.beforeSend` on `PostHogSDK` to inspect or silently drop log records before
+              enqueueing, noting that the per-window rate cap also silently drops excess records.
+            facts:
+              - LOG-IOS-F-000055
+        facts:
+          - LOG-IOS-F-000055
+      - code: LOG-AND-PR-04
+        id: and-configure-capture-rate-cap
+        surface: sdk:android
+        surface_code: AND
+        goal: Configure the Android SDK capture-time log rate cap in `PostHogLogsConfig`.
+        entry: PostHogLogsConfig
+        steps:
+          - text: >-
+              Set `PostHogLogsConfig.rateCapMaxLogs` (default `500`) and `rateCapWindowSeconds` (default `10`) to
+              enforce the tumbling capture-time rate cap that runs after `beforeSend` and silently drops excess records,
+              or set either value to `<= 0` to disable it.
+            facts:
+              - LOG-AND-F-000026
+        facts:
+          - LOG-AND-F-000026
+    unsupported_surfaces: []
+    refs:
+      - code: LOG-AND-F-000026
+        surface: AND
+        repo: posthog-android
+        path: posthog/src/main/java/com/posthog/logs/PostHogLogsConfig.kt
+        symbol: PostHogLogsConfig
+        lines: 45-276
+        claim_type: limit
+        claim: >-
+          PostHogLogsConfig.rateCapMaxLogs (default 500) and rateCapWindowSeconds (default 10) enforce a tumbling
+          capture-time rate cap after beforeSend runs, silently dropping excess records and disabling when either is <=
+          0.
+        quote: '    public var rateCapMaxLogs: Int = 500'
+        pin: 2096bec469e8d9bb8bbb47d667954a20cc206fdd-a0974c200a8e4e5df418dde26da185bd
+        affirmed: 2096bec469e8d9bb8bbb47d667954a20cc206fdd-a0974c200a8e4e5df418dde26da185bd
+      - code: LOG-API-F-001274
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleSerializer._validate_rate_limit_kb
+        lines: 207-222
+        claim_type: limit
+        claim: >-
+          In rate_limit KB mode, kb_per_second must be an integer (not bool) between 1 and 1000000 KB/s (1 GB/s)
+          inclusive.
+        quote: '                {"config": {"kb_per_second": "Must be between 1 KB/s and 1000000 KB/s (1 GB/s) inclusive."}}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fdcc9d6e4b07278e5e393eb382d92294
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fdcc9d6e4b07278e5e393eb382d92294
+      - code: LOG-API-F-001343
+        surface: API
+        repo: posthog
+        path: products/logs/backend/scopes.py
+        symbol: SCOPE_DOCS
+        lines: 5-14
+        claim_type: fact
+        claim: >-
+          Defines the `logs` API scope object (`name="Logs"`, `plural="logs"`, `group="Error tracking, logs & tracing"`,
+          `docs_url="https://posthog.com/docs/logs"`) covering queries, saved views, alerts, and sampling, retention,
+          and log-to-metric rules.
+        quote: '        description="Logs, including queries, saved views, alerts, and sampling, retention, and log-to-metric rules.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c239e18abfd9db587ad7df22d0162308
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c239e18abfd9db587ad7df22d0162308
+      - code: LOG-API-F-002374
+        surface: API
+        repo: posthog
+        path: rust/logs-ingestion/src/metric_rules/tally.rs
+        symbol: MAX_LABEL_SETS_PER_RULE
+        lines: 11-11
+        claim_type: limit
+        claim: MAX_LABEL_SETS_PER_RULE limits admitted distinct label sets per metric rule to 1000.
+        quote: 'pub const MAX_LABEL_SETS_PER_RULE: usize = 1000;'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-07710e3e70059c994f012b14e9bb68bf
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-07710e3e70059c994f012b14e9bb68bf
+      - code: LOG-API-F-002443
+        surface: API
+        repo: posthog
+        path: rust/logs-ingestion/src/pattern.rs
+        symbol: MASK_RULES
+        lines: 69-164
+        claim_type: schema
+        claim: >-
+          MASK_RULES replaces hostnames with "<HOST>", IPv4 addresses with "<IP>", 0x-prefixed or >=8-char hex strings
+          with "<HEX>", and numeric tokens (snakenum/num) with "_<N>" or "<N>".
+        quote: 'replacement: "<HOST>",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ff5156f6ad4f39f941c1e4694aa92cfd
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ff5156f6ad4f39f941c1e4694aa92cfd
+      - code: LOG-API-F-002541
+        surface: API
+        repo: posthog
+        path: rust/logs-ingestion/src/pipeline/config.rs
+        symbol: LogsIngestionConsumerConfig
+        lines: 3-119
+        claim_type: schema
+        claim: >-
+          LogsIngestionConsumerConfig exposes fields for rate limiting, sampling, metric rules, retention, backfill,
+          internal ingestion, pattern masking, JSON attribute parsing/extraction, billing proration, and
+          transformations.
+        quote: pub struct LogsIngestionConsumerConfig {
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-151ec76e2ba66b0f606205960bbbfe10
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-151ec76e2ba66b0f606205960bbbfe10
+      - code: LOG-API-F-002648
+        surface: API
+        repo: posthog
+        path: rust/logs-ingestion/src/pipeline/process.rs
+        symbol: get_metric_rule_batch_state
+        lines: 59-131
+        claim_type: error
+        claim: >-
+          If fetching compiled metric rules via metric_rules.get_compiled_rules(team_id) fails, logs ingestion fails
+          open by logging a warning and returning None so log records are neither DLQed nor blocked.
+        quote: '                        tracing::warn!(team_id = message.team_id, error = %error, "[logs-metric-rules] rules fetch failed — skipping metric rules for batch");'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d3356d91b6db4307a87bb089ced8a942
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d3356d91b6db4307a87bb089ced8a942
+      - code: LOG-API-F-002928
+        surface: API
+        repo: posthog
+        path: rust/logs-ingestion/src/retention/evaluate.rs
+        symbol: DEFAULT_RETENTION_DAYS
+        lines: 9-9
+        claim_type: default
+        claim: DEFAULT_RETENTION_DAYS defaults to 14 days.
+        quote: 'pub const DEFAULT_RETENTION_DAYS: i64 = 14;'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0a923cefa851fa8a63e55dac11d230b6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0a923cefa851fa8a63e55dac11d230b6
+      - code: LOG-IOS-F-000055
+        surface: IOS
+        repo: posthog-ios
+        path: PostHog/PostHogSDK.swift
+        symbol: PostHogSDK
+        lines: 33-4970
+        claim_type: guard
+        claim: >-
+          Log records pass through config.logs.beforeSend and the per-window rate cap before enqueueing, and either can
+          drop a record silently.
+        quote: '    /// through `config.logs.beforeSend` and the per-window rate cap before'
+        pin: e0a11adb996400ac301eb657c004565a9d302a5a-0ebc78e1afc7d47ecbd65f34daa050cd
+        affirmed: e0a11adb996400ac301eb657c004565a9d302a5a-0ebc78e1afc7d47ecbd65f34daa050cd
+      - code: LOG-RB-F-000012
+        surface: RB
+        repo: posthog-ruby
+        path: posthog-rails/lib/posthog/rails/logs/appender.rb
+        symbol: PostHog.Rails.Logs.Appender.emit_rate_cap_notice
+        lines: 160-168
+        claim_type: error
+        claim: >-
+          When the rate cap is first exceeded in a window, a :warn record is emitted directly (bypassing before_send)
+          with body 'PostHog Logs rate cap reached (<limit> records/minute); dropping further records for the remainder
+          of this window'.
+        quote: '            body: "PostHog Logs rate cap reached (#{@rate_limiter.limit} records/minute); " \'
+        pin: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-3ba269181c74fe35dd901860e81ae3c4
+        affirmed: 2e4a46f52e226b237b2742d92bd4e564c6c77b4b-3ba269181c74fe35dd901860e81ae3c4
+      - code: LOG-UI-F-000341
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsMetricRules/LogsMetricRulesSection.tsx
+        symbol: LogsMetricRulesSection
+        lines: 16-53
+        claim_type: fact
+        claim: >-
+          LogsMetricRulesSection informs users that log-based metrics are generated at ingestion time and computed
+          before drop rules.
+        quote: Metrics are computed before drop rules, so you can drop noisy logs and keep the
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2b525e85054c0ef4cf7b4483154441a1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2b525e85054c0ef4cf7b4483154441a1
+      - code: LOG-UI-F-000467
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsSampling/LogsSamplingForm.tsx
+        symbol: ACTION_OPTIONS
+        lines: 21-24
+        claim_type: input
+        claim: >-
+          Sampling rule action selector offers 'Drop' (LogsExclusionRuleRuleTypeEnumApi.PathDrop) and 'Rate limit'
+          (LogsExclusionRuleRuleTypeEnumApi.RateLimit).
+        quote: '    { value: LogsExclusionRuleRuleTypeEnumApi.PathDrop, label: ''Drop'' },'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2fc4de267fdb4f49b2eb0d631a6c3580
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2fc4de267fdb4f49b2eb0d631a6c3580
+      - code: LOG-UI-F-000471
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsSampling/LogsSamplingForm.tsx
+        symbol: LogsSamplingForm
+        lines: 26-143
+        claim_type: fact
+        claim: >-
+          Displays warning description for PathDrop that dropped lines are not stored, will not appear in UI, exports,
+          or alerts, and cannot be recovered; for RateLimit describes dropping matching logs above the configured rate
+          limit.
+        quote: '        : ''Drop logs matching these filters. Dropped lines are not stored — they will not appear in the UI, exports, or alerts. Already-dropped data cannot be recovered.'''
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fd1058bda34b2b01349eeefe69072f70
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fd1058bda34b2b01349eeefe69072f70
+      - code: LOG-UI-F-000473
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsSampling/LogsSamplingForm.tsx
+        symbol: RATE_LIMIT_UNIT_OPTIONS
+        lines: 15-19
+        claim_type: input
+        claim: Rate limit unit selector offers 'KB/s', 'MB/s', and 'GB/s'.
+        quote: 'const RATE_LIMIT_UNIT_OPTIONS: { value: RateLimitUnit; label: string }[] = ['
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e07beddc07c8f6c0eaa4013799a95734
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e07beddc07c8f6c0eaa4013799a95734
+      - code: LOG-UI-F-000474
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsSampling/logsSamplingFormLogic.ts
+        symbol: <module>
+        lines: 1-104
+        claim_type: limit
+        claim: >-
+          Logs sampling rate limits enforce a 1 KB/s minimum and 1 GB/s maximum, serialized in the KB/s wire-format
+          unit.
+        quote: /** 1 KB/s minimum, 1 GB/s maximum, expressed in the wire-format unit (KB/s). */
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4545443bb4772bc8f794b2f08924e149
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4545443bb4772bc8f794b2f08924e149
+      - code: LOG-UI-F-000519
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsSampling/LogsSamplingSection.tsx
+        symbol: LogsSamplingSection
+        lines: 10-40
+        claim_type: fact
+        claim: >-
+          `LogsSamplingSection` explains that rules exclude noisy or sensitive lines before storage, run top to bottom
+          during ingestion, can be reordered by dragging the row handle, and use `Drop` to remove matching lines or
+          `Rate limit` to cap a service's volume.
+        quote: '                    Exclude noisy or sensitive lines before they are stored. Rules run top to bottom during'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-530e5b5c606eda3fb43b66adcd9f00d1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-530e5b5c606eda3fb43b66adcd9f00d1
+      - code: LOG-UI-F-000521
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsSampling/logsSamplingSectionLogic.ts
+        symbol: <module>
+        lines: 1-15
+        claim_type: wiring
+        claim: >-
+          logsSamplingSectionLogic manages sampling rules via logsSamplingRulesList, logsSamplingRulesPartialUpdate, and
+          logsSamplingRulesReorderCreate, and loads 24-hour drop totals via fetchSamplingRuleDropTotalsLast24h.
+        quote: '    logsSamplingRulesReorderCreate,'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-0a94ad9efd34da60bc2eac49658ba117
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-0a94ad9efd34da60bc2eac49658ba117
+      - code: LOG-UI-F-001391
+        surface: UI
+        repo: posthog
+        path: products/logs/manifest.tsx
+        symbol: manifest
+        lines: 11-129
+        claim_type: port
+        claim: UI route '/logs' maps to the Logs scene ('logs').
+        quote: '''/logs'': [''Logs'', ''logs''],'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-59356d348b599bf734812c7619347ec8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-59356d348b599bf734812c7619347ec8
+      - code: LOG-API-F-000039
+        surface: API
+        repo: posthog
+        path: products/logs/backend/activity_logging.py
+        symbol: handle_logs_sampling_rule_activity
+        lines: 41-67
+        claim_type: port
+        claim: >-
+          handle_logs_sampling_rule_activity listens to model_activity_signal for LogsExclusionRule, returns early if
+          both before_update and after_update are None, and records an activity log entry via log_activity with
+          was_impersonated defaulting to False.
+        quote: '@mutable_receiver(model_activity_signal, sender=LogsExclusionRule)'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-de5a4c94cf61b437cf193e57a383763c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-de5a4c94cf61b437cf193e57a383763c
+      - code: LOG-API-F-000340
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/retention.py
+        symbol: __all__
+        lines: 10-10
+        claim_type: wiring
+        claim: products.logs.backend.facade.retention.__all__ exposes suggest_retention_rule_name.
+        quote: __all__ = ["suggest_retention_rule_name"]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1279592d770e2088b11ba8040643f44f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1279592d770e2088b11ba8040643f44f
+      - code: LOG-API-F-000341
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/retention.py
+        symbol: <module>
+        lines: 1-8
+        claim_type: wiring
+        claim: >-
+          products.logs.backend.facade.retention re-exports suggest_retention_rule_name for retention-rule name
+          suggestion.
+        quote: from products.logs.backend.retention_name_suggestion import suggest_retention_rule_name
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-35361cf63dce0e36e33086c6a449ad1f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-35361cf63dce0e36e33086c6a449ad1f
+      - code: LOG-API-F-000605
+        surface: API
+        repo: posthog
+        path: products/logs/backend/models.py
+        symbol: LogsExclusionRule
+        lines: 589-627
+        claim_type: default
+        claim: >-
+          LogsExclusionRule defaults to enabled=False and priority=0; lower priority runs first, first match wins, and
+          ties break by created_at ascending.
+        quote: '        help_text="Lower values run first; first matching rule wins. Ties use created_at ascending (same as ingestion query order).",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-04a62d348b015aa8eab9894ff08fc706
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-04a62d348b015aa8eab9894ff08fc706
+      - code: LOG-API-F-000607
+        surface: API
+        repo: posthog
+        path: products/logs/backend/models.py
+        symbol: LogsExclusionRule
+        lines: 589-627
+        claim_type: schema
+        claim: LogsExclusionRule.RuleType defines severity_sampling, path_drop, and rate_limit.
+        quote: '    class RuleType(models.TextChoices):'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-04a62d348b015aa8eab9894ff08fc706
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-04a62d348b015aa8eab9894ff08fc706
+      - code: LOG-API-F-001264
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LOGS_SPAN_DROP_RULES_FLAG
+        lines: 310-310
+        claim_type: guard
+        claim: LOGS_SPAN_DROP_RULES_FLAG defines the "logs-span-drop-rules" feature flag key gating span drop rule writes.
+        quote: LOGS_SPAN_DROP_RULES_FLAG = "logs-span-drop-rules"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c390ef9a00aef34490f7fafa8ad384ad
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c390ef9a00aef34490f7fafa8ad384ad
+      - code: LOG-API-F-001265
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleReorderSerializer
+        lines: 294-298
+        claim_type: schema
+        claim: >-
+          LogsSamplingRuleReorderSerializer requires ordered_ids as a list of UUIDs representing the desired rule
+          evaluation order.
+        quote: '        help_text="Rule IDs in the desired evaluation order (first element is highest priority / lowest order index).",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3b3c12a39423805ca803f40a32b77433
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3b3c12a39423805ca803f40a32b77433
+      - code: LOG-API-F-001266
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleSerializer
+        lines: 36-124
+        claim_type: input
+        claim: >-
+          LogsSamplingRuleSerializer.rule_type accepts severity_sampling, path_drop, or rate_limit, and source accepts
+          logs (default on create) or spans (which supports path_drop and rate_limit only).
+        quote: '        help_text="Rule kind: severity_sampling, path_drop, or rate_limit (caps matching log volume at ingestion).",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-17e6715a67244ed989935a8fd99e2b12
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-17e6715a67244ed989935a8fd99e2b12
+      - code: LOG-API-F-001269
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleSerializer._validate_filter_group
+        lines: 224-272
+        claim_type: error
+        claim: >-
+          When config is written (reject_vacuous=True), config.filter_group rejects empty groups with ValidationError
+          because empty groups never match.
+        quote: '                            "Every group in filter_group must contain at least one filter — an empty group "'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-550666e2285dba057ee9f08c2e312666
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-550666e2285dba057ee9f08c2e312666
+      - code: LOG-API-F-001270
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleSerializer._validate_filter_group
+        lines: 224-272
+        claim_type: input
+        claim: >-
+          config.filter_group is validated against the PropertyGroupFilter schema and raises ValidationError on
+          malformed shapes.
+        quote: '            raise ValidationError({"config": {"filter_group": f"Invalid filter_group shape: {e.errors()[0][''msg'']}"}})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-550666e2285dba057ee9f08c2e312666
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-550666e2285dba057ee9f08c2e312666
+      - code: LOG-API-F-001271
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleSerializer._validate_filter_group
+        lines: 224-272
+        claim_type: limit
+        claim: >-
+          config.filter_group enforces nesting depth <= MAX_FILTER_GROUP_DEPTH and total node count <=
+          MAX_FILTER_GROUP_NODES, raising ValidationError when exceeded.
+        quote: '                {"config": {"filter_group": f"filter_group is nested too deeply (max depth {MAX_FILTER_GROUP_DEPTH})."}}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-550666e2285dba057ee9f08c2e312666
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-550666e2285dba057ee9f08c2e312666
+      - code: LOG-API-F-001272
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleSerializer._validate_rate_limit_config
+        lines: 172-190
+        claim_type: error
+        claim: >-
+          rate_limit config must specify either logs_per_second or kb_per_second, raising ValidationError if both or
+          neither are provided.
+        quote: '                {"config": "Set either `logs_per_second` or `kb_per_second` on a rate_limit rule, not both."}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b84725fb1f121a78cd7087a34bb2a376
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b84725fb1f121a78cd7087a34bb2a376
+      - code: LOG-API-F-001273
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleSerializer._validate_rate_limit_kb
+        lines: 207-222
+        claim_type: limit
+        claim: >-
+          In rate_limit KB mode, optional burst_kb must be an integer (not bool) >= kb_per_second and at most 10000000
+          KB.
+        quote: '                raise ValidationError({"config": {"burst_kb": "Must be at most 10000000 KB."}})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fdcc9d6e4b07278e5e393eb382d92294
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fdcc9d6e4b07278e5e393eb382d92294
+      - code: LOG-API-F-001275
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleSerializer._validate_rate_limit_lines
+        lines: 192-205
+        claim_type: limit
+        claim: >-
+          In rate_limit line mode, optional burst_logs must be an integer (not bool) >= logs_per_second and at most
+          10000000.
+        quote: '                raise ValidationError({"config": {"burst_logs": "Must be at most 10000000 logs."}})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7ec256756b63ba74ae975e09a7504a98
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7ec256756b63ba74ae975e09a7504a98
+      - code: LOG-API-F-001276
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleSerializer._validate_rate_limit_lines
+        lines: 192-205
+        claim_type: limit
+        claim: In rate_limit line mode, logs_per_second must be an integer (not bool) between 1 and 1000000 inclusive.
+        quote: '            raise ValidationError({"config": {"logs_per_second": "Must be between 1 and 1000000 logs/sec inclusive."}})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-7ec256756b63ba74ae975e09a7504a98
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-7ec256756b63ba74ae975e09a7504a98
+      - code: LOG-API-F-001278
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleSerializer.validate
+        lines: 126-170
+        claim_type: error
+        claim: >-
+          source defaults to logs on create and is immutable after creation; changing source on update raises
+          ValidationError ("source is immutable after creation. Create a new rule instead.").
+        quote: '                raise ValidationError({"source": "source is immutable after creation. Create a new rule instead."})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-08dfdd8c30f563476d65d43f07ca7b9d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-08dfdd8c30f563476d65d43f07ca7b9d
+      - code: LOG-API-F-001279
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleSerializer.validate
+        lines: 126-170
+        claim_type: error
+        claim: >-
+          severity_sampling rules are rejected for spans with ValidationError ("severity_sampling rules are not
+          supported for spans.").
+        quote: '            raise ValidationError({"rule_type": "severity_sampling rules are not supported for spans."})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-08dfdd8c30f563476d65d43f07ca7b9d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-08dfdd8c30f563476d65d43f07ca7b9d
+      - code: LOG-API-F-001280
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleSerializer.validate
+        lines: 126-170
+        claim_type: input
+        claim: >-
+          For rate_limit rules, config must be a JSON object with a valid filter_group and valid rate-limit
+          configuration.
+        quote: '                raise ValidationError({"config": "rate_limit rules require config to be a JSON object."})'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-08dfdd8c30f563476d65d43f07ca7b9d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-08dfdd8c30f563476d65d43f07ca7b9d
+      - code: LOG-API-F-001282
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleSimulateResponseSerializer
+        lines: 301-305
+        claim_type: schema
+        claim: LogsSamplingRuleSimulateResponseSerializer returns estimated_reduction_pct (float, 0-100) and notes (string).
+        quote: '        help_text="Rough percent of log volume this rule would drop (0–100). Stub until ClickHouse-backed estimate ships."'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-aa9390ceb97d1f825b64db952bb2b0d4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-aa9390ceb97d1f825b64db952bb2b0d4
+      - code: LOG-API-F-001283
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleSourceQuerySerializer
+        lines: 285-291
+        claim_type: input
+        claim: >-
+          LogsSamplingRuleSourceQuerySerializer accepts an optional source query parameter from
+          LogsExclusionRule.RecordSource.choices, defaulting to logs.
+        quote: '        help_text="Record source whose rules to list or reorder. Defaults to `logs`.",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c12704cfcccbe8c1c1022a4fabad6a89
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c12704cfcccbe8c1c1022a4fabad6a89
+      - code: LOG-API-F-001284
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleViewSet
+        lines: 313-392
+        claim_type: guard
+        claim: >-
+          Retrieving a span sampling rule (retrieve) checks viewer access to the tracing resource before returning the
+          rule.
+        quote: '        self._assert_tracing_access_for_span_rules(instance.source, "viewer")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c9b734c86f4e7dc5735825b11b7c5452
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c9b734c86f4e7dc5735825b11b7c5452
+      - code: LOG-API-F-001285
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleViewSet
+        lines: 313-392
+        claim_type: schema
+        claim: >-
+          LogsSamplingRuleViewSet uses scope_object "logs", lookup_field "id", LogsSamplingRuleSerializer, orders rules
+          by priority then created_at, and accepts the source query parameter on list.
+        quote: '@extend_schema_view(list=extend_schema(parameters=[LogsSamplingRuleSourceQuerySerializer]))'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-c9b734c86f4e7dc5735825b11b7c5452
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-c9b734c86f4e7dc5735825b11b7c5452
+      - code: LOG-API-F-001286
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleViewSet._assert_span_rule_writes_enabled
+        lines: 364-374
+        claim_type: guard
+        claim: >-
+          Creating or updating spans rules requires the logs-span-drop-rules feature flag to be enabled for the user,
+          organization, and team, otherwise raising PermissionDenied ("Span drop rules are not available for this
+          project yet.").
+        quote: '            raise PermissionDenied("Span drop rules are not available for this project yet.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-33c48dda92c19118c29735a4d0deb0fb
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-33c48dda92c19118c29735a4d0deb0fb
+      - code: LOG-API-F-001287
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/sampling_api.py
+        symbol: LogsSamplingRuleViewSet._assert_tracing_access_for_span_rules
+        lines: 355-362
+        claim_type: guard
+        claim: >-
+          Accessing or modifying spans rules checks UserAccessControl for tracing at "viewer" or "editor" level, raising
+          PermissionDenied if unauthorized.
+        quote: '            raise PermissionDenied(f"{verb} span drop rules requires {level} access to tracing.")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f268dbb9c35cbb5b4097aed019a418e6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f268dbb9c35cbb5b4097aed019a418e6
+  - key: sec-retention-rules-projections
+    title: Custom Retention Rules & Storage Projections
+    kind: setting
+    status: stable
+    prereqs:
+      - sec-sdk-otlp-ingestion
+    prereq_codes:
+      - LOG-UI-P-04
+      - LOG-API-P-05
+    summary: >-
+      Assign priority-ordered retention periods (14, 30, 90, or 360 days) to matching newly ingested logs, project
+      retained storage volume from recent byte throughput, and generate AI-suggested rule names.
+    procedures:
+      - code: LOG-UI-PR-16
+        id: ui-configure-retention-rule
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Create, configure, or delete a custom logs retention rule with filters, a retention period, and an optional
+          AI-suggested name in the PostHog UI.
+        entry: LogsRetentionForm / LogsRetentionDetailScene in PostHog Logs retention settings
+        steps:
+          - text: >-
+              Enter a rule name in the 'Name' text input (placeholder 'e.g. Keep payment <recordNounPlural> for 30
+              days') or click 'Use suggested name' once 'Suggesting a name…' resolves to 'Suggested: <name>', and toggle
+              the 'Enabled' switch (bound to retentionForm.enabled).
+            facts:
+              - LOG-UI-F-000410
+              - LOG-UI-F-000406
+              - LOG-UI-F-000404
+          - text: >-
+              Add at least one filter to retentionForm.filter_group.values to clear the 'Add at least one filter to
+              match <recordNounPlural>.' validation error; the form accepts either a bare inner filter group or {type,
+              values: [innerGroup]} and serializes it in the wrapped format.
+            facts:
+              - LOG-UI-F-000407
+              - LOG-UI-F-000411
+          - text: >-
+              In the 'Retention' section labeled 'Keep matching <recordNounPlural> for', select a preset or CUSTOM
+              retention period in LogsRetentionPeriodPicker / QuillLogsRetentionPeriodPicker, bounded by
+              LOGS_RETENTION_MAX_MONTHS.
+            facts:
+              - LOG-UI-F-000405
+              - LOG-UI-F-000445
+          - text: >-
+              To remove a rule in LogsRetentionDetailScene, click the Delete button and confirm 'Delete' (or 'Cancel')
+              in the 'Delete retention rule?' modal, noting that 'In-flight ingestion workers may briefly still use a
+              cached copy of the rule.'
+            facts:
+              - LOG-UI-F-001325
+        facts:
+          - LOG-UI-F-000410
+          - LOG-UI-F-000406
+          - LOG-UI-F-000404
+          - LOG-UI-F-000407
+          - LOG-UI-F-000411
+          - LOG-UI-F-000405
+          - LOG-UI-F-000445
+          - LOG-UI-F-001325
+      - code: LOG-API-PR-36
+        id: api-configure-retention-rules
+        surface: api
+        surface_code: API
+        goal: >-
+          Manage custom retention rules, generate AI-suggested rule names from filter trees, and meter retained log
+          bytes through the backend API and ingestion pipeline.
+        entry: LogsRetentionRuleViewSet (products/logs/backend/facade/retention_views.py)
+        steps:
+          - text: >-
+              Enable the retention-rules flag so LogsRetentionSection is active alongside the environment default
+              LogsRetentionSettings, and manage rules for source values "logs" or "spans" via LogsRetentionRuleViewSet
+              and LogsRetentionRuleSerializer.
+            facts:
+              - LOG-API-F-000013
+              - LOG-API-F-000338
+              - LOG-API-F-000339
+              - LOG-API-F-001325
+              - LOG-API-F-001326
+          - text: >-
+              Format PropertyGroupFilter trees for name suggestion using describe_filter_group, which defaults missing
+              operator values to "exact", traverses up to MAX_DESCRIBE_DEPTH (8), renders at most
+              MAX_LEAF_VALUES_RENDERED (10) values per leaf, and truncates prompts at MAX_PROMPT_CHARS (2000).
+            facts:
+              - LOG-API-F-001320
+              - LOG-API-F-001321
+              - LOG-API-F-001322
+              - LOG-API-F-001324
+          - text: >-
+              Request name suggestions from SUGGESTION_MODEL ("gpt-6-luna") within SUGGESTION_TIMEOUT (15 seconds);
+              SYSTEM_PROMPT constrains output to a sentence-case name of at most 8 words with no quotes or trailing
+              punctuation, truncated to MAX_NAME_CHARS (60).
+            facts:
+              - LOG-API-F-001327
+              - LOG-API-F-001328
+              - LOG-API-F-001329
+              - LOG-API-F-001323
+          - text: >-
+              During ingestion and metering, capture-logs leaves KafkaTraceRow.retention_days as None so downstream
+              consumers apply team retention rules; retention_bytes_metric_name emits "bytes_ingested_retention_<N>d"
+              for 14.0, 30.0, or 90.0 days, LogsUsageMetricsQueue::queue_retention_byte_days queues bytes * days in
+              RETENTION_MONTH_DAYS chunks, and volume rollup data is retained for ROLLUP_RETENTION (42 days).
+            facts:
+              - LOG-API-F-001937
+              - LOG-API-F-002720
+              - LOG-API-F-002529
+              - LOG-API-F-001413
+        facts:
+          - LOG-API-F-000013
+          - LOG-API-F-000338
+          - LOG-API-F-000339
+          - LOG-API-F-001325
+          - LOG-API-F-001326
+          - LOG-API-F-001320
+          - LOG-API-F-001321
+          - LOG-API-F-001322
+          - LOG-API-F-001324
+          - LOG-API-F-001327
+          - LOG-API-F-001328
+          - LOG-API-F-001329
+          - LOG-API-F-001323
+          - LOG-API-F-001937
+          - LOG-API-F-002720
+          - LOG-API-F-002529
+          - LOG-API-F-001413
+    unsupported_surfaces: []
+    refs:
+      - code: LOG-UI-F-000445
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsRetention/QuillLogsRetentionPeriodPicker.tsx
+        symbol: <module>
+        lines: 1-15
+        claim_type: wiring
+        claim: >-
+          QuillLogsRetentionPeriodPicker provides preset and CUSTOM retention period selection bounded by
+          LOGS_RETENTION_MAX_MONTHS.
+        quote: import { LOGS_RETENTION_MAX_MONTHS } from './logsRetentionPeriod'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-04daab58eeca038a3a93f6ab33bdf9dd
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-04daab58eeca038a3a93f6ab33bdf9dd
+      - code: LOG-UI-F-001325
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/scenes/LogsRetentionDetailScene/LogsRetentionDetailScene.tsx
+        symbol: LogsRetentionDetailFormBody
+        lines: 53-114
+        claim_type: control
+        claim: >-
+          Clicking the Delete button opens a confirmation dialog titled 'Delete retention rule?' warning that 'In-flight
+          ingestion workers may briefly still use a cached copy of the rule.' with 'Delete' and 'Cancel' actions.
+        quote: 'title: ''Delete retention rule?'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a56593eaa701948eb2e07d5bc8c765d6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a56593eaa701948eb2e07d5bc8c765d6
+      - code: LOG-API-F-000013
+        surface: API
+        repo: posthog
+        path: frontend/src/scenes/settings/environment/LogsCaptureSettings.tsx
+        symbol: LogsRetentionSettingsBlock
+        lines: 264-273
+        claim_type: branch
+        claim: >-
+          LogsRetentionSettingsBlock always renders the environment default LogsRetentionSettings while
+          LogsRetentionSection gates itself on the retention-rules flag.
+        quote: '    // `LogsRetentionSection` gates itself on the retention-rules flag, so the environment'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-52146d9b22a93644b2ef4cf5a9286565
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-52146d9b22a93644b2ef4cf5a9286565
+      - code: LOG-API-F-000338
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/retention_views.py
+        symbol: __all__
+        lines: 9-9
+        claim_type: wiring
+        claim: >-
+          products.logs.backend.facade.retention_views.__all__ exposes LogsRetentionRuleSerializer and
+          LogsRetentionRuleViewSet.
+        quote: __all__ = ["LogsRetentionRuleSerializer", "LogsRetentionRuleViewSet"]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6d2b667020ea81a5eac64e2d48f7d19e
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6d2b667020ea81a5eac64e2d48f7d19e
+      - code: LOG-API-F-000339
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/retention_views.py
+        symbol: <module>
+        lines: 1-7
+        claim_type: wiring
+        claim: >-
+          products.logs.backend.facade.retention_views re-exports LogsRetentionRuleSerializer and
+          LogsRetentionRuleViewSet, which are also subclassed for tracing span retention rules.
+        quote: >-
+          from products.logs.backend.presentation.views.retention_api import LogsRetentionRuleSerializer,
+          LogsRetentionRuleViewSet
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-91283458d21c48643a57d908340073ce
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-91283458d21c48643a57d908340073ce
+      - code: LOG-API-F-001320
+        surface: API
+        repo: posthog
+        path: products/logs/backend/retention_name_suggestion.py
+        symbol: describe_filter_group
+        lines: 30-59
+        claim_type: default
+        claim: >-
+          Flattens a `PropertyGroupFilter` tree into a one-line predicate string, defaulting missing `operator` values
+          to `"exact"`.
+        quote: '    operator = node.get("operator") or "exact"'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-2e4d4da659473901d71e692deec830e9
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-2e4d4da659473901d71e692deec830e9
+      - code: LOG-API-F-001321
+        surface: API
+        repo: posthog
+        path: products/logs/backend/retention_name_suggestion.py
+        symbol: MAX_DESCRIBE_DEPTH
+        lines: 16-16
+        claim_type: limit
+        claim: Limits recursive filter group traversal to a maximum depth of `8`.
+        quote: MAX_DESCRIBE_DEPTH = 8
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-fb37f8fc712df2bf0c03efab6c7fcd1d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-fb37f8fc712df2bf0c03efab6c7fcd1d
+      - code: LOG-API-F-001322
+        surface: API
+        repo: posthog
+        path: products/logs/backend/retention_name_suggestion.py
+        symbol: MAX_LEAF_VALUES_RENDERED
+        lines: 15-15
+        claim_type: limit
+        claim: Renders at most `10` list values per filter leaf when describing retention rule filters.
+        quote: MAX_LEAF_VALUES_RENDERED = 10
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-697d6820a102a41b086f1b5dd8ed8ea1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-697d6820a102a41b086f1b5dd8ed8ea1
+      - code: LOG-API-F-001323
+        surface: API
+        repo: posthog
+        path: products/logs/backend/retention_name_suggestion.py
+        symbol: MAX_NAME_CHARS
+        lines: 14-14
+        claim_type: limit
+        claim: Truncates suggested retention rule names to `60` characters.
+        quote: MAX_NAME_CHARS = 60
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-28b42a7fe02ac1910817f9ec2d22868b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-28b42a7fe02ac1910817f9ec2d22868b
+      - code: LOG-API-F-001324
+        surface: API
+        repo: posthog
+        path: products/logs/backend/retention_name_suggestion.py
+        symbol: MAX_PROMPT_CHARS
+        lines: 13-13
+        claim_type: limit
+        claim: Truncates rendered filter descriptions in the retention rule name suggestion prompt to `2000` characters.
+        quote: MAX_PROMPT_CHARS = 2000
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5a480451c835b1d3f84540f4faddd538
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5a480451c835b1d3f84540f4faddd538
+      - code: LOG-API-F-001325
+        surface: API
+        repo: posthog
+        path: products/logs/backend/retention_name_suggestion.py
+        symbol: RECORD_NOUNS_PLURAL
+        lines: 27-27
+        claim_type: fact
+        claim: Maps retention rule `source` values `"logs"` and `"spans"` to plural nouns `"logs"` and `"spans"`.
+        quote: 'RECORD_NOUNS_PLURAL = {"logs": "logs", "spans": "spans"}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1f284464d5d1c80bbf283c08659fdc78
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1f284464d5d1c80bbf283c08659fdc78
+      - code: LOG-API-F-001326
+        surface: API
+        repo: posthog
+        path: products/logs/backend/retention_name_suggestion.py
+        symbol: RECORD_NOUNS
+        lines: 26-26
+        claim_type: fact
+        claim: Maps retention rule `source` values `"logs"` and `"spans"` to singular nouns `"log"` and `"span"`.
+        quote: 'RECORD_NOUNS = {"logs": "log", "spans": "span"}'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-a36b3a1c9ca0b69df33eac71856cdffa
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-a36b3a1c9ca0b69df33eac71856cdffa
+      - code: LOG-API-F-001327
+        surface: API
+        repo: posthog
+        path: products/logs/backend/retention_name_suggestion.py
+        symbol: SUGGESTION_MODEL
+        lines: 11-11
+        claim_type: default
+        claim: Uses `"gpt-6-luna"` as the model for retention rule name suggestions.
+        quote: SUGGESTION_MODEL = "gpt-6-luna"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-33954933131e1031616f48ff667c45b1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-33954933131e1031616f48ff667c45b1
+      - code: LOG-API-F-001328
+        surface: API
+        repo: posthog
+        path: products/logs/backend/retention_name_suggestion.py
+        symbol: SUGGESTION_TIMEOUT
+        lines: 12-12
+        claim_type: limit
+        claim: Sets the retention rule name suggestion LLM request timeout to `15` seconds.
+        quote: SUGGESTION_TIMEOUT = 15
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cbcb3525d7e2b65bf3f3c54fb8a4f369
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cbcb3525d7e2b65bf3f3c54fb8a4f369
+      - code: LOG-API-F-001329
+        surface: API
+        repo: posthog
+        path: products/logs/backend/retention_name_suggestion.py
+        symbol: SYSTEM_PROMPT
+        lines: 18-24
+        claim_type: fact
+        claim: >-
+          Instructs the naming assistant to output only a sentence-case rule name of at most 8 words with no quotes or
+          trailing punctuation.
+        quote: '- At most 8 words. Sentence case. No quotes, no trailing punctuation.'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1803e78b76f91b3b642fcf2cef2ff3b5
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1803e78b76f91b3b642fcf2cef2ff3b5
+      - code: LOG-API-F-001413
+        surface: API
+        repo: posthog
+        path: products/logs/backend/services_query_runner.py
+        symbol: ROLLUP_RETENTION
+        lines: 222-222
+        claim_type: limit
+        claim: >-
+          Logs volume rollup data is retained and eligible for use for 42 days (ROLLUP_RETENTION =
+          dt.timedelta(days=42)).
+        quote: ROLLUP_RETENTION = dt.timedelta(days=42)
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b71690afe8a37ea821a46b0ef840f08d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b71690afe8a37ea821a46b0ef840f08d
+      - code: LOG-API-F-001937
+        surface: API
+        repo: posthog
+        path: rust/capture-logs/src/trace_record.rs
+        symbol: KafkaTraceRow
+        lines: 24-239
+        claim_type: default
+        claim: >-
+          KafkaTraceRow.retention_days is an Option<i32> for which capture-logs always writes None so the Node consumer
+          can stamp team retention rules or ClickHouse can fall back to the batch header.
+        quote: '    // Per-row retention in days. capture-logs always writes None — the Node consumer stamps'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-4108a88c25fd3750c9b94137f99d91d7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-4108a88c25fd3750c9b94137f99d91d7
+      - code: LOG-API-F-002529
+        surface: API
+        repo: posthog
+        path: rust/logs-ingestion/src/pipeline/app_metrics.rs
+        symbol: LogsUsageMetricsQueue.queue_retention_byte_days
+        lines: 212-222
+        claim_type: fact
+        claim: >-
+          LogsUsageMetricsQueue::queue_retention_byte_days splits retention_days into RETENTION_MONTH_DAYS chunks
+          starting from clock() and queues retention_byte_days usage metrics equal to bytes * days per chunk.
+        quote: '            self.queue_usage_metric_at(team_id, "retention_byte_days", bytes * days, Some(at));'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b828b77e87046ec7c5f2fc9bb5f96aac
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b828b77e87046ec7c5f2fc9bb5f96aac
+      - code: LOG-API-F-002720
+        surface: API
+        repo: posthog
+        path: rust/logs-ingestion/src/pipeline/types.rs
+        symbol: retention_bytes_metric_name
+        lines: 92-96
+        claim_type: fact
+        claim: >-
+          retention_bytes_metric_name(retention_days) returns Some("bytes_ingested_retention_<N>d") only for 14.0, 30.0,
+          or 90.0 days, and None otherwise.
+        quote: '        .then(|| format!("bytes_ingested_retention_{}d", retention_days as i64))'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-446c9a60201266bad0363cc0a8a6e463
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-446c9a60201266bad0363cc0a8a6e463
+      - code: LOG-API-F-002791
+        surface: API
+        repo: posthog
+        path: rust/logs-ingestion/src/property_filter/re2.rs
+        symbol: is_node_hexadecimal
+        lines: 62-65
+        claim_type: fact
+        claim: '`is_node_hexadecimal` accepts any ASCII digit or ASCII alphabetic byte, matching `node-re2`''s hex check.'
+        quote: '    ch.is_ascii_digit() || ch.is_ascii_alphabetic()'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-ba10d5358d2ac2bc4c02a8047cb4c759
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-ba10d5358d2ac2bc4c02a8047cb4c759
+      - code: LOG-UI-F-000404
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsRetention/LogsRetentionForm.tsx
+        symbol: LogsRetentionForm
+        lines: 22-125
+        claim_type: control
+        claim: LogsRetentionForm renders an 'Enabled' switch bound to retentionForm.enabled.
+        quote: <LemonField.Pure label="Enabled">
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9abbb37d64fc95862764d63f87d36dd1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9abbb37d64fc95862764d63f87d36dd1
+      - code: LOG-UI-F-000405
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsRetention/LogsRetentionForm.tsx
+        symbol: LogsRetentionForm
+        lines: 22-125
+        claim_type: control
+        claim: >-
+          LogsRetentionForm renders a 'Retention' section with label 'Keep matching <recordNounPlural> for' and
+          LogsRetentionPeriodPicker (dataAttrPrefix='logs-retention-rule').
+        quote: dataAttrPrefix="logs-retention-rule"
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9abbb37d64fc95862764d63f87d36dd1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9abbb37d64fc95862764d63f87d36dd1
+      - code: LOG-UI-F-000406
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsRetention/LogsRetentionForm.tsx
+        symbol: LogsRetentionForm
+        lines: 22-125
+        claim_type: control
+        claim: >-
+          LogsRetentionForm shows 'Suggesting a name…' while loading or 'Suggested: <name>' with a 'Use suggested name'
+          link when suggestedName differs from the current trimmed name.
+        quote: <Link onClick={applySuggestedName}>Use suggested name</Link>
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9abbb37d64fc95862764d63f87d36dd1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9abbb37d64fc95862764d63f87d36dd1
+      - code: LOG-UI-F-000407
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsRetention/LogsRetentionForm.tsx
+        symbol: LogsRetentionForm
+        lines: 22-125
+        claim_type: error
+        claim: >-
+          LogsRetentionForm displays 'Add at least one filter to match <recordNounPlural>.' when
+          retentionForm.filter_group.values is empty.
+        quote: Add at least one filter to match {product.recordNounPlural}.
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9abbb37d64fc95862764d63f87d36dd1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9abbb37d64fc95862764d63f87d36dd1
+      - code: LOG-UI-F-000410
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsRetention/LogsRetentionForm.tsx
+        symbol: LogsRetentionForm
+        lines: 22-125
+        claim_type: input
+        claim: >-
+          LogsRetentionForm renders a 'Name' text input with placeholder 'e.g. Keep payment <recordNounPlural> for 30
+          days'.
+        quote: placeholder={`e.g. Keep payment ${product.recordNounPlural} for 30 days`}
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-9abbb37d64fc95862764d63f87d36dd1
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-9abbb37d64fc95862764d63f87d36dd1
+      - code: LOG-UI-F-000411
+        surface: UI
+        repo: posthog
+        path: products/logs/frontend/components/LogsRetention/logsRetentionFormLogic.ts
+        symbol: <module>
+        lines: 1-75
+        claim_type: schema
+        claim: >-
+          Logs retention forms accept either the wrapped {type, values: [innerGroup]} wire format or a bare inner filter
+          group, and serialize inner groups in the wrapped format.
+        quote: >-
+          /** Read either the wrapped `{type, values: [innerGroup]}` (logs-viewer/alerts shape) or the bare inner group.
+          */
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-8dd76e8c52f974b158c58973f86f305d
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-8dd76e8c52f974b158c58973f86f305d
+  - key: sec-entitlements-pricing-quotas
+    title: Plan Entitlements, Volume Metering & Retention Enforcement
+    kind: limit
+    status: stable
+    prereqs:
+      - sec-sdk-otlp-ingestion
+      - sec-retention-rules-projections
+    summary: >-
+      Gate extended retention periods above 14 days to paid plans, automatically reset unentitled retention rules when
+      plans change, and aggregate volume tick rollups for metering and usage reporting.
+    procedures:
+      - code: LOG-API-PR-37
+        id: api-configure-retention-entitlements
+        surface: api
+        surface_code: API
+        goal: >-
+          Configure log retention settings and run Temporal workflows for retention entitlements and volume tick
+          rollups.
+        entry: logs_settings.retention_days / products.logs.backend.facade.temporal.TEMPORAL
+        steps:
+          - text: >-
+              Configure `logs_settings.retention_days` (defaulting to `LOGS_RETENTION_DEFAULT_DAYS` when unset or
+              invalid); custom retention options are gated on `LogsFeatureFlagKeys.customRetention` and retention
+              changes apply forward only so existing logs keep their original retention period.
+            facts:
+              - LOG-API-F-000010
+              - LOG-API-F-000011
+          - text: >-
+              Run retention entitlement enforcement via `TEMPORAL`, which binds `LOGS_RETENTION_ENTITLEMENTS_WORKFLOWS`
+              and `LOGS_RETENTION_ENTITLEMENTS_ACTIVITIES` to `GENERAL_PURPOSE_TASK_QUEUE`.
+            facts:
+              - LOG-API-F-000347
+              - LOG-API-F-000349
+          - text: >-
+              Run volume tick rollups using `VOLUME_TICK_WORKFLOWS`, `VOLUME_TICK_ACTIVITIES`, and `VolumeTickInput`
+              bound to `LOGS_VOLUME_TICK_TASK_QUEUE`, with `disable_logs_volume_tick_schedule` and volume tick latency
+              histograms registered in `TEMPORAL`.
+            facts:
+              - LOG-API-F-000347
+              - LOG-API-F-000348
+              - LOG-API-F-000351
+        facts:
+          - LOG-API-F-000010
+          - LOG-API-F-000011
+          - LOG-API-F-000347
+          - LOG-API-F-000349
+          - LOG-API-F-000348
+          - LOG-API-F-000351
+      - code: LOG-API-PR-38
+        id: api-query-byte-volume-metering
+        surface: api
+        surface_code: API
+        goal: Query uncompressed log byte volume in sparkline aggregations and track ingestion byte accounting.
+        entry: SparklineQueryRunner / _LogsSparklineBucketSerializer (sparklineRankBy="bytes")
+        steps:
+          - text: >-
+              Set `sparklineRankBy` to `"bytes"` (mapped by `RANK_BY_FIELD` from `LogsSparklineRankBy.BYTES` to
+              `"bytes_uncompressed"`) so `_LogsSparklineBucketSerializer` includes the optional `bytes_uncompressed`
+              integer field on each sparkline bucket.
+            facts:
+              - LOG-API-F-001077
+              - LOG-API-F-001453
+          - text: >-
+              Query the `logs` table via `SparklineQueryRunner.to_query` and `_calculate` filtered by `where`, `time >=
+              {date_from_start_of_interval}`, and `time <= {date_to}` to compute `sum(_bytes_uncompressed)` when
+              `_ranks_by_bytes` is `True` (returning `0` otherwise).
+            facts:
+              - LOG-API-F-000023
+              - LOG-API-F-001457
+              - LOG-API-F-001463
+              - LOG-API-F-001466
+          - text: >-
+              Account for ingestion volume using `bytes_uncompressed` (the sum of byte lengths of string and map fields
+              in `AVRO_SCHEMA`, excluding fixed-width numeric and timestamp fields), which `BatchBuilder` also uses to
+              split Firehose rows within the configured byte budget without dropping oversized single rows.
+            facts:
+              - LOG-API-F-001529
+              - LOG-API-F-001586
+        facts:
+          - LOG-API-F-001077
+          - LOG-API-F-001453
+          - LOG-API-F-000023
+          - LOG-API-F-001457
+          - LOG-API-F-001463
+          - LOG-API-F-001466
+          - LOG-API-F-001529
+          - LOG-API-F-001586
+    unsupported_surfaces: []
+    refs:
+      - code: LOG-API-F-000011
+        surface: API
+        repo: posthog
+        path: frontend/src/scenes/settings/environment/LogsCaptureSettings.tsx
+        symbol: LogsRetentionSettings
+        lines: 208-262
+        claim_type: fact
+        claim: >-
+          Changing logs retention opens a LemonDialog confirmation explaining that retention changes only apply forward
+          and existing logs keep their original retention period before updating logs_settings.retention_days.
+        quote: '                ''Changing retention only affects logs from this point forwards. Existing logs will keep their original retention period.'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5ec67648e61fc31eb451061c038325da
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5ec67648e61fc31eb451061c038325da
+      - code: LOG-API-F-000010
+        surface: API
+        repo: posthog
+        path: frontend/src/scenes/settings/environment/LogsCaptureSettings.tsx
+        symbol: LogsRetentionSettings
+        lines: 208-262
+        claim_type: default
+        claim: >-
+          LogsRetentionSettings defaults logs_settings.retention_days to LOGS_RETENTION_DEFAULT_DAYS if unset or
+          invalid, and gates custom retention picker options on the LogsFeatureFlagKeys.customRetention feature flag.
+        quote: '    const storedRetentionDays = currentTeam?.logs_settings?.retention_days ?? LOGS_RETENTION_DEFAULT_DAYS'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-5ec67648e61fc31eb451061c038325da
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-5ec67648e61fc31eb451061c038325da
+      - code: LOG-API-F-000023
+        surface: API
+        repo: posthog
+        path: posthog/hogql/database/schema/logs.py
+        symbol: LogsTable.fields
+        lines: 41-122
+        claim_type: schema
+        claim: >-
+          The `logs` table defines hidden optimization fields `attributes_map_str` (non-null MapString),
+          `_part_starting_offset` (nullable Integer), `_part_offset` (nullable Integer), `_bytes_uncompressed` (nullable
+          Integer), and `mat_body_ipv4_matches` (nullable StringJSON).
+        quote: '"attributes_map_str": MapStringDatabaseField(name="attributes_map_str", nullable=False, hidden=True),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-97345f1c38ab1849ff1ad120c4cd224a
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-97345f1c38ab1849ff1ad120c4cd224a
+      - code: LOG-API-F-000346
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/temporal.py
+        symbol: __all__
+        lines: 49-74
+        claim_type: wiring
+        claim: >-
+          products.logs.backend.facade.temporal.__all__ exposes ACTIVITIES, WORKFLOWS, PLATFORM_SIGNAL_ACTIVITIES,
+          PLATFORM_SIGNAL_WORKFLOWS, SOURCE_EVALUATION_ACTIVITIES, SOURCE_EVALUATION_WORKFLOWS, CheckAlertsInput,
+          SCHEDULE_CRON, SCHEDULE_ID, WORKFLOW_NAME, VOLUME_TICK_ACTIVITIES, VOLUME_TICK_WORKFLOWS,
+          VOLUME_TICK_SCHEDULE_CRON, VOLUME_TICK_SCHEDULE_ID, VOLUME_TICK_WORKFLOW_NAME,
+          LOGS_VOLUME_TICK_LATENCY_HISTOGRAM_BUCKETS, LOGS_VOLUME_TICK_LATENCY_HISTOGRAM_METRICS, VolumeTickInput,
+          disable_logs_volume_tick_schedule, LOGS_ALERTING_COUNT_HISTOGRAM_BUCKETS,
+          LOGS_ALERTING_COUNT_HISTOGRAM_METRICS, LOGS_ALERTING_LATENCY_HISTOGRAM_BUCKETS,
+          LOGS_ALERTING_LATENCY_HISTOGRAM_METRICS, and LogsAlertingMetricsInterceptor.
+        quote: '    "disable_logs_volume_tick_schedule",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-af6a8e3a65ac3b95a735cf39d27c76f4
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-af6a8e3a65ac3b95a735cf39d27c76f4
+      - code: LOG-API-F-000347
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/temporal.py
+        symbol: <module>
+        lines: 1-47
+        claim_type: wiring
+        claim: >-
+          products.logs.backend.facade.temporal re-exports logs alerting, volume tick, retention entitlements, platform
+          signal, and source evaluation Temporal workflows, activities, CheckAlertsInput, VolumeTickInput, schedule
+          constants, disable_logs_volume_tick_schedule, and metrics interceptors/histograms.
+        quote: from products.logs.backend.temporal.constants import SCHEDULE_CRON, SCHEDULE_ID, WORKFLOW_NAME
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-699157c0e023d28abc5a74059e3b375c
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-699157c0e023d28abc5a74059e3b375c
+      - code: LOG-API-F-000348
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/temporal.py
+        symbol: TEMPORAL
+        lines: 76-113
+        claim_type: wiring
+        claim: >-
+          TEMPORAL registers the disable_logs_volume_tick_schedule schedule, LogsAlertingMetricsInterceptor, and
+          Prometheus histograms for alerting latency, alerting count, and volume tick latency.
+        quote: '    schedules=(disable_logs_volume_tick_schedule,),'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-052bfce12c3b80d846f4bc47cbba96e2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-052bfce12c3b80d846f4bc47cbba96e2
+      - code: LOG-API-F-000349
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/temporal.py
+        symbol: TEMPORAL
+        lines: 76-113
+        claim_type: wiring
+        claim: >-
+          TEMPORAL binds LOGS_RETENTION_ENTITLEMENTS_WORKFLOWS and LOGS_RETENTION_ENTITLEMENTS_ACTIVITIES to
+          GENERAL_PURPOSE_TASK_QUEUE.
+        quote: '            queue_setting="GENERAL_PURPOSE_TASK_QUEUE",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-052bfce12c3b80d846f4bc47cbba96e2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-052bfce12c3b80d846f4bc47cbba96e2
+      - code: LOG-API-F-000351
+        surface: API
+        repo: posthog
+        path: products/logs/backend/facade/temporal.py
+        symbol: TEMPORAL
+        lines: 76-113
+        claim_type: wiring
+        claim: >-
+          TEMPORAL binds logs alerting WORKFLOWS/ACTIVITIES to LOGS_ALERTING_TASK_QUEUE and volume tick
+          VOLUME_TICK_WORKFLOWS/VOLUME_TICK_ACTIVITIES to the dedicated LOGS_VOLUME_TICK_TASK_QUEUE.
+        quote: '            queue_setting="LOGS_VOLUME_TICK_TASK_QUEUE",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-052bfce12c3b80d846f4bc47cbba96e2
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-052bfce12c3b80d846f4bc47cbba96e2
+      - code: LOG-API-F-001077
+        surface: API
+        repo: posthog
+        path: products/logs/backend/presentation/views/api.py
+        symbol: _LogsSparklineBucketSerializer
+        lines: 857-871
+        claim_type: branch
+        claim: >-
+          Optional `bytes_uncompressed` integer field on a sparkline bucket is present only when `sparklineRankBy` is
+          `"bytes"`.
+        quote: '        help_text=''Sum of uncompressed bytes for the bucket. Present only when sparklineRankBy is "bytes".'','
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-497262f99cdd1cf395e234944f6e8541
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-497262f99cdd1cf395e234944f6e8541
+      - code: LOG-API-F-001453
+        surface: API
+        repo: posthog
+        path: products/logs/backend/sparkline_query_runner.py
+        symbol: RANK_BY_FIELD
+        lines: 26-29
+        claim_type: schema
+        claim: >-
+          RANK_BY_FIELD maps LogsSparklineRankBy.COUNT to "event_count" and LogsSparklineRankBy.BYTES to
+          "bytes_uncompressed".
+        quote: 'LogsSparklineRankBy.COUNT: "event_count",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-b320d96936ab3a6b63a4974df514d59f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-b320d96936ab3a6b63a4974df514d59f
+      - code: LOG-API-F-001457
+        surface: API
+        repo: posthog
+        path: products/logs/backend/sparkline_query_runner.py
+        symbol: SparklineQueryRunner._calculate
+        lines: 53-82
+        claim_type: branch
+        claim: Includes "bytes_uncompressed" in each result row only when _ranks_by_bytes is True.
+        quote: row["bytes_uncompressed"] = result[3]
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-d16a0b6c5416b3712673000516e10d8f
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-d16a0b6c5416b3712673000516e10d8f
+      - code: LOG-API-F-001463
+        surface: API
+        repo: posthog
+        path: products/logs/backend/sparkline_query_runner.py
+        symbol: SparklineQueryRunner.to_query
+        lines: 88-178
+        claim_type: branch
+        claim: Computes sum(_bytes_uncompressed) only when _ranks_by_bytes is True, otherwise returning constant 0.
+        quote: '"bytes_uncompressed": parse_expr("sum(_bytes_uncompressed)")'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e080302961bc62d2bf46a7aadbf3d089
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e080302961bc62d2bf46a7aadbf3d089
+      - code: LOG-API-F-001466
+        surface: API
+        repo: posthog
+        path: products/logs/backend/sparkline_query_runner.py
+        symbol: SparklineQueryRunner.to_query
+        lines: 88-178
+        claim_type: port
+        claim: >-
+          Queries the logs table filtered by where, time >= {date_from_start_of_interval}, and time <= {date_to},
+          returning time, breakdown_value, count, and bytes_uncompressed.
+        quote: FROM logs
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-e080302961bc62d2bf46a7aadbf3d089
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-e080302961bc62d2bf46a7aadbf3d089
+      - code: LOG-API-F-001529
+        surface: API
+        repo: posthog
+        path: rust/capture-logs/src/avro_schema.rs
+        symbol: AVRO_SCHEMA
+        lines: 1-113
+        claim_type: schema
+        claim: >-
+          bytes_uncompressed records the sum of byte lengths of string and map fields for drop-rule accounting,
+          excluding fixed-width numeric and timestamp fields.
+        quote: >-
+          "doc": "Logical content size of the row (sum of byte lengths of string/map fields). Used by drop-rule
+          accounting; does not include fixed-width numeric or timestamp fields."
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-bd2962ba37b04d537c4cb5e2bbfc20db
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-bd2962ba37b04d537c4cb5e2bbfc20db
+      - code: LOG-API-F-001586
+        surface: API
+        repo: posthog
+        path: rust/capture-logs/src/endpoints/aws_firehose.rs
+        symbol: tests.batch_builder_splits_by_row_bytes_and_never_drops_rows
+        lines: 952-976
+        claim_type: limit
+        claim: >-
+          BatchBuilder splits Firehose rows into batches within the configured byte budget based on bytes_uncompressed,
+          and emits a single row exceeding the budget alone rather than dropping it.
+        quote: // One row above the budget still goes out alone rather than being dropped.
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-cf3659db11b30ecc222701629cf7af53
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-cf3659db11b30ecc222701629cf7af53
+      - code: LOG-API-F-001687
+        surface: API
+        repo: posthog
+        path: rust/capture-logs/src/kafka.rs
+        symbol: <module>
+        lines: 1-671
+        claim_type: fact
+        claim: >-
+          interpret_delivery_result returns Ok(()) when Kafka delivers a batch with partition and offset (e.g.
+          Some(Ok((0, 42)))).
+        quote: assert!(interpret_delivery_result(Some(Ok((0, 42))), "logs").is_ok());
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-24e402a2f0eac27efc72788257eefee3
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-24e402a2f0eac27efc72788257eefee3
+      - code: LOG-API-F-001688
+        surface: API
+        repo: posthog
+        path: rust/capture-logs/src/kafka.rs
+        symbol: build_client_config
+        lines: 134-181
+        claim_type: branch
+        claim: >-
+          build_client_config sets client.id only when non-empty, and when tls is true sets security.protocol to "ssl"
+          and enable.ssl.certificate.verification to "false".
+        quote: .set("enable.ssl.certificate.verification", "false");
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f731892bff13011721d0e3f99340b3d8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f731892bff13011721d0e3f99340b3d8
+      - code: LOG-API-F-001689
+        surface: API
+        repo: posthog
+        path: rust/capture-logs/src/kafka.rs
+        symbol: build_client_config
+        lines: 134-181
+        claim_type: default
+        claim: >-
+          build_client_config defaults statistics.interval.ms to "10000", partitioner to "murmur2_random", and sets
+          queue.buffering.max.kbytes to producer_queue_mib * 1024 along with acks, linger.ms, message.max.bytes,
+          message.timeout.ms, compression.codec, message.send.max.retries, metadata.max.age.ms, and
+          topic.metadata.refresh.interval.ms.
+        quote: .set("partitioner", "murmur2_random") // Compatibility with python-kafka
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-f731892bff13011721d0e3f99340b3d8
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-f731892bff13011721d0e3f99340b3d8
+      - code: LOG-API-F-001690
+        surface: API
+        repo: posthog
+        path: rust/capture-logs/src/kafka.rs
+        symbol: build_producer
+        lines: 183-209
+        claim_type: fact
+        claim: >-
+          build_producer creates a FutureProducer<KafkaContext> and pings __consumer_offsets with a 10-second timeout,
+          reporting liveness healthy if reachable without failing on timeout.
+        quote: Some("__consumer_offsets"),
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-6742393e6740ab56ae0c0735360efeeb
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-6742393e6740ab56ae0c0735360efeeb
+      - code: LOG-API-F-001691
+        surface: API
+        repo: posthog
+        path: rust/capture-logs/src/kafka.rs
+        symbol: count_produce_error
+        lines: 211-218
+        claim_type: fact
+        claim: count_produce_error increments the capture_kafka_produce_errors_total counter labeled with topic and reason.
+        quote: '"capture_kafka_produce_errors_total",'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-643e570eb0cef4b875693b317f031fd6
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-643e570eb0cef4b875693b317f031fd6
+      - code: LOG-API-F-001692
+        surface: API
+        repo: posthog
+        path: rust/capture-logs/src/kafka.rs
+        symbol: INTERNAL_LOGS_KAFKA_HEADER
+        lines: 26-26
+        claim_type: default
+        claim: INTERNAL_LOGS_KAFKA_HEADER is set to "posthog-internal".
+        quote: 'pub const INTERNAL_LOGS_KAFKA_HEADER: &str = "posthog-internal";'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-1ddd7408870c5fe51cd6f089401394fa
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-1ddd7408870c5fe51cd6f089401394fa
+      - code: LOG-API-F-001693
+        surface: API
+        repo: posthog
+        path: rust/capture-logs/src/kafka.rs
+        symbol: interpret_delivery_result
+        lines: 223-240
+        claim_type: error
+        claim: >-
+          interpret_delivery_result records kafka_error_tag(&err) on capture_kafka_produce_errors_total and returns
+          "kafka error: delivery failed: {err}" when delivery fails.
+        quote: 'Err(anyhow!("kafka error: delivery failed: {err}"))'
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-80c09a280b63cfb8732595919d56e7a7
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-80c09a280b63cfb8732595919d56e7a7
+      - code: LOG-API-F-001695
+        surface: API
+        repo: posthog
+        path: rust/capture-logs/src/kafka.rs
+        symbol: kafka_error_tag
+        lines: 242-246
+        claim_type: fact
+        claim: kafka_error_tag maps rdkafka_error_code() via error_code_tag and falls back to "rdkafka_other".
+        quote: .unwrap_or("rdkafka_other")
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-33ba61f486532d435ca0fb33d0903d7b
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-33ba61f486532d435ca0fb33d0903d7b
+      - code: LOG-API-F-001696
+        surface: API
+        repo: posthog
+        path: rust/capture-logs/src/kafka.rs
+        symbol: KafkaContext
+        lines: 28-116
+        claim_type: wiring
+        claim: KafkaContext wraps a HealthHandle liveness handle and implements rdkafka::ClientContext.
+        quote: impl rdkafka::ClientContext for KafkaContext {
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-3ff5b7a24d23fe639204b04e12bd5f88
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-3ff5b7a24d23fe639204b04e12bd5f88
+      - code: LOG-API-F-001697
+        surface: API
+        repo: posthog
+        path: rust/capture-logs/src/kafka.rs
+        symbol: KafkaContext.stats
+        lines: 33-115
+        claim_type: fact
+        claim: KafkaContext::stats reports liveness healthy when any Kafka broker has state == "UP".
+        quote: let brokers_up = stats.brokers.values().any(|broker| broker.state == "UP");
+        pin: fd01f867eba904a4a77b77238e20940490a70ba1-abdcdb37840bebe17306cc19c933c0ce
+        affirmed: fd01f867eba904a4a77b77238e20940490a70ba1-abdcdb37840bebe17306cc19c933c0ce

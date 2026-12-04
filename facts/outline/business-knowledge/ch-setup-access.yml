@@ -1,0 +1,2156 @@
+key: ch-setup-access
+title: Setup, Access, and AI Data Processing
+status: stable
+prereqs: []
+intro: >-
+  Enable Business Knowledge for your organization, satisfy AI data processing requirements, and control how projects,
+  environments, and API scopes authorize access.
+sections:
+  - key: sec-enable-and-availability
+    title: Enablement and Availability
+    kind: setting
+    status: stable
+    prereqs: []
+    prereq_codes:
+      - BK-UI-P-01
+      - BK-API-P-01
+      - BK-MCP-P-01
+    summary: >-
+      Gates Business Knowledge behind the organization-level feature flag, exposes readiness availability checks for
+      sources and repositories, and drives the non-skippable setup empty state.
+    procedures:
+      - code: BK-UI-PR-01
+        id: ui-verify-setup-and-availability
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Verify Business Knowledge setup status, source embedding readiness, and agent access boundaries in the PostHog
+          web app.
+        entry: Business Knowledge scene (BusinessKnowledgeTabs activeTab="sources")
+        steps:
+          - text: >-
+              Open the Business Knowledge page; if setup is incomplete, review the 'needs-setup' empty state ('Give the
+              agents you build your business knowledge' with BusinessKnowledgePreview) or click 'Add source' on the
+              'sources' tab (paginated at 20 rows per page).
+            facts:
+              - BK-UI-F-000065
+              - BK-UI-F-000298
+          - text: >-
+              Check each ready source's StatusTag; if embedding_status is 'disabled', hover the 'ready' tag to confirm
+              semantic search is off until AI data processing is approved for the organization.
+            facts:
+              - BK-UI-F-000064
+          - text: >-
+              Review ConnectAgentSetting to confirm connected agents only receive read-only tools for sources,
+              libraries, and selected repositories without modifying data or reading other PostHog data.
+            facts:
+              - BK-UI-F-000207
+        facts:
+          - BK-UI-F-000065
+          - BK-UI-F-000298
+          - BK-UI-F-000064
+          - BK-UI-F-000207
+      - code: BK-API-PR-01
+        id: api-check-enablement-and-availability
+        surface: api
+        surface_code: API
+        goal: >-
+          Check Business Knowledge feature flag enablement, source and repository availability, and AI data processing
+          status via the REST API.
+        entry: GET availability on KnowledgeSourceViewSet
+        steps:
+          - text: >-
+              Ensure the organization-keyed 'product-business-knowledge' feature flag is enabled (always true when
+              settings.DEBUG is enabled) and authenticate with 'business_knowledge:read' scope and at least 'viewer'
+              access level on 'business_knowledge' (otherwise HTTP 403 PermissionDenied is raised).
+            facts:
+              - BK-API-F-000543
+              - BK-API-F-000198
+              - BK-API-F-000222
+          - text: >-
+              Send an unpaginated GET request to the 'availability' action on KnowledgeSourceViewSet to receive
+              read-only booleans {"has_sources": bool, "has_repositories": bool} from KnowledgeAvailabilitySerializer.
+            facts:
+              - BK-API-F-000223
+              - BK-API-F-000116
+          - text: >-
+              Confirm team readiness via is_available_for_team, which resolves child environments to parent_team_id and
+              requires both has_feature_flag(team) and has_ready_sources (at least one SAFE, searchable chunk).
+            facts:
+              - BK-API-F-000553
+              - BK-API-F-000546
+          - text: >-
+              Verify organization AI data processing approval: when not approved, KnowledgeSourceSerializer reports
+              embedding_status as 'disabled' for 'ready' sources and collect_learning_evidence skips the team.
+            facts:
+              - BK-API-F-000129
+              - BK-API-F-000841
+        facts:
+          - BK-API-F-000543
+          - BK-API-F-000198
+          - BK-API-F-000222
+          - BK-API-F-000223
+          - BK-API-F-000116
+          - BK-API-F-000553
+          - BK-API-F-000546
+          - BK-API-F-000129
+          - BK-API-F-000841
+      - code: BK-MCP-PR-01
+        id: mcp-verify-knowledge-tools-access
+        surface: mcp
+        surface_code: MCP
+        goal: Verify Business Knowledge availability and inspect sources via read-only PostHog MCP tools.
+        entry: MCP tool business-knowledge-sources-list
+        steps:
+          - text: >-
+              Ensure the 'product-business-knowledge' feature flag is enabled and your MCP client holds the
+              'business_knowledge:read' scope, then call 'business-knowledge-sources-list' to list project sources with
+              document and chunk counts.
+            facts:
+              - BK-MCP-F-000021
+              - BK-MCP-F-000022
+          - text: >-
+              Call 'business-knowledge-sources-retrieve' with a source ID (requiring 'business_knowledge:read' and
+              'product-business-knowledge') to inspect its processing status.
+            facts:
+              - BK-MCP-F-000027
+              - BK-MCP-F-000028
+          - text: >-
+              Once sources or repositories are ready, use read-only MCP tools with 'business_knowledge:read'—such as
+              'business-knowledge-documents-search', 'business-knowledge-libraries-list', and
+              'business-knowledge-repositories-search'—or grant 'business_knowledge:write' to create text sources with
+              'business-knowledge-sources-text-create'.
+            facts:
+              - BK-MCP-F-000005
+              - BK-MCP-F-000012
+              - BK-MCP-F-000020
+              - BK-MCP-F-000029
+              - BK-MCP-F-000031
+        facts:
+          - BK-MCP-F-000021
+          - BK-MCP-F-000022
+          - BK-MCP-F-000027
+          - BK-MCP-F-000028
+          - BK-MCP-F-000005
+          - BK-MCP-F-000012
+          - BK-MCP-F-000020
+          - BK-MCP-F-000029
+          - BK-MCP-F-000031
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000009
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/access.py
+        symbol: KnowledgeAccessViewSet
+        lines: 30-43
+        claim_type: guard
+        claim: >-
+          KnowledgeAccessViewSet enforces business_knowledge API scope, authentication, CanonicalTeamTokenPermission,
+          and the product-business-knowledge feature flag.
+        quote: '    posthog_feature_flag = "product-business-knowledge"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-31049e1c7e9394e0af752da21b8ef44b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-31049e1c7e9394e0af752da21b8ef44b
+      - code: BK-API-F-000018
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/keys.py
+        symbol: KnowledgeKeyViewSet
+        lines: 28-38
+        claim_type: guard
+        claim: >-
+          KnowledgeKeyViewSet checks project API scope with write scope on create, and requires
+          TimeSensitiveActionPermission, TeamMemberStrictManagementPermission, and the product-business-knowledge
+          feature flag.
+        quote: '    scope_object_write_actions = ["create"]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-133f5d4eb132230b534fca14796b8af5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-133f5d4eb132230b534fca14796b8af5
+      - code: BK-API-F-000129
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeSourceSerializer
+        lines: 88-193
+        claim_type: schema
+        claim: >-
+          embedding_status reports semantic-index state ('pending', 'completed', or 'disabled' when AI data processing
+          is not approved by the organization) and is only meaningful when status is 'ready'.
+        quote: embedding_status = serializers.SerializerMethodField(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5c1ff6e04479ebe1429e8a0f5972e011
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5c1ff6e04479ebe1429e8a0f5972e011
+      - code: BK-MCP-F-000002
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-document-window-retrieve
+        lines: 10-23
+        claim_type: port
+        claim: >-
+          MCP tool business-knowledge-document-window-retrieve (operation business_knowledge_documents_window_list) is
+          enabled, read-only, non-destructive, idempotent, requires scope business_knowledge:read, and is gated by
+          feature flag product-business-knowledge.
+        quote: '    business-knowledge-document-window-retrieve:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7bbb092f2eca6e5a4e954556a9ae9112
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7bbb092f2eca6e5a4e954556a9ae9112
+      - code: BK-MCP-F-000005
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-documents-search
+        lines: 24-51
+        claim_type: port
+        claim: >-
+          MCP tool business-knowledge-documents-search (operation business_knowledge_documents_search_list) is enabled,
+          read-only, non-destructive, idempotent, requires scope business_knowledge:read, and is gated by feature flag
+          product-business-knowledge.
+        quote: '    business-knowledge-documents-search:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3b4c6e0446f3996359e6a9f138e26a36
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3b4c6e0446f3996359e6a9f138e26a36
+      - code: BK-MCP-F-000008
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-libraries-create
+        lines: 52-65
+        claim_type: port
+        claim: >-
+          MCP tool business-knowledge-libraries-create (operation business_knowledge_libraries_create) is enabled,
+          non-read-only, non-destructive, non-idempotent, requires scope business_knowledge:write, and is gated by
+          feature flag product-business-knowledge.
+        quote: '    business-knowledge-libraries-create:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c5ad9fadfb1fe75abce126e33ffe673d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c5ad9fadfb1fe75abce126e33ffe673d
+      - code: BK-MCP-F-000010
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-libraries-destroy
+        lines: 66-79
+        claim_type: port
+        claim: >-
+          MCP tool business-knowledge-libraries-destroy (operation business_knowledge_libraries_destroy) is enabled,
+          non-read-only, destructive, idempotent, requires scope business_knowledge:write, and is gated by feature flag
+          product-business-knowledge.
+        quote: '    business-knowledge-libraries-destroy:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-204dd8f167cae3a0162a320e2e0e59b9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-204dd8f167cae3a0162a320e2e0e59b9
+      - code: BK-MCP-F-000012
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-libraries-list
+        lines: 80-95
+        claim_type: port
+        claim: >-
+          MCP tool business-knowledge-libraries-list (operation business_knowledge_libraries_list) is enabled,
+          read-only, non-destructive, idempotent, list-typed, requires scope business_knowledge:read, and is gated by
+          feature flag product-business-knowledge.
+        quote: '    business-knowledge-libraries-list:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-add7b85c380046d8930de7879d19df52
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-add7b85c380046d8930de7879d19df52
+      - code: BK-MCP-F-000014
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-libraries-partial-update
+        lines: 96-110
+        claim_type: port
+        claim: >-
+          MCP tool business-knowledge-libraries-partial-update (operation business_knowledge_libraries_partial_update)
+          is enabled, non-read-only, non-destructive, idempotent, requires scope business_knowledge:write, and is gated
+          by feature flag product-business-knowledge.
+        quote: '    business-knowledge-libraries-partial-update:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-129a554261981c903b7142df3527b9e9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-129a554261981c903b7142df3527b9e9
+      - code: BK-MCP-F-000015
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-libraries-retrieve
+        lines: 111-124
+        claim_type: port
+        claim: >-
+          MCP tool business-knowledge-libraries-retrieve (operation business_knowledge_libraries_retrieve) is enabled,
+          read-only, non-destructive, idempotent, requires scope business_knowledge:read, and is gated by feature flag
+          product-business-knowledge.
+        quote: '    business-knowledge-libraries-retrieve:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e8c36c0dec410a0ef8c37062def09efe
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e8c36c0dec410a0ef8c37062def09efe
+      - code: BK-MCP-F-000017
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-repositories-file-retrieve
+        lines: 125-140
+        claim_type: port
+        claim: >-
+          MCP tool business-knowledge-repositories-file-retrieve (operation
+          business_knowledge_repositories_file_retrieve) is enabled, read-only, non-destructive, idempotent, requires
+          scope business_knowledge:read, and is gated by feature flag product-business-knowledge.
+        quote: '    business-knowledge-repositories-file-retrieve:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f55e2efc808688ee0418bc77fb19f5a4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f55e2efc808688ee0418bc77fb19f5a4
+      - code: BK-MCP-F-000020
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-repositories-search
+        lines: 141-159
+        claim_type: port
+        claim: >-
+          MCP tool business-knowledge-repositories-search (operation business_knowledge_repositories_search) is enabled,
+          read-only, non-destructive, idempotent, requires scope business_knowledge:read, and is gated by feature flag
+          product-business-knowledge.
+        quote: '    business-knowledge-repositories-search:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b341a6e88bf6117b35a3212f71b47a17
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b341a6e88bf6117b35a3212f71b47a17
+      - code: BK-MCP-F-000022
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-sources-list
+        lines: 160-194
+        claim_type: port
+        claim: >-
+          Exposes read-only, non-destructive, idempotent MCP tool `business-knowledge-sources-list` (operation
+          `business_knowledge_sources_list`) to list all business knowledge sources in the project with document/chunk
+          counts, processing status, and refresh metadata.
+        quote: 'business-knowledge-sources-list:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6bcb21907a7d69f0aefdb24e61241955
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6bcb21907a7d69f0aefdb24e61241955
+      - code: BK-MCP-F-000026
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-sources-partial-update
+        lines: 195-212
+        claim_type: port
+        claim: >-
+          Exposes non-read-only, non-destructive, idempotent MCP tool `business-knowledge-sources-partial-update`
+          (operation `business_knowledge_sources_partial_update`) to update an existing business knowledge source by ID.
+        quote: 'business-knowledge-sources-partial-update:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7127802a39f31fcb249e5929332cdb76
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7127802a39f31fcb249e5929332cdb76
+      - code: BK-MCP-F-000028
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-sources-retrieve
+        lines: 213-227
+        claim_type: port
+        claim: >-
+          Exposes read-only, non-destructive, idempotent MCP tool `business-knowledge-sources-retrieve` (operation
+          `business_knowledge_sources_retrieve`) to retrieve a single business knowledge source by ID with processing
+          status, document/chunk counts, and refresh metadata, enriching URL with `{id}`.
+        quote: 'business-knowledge-sources-retrieve:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-483cfcc32efc06f80fa529e14ca5f137
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-483cfcc32efc06f80fa529e14ca5f137
+      - code: BK-UI-F-000064
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/components/StatusTag/StatusTag.tsx
+        symbol: StatusTag
+        lines: 5-37
+        claim_type: guard
+        claim: >-
+          Ready sources with embedding_status 'disabled' show a 'ready' tag whose tooltip states semantic search is off
+          because AI data processing is not approved for the organization.
+        quote: '                        ? ''Indexed for keyword search. Semantic search is off because AI data processing is not approved for your organization.'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d7b7859f63302cfb6c0f64c5e4014c57
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d7b7859f63302cfb6c0f64c5e4014c57
+      - code: BK-UI-F-000065
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/emptyState/businessKnowledgeEmptyState.tsx
+        symbol: businessKnowledgeEmptyState
+        lines: 17-44
+        claim_type: fact
+        claim: >-
+          The 'needs-setup' empty state displays the headline 'Give the agents you build your business knowledge' and
+          embeds BusinessKnowledgePreview.
+        quote: '                headline: ''Give the agents you build your business knowledge'','
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1df425eb38a26fdcebd8c9a038d102b9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1df425eb38a26fdcebd8c9a038d102b9
+      - code: BK-UI-F-000207
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/ConnectAgentSetting.tsx
+        symbol: ConnectAgentSetting
+        lines: 11-76
+        claim_type: fact
+        claim: >-
+          ConnectAgentSetting documents that connected agents only receive read-only tools for sources, libraries, and
+          selected repositories without access to modify data or read other PostHog data, and warns against placing keys
+          in websites or mobile apps.
+        quote: The agent gets tools to search your sources, read around a result, list libraries, and search and
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e4d36f210eea9b0fb5117bce5fd320dd
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e4d36f210eea9b0fb5117bce5fd320dd
+      - code: BK-UI-F-000298
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/sources/BusinessKnowledgeScene.tsx
+        symbol: BusinessKnowledgeScene
+        lines: 45-250
+        claim_type: limit
+        claim: >-
+          The Business Knowledge sources table paginates at 20 rows per page (`pageSize: 20`) under the `sources` tab
+          (`BusinessKnowledgeTabs activeTab="sources"`), with an 'Add source' button and a dismissible beta banner
+          (`business-knowledge-beta-banner`) containing `#business-knowledge-feedback-button`.
+        quote: '                    pagination={{ pageSize: 20 }}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-40c82727aad9217f7e3eb4e3e33a4c4a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-40c82727aad9217f7e3eb4e3e33a4c4a
+      - code: BK-API-F-000019
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/keys.py
+        symbol: KnowledgeKeyViewSet
+        lines: 28-38
+        claim_type: guard
+        claim: KnowledgeKeyViewSet gates access behind the product-business-knowledge feature flag and disables pagination.
+        quote: '    posthog_feature_flag = "product-business-knowledge"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-133f5d4eb132230b534fca14796b8af5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-133f5d4eb132230b534fca14796b8af5
+      - code: BK-API-F-000030
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: KnowledgeLibraryViewSet
+        lines: 50-183
+        claim_type: guard
+        claim: >-
+          KnowledgeLibraryViewSet enforces business_knowledge scope with requires_resource_level_access=True,
+          CanonicalTeamTokenPermission, and the product-business-knowledge feature flag.
+        quote: '    requires_resource_level_access = True'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8bb105d42a91b2af4e193f15e1cc9c48
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8bb105d42a91b2af4e193f15e1cc9c48
+      - code: BK-API-F-000050
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/playground.py
+        symbol: BusinessKnowledgePlaygroundChatViewSet
+        lines: 44-81
+        claim_type: guard
+        claim: >-
+          BusinessKnowledgePlaygroundChatViewSet enforces business_knowledge scope with
+          requires_resource_level_access=True, CanonicalTeamTokenPermission, and the product-business-knowledge feature
+          flag.
+        quote: '    posthog_feature_flag = "product-business-knowledge"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6780da8ca75dad188a33a4e15fc7b1f9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6780da8ca75dad188a33a4e15fc7b1f9
+      - code: BK-API-F-000064
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repositories.py
+        symbol: BusinessKnowledgeRepositoriesViewSet
+        lines: 48-213
+        claim_type: guard
+        claim: >-
+          BusinessKnowledgeRepositoriesViewSet enforces business_knowledge scope with
+          requires_resource_level_access=True, allows ProjectSecretAPIKeyAuthentication on search and read_file, and
+          requires the product-business-knowledge feature flag.
+        quote: '    psak_allowed_actions = ["search", "read_file"]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f8a9aca0f0f10b5d0315030dba3af157
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f8a9aca0f0f10b5d0315030dba3af157
+      - code: BK-API-F-000084
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/sandbox.py
+        symbol: BusinessKnowledgeSandboxViewSet
+        lines: 31-50
+        claim_type: guard
+        claim: >-
+          BusinessKnowledgeSandboxViewSet enforces business_knowledge scope with requires_resource_level_access=True,
+          CanonicalTeamTokenPermission, and the product-business-knowledge feature flag.
+        quote: '    posthog_feature_flag = "product-business-knowledge"'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7c6acaaad72ef12b61f807d18be6a622
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7c6acaaad72ef12b61f807d18be6a622
+      - code: BK-API-F-000116
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeAvailabilitySerializer
+        lines: 516-522
+        claim_type: schema
+        claim: KnowledgeAvailabilitySerializer returns read-only booleans has_sources and has_repositories.
+        quote: read_only=True, help_text="True when the project has at least one business knowledge source."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9b83bd476c64fd177804176db4983031
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9b83bd476c64fd177804176db4983031
+      - code: BK-API-F-000160
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/settings.py
+        symbol: BusinessKnowledgeSettingsViewSet
+        lines: 63-81
+        claim_type: guard
+        claim: >-
+          BusinessKnowledgeSettingsViewSet requires IsAuthenticated, APIScopePermission
+          (scope_object="business_knowledge"), requires_resource_level_access=True, feature flag
+          "product-business-knowledge", and CanonicalTeamTokenPermission.
+        quote: posthog_feature_flag = "product-business-knowledge"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fb9d1b2c32b91cfa878b80b771440da7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fb9d1b2c32b91cfa878b80b771440da7
+      - code: BK-API-F-000178
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeDocumentViewSet
+        lines: 646-874
+        claim_type: guard
+        claim: >-
+          KnowledgeDocumentViewSet supports ProjectSecretAPIKeyAuthentication for actions ["search", "window"], requires
+          IsAuthenticated, APIScopePermission (scope_object="business_knowledge"), and feature flag
+          "product-business-knowledge", scoped to team_id, using KNOWLEDGE_THROTTLES.
+        quote: psak_allowed_actions = ["search", "window"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8c7cfae9709d8af74207d921293987ff
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8c7cfae9709d8af74207d921293987ff
+      - code: BK-API-F-000191
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeGapSuggestionViewSet
+        lines: 890-907
+        claim_type: guard
+        claim: >-
+          KnowledgeGapSuggestionViewSet requires IsAuthenticated, APIScopePermission
+          (scope_object="business_knowledge"), and feature flag "product-business-knowledge", scoped to team_id, with
+          BurstRateThrottle and SustainedRateThrottle.
+        quote: posthog_feature_flag = "product-business-knowledge"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9ae3113247e05a28c0baf24108cc3c08
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9ae3113247e05a28c0baf24108cc3c08
+      - code: BK-API-F-000198
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet
+        lines: 124-134
+        claim_type: guard
+        claim: >-
+          KnowledgeSourceViewSet requires IsAuthenticated, APIScopePermission (scope_object="business_knowledge"), and
+          feature flag "product-business-knowledge", scoped to team_id.
+        quote: posthog_feature_flag = "product-business-knowledge"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7e7faf328cb597c726a0c9c1ae08ffe2
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7e7faf328cb597c726a0c9c1ae08ffe2
+      - code: BK-API-F-000222
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet.availability
+        lines: 488-514
+        claim_type: guard
+        claim: >-
+          GET `availability` requires `viewer` access level on `business_knowledge` and parent knowledge read access,
+          raising `PermissionDenied` (HTTP 403) otherwise.
+        quote: raise exceptions.PermissionDenied(detail="You need access to business knowledge in this project.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-711198573100b80dee4c845a5c84678c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-711198573100b80dee4c845a5c84678c
+      - code: BK-API-F-000223
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet.availability
+        lines: 488-514
+        claim_type: port
+        claim: >-
+          GET `availability` (unpaginated, requiring `business_knowledge:read` scope) returns `{"has_sources": bool,
+          "has_repositories": bool}` via `KnowledgeAvailabilitySerializer`.
+        quote: url_path="availability",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-711198573100b80dee4c845a5c84678c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-711198573100b80dee4c845a5c84678c
+      - code: BK-API-F-000332
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/docs_library.py
+        symbol: DOCS_LIBRARY_FLAG
+        lines: 24-24
+        claim_type: guard
+        claim: Feature flag docs-search-business-knowledge-library gates access to the docs business knowledge library.
+        quote: DOCS_LIBRARY_FLAG = "docs-search-business-knowledge-library"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0ef2e2a757d9d986a2cc7343fdb85e12
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0ef2e2a757d9d986a2cc7343fdb85e12
+      - code: BK-API-F-000543
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: has_feature_flag
+        lines: 2513-2524
+        claim_type: guard
+        claim: >-
+          Gates Business Knowledge on the organization-keyed `product-business-knowledge` feature flag
+          (`send_feature_flag_events=False`), always returning `True` when `settings.DEBUG` is enabled.
+        quote: '        "product-business-knowledge",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-47d5127d84123e71e83cfdc8c123bc89
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-47d5127d84123e71e83cfdc8c123bc89
+      - code: BK-API-F-000546
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: has_ready_sources
+        lines: 2411-2414
+        claim_type: fact
+        claim: Returns `True` when the canonical parent team has at least one SAFE, searchable chunk.
+        quote: '    return _safe_chunks_qs(team_id).exists()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e8717474a166f10607e7e4612d78c356
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e8717474a166f10607e7e4612d78c356
+      - code: BK-API-F-000553
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: is_available_for_team
+        lines: 2545-2552
+        claim_type: guard
+        claim: >-
+          Determines Business Knowledge availability for a team (resolving child environments to `parent_team_id`) by
+          requiring both `has_feature_flag(team)` and `has_ready_sources`.
+        quote: '    return has_feature_flag(team) and has_ready_sources(team.parent_team_id or team.id)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-940d0a2b4d6a94ec11bf3e7a6cb9d942
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-940d0a2b4d6a94ec11bf3e7a6cb9d942
+      - code: BK-API-F-000554
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: is_maintained_for_team
+        lines: 2555-2567
+        claim_type: guard
+        claim: >-
+          Determines whether a team (resolving child environments to `parent_team_id`) has both `has_feature_flag(team)`
+          and `has_maintained_sources`.
+        quote: '    return has_feature_flag(team) and has_maintained_sources(team.parent_team_id or team.id)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0840d2f24511ffd26b1aea06bc0b32c3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0840d2f24511ffd26b1aea06bc0b32c3
+      - code: BK-API-F-000841
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/temporal/learning/activities/collect.py
+        symbol: collect_learning_evidence
+        lines: 428-489
+        claim_type: guard
+        claim: >-
+          collect_learning_evidence skips teams unless organization.is_ai_data_processing_approved is enabled and
+          logic.has_feature_flag(canonical_team) is true.
+        quote: >-
+          if not canonical_team.organization.is_ai_data_processing_approved or not
+          logic.has_feature_flag(canonical_team):
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-541a47bd1ed7bac94176eb37334513c0
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-541a47bd1ed7bac94176eb37334513c0
+      - code: BK-MCP-F-000021
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-sources-list
+        lines: 160-194
+        claim_type: guard
+        claim: >-
+          Requires `business_knowledge:read` scope and feature flag `product-business-knowledge` for
+          `business-knowledge-sources-list`.
+        quote: 'feature_flag: product-business-knowledge'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6bcb21907a7d69f0aefdb24e61241955
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6bcb21907a7d69f0aefdb24e61241955
+      - code: BK-MCP-F-000025
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-sources-partial-update
+        lines: 195-212
+        claim_type: guard
+        claim: >-
+          Requires `business_knowledge:write` scope and feature flag `product-business-knowledge` for
+          `business-knowledge-sources-partial-update`.
+        quote: '- business_knowledge:write'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7127802a39f31fcb249e5929332cdb76
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7127802a39f31fcb249e5929332cdb76
+      - code: BK-MCP-F-000027
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-sources-retrieve
+        lines: 213-227
+        claim_type: guard
+        claim: >-
+          Requires `business_knowledge:read` scope and feature flag `product-business-knowledge` for
+          `business-knowledge-sources-retrieve`.
+        quote: '- business_knowledge:read'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-483cfcc32efc06f80fa529e14ca5f137
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-483cfcc32efc06f80fa529e14ca5f137
+      - code: BK-MCP-F-000029
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-sources-text-create
+        lines: 228-247
+        claim_type: guard
+        claim: >-
+          Requires `business_knowledge:write` scope and feature flag `product-business-knowledge` for
+          `business-knowledge-sources-text-create`.
+        quote: '- business_knowledge:write'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-abceadff092e3543ce10a16575a25caf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-abceadff092e3543ce10a16575a25caf
+      - code: BK-MCP-F-000031
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-sources-text-create
+        lines: 228-247
+        claim_type: port
+        claim: >-
+          Exposes non-read-only, non-destructive, non-idempotent MCP tool `business-knowledge-sources-text-create`
+          (operation `business_knowledge_sources_create`) to create a searchable text business knowledge source.
+        quote: 'business-knowledge-sources-text-create:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-abceadff092e3543ce10a16575a25caf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-abceadff092e3543ce10a16575a25caf
+      - code: BK-MCP-F-000032
+        surface: MCP
+        repo: posthog
+        path: products/business_knowledge/mcp/tools.yaml
+        symbol: business-knowledge-sources-url-create
+        lines: 248-269
+        claim_type: guard
+        claim: >-
+          Requires `business_knowledge:write` scope and feature flag `product-business-knowledge` for
+          `business-knowledge-sources-url-create`.
+        quote: '- business_knowledge:write'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-e13925c9f5d0868697a419d82c6ced4a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-e13925c9f5d0868697a419d82c6ced4a
+  - key: sec-ai-data-processing
+    title: AI Data Processing Approval
+    kind: setting
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+    prereq_codes:
+      - BK-UI-P-02
+      - BK-API-P-02
+    summary: >-
+      Requires organization-level AI data processing approval before documents are safety-classified for search or new
+      playground questions can be asked, while keeping prior chats readable.
+    procedures:
+      - code: BK-UI-PR-02
+        id: ui-ask-and-search-playground
+        surface: ui
+        surface_code: UI
+        goal: Ask questions and search business knowledge chunks in the Playground tab once AI data processing is enabled.
+        entry: BusinessKnowledgeTabs -> Playground tab (BusinessKnowledgePlaygroundScene)
+        steps:
+          - text: >-
+              Open the 'playground' tab in BusinessKnowledgeTabs and use the segmented control to switch between 'chat'
+              (data-attr='business-knowledge-playground-mode-chat') and 'search'
+              (data-attr='business-knowledge-playground-mode-search').
+            facts:
+              - BK-UI-F-000135
+          - text: >-
+              In chat mode, enter a question in the composer (textarea
+              data-attr='business-knowledge-playground-question') and submit using the Ask button
+              (data-attr='business-knowledge-playground-ask').
+            facts:
+              - BK-UI-F-000126
+              - BK-UI-F-000167
+              - BK-UI-F-000168
+          - text: >-
+              Review the trace indicator ('Looking through business knowledge' while running, 'Looked through business
+              knowledge' when finished), then read the Markdown reply and expand 'Sources' to inspect citations.
+            facts:
+              - BK-UI-F-000151
+              - BK-UI-F-000171
+              - BK-UI-F-000175
+          - text: >-
+              In search mode, enter a query to retrieve matching chunks from business knowledge without generating an
+              answer.
+            facts:
+              - BK-UI-F-000128
+              - BK-UI-F-000164
+        facts:
+          - BK-UI-F-000135
+          - BK-UI-F-000126
+          - BK-UI-F-000167
+          - BK-UI-F-000168
+          - BK-UI-F-000151
+          - BK-UI-F-000171
+          - BK-UI-F-000175
+          - BK-UI-F-000128
+          - BK-UI-F-000164
+      - code: BK-API-PR-02
+        id: api-ask-and-read-playground-chats
+        surface: api
+        surface_code: API
+        goal: >-
+          Create and ask questions in playground chats or sandbox runs while AI data processing is approved, and read
+          prior chats even when it is disabled.
+        entry: BusinessKnowledgePlaygroundChatViewSet (GET, POST, DELETE) and BusinessKnowledgeSandboxViewSet.create
+        steps:
+          - text: >-
+              Create an empty playground chat via POST (201 Created), or list existing user-owned chats in the current
+              project (paginated up to 100 items, excluding untitled chats).
+            facts:
+              - BK-API-F-000049
+              - BK-API-F-000051
+              - BK-API-F-000055
+              - BK-API-F-000058
+              - BK-API-F-000060
+          - text: >-
+              Send a question via POST ask on the playground chat (or create a sandbox run); both endpoints return 403
+              PermissionDenied ('Enable AI data processing before asking another question.') unless
+              organization.is_ai_data_processing_approved is True.
+            facts:
+              - BK-API-F-000052
+              - BK-API-F-000054
+              - BK-API-F-000086
+          - text: >-
+              Wait for any open turn (has_open_turn) to complete before asking another question, as concurrent asks
+              return 409 Conflict if the chat has an unfinished answer, the task is done, or MAX_OPEN_RUNS_PER_OWNER is
+              reached.
+            facts:
+              - BK-API-F-000053
+              - BK-API-F-000138
+              - BK-API-F-000142
+          - text: >-
+              Retrieve a playground chat and its turns via GET (404 if not found for the current user); chats started
+              before AI data processing was disabled remain readable.
+            facts:
+              - BK-API-F-000059
+              - BK-API-F-000139
+              - BK-API-F-000140
+              - BK-API-F-000141
+        facts:
+          - BK-API-F-000049
+          - BK-API-F-000051
+          - BK-API-F-000055
+          - BK-API-F-000058
+          - BK-API-F-000060
+          - BK-API-F-000052
+          - BK-API-F-000054
+          - BK-API-F-000086
+          - BK-API-F-000053
+          - BK-API-F-000138
+          - BK-API-F-000142
+          - BK-API-F-000059
+          - BK-API-F-000139
+          - BK-API-F-000140
+          - BK-API-F-000141
+      - code: BK-API-PR-03
+        id: api-manage-document-safety-classification
+        surface: api
+        surface_code: API
+        goal: >-
+          Track document safety classification status and handle re-classification when creating or editing knowledge
+          sources.
+        entry: KnowledgeSourceDocumentSerializer and products/business_knowledge/backend/logic.py
+        steps:
+          - text: >-
+              Create a text or file knowledge source; new documents are initialized with safety_verdict set to
+              SafetyVerdict.UNKNOWN while awaiting safety classification.
+            facts:
+              - BK-API-F-000514
+              - BK-API-F-000516
+          - text: >-
+              Inspect document records via KnowledgeSourceDocumentSerializer to check safety_verdict; only documents
+              with safety_verdict 'safe' are included in search, while 'unknown' indicates pending classification.
+            facts:
+              - BK-API-F-000123
+              - BK-API-F-000124
+          - text: >-
+              When editing a text source via update_text_source, note that safety_verdict resets to
+              SafetyVerdict.UNKNOWN and classification_attempts and embeddings_emitted_at are cleared so the document is
+              re-classified and re-embedded.
+            facts:
+              - BK-API-F-000510
+              - BK-API-F-000613
+          - text: >-
+              If source processing stops prematurely with 'Processing stopped before it finished. You can retry via
+              refresh.', retry via refresh.
+            facts:
+              - BK-API-F-000487
+        facts:
+          - BK-API-F-000514
+          - BK-API-F-000516
+          - BK-API-F-000123
+          - BK-API-F-000124
+          - BK-API-F-000510
+          - BK-API-F-000613
+          - BK-API-F-000487
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000052
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/playground.py
+        symbol: BusinessKnowledgePlaygroundChatViewSet.ask
+        lines: 134-170
+        claim_type: guard
+        claim: >-
+          Returns 403 PermissionDenied ("Enable AI data processing before asking another question.") if
+          organization.is_ai_data_processing_approved is not True.
+        quote: 'if self.team.organization.is_ai_data_processing_approved is not True:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f6c87e078323cbdba8dcf07081c1e861
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f6c87e078323cbdba8dcf07081c1e861
+      - code: BK-API-F-000059
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/playground.py
+        symbol: BusinessKnowledgePlaygroundChatViewSet.retrieve
+        lines: 112-124
+        claim_type: fact
+        claim: >-
+          Reloads a playground chat and its turns (404 if not found for the current user); chats started before AI data
+          processing was disabled remain readable.
+        quote: >-
+          description="Reload a chat and its turns. Each turn's answer comes from its sandbox run. A chat started before
+          AI data processing was turned off can still be read.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-4e739f88deb3c9e5ba440dfbe8e2812e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-4e739f88deb3c9e5ba440dfbe8e2812e
+      - code: BK-API-F-000086
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/sandbox.py
+        symbol: BusinessKnowledgeSandboxViewSet.create
+        lines: 60-90
+        claim_type: guard
+        claim: >-
+          Sandbox `create` returns HTTP 403 (`"Enable AI data processing before asking another question."`) when
+          `organization.is_ai_data_processing_approved` is not `True`.
+        quote: '        if self.team.organization.is_ai_data_processing_approved is not True:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-77f868a5ab28c04fb04199ddb012b642
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-77f868a5ab28c04fb04199ddb012b642
+      - code: BK-API-F-000123
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeSourceDocumentSerializer
+        lines: 497-513
+        claim_type: guard
+        claim: Only documents with safety_verdict 'safe' are included in search; 'unknown' indicates pending classification.
+        quote: >-
+          help_text="Content-safety verdict. Only `safe` documents are included in search. `unknown` is still waiting on
+          classification.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8698aef74283e2f37e9ee095a4ea940a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8698aef74283e2f37e9ee095a4ea940a
+      - code: BK-API-F-000487
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: _FAILED_PROCESSING_MESSAGE
+        lines: 1406-1406
+        claim_type: error
+        claim: >-
+          Sources whose processing stopped prematurely report the error message "Processing stopped before it finished.
+          You can retry via refresh.".
+        quote: _FAILED_PROCESSING_MESSAGE = "Processing stopped before it finished. You can retry via refresh."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6bf2e66660727b90b77d477e5ed86757
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6bf2e66660727b90b77d477e5ed86757
+      - code: BK-API-F-000525
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: EmptyContentError
+        lines: 256-257
+        claim_type: error
+        claim: EmptyContentError is raised when a remote source returns no usable content after parsing.
+        quote: '    """Remote returned nothing usable after parsing."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d1775dc1087f744abc6b462a9994283b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d1775dc1087f744abc6b462a9994283b
+      - code: BK-API-F-000532
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: GeneratedSourceHasMultipleDocuments
+        lines: 183-184
+        claim_type: error
+        claim: >-
+          GeneratedSourceHasMultipleDocuments is raised when a learned source with several documents cannot be edited in
+          place.
+        quote: '    """A learned source with several documents cannot be edited in place."""'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8355db565d50cfa9f236fb8c2871d430
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8355db565d50cfa9f236fb8c2871d430
+      - code: BK-API-F-000613
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: update_text_source
+        lines: 1085-1200
+        claim_type: guard
+        claim: >-
+          On text edit, resets safety_verdict to SafetyVerdict.UNKNOWN and rebuilds chunks (updating generated documents
+          in place with metadata['edited_by_user']=True and resetting classification_attempts and
+          embeddings_emitted_at), while keeping status=SourceStatus.ERROR if _is_source_kept_out_of_search(source) is
+          true.
+        quote: source.status = SourceStatus.ERROR if _is_source_kept_out_of_search(source) else SourceStatus.READY
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-11cabae155480db73f2193f801169e54
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-11cabae155480db73f2193f801169e54
+      - code: BK-UI-F-000015
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/api.ts
+        symbol: getSourceDocuments
+        lines: 110-114
+        claim_type: limit
+        claim: >-
+          getSourceDocuments fetches up to 5000 documents for a source in a single request, matching the
+          MAX_URLS_PER_SOURCE crawl cap.
+        quote: 'const response = await businessKnowledgeSourcesDocumentsList(String(getCurrentTeamId()), id, { limit: 5000 })'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5244037e2e7332afc1ea09a199d2e9b7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5244037e2e7332afc1ea09a199d2e9b7
+      - code: BK-UI-F-000126
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/playground/businessKnowledgePlaygroundLogic.ts
+        symbol: businessKnowledgePlaygroundLogic
+        lines: 197-641
+        claim_type: port
+        claim: >-
+          ask sends the question via askPlaygroundChat(chatId, question) and emits the PostHog event 'business knowledge
+          playground question asked'.
+        quote: posthog.capture('business knowledge playground question asked')
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-31c83d9a26aa906430e0378c175aa656
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-31c83d9a26aa906430e0378c175aa656
+      - code: BK-UI-F-000128
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/playground/businessKnowledgePlaygroundLogic.ts
+        symbol: businessKnowledgePlaygroundLogic
+        lines: 197-641
+        claim_type: port
+        claim: >-
+          search trims searchQuery, calls searchKnowledge({ query }), emits PostHog event 'business knowledge playground
+          searched' with { result_count: results.length }, and sets searchError with fallback "Couldn't search business
+          knowledge. Try again." on failure.
+        quote: 'posthog.capture(''business knowledge playground searched'', { result_count: results.length })'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-31c83d9a26aa906430e0378c175aa656
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-31c83d9a26aa906430e0378c175aa656
+      - code: BK-UI-F-000135
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/playground/BusinessKnowledgePlaygroundScene.tsx
+        symbol: BusinessKnowledgePlaygroundScene
+        lines: 26-77
+        claim_type: control
+        claim: >-
+          Renders the 'playground' tab of BusinessKnowledgeTabs and a segmented control switching between 'chat'
+          (data-attr='business-knowledge-playground-mode-chat') and 'search'
+          (data-attr='business-knowledge-playground-mode-search'), showing PlaygroundSearch in search mode or
+          PlaygroundChatList with PlaygroundThread in chat mode.
+        quote: <BusinessKnowledgeTabs activeTab="playground" />
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-913ce8bad70e9d529d5549bd5ab234fa
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-913ce8bad70e9d529d5549bd5ab234fa
+      - code: BK-UI-F-000151
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/playground/playgroundCitationsLogic.ts
+        symbol: playgroundCitationsLogic
+        lines: 46-93
+        claim_type: port
+        claim: >-
+          Expanding citations captures the 'business knowledge playground citations opened' PostHog event with the
+          request kind.
+        quote: 'posthog.capture(''business knowledge playground citations opened'', { kind: props.request.kind })'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0d6b136ec37244743cdd670af5a340a7
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0d6b136ec37244743cdd670af5a340a7
+      - code: BK-UI-F-000164
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/playground/PlaygroundSearch.tsx
+        symbol: PlaygroundSearch
+        lines: 9-62
+        claim_type: branch
+        claim: >-
+          Before a search runs (searchResults === null), displays 'Search returns the matching chunks from your business
+          knowledge, without writing an answer.'; when no chunks match, displays 'No chunks match this search. Try other
+          words, or check that your sources finished processing.'
+        quote: '                        Search returns the matching chunks from your business knowledge, without writing an answer.'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-297dccdced9a01a5aaecb4211a087851
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-297dccdced9a01a5aaecb4211a087851
+      - code: BK-UI-F-000167
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/playground/PlaygroundThread.tsx
+        symbol: PlaygroundThread
+        lines: 12-111
+        claim_type: branch
+        claim: >-
+          When the thread has no turns, no pendingQuestion, and is not loading or errored, renders the Welcome state
+          with headline 'Ask about your business knowledge' and subheadline 'Answers use only this project's business
+          knowledge.'
+        quote: '                        subheadline="Answers use only this project''s business knowledge."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6fb625671b6a6ab3be5a073dfe88a688
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6fb625671b6a6ab3be5a073dfe88a688
+      - code: BK-UI-F-000168
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/playground/PlaygroundThread.tsx
+        symbol: PlaygroundThread
+        lines: 12-111
+        claim_type: control
+        claim: >-
+          The question composer (textarea data-attr='business-knowledge-playground-question', submit
+          data-attr='business-knowledge-playground-ask' with tooltip 'Ask') uses placeholder 'Ask anything about your
+          business using this project's business knowledge', disables via askBlockedReason, and shows askError in an
+          error banner.
+        quote: '                        Ask anything about your business using this project''s business knowledge'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6fb625671b6a6ab3be5a073dfe88a688
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6fb625671b6a6ab3be5a073dfe88a688
+      - code: BK-UI-F-000171
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/playground/PlaygroundTrace.tsx
+        symbol: PlaygroundTrace
+        lines: 24-63
+        claim_type: fact
+        claim: >-
+          Displays 'Looking through business knowledge' (in_progress, animated) while running and 'Looked through
+          business knowledge' (completed) once finished, with summarizeSearches(searches) as subtitle.
+        quote: '            title={running ? ''Looking through business knowledge'' : ''Looked through business knowledge''}'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3cff063dbd6bb18654ecacd07b78baab
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3cff063dbd6bb18654ecacd07b78baab
+      - code: BK-UI-F-000175
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/playground/PlaygroundTurn.tsx
+        symbol: PlaygroundTurn
+        lines: 17-59
+        claim_type: fact
+        claim: >-
+          When run.status is 'completed' and run.reply is present, renders the AI reply via LemonMarkdown with images
+          disabled and lists run.sources (ref and excerpt) under a 'Sources' heading.
+        quote: '                    <LemonMarkdown disableImages>{run.reply}</LemonMarkdown>'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-60adc09d9ba19a7b435190c7aac3da41
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-60adc09d9ba19a7b435190c7aac3da41
+      - code: BK-API-F-000049
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/playground.py
+        symbol: BusinessKnowledgePlaygroundChatViewSet
+        lines: 44-81
+        claim_type: control
+        claim: >-
+          BusinessKnowledgePlaygroundChatViewSet restricts HTTP methods to GET, POST, DELETE, HEAD, and OPTIONS and
+          applies BurstRateThrottle and SustainedRateThrottle.
+        quote: '    http_method_names = ["get", "post", "delete", "head", "options"]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6780da8ca75dad188a33a4e15fc7b1f9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6780da8ca75dad188a33a4e15fc7b1f9
+      - code: BK-API-F-000051
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/playground.py
+        symbol: BusinessKnowledgePlaygroundChatViewSet
+        lines: 44-81
+        claim_type: guard
+        claim: >-
+          BusinessKnowledgePlaygroundChatViewSet filters playground chats to the current team_id and created_by_id,
+          ordered by -created_at.
+        quote: '            created_by_id=cast(User, self.request.user).id,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6780da8ca75dad188a33a4e15fc7b1f9
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6780da8ca75dad188a33a4e15fc7b1f9
+      - code: BK-API-F-000053
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/playground.py
+        symbol: BusinessKnowledgePlaygroundChatViewSet.ask
+        lines: 134-170
+        claim_type: limit
+        claim: >-
+          Returns 409 Conflict if the chat already has an unfinished answer, the task is done, or the user already has
+          MAX_OPEN_RUNS_PER_OWNER open answers running.
+        quote: f"You have {MAX_OPEN_RUNS_PER_OWNER} answers running. Wait for one to finish before you ask another question."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f6c87e078323cbdba8dcf07081c1e861
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f6c87e078323cbdba8dcf07081c1e861
+      - code: BK-API-F-000054
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/playground.py
+        symbol: BusinessKnowledgePlaygroundChatViewSet.ask
+        lines: 134-170
+        claim_type: port
+        claim: >-
+          Exposes POST ask on a playground chat to append a turn, start a sandbox run, and return 201 Created with the
+          updated chat.
+        quote: '@action(detail=True, methods=["post"], url_path="ask")'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f6c87e078323cbdba8dcf07081c1e861
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f6c87e078323cbdba8dcf07081c1e861
+      - code: BK-API-F-000055
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/playground.py
+        symbol: BusinessKnowledgePlaygroundChatViewSet.create
+        lines: 98-110
+        claim_type: fact
+        claim: Creates an empty playground chat (201 Created) whose title is set by the first question.
+        quote: description="Create an empty chat. The first question sets the title.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-262062010e68415a5174067488068d29
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-262062010e68415a5174067488068d29
+      - code: BK-API-F-000057
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/playground.py
+        symbol: BusinessKnowledgePlaygroundChatViewSet.destroy
+        lines: 126-132
+        claim_type: fact
+        claim: Deletes the playground chat and its turns (204 No Content) without cancelling any running sandbox agent.
+        quote: description="Deletes the chat and its turns. Does not cancel a running sandbox agent.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2ad9f24d2439b9faf8929fedb3ebe51e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2ad9f24d2439b9faf8929fedb3ebe51e
+      - code: BK-API-F-000058
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/playground.py
+        symbol: BusinessKnowledgePlaygroundChatViewSet.list
+        lines: 83-96
+        claim_type: fact
+        claim: >-
+          Lists paginated playground chats started by the current user in the project, excluding untitled chats
+          (title=""), ordered by -updated_at, -id.
+        quote: page = self.paginate_queryset(self.get_queryset().exclude(title="").order_by("-updated_at", "-id"))
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-637a4856e405dd5a16b8378aa7e3c888
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-637a4856e405dd5a16b8378aa7e3c888
+      - code: BK-API-F-000060
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/playground.py
+        symbol: PlaygroundChatPagination
+        lines: 39-41
+        claim_type: limit
+        claim: PlaygroundChatPagination uses a default_limit and max_limit of 100 items.
+        quote: '    max_limit = 100'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-bfe4253f02db371af6749dce33f65445
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-bfe4253f02db371af6749dce33f65445
+      - code: BK-API-F-000124
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: KnowledgeSourceDocumentSerializer
+        lines: 497-513
+        claim_type: schema
+        claim: >-
+          KnowledgeSourceDocumentSerializer returns read-only id (UUID), url (post-redirect URL, blank for text and file
+          documents), title (blank if none), and safety_verdict.
+        quote: help_text="Fetched page URL after redirects. Empty for text and file documents.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8698aef74283e2f37e9ee095a4ea940a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8698aef74283e2f37e9ee095a4ea940a
+      - code: BK-API-F-000138
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: PlaygroundChatListSerializer
+        lines: 947-956
+        claim_type: fact
+        claim: >-
+          When has_open_turn is true in a playground chat, sending another question in that chat returns HTTP 409 until
+          the running answer finishes.
+        quote: >-
+          help_text="True while an answer in this chat is still running. Another question in this chat returns 409 until
+          it finishes.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7a6cd042f11d9f143ced9ab713a81b71
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7a6cd042f11d9f143ced9ab713a81b71
+      - code: BK-API-F-000139
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: PlaygroundChatListSerializer
+        lines: 947-956
+        claim_type: schema
+        claim: >-
+          PlaygroundChatListSerializer returns id (UUID), title (first question truncated, empty until asked),
+          created_at (DateTime), updated_at (DateTime), and has_open_turn (boolean).
+        quote: has_open_turn = serializers.BooleanField(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7a6cd042f11d9f143ced9ab713a81b71
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7a6cd042f11d9f143ced9ab713a81b71
+      - code: BK-API-F-000140
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: PlaygroundChatSerializer
+        lines: 974-978
+        claim_type: schema
+        claim: >-
+          PlaygroundChatSerializer extends PlaygroundChatListSerializer with turns (list of PlaygroundTurnSerializer
+          ordered oldest first).
+        quote: help_text="Questions in this chat, oldest first. Each turn's answer comes from its sandbox run.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-069ce446421b26167f1cfb4163cfd0e6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-069ce446421b26167f1cfb4163cfd0e6
+      - code: BK-API-F-000141
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: PlaygroundTurnSerializer
+        lines: 959-971
+        claim_type: fact
+        claim: >-
+          In PlaygroundTurnSerializer, run is null when the sandbox run cannot be loaded, and error explains why (or is
+          null when run is present).
+        quote: help_text="Why this turn could not be loaded. Null when run is present.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1f9b81b7ed06fd702bc83f2d8c60726f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1f9b81b7ed06fd702bc83f2d8c60726f
+      - code: BK-API-F-000142
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/serializers.py
+        symbol: PlaygroundTurnSerializer
+        lines: 959-971
+        claim_type: schema
+        claim: >-
+          PlaygroundTurnSerializer returns id (UUID), question (string), task_id (UUID), position (0-based integer), run
+          (nullable SandboxRunSerializer), and error (nullable string).
+        quote: position = serializers.IntegerField(help_text="Order of this turn in the chat, starting at 0.")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1f9b81b7ed06fd702bc83f2d8c60726f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1f9b81b7ed06fd702bc83f2d8c60726f
+      - code: BK-API-F-000484
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: _ADVISORY_LOCK_NAMESPACE
+        lines: 429-429
+        claim_type: fact
+        claim: _ADVISORY_LOCK_NAMESPACE is set to 0x424B ('BK') for business_knowledge advisory locks.
+        quote: '_ADVISORY_LOCK_NAMESPACE = 0x424B  # "BK" for business_knowledge'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-c58d28c5b8e54fbee5d6e0a59f99a0a6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-c58d28c5b8e54fbee5d6e0a59f99a0a6
+      - code: BK-API-F-000485
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: _CHUNK_INSERT_BATCH
+        lines: 339-339
+        claim_type: limit
+        claim: _CHUNK_INSERT_BATCH sets the bulk chunk insert batch size to 500.
+        quote: _CHUNK_INSERT_BATCH = 500
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-0e7d9e1d88baf4cee06b8d1a019bfced
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-0e7d9e1d88baf4cee06b8d1a019bfced
+      - code: BK-API-F-000486
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: _Chunk
+        lines: 260-264
+        claim_type: schema
+        claim: _Chunk is a frozen dataclass with fields heading_path (str), ordinal (int), and content (str).
+        quote: '    heading_path: str'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3b7bcbb0b3637bcc1560c50ab86380eb
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3b7bcbb0b3637bcc1560c50ab86380eb
+      - code: BK-API-F-000489
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: _LearnedSourceCreateStatus
+        lines: 219-222
+        claim_type: schema
+        claim: _LearnedSourceCreateStatus is a frozen dataclass with fields status (SourceStatus) and error_message (str).
+        quote: 'class _LearnedSourceCreateStatus:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-7dccef5988980b4a82d2f7076f84dac3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-7dccef5988980b4a82d2f7076f84dac3
+      - code: BK-API-F-000494
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: _ValidatedGeneratedDocumentInput
+        lines: 211-216
+        claim_type: schema
+        claim: >-
+          _ValidatedGeneratedDocumentInput is a frozen dataclass with required string fields provider, analysis_version,
+          title, and content.
+        quote: 'class _ValidatedGeneratedDocumentInput:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a4dbb4a5dfc52c1ccb055246f426a178
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a4dbb4a5dfc52c1ccb055246f426a178
+      - code: BK-API-F-000495
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: <module>
+        lines: 1-125
+        claim_type: wiring
+        claim: >-
+          products/business_knowledge/backend/logic.py re-exports RetrievalTrace and stable_trace_id from llm_telemetry
+          for other products.
+        quote: 'from .llm_telemetry import (  # re-exported for other products'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5336ceebf13ced97a08f8bff31398c91
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5336ceebf13ced97a08f8bff31398c91
+      - code: BK-API-F-000510
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: clear_document_embeddings_emitted
+        lines: 3798-3807
+        claim_type: storage
+        claim: >-
+          Resets embeddings_emitted_at to None for (team_id, document_id) so reconciliation re-queues the document for
+          embedding.
+        quote: '        embeddings_emitted_at=None, updated_at=timezone.now()'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-883bad26025848dcf032bf7a5349271f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-883bad26025848dcf032bf7a5349271f
+      - code: BK-API-F-000511
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: COORDINATOR_PASS_CONTENT_BYTES
+        lines: 3268-3268
+        claim_type: limit
+        claim: Bounds total document content bytes loaded per coordinator pass at 50 MiB (50 * 1024 * 1024).
+        quote: COORDINATOR_PASS_CONTENT_BYTES = 50 * 1024 * 1024
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-68f72ea32324ea0f029c6b9fbca8eef4
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-68f72ea32324ea0f029c6b9fbca8eef4
+      - code: BK-API-F-000514
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: create_file_source
+        lines: 1312-1386
+        claim_type: storage
+        claim: >-
+          Parses the uploaded file, sanitizes original_filename, atomically creates a SourceType.FILE KnowledgeSource
+          (always_include defaulting to False), one KnowledgeDocument with safety_verdict=SafetyVerdict.UNKNOWN, and
+          bulk chunks, then sets status to SourceStatus.READY.
+        quote: original_filename=file_parse.sanitize_filename(original_filename),
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-b1a1da686e30c0a06efa7045e3bce084
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-b1a1da686e30c0a06efa7045e3bce084
+      - code: BK-API-F-000516
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/logic.py
+        symbol: create_text_source
+        lines: 1019-1082
+        claim_type: default
+        claim: >-
+          Synchronously creates a SourceType.TEXT KnowledgeSource (always_include defaulting to False), one
+          KnowledgeDocument with safety_verdict=SafetyVerdict.UNKNOWN and sha256 content_hash, and bulk chunks, then
+          marks the source SourceStatus.READY.
+        quote: safety_verdict=SafetyVerdict.UNKNOWN,
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3f8d67b05e4f5af3021f9f767c16e86d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3f8d67b05e4f5af3021f9f767c16e86d
+  - key: sec-project-permissions-scopes
+    title: Project Scoping and Access Control
+    kind: api
+    status: stable
+    prereqs:
+      - sec-enable-and-availability
+    prereq_codes:
+      - BK-UI-P-03
+      - BK-API-P-03
+    summary: >-
+      Resolves child environments to their canonical parent project team and enforces project membership, viewer access
+      levels, and scoped API key permissions across all endpoints.
+    procedures:
+      - code: BK-UI-PR-03
+        id: ui-create-and-view-project-keys
+        surface: ui
+        surface_code: UI
+        goal: >-
+          Verify Project Admin permissions on the main environment to create Business Knowledge keys and view library
+          key counts.
+        entry: Business Knowledge libraries and key settings in the PostHog web app
+        steps:
+          - text: >-
+              Switch to the project's main environment (currentTeam.id === currentTeam.project_id); child environments
+              block key creation with "Switch to this project's main environment to create a key. Business knowledge
+              keys belong to the project.".
+            facts:
+              - BK-UI-F-000252
+          - text: >-
+              Ensure your account has Project Admin access (TeamMembershipLevel.Admin, RestrictionScope.Project);
+              non-admins see 'Ask a project admin to create a key here. Only admins can create keys.'.
+            facts:
+              - BK-UI-F-000251
+          - text: >-
+              View the 'All business knowledge' row prepended to the libraries list for the count of unlimited keys
+              (!key.is_limited), or create a library to navigate to its URL.
+            facts:
+              - BK-UI-F-000078
+              - BK-UI-F-000081
+        facts:
+          - BK-UI-F-000252
+          - BK-UI-F-000251
+          - BK-UI-F-000078
+          - BK-UI-F-000081
+      - code: BK-API-PR-04
+        id: api-manage-project-keys
+        surface: api
+        surface_code: API
+        goal: >-
+          Create, list, and authenticate Business Knowledge project secret API keys against the canonical parent
+          project.
+        entry: KnowledgeKeyViewSet (/api/projects/{parent_project_id}/...)
+        steps:
+          - text: >-
+              Target the canonical parent project team rather than a child environment;
+              KnowledgeKeyViewSet._require_parent_project rejects key management on child environments with a
+              ValidationError, and UserAccessControl for settings and libraries binds to team.parent_team or team.
+            facts:
+              - BK-API-F-000020
+              - BK-API-F-000416
+              - BK-API-F-000167
+              - BK-API-F-000168
+              - BK-API-F-000029
+          - text: >-
+              Create a project secret API key via KnowledgeKeyViewSet.create with the business_knowledge:read scope;
+              leave library_id null to read all business knowledge in the project or pass library_id to atomically limit
+              the key to that library.
+            facts:
+              - BK-API-F-000017
+              - BK-API-F-000021
+          - text: >-
+              List project keys newest first (-created_at) along with their limited library via KnowledgeKeyViewSet.list
+              on the parent project.
+            facts:
+              - BK-API-F-000024
+          - text: >-
+              Authenticate requests with a key created in the canonical parent project (canonical_id) whose scoped
+              library still exists; child-environment keys, keys lacking canonical_id access, or keys scoped to a
+              deleted library are rejected.
+            facts:
+              - BK-API-F-000169
+              - BK-API-F-000170
+              - BK-API-F-000413
+        facts:
+          - BK-API-F-000020
+          - BK-API-F-000416
+          - BK-API-F-000167
+          - BK-API-F-000168
+          - BK-API-F-000029
+          - BK-API-F-000017
+          - BK-API-F-000021
+          - BK-API-F-000024
+          - BK-API-F-000169
+          - BK-API-F-000170
+          - BK-API-F-000413
+      - code: BK-API-PR-05
+        id: api-call-scoped-endpoints
+        surface: api
+        surface_code: API
+        goal: >-
+          Call Business Knowledge REST and MCP endpoints using the required scopes, viewer access levels, and rate
+          limits.
+        entry: Business Knowledge REST API and MCP endpoints
+        steps:
+          - text: >-
+              Include the business_knowledge:read scope for read endpoints: GET access, library list/retrieve, document
+              search, source {pk}/documents, repository status/search/read_file, and settings GET.
+            facts:
+              - BK-API-F-000012
+              - BK-API-F-000035
+              - BK-API-F-000067
+              - BK-API-F-000163
+              - BK-API-F-000186
+              - BK-API-F-000227
+          - text: >-
+              Include the business_knowledge:write scope for mutating or billable endpoints: library
+              create/partial_update/destroy, repository connect/disconnect/select, settings PATCH, playground
+              create/destroy/ask, and sandbox create.
+            facts:
+              - BK-API-F-000034
+              - BK-API-F-000056
+              - BK-API-F-000068
+              - BK-API-F-000072
+              - BK-API-F-000088
+              - BK-API-F-000163
+          - text: >-
+              Ensure viewer access on business_knowledge and parent knowledge read access for GET usage (otherwise HTTP
+              403 PermissionDenied), and ensure library-scoped keys include the document's source when calling GET
+              window (otherwise HTTP 404 NotFound).
+            facts:
+              - BK-API-F-000187
+              - BK-API-F-000189
+              - BK-API-F-000237
+          - text: >-
+              Provide business_knowledge:read, user:read, and project:read scopes for Business Knowledge MCP endpoints,
+              and keep traffic within KNOWLEDGE_THROTTLES limits of 480/minute burst and 4800/hour sustained per
+              key/session and across all project secret API keys on a team.
+            facts:
+              - BK-API-F-000257
+              - BK-API-F-000171
+              - BK-API-F-000172
+              - BK-API-F-000173
+              - BK-API-F-000174
+              - BK-API-F-000175
+        facts:
+          - BK-API-F-000012
+          - BK-API-F-000035
+          - BK-API-F-000067
+          - BK-API-F-000163
+          - BK-API-F-000186
+          - BK-API-F-000227
+          - BK-API-F-000034
+          - BK-API-F-000056
+          - BK-API-F-000068
+          - BK-API-F-000072
+          - BK-API-F-000088
+          - BK-API-F-000187
+          - BK-API-F-000189
+          - BK-API-F-000237
+          - BK-API-F-000257
+          - BK-API-F-000171
+          - BK-API-F-000172
+          - BK-API-F-000173
+          - BK-API-F-000174
+          - BK-API-F-000175
+    unsupported_surfaces: []
+    refs:
+      - code: BK-API-F-000017
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/keys.py
+        symbol: _READ_SCOPE
+        lines: 25-25
+        claim_type: schema
+        claim: Business knowledge read keys use the business_knowledge:read scope.
+        quote: _READ_SCOPE = "business_knowledge:read"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-61e78d6df4d168902078e76a6e2e639e
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-61e78d6df4d168902078e76a6e2e639e
+      - code: BK-API-F-000020
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/keys.py
+        symbol: KnowledgeKeyViewSet._require_parent_project
+        lines: 96-101
+        claim_type: guard
+        claim: >-
+          Rejects key management requests on child environments (when parent_team_id is set) with a ValidationError
+          directing the caller to the parent project ID.
+        quote: f"Business knowledge belongs to project ID {self.team.parent_team_id}. Manage its keys in that project."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-35346cd319d022dbdb110c52ac5fe9ec
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-35346cd319d022dbdb110c52ac5fe9ec
+      - code: BK-API-F-000021
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/keys.py
+        symbol: KnowledgeKeyViewSet.create
+        lines: 64-94
+        claim_type: branch
+        claim: >-
+          Creates a project secret API key with business_knowledge:read scope that reads all business knowledge in the
+          project when library_id is null, or is atomically limited to the specified library_id.
+        quote: '"Creates a project secret API key with the business_knowledge:read scope. The key reads one library, "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a03b7d066295c5f43e49fd5f9de03f8f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a03b7d066295c5f43e49fd5f9de03f8f
+      - code: BK-API-F-000034
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: KnowledgeLibraryViewSet.dangerously_get_required_scopes
+        lines: 73-78
+        claim_type: guard
+        claim: Library write actions (create, partial_update, destroy) require the business_knowledge:write scope.
+        quote: return ["business_knowledge:write"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ae71aaf1e02fd6bd830f211b4d822e45
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ae71aaf1e02fd6bd830f211b4d822e45
+      - code: BK-API-F-000068
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repositories.py
+        symbol: BusinessKnowledgeRepositoriesViewSet.disconnect
+        lines: 103-118
+        claim_type: port
+        claim: >-
+          Exposes POST disconnect (operation_id business_knowledge_repositories_disconnect_create) requiring
+          business_knowledge:write to clear the GitHub installation and selected repositories for this environment.
+        quote: description="Clears the installation and the selected repositories for this environment.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-94d419cbeda012f38b4bca971491492d
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-94d419cbeda012f38b4bca971491492d
+      - code: BK-API-F-000071
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repositories.py
+        symbol: BusinessKnowledgeRepositoriesViewSet.search
+        lines: 139-166
+        claim_type: port
+        claim: >-
+          Exposes GET search (operation_id business_knowledge_repositories_search) requiring business_knowledge:read to
+          match file paths and README text in the cached default-branch file list (not file contents), optionally
+          filtered by repo and library_id.
+        quote: '"Matches file paths and README text in the cached default-branch file list. "'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-92f9fb9d5ebdee119b84d9b42b6e1fe1
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-92f9fb9d5ebdee119b84d9b42b6e1fe1
+      - code: BK-API-F-000072
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repositories.py
+        symbol: BusinessKnowledgeRepositoriesViewSet.select
+        lines: 120-137
+        claim_type: port
+        claim: >-
+          Exposes POST selection (operation_id business_knowledge_repositories_selection_create) requiring
+          business_knowledge:write to replace selected repos; each name must be visible to the connected installation
+          and is stored lowercased.
+        quote: >-
+          description="Every name must be a repository the connected installation can see. Names are stored
+          lowercased.",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f5fc8abe1bd63af86520444b84093c8f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f5fc8abe1bd63af86520444b84093c8f
+      - code: BK-API-F-000170
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/settings.py
+        symbol: CanonicalTeamTokenPermission.has_permission
+        lines: 39-60
+        claim_type: guard
+        claim: >-
+          Project secret API keys created in a child environment are rejected with `"Business knowledge belongs to
+          project ID {canonical_id}. Use a project secret API key created in that project."`.
+        quote: '                    "Use a project secret API key created in that project."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6201b9753c54ed13c01f8e73ed2d4dbc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6201b9753c54ed13c01f8e73ed2d4dbc
+      - code: BK-API-F-000172
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/throttles.py
+        symbol: KnowledgeBurstRateThrottle
+        lines: 4-8
+        claim_type: limit
+        claim: >-
+          KnowledgeBurstRateThrottle (scope="burst") rate-limits personal API key, session, and project secret API key
+          requests to 480/minute.
+        quote: rate = "480/minute"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f88605e4ae5b7d7a040b0e987f2dbf52
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f88605e4ae5b7d7a040b0e987f2dbf52
+      - code: BK-API-F-000173
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/throttles.py
+        symbol: KnowledgeProjectSecretApiKeyTeamBurstThrottle
+        lines: 16-20
+        claim_type: limit
+        claim: >-
+          KnowledgeProjectSecretApiKeyTeamBurstThrottle (scope="business_knowledge_psak_team_burst") caps a project's
+          total burst rate across all project secret API keys at 480/minute.
+        quote: rate = "480/minute"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f1048eafa05f89676cb7975389643c5f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f1048eafa05f89676cb7975389643c5f
+      - code: BK-API-F-000174
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/throttles.py
+        symbol: KnowledgeProjectSecretApiKeyTeamSustainedThrottle
+        lines: 23-25
+        claim_type: limit
+        claim: >-
+          KnowledgeProjectSecretApiKeyTeamSustainedThrottle (scope="business_knowledge_psak_team_sustained") caps a
+          project's total sustained rate across all project secret API keys at 4800/hour.
+        quote: rate = "4800/hour"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cb458b5e53826d0e9f654369d262c468
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cb458b5e53826d0e9f654369d262c468
+      - code: BK-API-F-000175
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/throttles.py
+        symbol: KnowledgeSustainedRateThrottle
+        lines: 11-13
+        claim_type: limit
+        claim: >-
+          KnowledgeSustainedRateThrottle (scope="sustained") rate-limits personal API key, session, and project secret
+          API key requests to 4800/hour.
+        quote: rate = "4800/hour"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ba0545f41c0b900f780ffdac3b7f5514
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ba0545f41c0b900f780ffdac3b7f5514
+      - code: BK-API-F-000186
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeDocumentViewSet.search
+        lines: 728-849
+        claim_type: port
+        claim: >-
+          KnowledgeDocumentViewSet.search handles GET and POST requests at url_path="search" requiring scope
+          "business_knowledge:read" and returning an unpaginated list of KnowledgeSearchResultSerializer.
+        quote: url_path="search",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f1516ec02df4c24b40b51db5228a2398
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f1516ec02df4c24b40b51db5228a2398
+      - code: BK-API-F-000187
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeDocumentViewSet.window
+        lines: 666-726
+        claim_type: guard
+        claim: >-
+          Returns 404 NotFound if `pk` is not a valid UUID, the document is not in the current team, or a library-scoped
+          key's library does not contain the document's source.
+        quote: '        if library_id is not None and not libraries.library_has_source(self.team_id, library_id, source_ids[0]):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-762d7410fc7931f169147fb5a199410a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-762d7410fc7931f169147fb5a199410a
+      - code: BK-API-F-000189
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeDocumentViewSet.window
+        lines: 666-726
+        claim_type: port
+        claim: >-
+          GET detail action `window` exposes chunk context around a document ordinal, disables pagination, and requires
+          `business_knowledge:read` scope.
+        quote: '        url_path="window",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-762d7410fc7931f169147fb5a199410a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-762d7410fc7931f169147fb5a199410a
+      - code: BK-API-F-000256
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_MCP_SCOPE
+        lines: 259-259
+        claim_type: guard
+        claim: Business Knowledge MCP access requires the "business_knowledge:read" scope.
+        quote: BK_MCP_SCOPE = "business_knowledge:read"
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6c8c3a91d45bf71bdef1451f8cc35693
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6c8c3a91d45bf71bdef1451f8cc35693
+      - code: BK-API-F-000413
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/key_libraries.py
+        symbol: LIBRARY_DELETED_DETAIL
+        lines: 19-21
+        claim_type: error
+        claim: >-
+          Requests authenticated with a project secret API key scoped to a deleted library receive the error detail:
+          'The library this project secret API key was limited to no longer exists. Create a new key for another
+          library.'
+        quote: >-
+          "The library this project secret API key was limited to no longer exists. Create a new key for another
+          library."
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-43749609cb3c2b44199134ebf2d360a6
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-43749609cb3c2b44199134ebf2d360a6
+      - code: BK-UI-F-000078
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/libraries/librariesLogic.ts
+        symbol: librariesLogic
+        lines: 102-204
+        claim_type: branch
+        claim: >-
+          When keys are loaded and at least one library exists, librariesLogic prepends an 'All business knowledge' row
+          counting keys where !key.is_limited.
+        quote: 'keyCount: keys.filter((key) => !key.is_limited).length,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-af01a7e8547ef72a6c65c9fc80baa045
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-af01a7e8547ef72a6c65c9fc80baa045
+      - code: BK-UI-F-000081
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/libraries/librariesLogic.ts
+        symbol: librariesLogic
+        lines: 102-204
+        claim_type: port
+        claim: >-
+          Creating a library emits the analytics event 'business knowledge library created', closes the modal, and
+          navigates to the new library's URL unless the logic was disposed.
+        quote: posthog.capture('business knowledge library created')
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-af01a7e8547ef72a6c65c9fc80baa045
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-af01a7e8547ef72a6c65c9fc80baa045
+      - code: BK-UI-F-000251
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/useKeyCreationBlocker.ts
+        symbol: useKeyCreationBlocker
+        lines: 8-23
+        claim_type: guard
+        claim: >-
+          Key creation requires Project Admin access (TeamMembershipLevel.Admin, RestrictionScope.Project); non-admins
+          see 'Ask a project admin to create a key here. Only admins can create keys.'.
+        quote: '        return ''Ask a project admin to create a key here. Only admins can create keys.'''
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-07e395f589488b598b57047fa21b5bd5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-07e395f589488b598b57047fa21b5bd5
+      - code: BK-UI-F-000252
+        surface: UI
+        repo: posthog
+        path: products/business_knowledge/frontend/scenes/settings/useKeyCreationBlocker.ts
+        symbol: useKeyCreationBlocker
+        lines: 8-23
+        claim_type: guard
+        claim: >-
+          Key creation is blocked on child environments (currentTeam.id !== currentTeam.project_id) with message "Switch
+          to this project's main environment to create a key. Business knowledge keys belong to the project.".
+        quote: '        return "Switch to this project''s main environment to create a key. Business knowledge keys belong to the project."'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-07e395f589488b598b57047fa21b5bd5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-07e395f589488b598b57047fa21b5bd5
+      - code: BK-API-F-000010
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/access.py
+        symbol: KnowledgeAccessViewSet
+        lines: 30-43
+        claim_type: guard
+        claim: >-
+          KnowledgeAccessViewSet supports ProjectSecretAPIKeyAuthentication for the access action and disables
+          pagination.
+        quote: '    psak_allowed_actions = ["access"]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-31049e1c7e9394e0af752da21b8ef44b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-31049e1c7e9394e0af752da21b8ef44b
+      - code: BK-API-F-000012
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/access.py
+        symbol: KnowledgeAccessViewSet.access
+        lines: 45-66
+        claim_type: port
+        claim: >-
+          Exposes GET access (operation_id business_knowledge_access_retrieve) requiring the business_knowledge:read
+          scope.
+        quote: '@action(detail=False, methods=["GET"], url_path="access", required_scopes=["business_knowledge:read"])'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-2de1211e01e8ddf5a9a9a0aa1a2c7583
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-2de1211e01e8ddf5a9a9a0aa1a2c7583
+      - code: BK-API-F-000024
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/keys.py
+        symbol: KnowledgeKeyViewSet.list
+        lines: 40-62
+        claim_type: fact
+        claim: >-
+          Lists keys ordered newest first (-created_at) along with the library each key is limited to, and requires the
+          parent project.
+        quote: ProjectSecretAPIKey.objects.filter(team_id=self.team_id, scopes__contains=[_READ_SCOPE]).order_by(
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9cf08533dd6d5a14e137bf910cf56e05
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9cf08533dd6d5a14e137bf910cf56e05
+      - code: BK-API-F-000029
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: KnowledgeLibraryViewSet
+        lines: 50-183
+        claim_type: guard
+        claim: KnowledgeLibraryViewSet evaluates user access control against the parent project across all environments.
+        quote: '        return canonical_user_access_control(self)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-8bb105d42a91b2af4e193f15e1cc9c48
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-8bb105d42a91b2af4e193f15e1cc9c48
+      - code: BK-API-F-000035
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/libraries.py
+        symbol: KnowledgeLibraryViewSet.dangerously_get_required_scopes
+        lines: 73-78
+        claim_type: guard
+        claim: Library read actions (list, retrieve) require the business_knowledge:read scope.
+        quote: return ["business_knowledge:read"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ae71aaf1e02fd6bd830f211b4d822e45
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ae71aaf1e02fd6bd830f211b4d822e45
+      - code: BK-API-F-000056
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/playground.py
+        symbol: BusinessKnowledgePlaygroundChatViewSet.dangerously_get_required_scopes
+        lines: 69-75
+        claim_type: guard
+        claim: >-
+          Playground chat list and retrieve require business_knowledge:read; create, destroy, and ask require
+          business_knowledge:write.
+        quote: 'if self.action in ("create", "destroy", "ask"):'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-3981bbfe3635814927f102c0d991a2c8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-3981bbfe3635814927f102c0d991a2c8
+      - code: BK-API-F-000062
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repositories.py
+        symbol: _WRITE_ACTIONS
+        lines: 45-45
+        claim_type: fact
+        claim: Repository write actions are connect, disconnect, and select.
+        quote: _WRITE_ACTIONS = frozenset({"connect", "disconnect", "select"})
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-1a8b3209b5212697454a097e1cf7a458
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-1a8b3209b5212697454a097e1cf7a458
+      - code: BK-API-F-000067
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repositories.py
+        symbol: BusinessKnowledgeRepositoriesViewSet.dangerously_get_required_scopes
+        lines: 60-65
+        claim_type: guard
+        claim: >-
+          Repository write actions (connect, disconnect, select) require business_knowledge:write; read actions (status,
+          search, read_file) require business_knowledge:read.
+        quote: return ["business_knowledge:write"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-ae71aaf1e02fd6bd830f211b4d822e45
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-ae71aaf1e02fd6bd830f211b4d822e45
+      - code: BK-API-F-000069
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repositories.py
+        symbol: BusinessKnowledgeRepositoriesViewSet.read_file
+        lines: 168-195
+        claim_type: guard
+        claim: The repository `file` endpoint requires the `business_knowledge:read` API scope.
+        quote: '        required_scopes=["business_knowledge:read"],'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-99601630f98656aeeb7e74ec9b0542d3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-99601630f98656aeeb7e74ec9b0542d3
+      - code: BK-API-F-000073
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/repositories.py
+        symbol: BusinessKnowledgeRepositoriesViewSet.status
+        lines: 67-82
+        claim_type: port
+        claim: >-
+          Exposes GET status (operation_id business_knowledge_repositories_status_retrieve) requiring
+          business_knowledge:read to return the connected GitHub installation and allowed repositories for this
+          environment.
+        quote: operation_id="business_knowledge_repositories_status_retrieve",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-91514f19788a7a033c478f928287b9a8
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-91514f19788a7a033c478f928287b9a8
+      - code: BK-API-F-000088
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/sandbox.py
+        symbol: BusinessKnowledgeSandboxViewSet.dangerously_get_required_scopes
+        lines: 52-58
+        claim_type: guard
+        claim: >-
+          Sandbox `retrieve` requires the `business_knowledge:read` scope, while `create` requires
+          `business_knowledge:write` because asking starts a billable sandbox run.
+        quote: '            return ["business_knowledge:write"]'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-9af8c9fb2aca119300a465d46d890c36
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-9af8c9fb2aca119300a465d46d890c36
+      - code: BK-API-F-000089
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/sandbox.py
+        symbol: BusinessKnowledgeSandboxViewSet.retrieve
+        lines: 92-108
+        claim_type: port
+        claim: >-
+          Sandbox `retrieve` polls a sandbox run started by the current user in the team, returning HTTP 200 with
+          `SandboxRunSerializer` (even if AI data processing was later turned off) or HTTP 404 if not found.
+        quote: '        description="Poll a sandbox run started by the current user. A run that started before AI data processing was turned off can still be read.",'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-41e154ab9fc6f8948475efad6ae3fc7a
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-41e154ab9fc6f8948475efad6ae3fc7a
+      - code: BK-API-F-000163
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/settings.py
+        symbol: BusinessKnowledgeSettingsViewSet.dangerously_get_required_scopes
+        lines: 90-97
+        claim_type: guard
+        claim: The `settings` action requires `business_knowledge:write` for `PATCH` and `business_knowledge:read` for `GET`.
+        quote: '        if request.method == "PATCH":'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-27fafeacad9b7d3a44702b8f7881f32b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-27fafeacad9b7d3a44702b8f7881f32b
+      - code: BK-API-F-000167
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/settings.py
+        symbol: BusinessKnowledgeSettingsViewSet.user_access_control
+        lines: 83-88
+        claim_type: guard
+        claim: >-
+          Settings resource-level access control is bound to the canonical parent team so a child environment's
+          `business_knowledge` grant cannot read or modify parent settings.
+        quote: '        return canonical_user_access_control(self)'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-cc56c1eabc8fd260009357bc4b65022f
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-cc56c1eabc8fd260009357bc4b65022f
+      - code: BK-API-F-000168
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/settings.py
+        symbol: canonical_user_access_control
+        lines: 30-33
+        claim_type: guard
+        claim: >-
+          Access control for parent-owned business knowledge rows binds `UserAccessControl` to `team.parent_team or
+          team` so child environment grants do not override parent project access.
+        quote: '    team = view.team.parent_team or view.team'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-60defefa8c5cf716d1ac34e51b7b2536
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-60defefa8c5cf716d1ac34e51b7b2536
+      - code: BK-API-F-000169
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/settings.py
+        symbol: CanonicalTeamTokenPermission.has_permission
+        lines: 39-60
+        claim_type: guard
+        claim: >-
+          Scoped API keys without access to `canonical_id` and child-environment users lacking `has_project_access` on
+          the parent project are denied permission.
+        quote: '        if scoped_teams and canonical_id not in scoped_teams:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-6201b9753c54ed13c01f8e73ed2d4dbc
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-6201b9753c54ed13c01f8e73ed2d4dbc
+      - code: BK-API-F-000171
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/throttles.py
+        symbol: KNOWLEDGE_THROTTLES
+        lines: 28-33
+        claim_type: limit
+        claim: >-
+          `KNOWLEDGE_THROTTLES` enforces `KnowledgeBurstRateThrottle`, `KnowledgeSustainedRateThrottle`,
+          `KnowledgeProjectSecretApiKeyTeamBurstThrottle`, and `KnowledgeProjectSecretApiKeyTeamSustainedThrottle`.
+        quote: '    KnowledgeBurstRateThrottle,'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-fcd1708c8238bd510c569192916739a3
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-fcd1708c8238bd510c569192916739a3
+      - code: BK-API-F-000182
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeDocumentViewSet.search
+        lines: 728-849
+        claim_type: error
+        claim: >-
+          search raises ValidationError {"query": "This query parameter is required."} when query is missing or blank, a
+          max-length ValidationError when exceeding BK_SEARCH_MAX_QUERY_CHARS, and PermissionDenied ("You need access to
+          business knowledge in this project to search it.") if _can_read_parent_knowledge fails.
+        quote: 'raise exceptions.ValidationError({"query": "This query parameter is required."})'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-f1516ec02df4c24b40b51db5228a2398
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-f1516ec02df4c24b40b51db5228a2398
+      - code: BK-API-F-000227
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet.documents
+        lines: 542-565
+        claim_type: port
+        claim: >-
+          GET `{pk}/documents` (requiring `business_knowledge:read` scope, paginated via `SourceDocumentsPagination`)
+          returns live `KnowledgeSourceDocumentSerializer` items or HTTP 404 Not Found if `pk` is invalid or the source
+          does not exist.
+        quote: url_path="documents",
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-acece573ac5e2d82f8489ebf78994f49
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-acece573ac5e2d82f8489ebf78994f49
+      - code: BK-API-F-000237
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/api/views.py
+        symbol: KnowledgeSourceViewSet.usage
+        lines: 516-540
+        claim_type: guard
+        claim: >-
+          GET `usage` requires `viewer` access level on `business_knowledge` and parent knowledge read access, raising
+          `PermissionDenied` (HTTP 403) otherwise.
+        quote: self.user_access_control.check_access_level_for_resource("business_knowledge", "viewer")
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-a5dc65ed25f6e45761d6a6a080bd419b
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-a5dc65ed25f6e45761d6a6a080bd419b
+      - code: BK-API-F-000257
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/constants.py
+        symbol: BK_MCP_SCOPES
+        lines: 263-263
+        claim_type: guard
+        claim: Business Knowledge MCP endpoints require scopes "business_knowledge:read", "user:read", and "project:read".
+        quote: BK_MCP_SCOPES = [BK_MCP_SCOPE, "user:read", "project:read"]
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-45935a728f5b7a7de4598fd2dcf7fa9c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-45935a728f5b7a7de4598fd2dcf7fa9c
+      - code: BK-API-F-000416
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning_settings.py
+        symbol: canonical_team_for_config
+        lines: 30-33
+        claim_type: fact
+        claim: canonical_team_for_config resolves environment teams to their parent project team via parent_team_id.
+        quote: return Team.objects.get(pk=team.parent_team_id)
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5584227fc4cefa25a47b998f3a5a18bf
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5584227fc4cefa25a47b998f3a5a18bf
+      - code: BK-API-F-000426
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/learning/contracts.py
+        symbol: EvidenceRef
+        lines: 23-33
+        claim_type: schema
+        claim: >-
+          EvidenceRef is a frozen dataclass with fields evidence_key (str), source_team_id (int), display_label (str),
+          deep_link (str), provider (str), ticket_id (UUID), ticket_number (int), resolution_comment_id (UUID), and
+          revision_at (datetime).
+        quote: 'class EvidenceRef:'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-d31d1fe8188891efa9282d1d9b3edcf5
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-d31d1fe8188891efa9282d1d9b3edcf5
+      - code: BK-API-F-000451
+        surface: API
+        repo: posthog
+        path: products/business_knowledge/backend/libraries.py
+        symbol: project_allowed_repos
+        lines: 421-435
+        claim_type: fact
+        claim: >-
+          project_allowed_repos collects stripped, lowercased github_repos allowlist entries across the canonical parent
+          team and all of its child environments.
+        quote: '                allowed.add(repo.strip().lower())'
+        pin: c4fcffac9787947534c203eccdf9d4084d09469d-5a3aad1aae24e084276d379b0a173b4c
+        affirmed: c4fcffac9787947534c203eccdf9d4084d09469d-5a3aad1aae24e084276d379b0a173b4c

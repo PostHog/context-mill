@@ -1,0 +1,24 @@
+posthog:
+  repo: PostHog/posthog
+posthog-js:
+  repo: PostHog/posthog-js
+posthog-ios:
+  repo: PostHog/posthog-ios
+posthog-android:
+  repo: PostHog/posthog-android
+posthog-flutter:
+  repo: PostHog/posthog-flutter
+posthog-com:
+  repo: PostHog/posthog.com
+posthog-python:
+  repo: PostHog/posthog-python
+posthog-go:
+  repo: PostHog/posthog-go
+posthog-dotnet:
+  repo: PostHog/posthog-dotnet
+posthog-ruby:
+  repo: PostHog/posthog-ruby
+posthog-rs:
+  repo: PostHog/posthog-rs
+posthog-php:
+  repo: PostHog/posthog-php
