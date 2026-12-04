@@ -112,7 +112,7 @@ Look for routes that read `email_id` or an `email.` event type, `resend.webhooks
 
 ## Scheduled emails
 
-A send with `scheduledAt` waits at Resend until its time. `resend.emails.cancel(id)` cancels it, and `resend.emails.update({ id, scheduledAt })` moves it to another time. Over HTTP they are `POST https://api.resend.com/emails/{id}/cancel` and `PATCH https://api.resend.com/emails/{id}`. Look for these and each SDK's spelling of them, such as `Resend::Emails.cancel` in Ruby, and for the send whose `id` they take.
+A send with `scheduledAt` waits at Resend until its time. `resend.emails.cancel(id)` cancels it, and `resend.emails.update({ id, scheduledAt })` moves it to another time. Over HTTP they are `POST https://api.resend.com/emails/{id}/cancel` and `PATCH https://api.resend.com/emails/{id}`. `resend.emails.list()` and `GET https://api.resend.com/emails` list the account's emails, scheduled ones included. Look for these and each SDK's spelling of them, such as `Resend::Emails.cancel` in Ruby, and for the sends whose emails they reach.
 
 ## Other APIs
 
