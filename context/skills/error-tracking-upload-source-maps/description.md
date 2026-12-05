@@ -326,7 +326,8 @@ Then pick the login for that spot:
   COPY --from=build /app/dist /
 
   FROM nginx:alpine
-  COPY --from=dist / /usr/share/nginx/html
+  # Leaves out maps that stayed behind when the upload was skipped
+  COPY --from=dist --exclude=**/*.map / /usr/share/nginx/html
   ```
   ```yaml
   jobs:
@@ -346,9 +347,7 @@ Then pick the login for that spot:
             target: dist
             outputs: type=local,dest=dist
         - name: Upload source maps
-          run: |
-            hog error-tracking process dist --delete-after --no-fail
-            find dist -name '*.map' -delete # also when the upload was skipped
+          run: hog error-tracking process dist --delete-after --no-fail
         - name: Build and push image
           uses: docker/build-push-action@v6
           with:
@@ -364,8 +363,7 @@ Then pick the login for that spot:
     run: |
       rsync -a deploy@${{ secrets.DEPLOY_HOST }}:/srv/app/dist/ dist/
       hog error-tracking process dist --delete-after --no-fail
-      find dist -name '*.map' -delete # also when the upload was skipped
-      rsync -a --delete dist/ deploy@${{ secrets.DEPLOY_HOST }}:/srv/app/dist/
+      rsync -a --delete --delete-excluded --exclude='*.map' dist/ deploy@${{ secrets.DEPLOY_HOST }}:/srv/app/dist/
   ```
   The job needs `permissions: id-token: write` and hog on the runner, as in the inline example.
 - **GitHub Actions: `docker build` / `docker/build-push-action` (key fallback)** The OIDC token doesn't reach a `docker build`, so this build uploads with a personal API key, mounted as a BuildKit secret on the build `RUN`:
