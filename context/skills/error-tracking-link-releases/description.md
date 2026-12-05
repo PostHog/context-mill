@@ -53,7 +53,7 @@ The resolve step runs hog, PostHog's command line, with `hog error-tracking rele
 hog logs in from CI one of two ways:
 
 - **The job's OIDC token**, on GitHub Actions, GitLab.com and Depot CI. CI stores no key. A person runs `hog ci setup --scope error_tracking:write` once in the repository and picks which runs may get a token, such as pushes to `main` or deploys to the `production` environment, and an organization admin approves it in PostHog. This is the default.
-- **A personal API key** in `HOG_PERSONAL_API_KEY`, on every other provider, self-managed GitLab included, and anywhere the resolve runs where the OIDC token doesn't reach.
+- **A personal API key** in `HOG_PERSONAL_API_KEY`, on every other provider, self-managed GitLab included. When the app is built in Docker or deployed over SSH, resolve on the runner with the OIDC token and pass the ID in, as below, rather than sending a key into the build or the server.
 
 When the deploy already resolves the release with PostHog's previous CLI, or with `PostHog/resolve-release@v1`, move that step to hog as below. The [migration guide](https://posthog.com/docs/cli/migrating.md) maps the commands and variables.
 
