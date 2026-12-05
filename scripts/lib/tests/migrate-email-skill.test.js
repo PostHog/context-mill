@@ -220,25 +220,37 @@ describe('migrate-email skill', () => {
 
         it.each([
             ['an unkeyed batch whose code can send any entry again', /no idempotency key and the code can send it, or any of its entries, again[^.]*, the reason is `sends a failed batch again without an idempotency key`/],
-            ['a keyed replay outside 7 days or with a changed email', /only for the unchanged email within 7 days of the first request that used its key/],
-            ['a key sent again after Resend forgets it', /PostHog keeps it for 7 days[^|]*the reason is `sends the same key again after 24 hours`/],
+            ['a keyed replay outside 7 days or with a changed email', /safe replay window holds for the unchanged email within 7 days of the first request/],
+            ['a key sent again after Resend forgets it', /PostHog keeps it for at least 7 days from the first request[^|]*the reason is `sends the same key again after 24 hours`/],
             ['a batch with one deadline', /`has one deadline for the whole batch`/],
+            ['a keyed batch rebuilt differently on retry', /`rebuilds a keyed batch differently on retry`/],
             ['a scheduled site on an SDK without a send time', /`<SDK> doesn't take a send time yet`/],
             ['a batch key that leaves no room for the prefix', /idempotency key that can be longer than 239 characters keeps the batch/],
-            ['another key that can take the prefix', /can start with `resend-batch-`, the reason is `another key can take a batch email's key`/],
+            ['another key or unverified project namespace for the prefix', /exclusivity of the `resend-batch-` prefix across every service in the destination PostHog project cannot be established, the reason is `another key can take a batch email's key`/],
         ])('keeps %s on Resend', async (_name, rule) => {
             built = await packaged();
 
             expect(built.mapping).toMatch(rule);
         });
 
-        it('derives each batch email key under a prefix no suffix of another key can produce', async () => {
+        it('derives each batch email key under a prefix that fits within PostHog key limits for position 99', async () => {
             built = await packaged();
             const example = built.mapping.match(/such as `(resend-batch-\d+-[!-~]+?)` for the fourth entry of `([!-~]+?)`/);
+            const limitMatch = built.mapping.match(/idempotency key that can be longer than (\d+) characters keeps the batch/);
+            const maxBatchKeyLen = Number(limitMatch?.[1]);
 
             expect(example?.[1]).toBe(`resend-batch-3-${example?.[2]}`);
             expect(built.mapping).not.toMatch(/batch's key followed by `-` and the entry's position/);
-            expect(255 - 'resend-batch-99-'.length).toBe(239);
+            expect(`resend-batch-99-${'k'.repeat(maxBatchKeyLen)}`.length).toBe(255);
+            expect(`resend-batch-99-${'k'.repeat(maxBatchKeyLen + 1)}`.length).toBe(256);
+        });
+
+        it('describes 7 days from first request as the safe replay window without guaranteeing resend after 7 days', async () => {
+            built = await packaged();
+
+            expect(built.mapping).toMatch(/for a scheduled email, 7 days from its scheduled time/);
+            expect(built.mapping).toMatch(/not guaranteed to send again/);
+            expect(built.mapping).not.toMatch(/and a send after 7 days goes out again/);
         });
 
         it('treats a 2xx answer without a message ID as an unknown outcome, never a refused entry', async () => {
