@@ -33,8 +33,7 @@ let posthog = posthog_rs::client(options.build()?).await; // with `async-client`
 
 - Code send: `posthog.emails().send(CodeEmail::new(to, template_key, subject).html(...).text(...).distinct_id(...).idempotency_key(...))`, with `.from(...)`, `.reply_to(...)`, `.sensitive(...)`, and `.tracking(...)` optional. `.tracking(...)` takes `EmailTracking::On`, `EmailTracking::Off`, or `EmailTrackingOptions::new()` with `.opens(...)`, `.clicks(...)`, and `.engagement(...)`. Open tracking off is `.tracking(EmailTrackingOptions::new().opens(false))`. `.capture_engagement(false)` is deprecated: use `.tracking(EmailTrackingOptions::new().engagement(false))`. Sensitive is `.sensitive(true)`.
 - Template send: `posthog.emails().send(TemplateEmail::new(to, template_id).template_data(...).distinct_id(...).idempotency_key(...))`.
-- Scheduled time: `.scheduled_at(...)` on `CodeEmail` and `TemplateEmail`.
-- Batch: `posthog.emails().batch(...)` with a `CodeBatch` or a `TemplateBatch` and its recipients, each `BatchRecipient::new(to)`. It answers a `SendBatchResult` with a result per recipient. Both come with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for them, and read their exact arguments and answer there.
+- Scheduled time: `.scheduled_at(...)` on `CodeEmail` and `TemplateEmail`. It comes with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for it.
 - With the async client, await the send.
 - Call `.reply_to(...)` once per address.
 

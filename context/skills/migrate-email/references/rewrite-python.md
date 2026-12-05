@@ -37,8 +37,7 @@ posthog = Posthog(
 - Code send: `posthog.emails.send(template_key=..., to=..., subject=..., html=..., text=..., distinct_id=..., idempotency_key=...)`, with `from_`, `reply_to`, `sensitive`, and `tracking` optional. `tracking` takes `True`, `False`, or a dict with `"opens"`, `"clicks"`, and `"engagement"`. Open tracking off is `tracking={"opens": False}`. `capture_engagement` is deprecated: use `tracking={"engagement": False}`. `from` is a Python keyword, so the argument is `from_`. Sensitive is `sensitive=True`.
 - `reply_to` takes one address or a list of addresses.
 - Template send: `posthog.emails.send(to=..., template_id=..., template_data=..., distinct_id=..., idempotency_key=...)`.
-- Scheduled time: `scheduled_at=`, a `datetime` with a time zone or an ISO 8601 string with a UTC offset, in either form.
-- Batch: `posthog.emails.batch(recipients=[...], ...)`, with the code form's arguments, or `template_id=` and `template_data=`, and each recipient a dict with `"to"` and optional `"distinct_id"`, `"template_data"`, and `"idempotency_key"`. It answers a result per recipient. On `AsyncPosthog`, await it. Both come with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for them, and read their exact arguments and answer there.
+- Scheduled time: `scheduled_at=`, a `datetime` with a time zone or an ISO 8601 string with a UTC offset, in either form. It comes with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for it.
 
 ## A deadline
 

@@ -32,8 +32,7 @@ POSTHOG = PostHog::Client.new({
 - Code send: `POSTHOG.emails.send(to:, template_key:, subject:, html:, text:, distinct_id:, idempotency_key:)`, with `from:`, `reply_to:`, `sensitive:`, and `tracking:` optional. `tracking:` takes `true`, `false`, or a hash with `opens`, `clicks`, and `engagement`. Open tracking off is `tracking: { opens: false }`. `capture_engagement:` is deprecated: use `tracking: { engagement: false }`. Sensitive is `sensitive: true`.
 - `reply_to:` takes one address or a list of addresses.
 - Template send: `POSTHOG.emails.send(to:, template_id:, template_data:, distinct_id:, idempotency_key:)`.
-- Scheduled time: `scheduled_at:`, a `Time` or an ISO 8601 string with a UTC offset, in either form.
-- Batch: `POSTHOG.emails.batch(recipients:, ...)`, with the code form's keywords, or `template_id:` and `template_data:`, and each recipient a hash with `to` and optional `distinct_id`, `template_data`, and `idempotency_key`. It answers a result per recipient. Both come with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for them, and read their exact arguments and answer there.
+- Scheduled time: `scheduled_at:`, a `Time` or an ISO 8601 string with a UTC offset, in either form. It comes with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for it.
 
 ## A deadline
 

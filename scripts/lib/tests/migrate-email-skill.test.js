@@ -208,73 +208,103 @@ describe('migrate-email skill', () => {
         expect(unresolvedStepSections(skillDir)).toEqual([]);
     });
 
-    describe('the packaged Resend batch and scheduled-send rules', () => {
-        let built;
-
-        async function packaged() {
+    describe('the packaged Resend scheduled-send and key retention rules', () => {
+        async function packaged(provider = 'resend') {
             outputDir = mkdtempSync(join(tmpdir(), 'migrate-skill-'));
-            const skillDir = await buildSkill('migrate-email-resend', outputDir);
+            const skillDir = await buildSkill(`migrate-email-${provider}`, outputDir);
             const read = (...parts) => readFileSync(join(skillDir, 'references', ...parts), 'utf8').replace(/\s+/g, ' ');
-            return { mapping: read('resend', 'mapping.md'), rewrite: read('7-rewrite.md'), report: read('9-report.md') };
+            return { read, mapping: read(provider, 'mapping.md'), rewrite: read('7-rewrite.md'), report: read('9-report.md') };
         }
 
         it.each([
-            ['an unkeyed batch whose code can send any entry again', /no idempotency key and the code can send it, or any of its entries, again[^.]*, the reason is `sends a failed batch again without an idempotency key`/],
-            ['a keyed replay outside 7 days or with a changed email', /safe replay window holds for the unchanged email within 7 days of the first request/],
+            ['an SDK release without a send time', /latest release lacks it stays with the reason `<SDK> doesn't take a send time yet`/],
+            ['a host that is not PostHog Cloud', /refuses a scheduled send with the code `scheduling_requires_cloud` and sends nothing\. The reason is `schedules on a host that isn't PostHog Cloud`/],
+            ['a time that can be more than 7 days ahead', /refuses a later time with the code `scheduled_too_far`[^.]*\.[^`]*The reason is `can schedule more than 7 days ahead`/],
+            ['a time without a UTC offset or in other natural language', /like `2026-11-20T09:00`[^.]*`tomorrow at 9am`[^.]*\. The reason is `sends at a time PostHog can't read: <value>`/],
+            ['a keyed literal relative time worked out on each run', /A literal relative time next to an idempotency key stays too, and the reason is `works out its send time again on each run`[^.]*PostHog refuses with `idempotency_key_reused`/],
+            ['a site whose emails the code cancels, moves, or lists', /the reason is `cancels, moves, or lists its scheduled emails`/],
             ['a key sent again after Resend forgets it', /PostHog keeps it for at least 7 days from the first request[^|]*the reason is `sends the same key again after 24 hours`/],
-            ['a batch with one deadline', /`has one deadline for the whole batch`/],
-            ['a keyed batch rebuilt differently on retry', /`rebuilds a keyed batch differently on retry`/],
-            ['a scheduled site on an SDK without a send time', /`<SDK> doesn't take a send time yet`/],
-            ['a batch key that leaves no room for the prefix', /idempotency key that can be longer than 239 characters keeps the batch/],
-            ['another key or unverified project namespace for the prefix', /exclusivity of the `resend-batch-` prefix across every service in the destination PostHog project cannot be established, the reason is `another key can take a batch email's key`/],
         ])('keeps %s on Resend', async (_name, rule) => {
-            built = await packaged();
+            const { mapping } = await packaged();
 
-            expect(built.mapping).toMatch(rule);
+            expect(mapping).toMatch(rule);
         });
 
-        it('derives each batch email key under a prefix that fits within PostHog key limits for position 99', async () => {
-            built = await packaged();
-            const example = built.mapping.match(/such as `(resend-batch-\d+-[!-~]+?)` for the fourth entry of `([!-~]+?)`/);
-            const limitMatch = built.mapping.match(/idempotency key that can be longer than (\d+) characters keeps the batch/);
-            const maxBatchKeyLen = Number(limitMatch?.[1]);
+        it('moves a scheduledAt site with its time instead of always keeping it', async () => {
+            const { mapping } = await packaged();
 
-            expect(example?.[1]).toBe(`resend-batch-3-${example?.[2]}`);
-            expect(built.mapping).not.toMatch(/batch's key followed by `-` and the entry's position/);
-            expect(`resend-batch-99-${'k'.repeat(maxBatchKeyLen)}`.length).toBe(255);
-            expect(`resend-batch-99-${'k'.repeat(maxBatchKeyLen + 1)}`.length).toBe(256);
+            expect(mapping).toMatch(/\| `scheduledAt` \/ `scheduled_at` \| the send's scheduled time \| A rule of "Scheduled sends" keeps it \|/);
+            expect(mapping).not.toMatch(/\| `scheduledAt` \/ `scheduled_at` \| none \|/);
         });
 
-        it('describes 7 days from first request as the safe replay window without guaranteeing resend after 7 days', async () => {
-            built = await packaged();
+        it('works out a literal relative time once, before the send, so retries send the same time', async () => {
+            const { mapping } = await packaged();
 
-            expect(built.mapping).toMatch(/for a scheduled email, 7 days from its scheduled time/);
-            expect(built.mapping).toMatch(/not guaranteed to send again/);
-            expect(built.mapping).not.toMatch(/and a send after 7 days goes out again/);
+            expect(mapping).toMatch(/`scheduledAt: 'in 1 hour'` becoming `scheduledAt: new Date\(Date\.now\(\) \+ 60 \* 60 \* 1000\)`/);
+            expect(mapping).toMatch(/Work it out once, before the send, so the SDK's retries send the same time/);
         });
 
-        it('treats a 2xx answer without a message ID as an unknown outcome, never a refused entry', async () => {
-            built = await packaged();
+        it('handles schedule_not_confirmed as a send that went out, with its message ID', async () => {
+            const { mapping } = await packaged();
 
-            expect(built.rewrite).toMatch(/or an error with a status code from 200 to 299, nobody knows whether PostHog took the send/);
-            expect(built.mapping).toMatch(/or an error whose status code is from 200 to 299[^.]*may still go out/);
-            expect(built.mapping).toMatch(/Never take the refused-entry path for it, and never send it under another key/);
+            expect(mapping).toMatch(/fails with the code `schedule_not_confirmed` and carries the email's message ID[^.]*\. Handle that code before the site's other error branches/);
         });
 
-        it('sends each email of a batch PostHog refused with batch_unavailable on its own', async () => {
-            built = await packaged();
+        it('keeps the Resend key until the emails Resend holds for later have gone out', async () => {
+            const { mapping, report } = await packaged();
+            const after = report.match(/## After cutover(.*)## Summary/)?.[1] ?? '';
 
-            expect(built.mapping).toMatch(/fails as a whole with the code `batch_unavailable`[^.]*PostHog sent none of its emails: send each of them on its own, with its own idempotency key/);
+            expect(mapping).toMatch(/keeps the Resend key and account active until the last email Resend holds has gone out/);
+            expect(after).toMatch(/Before they remove the app's sending key, they check[^.]*holds no email for later[^.]*\. This wait is for the sending key only/);
+        });
+
+        it('describes 7 days from first request as the safe replay window without guaranteeing a send after it', async () => {
+            const { mapping } = await packaged();
+
+            expect(mapping).toMatch(/for a scheduled email, 7 days from its scheduled time/);
+            expect(mapping).toMatch(/not guaranteed to send again/);
+            expect(mapping).not.toMatch(/PostHog keeps it for 24 hours as Resend does/);
+        });
+
+        it('treats a 2xx answer without a message ID as an unknown outcome, never a refused send', async () => {
+            const { rewrite } = await packaged();
+
+            expect(rewrite).toMatch(/or an error with a status code from 200 to 299, nobody knows whether PostHog took the send/);
+            expect(rewrite).toMatch(/Keep the email and its idempotency key unchanged for a send again, and never treat it as refused/);
+        });
+
+        it.each(SDKS)('has Step 7 check that the installed %s SDK takes a scheduled time', async (sdk) => {
+            const { read, rewrite } = await packaged();
+
+            expect(rewrite).toMatch(/a site with a send time: the send takes a scheduled time\./);
+            expect(read(`rewrite-${sdk}.md`)).toMatch(/- Scheduled time: [^\n]*It comes with newer releases, as `7-rewrite\.md` says under "Set up the SDK": check the installed package for it\./);
+        });
+
+        it('keeps every Resend batch on Resend', async () => {
+            const { read, mapping, rewrite } = await packaged();
+
+            expect(mapping).toMatch(/\| A batch: `batch\.send`[^|]*\| Always \|/);
+            expect(mapping).not.toMatch(/## Batches/);
+            expect(rewrite).not.toMatch(/the client takes a batch/);
+            for (const sdk of SDKS) {
+                expect(read(`rewrite-${sdk}.md`)).not.toMatch(/- Batch: /);
+            }
         });
 
         it('has the person delete a temporary full-access key before cutover, and holds only the sending key for held emails', async () => {
-            built = await packaged();
-            const before = built.report.match(/## Before cutover(.*)## After cutover/)?.[1] ?? '';
-            const after = built.report.match(/## After cutover(.*)## Summary/)?.[1] ?? '';
+            const { report } = await packaged();
+            const before = report.match(/## Before cutover(.*)## After cutover/)?.[1] ?? '';
+            const after = report.match(/## After cutover(.*)## Summary/)?.[1] ?? '';
 
-            expect(before).toMatch(/full-access provider key the plan says the run created and the person has not deleted: they delete it at the provider now/);
-            expect(after).toMatch(/Before they remove the app's sending key, they check[^.]*\. This wait is for the sending key only/);
+            expect(before).toMatch(/first in the list, a full-access provider key the plan says the run created and the person has not deleted: they delete it at the provider now/);
             expect(after).not.toMatch(/full-access/);
+        });
+
+        it('keeps a SendGrid sendAt site without claiming PostHog takes no send time', async () => {
+            const { mapping } = await packaged('sendgrid');
+
+            expect(mapping).toMatch(/\| `sendAt` \/ `send_at` \| none \| Always\. These files don't map it to PostHog's scheduled time yet \|/);
+            expect(mapping).not.toMatch(/`send_at` \| none \| Always\. PostHog's send doesn't take it yet/);
         });
     });
 

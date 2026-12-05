@@ -63,7 +63,7 @@ const { data, error } = await resend.emails.send({
 
 **Java.** `resend.emails().send(...)` in `com.resend:resend-java`. PostHog has no SDK that sends email in Java, so these sends stay.
 
-**Batch.** `resend.batch.send([...])` in Node.js, `resend.Batch.send([...])` in Python, `Resend::Batch.send([...])` in Ruby, `$resend->batch->send([...])` in PHP, `client.Batch.Send(...)` in Go, `EmailBatchAsync(...)` in .NET, `resend.batch.send(...)` in Rust, and `Resend.Emails.send_batch(...)` in Elixir send up to 100 emails in one call. Each entry is an email with its own fields. The call takes one idempotency key for the whole batch, and a validation mode: `strict`, the default, refuses the whole batch when one entry is invalid, and `permissive` sends the valid entries and answers an `errors` list with each failed entry's `index`. The mode is the `batchValidation` option in Node.js and the `x-batch-validation` header over HTTP. The answer lists each sent entry's `id` in order, as `data.data` in Node.js.
+**Batch.** `resend.batch.send([...])` in Node.js, `resend.Batch.send([...])` in Python, `Resend::Batch.send([...])` in Ruby, `$resend->batch->send([...])` in PHP, `client.Batch.Send(...)` in Go, `EmailBatchAsync(...)` in .NET, `resend.batch.send(...)` in Rust, and `Resend.Emails.send_batch(...)` in Elixir send up to 100 emails in one call.
 
 **HTTP.** `POST https://api.resend.com/emails` with `Authorization: Bearer <key>`, a JSON body with the snake_case fields, and an optional `Idempotency-Key` header. `POST https://api.resend.com/emails/batch` is the batch send. Look for `api.resend.com` in `fetch`, `axios`, `got`, `requests`, `httpx`, and `curl` calls.
 
