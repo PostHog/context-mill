@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.72.0](https://github.com/PostHog/context-mill/compare/v1.71.0...v1.72.0) (2026-12-04)
+
+
+### Features
+
+* **commandments:** tell React Native 5.x installs to pass `projectToken` to `PostHogProvider` and follow the 5.0 migration guide for flag hooks ([#578](https://github.com/PostHog/context-mill/issues/578)) ([c3a24c8](https://github.com/PostHog/context-mill/commit/c3a24c857d01565425962f01fa8d3633f1202ff5))
+* **examples:** move the React Native and Expo apps to posthog-react-native 5.0.0 ([#578](https://github.com/PostHog/context-mill/issues/578), [#599](https://github.com/PostHog/context-mill/issues/599)) ([c0cbb53](https://github.com/PostHog/context-mill/commit/c0cbb53956b9a244c9da94bee51273deb5c01ef0))
+
 ## [1.71.0](https://github.com/PostHog/context-mill/compare/v1.70.0...v1.71.0) (2026-12-03)
 
 
