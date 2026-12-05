@@ -58,8 +58,9 @@ export default defineNuxtConfig({
           serverConfig: {
             enableExceptionAutocapture: true,
           },
-          // Only enable sourcemap uploads when both PERSONAL_API_KEY and PROJECT_ID are configured.
-          ...(posthogPersonalApiKey && posthogProjectId
+          // PROJECT_ID turns source map uploads on. hog uploads them with PERSONAL_API_KEY when it is set,
+          // and otherwise with `hog auth login` on this machine or the CI job's OIDC token after `hog ci setup`.
+          ...(posthogProjectId
             ? {
                 sourcemaps: {
                   enabled: true,
