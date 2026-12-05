@@ -11,8 +11,6 @@ const posthogToken = rawPosthogToken?.trim() ? rawPosthogToken.trim() : undefine
 const posthogHost = process.env.NUXT_PUBLIC_POSTHOG_HOST?.trim() || 'https://us.i.posthog.com'
 const rawProjectId = process.env.PROJECT_ID
 const posthogProjectId = rawProjectId?.trim() ? rawProjectId.trim() : undefined
-const rawPersonalApiKey = process.env.PERSONAL_API_KEY
-const posthogPersonalApiKey = rawPersonalApiKey?.trim() ? rawPersonalApiKey.trim() : undefined
 
 if (!posthogToken && process.env.NODE_ENV !== 'production') {
   console.warn('NUXT_PUBLIC_POSTHOG_PROJECT_TOKEN variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once NUXT_PUBLIC_POSTHOG_PROJECT_TOKEN is configured')
@@ -58,14 +56,13 @@ export default defineNuxtConfig({
           serverConfig: {
             enableExceptionAutocapture: true,
           },
-          // PROJECT_ID turns source map uploads on. hog uploads them with PERSONAL_API_KEY when it is set,
-          // and otherwise with `hog auth login` on this machine or the CI job's OIDC token after `hog ci setup`.
+          // PROJECT_ID turns source map uploads on. hog logs in with `hog auth login` on this machine,
+          // or with the CI job's OIDC token after `hog ci setup`.
           ...(posthogProjectId
             ? {
                 sourcemaps: {
                   enabled: true,
                   projectId: posthogProjectId,
-                  personalApiKey: posthogPersonalApiKey,
                   releaseName: 'my-application',
                   releaseVersion: '1.0.0',
                 },
