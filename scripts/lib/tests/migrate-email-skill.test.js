@@ -208,6 +208,64 @@ describe('migrate-email skill', () => {
         expect(unresolvedStepSections(skillDir)).toEqual([]);
     });
 
+    describe('the packaged Resend batch and scheduled-send rules', () => {
+        let built;
+
+        async function packaged() {
+            outputDir = mkdtempSync(join(tmpdir(), 'migrate-skill-'));
+            const skillDir = await buildSkill('migrate-email-resend', outputDir);
+            const read = (...parts) => readFileSync(join(skillDir, 'references', ...parts), 'utf8').replace(/\s+/g, ' ');
+            return { mapping: read('resend', 'mapping.md'), rewrite: read('7-rewrite.md'), report: read('9-report.md') };
+        }
+
+        it.each([
+            ['an unkeyed batch whose code can send any entry again', /no idempotency key and the code can send it, or any of its entries, again[^.]*, the reason is `sends a failed batch again without an idempotency key`/],
+            ['a keyed replay outside 7 days or with a changed email', /only for the unchanged email within 7 days of the first request that used its key/],
+            ['a key sent again after Resend forgets it', /PostHog keeps it for 7 days[^|]*the reason is `sends the same key again after 24 hours`/],
+            ['a batch with one deadline', /`has one deadline for the whole batch`/],
+            ['a scheduled site on an SDK without a send time', /`<SDK> doesn't take a send time yet`/],
+            ['a batch key that leaves no room for the prefix', /idempotency key that can be longer than 239 characters keeps the batch/],
+            ['another key that can take the prefix', /can start with `resend-batch-`, the reason is `another key can take a batch email's key`/],
+        ])('keeps %s on Resend', async (_name, rule) => {
+            built = await packaged();
+
+            expect(built.mapping).toMatch(rule);
+        });
+
+        it('derives each batch email key under a prefix no suffix of another key can produce', async () => {
+            built = await packaged();
+            const example = built.mapping.match(/such as `(resend-batch-\d+-[!-~]+?)` for the fourth entry of `([!-~]+?)`/);
+
+            expect(example?.[1]).toBe(`resend-batch-3-${example?.[2]}`);
+            expect(built.mapping).not.toMatch(/batch's key followed by `-` and the entry's position/);
+            expect(255 - 'resend-batch-99-'.length).toBe(239);
+        });
+
+        it('treats a 2xx answer without a message ID as an unknown outcome, never a refused entry', async () => {
+            built = await packaged();
+
+            expect(built.rewrite).toMatch(/or an error with a status code from 200 to 299, nobody knows whether PostHog took the send/);
+            expect(built.mapping).toMatch(/or an error whose status code is from 200 to 299[^.]*may still go out/);
+            expect(built.mapping).toMatch(/Never take the refused-entry path for it, and never send it under another key/);
+        });
+
+        it('sends each email of a batch PostHog refused with batch_unavailable on its own', async () => {
+            built = await packaged();
+
+            expect(built.mapping).toMatch(/fails as a whole with the code `batch_unavailable`[^.]*PostHog sent none of its emails: send each of them on its own, with its own idempotency key/);
+        });
+
+        it('has the person delete a temporary full-access key before cutover, and holds only the sending key for held emails', async () => {
+            built = await packaged();
+            const before = built.report.match(/## Before cutover(.*)## After cutover/)?.[1] ?? '';
+            const after = built.report.match(/## After cutover(.*)## Summary/)?.[1] ?? '';
+
+            expect(before).toMatch(/full-access provider key the plan says the run created and the person has not deleted: they delete it at the provider now/);
+            expect(after).toMatch(/Before they remove the app's sending key, they check[^.]*\. This wait is for the sending key only/);
+            expect(after).not.toMatch(/full-access/);
+        });
+    });
+
     it('publishes each provider and Statsig as wizard migrate subcommands in the menu the Wizard reads', async () => {
         const { generator, skills } = await loadSkills();
         const entries = generateCliEntries({ allSkills: skills.map(generator.serializeSkill) });
