@@ -34,14 +34,19 @@ Copy `.env.example` to `.env` in the root directory and set your project token:
 NUXT_PUBLIC_POSTHOG_PROJECT_TOKEN=
 NUXT_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com
 
-# Optional: only needed to upload source maps
+# Optional: PROJECT_ID turns source map uploads on. hog logs in with `hog auth login`
+# locally, or with the CI job's OIDC token after `hog ci setup`.
 PROJECT_ID=
-PERSONAL_API_KEY=
 ```
 
 Get your PostHog project token from your [PostHog project settings](https://app.posthog.com/project/settings). Leave `NUXT_PUBLIC_POSTHOG_PROJECT_TOKEN` blank until you have a real token. When the token is unset, the app still builds and boots: outside production `nuxt.config.ts` logs a warning naming `NUXT_PUBLIC_POSTHOG_PROJECT_TOKEN`, the client plugin logs an error in development, and `@posthog/nuxt` and the server client stay uninitialized.
 
-For source map uploads, set both `PROJECT_ID` from [PostHog environment variables](https://app.posthog.com/settings/environment#variables) and `PERSONAL_API_KEY` from [PostHog user API keys](https://app.posthog.com/settings/user-api-keys) (requires `organization:read` and `error_tracking:write` scopes).
+For source map uploads, set `PROJECT_ID` from your [PostHog project settings](https://app.posthog.com/settings/project#variables). `@posthog/nuxt` 1.10.0 and later upload with [hog](https://posthog.com/docs/cli), PostHog's CLI, which it installs as a dependency. hog needs a login when you build:
+
+- On your machine, run `hog auth login` once.
+- In CI, run `hog ci setup --scope error_tracking:write` once in your repository and have an organization admin approve it. The CI job then uploads with its OIDC token and stores no secret. `hog ci setup` works with GitHub Actions, GitLab.com and Depot CI. In GitHub Actions, the job needs `permissions: id-token: write`.
+
+`posthog.json` names the PostHog host and project for hog. Replace its example values with your own.
 
 ### 3. Run the Development Server
 
@@ -104,8 +109,6 @@ const posthogToken = rawPosthogToken?.trim() ? rawPosthogToken.trim() : undefine
 const posthogHost = process.env.NUXT_PUBLIC_POSTHOG_HOST?.trim() || 'https://us.i.posthog.com'
 const rawProjectId = process.env.PROJECT_ID
 const posthogProjectId = rawProjectId?.trim() ? rawProjectId.trim() : undefined
-const rawPersonalApiKey = process.env.PERSONAL_API_KEY
-const posthogPersonalApiKey = rawPersonalApiKey?.trim() ? rawPersonalApiKey.trim() : undefined
 
 export default defineNuxtConfig({
   modules: posthogToken ? ['@posthog/nuxt'] : [],
@@ -132,12 +135,13 @@ export default defineNuxtConfig({
           serverConfig: {
             enableExceptionAutocapture: true,
           },
-          ...(posthogPersonalApiKey && posthogProjectId
+          // PROJECT_ID turns source map uploads on. hog logs in with `hog auth login` on this machine,
+          // or with the CI job's OIDC token after `hog ci setup`.
+          ...(posthogProjectId
             ? {
                 sourcemaps: {
                   enabled: true,
                   projectId: posthogProjectId,
-                  personalApiKey: posthogPersonalApiKey,
                   releaseName: 'my-application',
                   releaseVersion: '1.0.0',
                 },
@@ -152,7 +156,7 @@ export default defineNuxtConfig({
 **Key Points:**
 - **Conditional initialization**. `@posthog/nuxt` only loads when `NUXT_PUBLIC_POSTHOG_PROJECT_TOKEN` is set, never passing `publicKey: ''`.
 - **Error tracking**. Client-side capture uses `capture_exceptions: true`, and server-side capture uses `enableExceptionAutocapture: true`.
-- **Source maps**. Source map uploads only enable when both `PERSONAL_API_KEY` and `PROJECT_ID` are set.
+- **Source maps**. Source map uploads only enable when `PROJECT_ID` is set. hog uploads them with its own login: `hog auth login` locally, or the CI job's OIDC token.
 - **Session linking**. The `tracing_headers` option automatically adds `X-POSTHOG-SESSION-ID` and `X-POSTHOG-DISTINCT-ID` headers to requests.
 
 ### User identification (`app/pages/index.vue` and `app/composables/useAuth.ts`)
