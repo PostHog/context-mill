@@ -40,7 +40,7 @@ STEP 5: Add manual error captures.
 STEP 6: Upload source maps (frontend/mobile only).
   - Configure source map uploads so stack traces resolve to original source code, not minified bundles.
   - Follow the platform-specific reference for upload configuration (build plugins, CI scripts, etc.).
-  - Uploads run hog, PostHog's CLI, which replaces the deprecated posthog-cli. Never add posthog-cli or `@posthog/cli`.
+  - Uploads run hog, PostHog's CLI.
   - Commit a `posthog.json` at the project root with the PostHog app host and the project ID (`{ "host": "https://us.posthog.com", "projectId": 12345 }`, with your own values). hog reads the project from it. It never holds a key.
   - In CI on GitHub Actions, GitLab.com or Depot CI, hog logs in with the job's OIDC token after a person runs `hog ci setup --scope error_tracking:write` and an organization admin approves it. Use a personal API key in `HOG_PERSONAL_API_KEY` only elsewhere, such as other providers or a build inside `docker build`.
 

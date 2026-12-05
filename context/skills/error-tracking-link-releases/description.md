@@ -55,7 +55,7 @@ hog logs in from CI one of two ways:
 - **The job's OIDC token**, on GitHub Actions, GitLab.com and Depot CI. CI stores no key. A person runs `hog ci setup --scope error_tracking:write` once in the repository and picks which runs may get a token, such as pushes to `main` or deploys to the `production` environment, and an organization admin approves it in PostHog. This is the default.
 - **A personal API key** in `HOG_PERSONAL_API_KEY`, on every other provider, self-managed GitLab included, and anywhere the resolve runs where the OIDC token doesn't reach.
 
-posthog-cli and `posthog-cli release resolve` are deprecated. Never add them. When the deploy already runs them, or `PostHog/resolve-release@v1`, move that step to hog as below. The [migration guide](https://posthog.com/docs/cli/migrating.md) maps the commands and variables.
+When the deploy already resolves the release with PostHog's previous CLI, or with `PostHog/resolve-release@v1`, move that step to hog as below. The [migration guide](https://posthog.com/docs/cli/migrating.md) maps the commands and variables.
 
 #### Tips
 - Write a `posthog.json` at the repository root (or next to this app, in a monorepo) with the PostHog app host and the project ID, and commit it. hog and the `PostHog/resolve-release` action read the project from it, so CI needs no project variable. It never holds a key:
@@ -69,7 +69,7 @@ posthog-cli and `posthog-cli release resolve` are deprecated. Never add them. Wh
   Use the host and project ID from your project context. The host is the app host (`https://us.posthog.com`, `https://eu.posthog.com`, or a self-hosted URL), never the `*.i.posthog.com` ingestion host. When the file exists, set those two keys and keep the rest.
 - You cannot create CI secrets or trust policies. Reference secrets by name, and name `hog ci setup` as a follow-up. The user does both after the run.
 - The trust policy decides which runs get a token. Put the resolve step where the policy matches: a deploy job that runs on pushes to the default branch matches `--preset branch_push=main`, and a job with `environment: production` matches `--preset environment=production`. Say which one fits in your handoff.
-- In a job that uses OIDC, don't set `HOG_PERSONAL_API_KEY`: it wins over the token. Remove an old `POSTHOG_CLI_API_KEY` from that job. The user deletes the secret once a deploy passes.
+- In a job that uses OIDC, don't set `HOG_PERSONAL_API_KEY`: it wins over the token. Remove any other personal API key variable from that job. The user deletes that secret once a deploy passes.
 - The host: a CI job's OIDC login reads `host` from `posthog.json` only when it is PostHog Cloud. A self-hosted instance also needs `HOG_HOST` in the job (or the action's `host` input). With a personal API key, set `HOG_HOST` next to the key unless the host is US Cloud. The host is not a secret, so write it as a literal.
 - A deploy must never fail because PostHog is unreachable, the trust policy is not approved yet, or a secret is not created yet. On GitHub Actions, add `continue-on-error: true` and `timeout-minutes: 5` to the resolve step. With hog in a script, let a failed resolve produce an empty ID. The SDK treats an empty `POSTHOG_RELEASE_ID` as unset.
 - Never write a key value into a file. Secrets stay in the CI provider's secret store.
@@ -174,7 +174,7 @@ Release linking is a **production-deploy concern only**. Local runs, tests, and 
 #### Tips
 - Do not edit local run scripts, `Makefile` targets, `Procfile.dev`, `bin/dev`, `docker-compose.yml` files used for development, or test configuration.
 - Do not add `POSTHOG_RELEASE_ID` or the hog credentials (`HOG_PERSONAL_API_KEY`) to `.env` or `.env.example`, and do not ask for a personal API key. Nothing runs locally that uses them. `posthog.json` holds no credentials, so writing it is fine.
-- Do not install hog or posthog-cli locally for this, and do not run `hog error-tracking release` or `posthog-cli release resolve` yourself. Running either creates a real release.
+- Do not install hog locally for this, and do not run `hog error-tracking release` yourself. Running it creates a real release.
 - Do not run `hog ci setup` yourself. It asks an organization admin to trust the repository, and the user picks which runs to trust.
 
 ### Verify and hand off
@@ -184,7 +184,7 @@ You cannot run the deploy. Check the path by reading it, then report what the us
 #### Tips
 - Walk the path once more, from the resolve step to the process that creates the client. Check that every hop passes the value on, and that the name is exactly `POSTHOG_RELEASE_ID` at the end.
 - In your handoff, list the files you changed (paths only), the SDK version before and after, and the traced deploy path, hop by hop.
-- With OIDC (GitHub Actions, GitLab.com, Depot CI), list the trust policy follow-up: in the repository, logged in with `hog auth login`, run `hog ci setup --scope error_tracking:write` with the preset that matches the deploy job (for example `--preset branch_push=main` or `--preset environment=production`), then an organization admin approves the request in PostHog. When the repo had a `POSTHOG_CLI_API_KEY` secret for posthog-cli, say to delete it once a deploy passes with hog.
+- With OIDC (GitHub Actions, GitLab.com, Depot CI), list the trust policy follow-up: in the repository, logged in with `hog auth login`, run `hog ci setup --scope error_tracking:write` with the preset that matches the deploy job (for example `--preset branch_push=main` or `--preset environment=production`), then an organization admin approves the request in PostHog. When the repo had a key secret for the previous CLI, say to delete it once a deploy passes with hog.
 - With a personal API key (other providers), list every secret and variable the user must create, with its exact name and where it goes: secret `HOG_PERSONAL_API_KEY` in the provider's secret store (GitLab: **Settings → CI/CD → Variables**), plus `HOG_HOST` when the host is not US Cloud. The key needs the `error_tracking:write` scope.
 - Name the `posthog.json` you wrote or changed, with its host and project ID.
 - Say plainly that local runs are unchanged and send no release ID.
