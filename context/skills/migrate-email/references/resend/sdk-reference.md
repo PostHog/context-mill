@@ -63,7 +63,7 @@ const { data, error } = await resend.emails.send({
 
 **Java.** `resend.emails().send(...)` in `com.resend:resend-java`. PostHog has no SDK that sends email in Java, so these sends stay.
 
-**Batch.** `resend.batch.send([...])` in Node.js, `resend.Batch.send([...])` in Python, `Resend::Batch.send([...])` in Ruby, `$resend->batch->send([...])` in PHP, `client.Batch.Send(...)` in Go, `EmailBatchAsync(...)` in .NET, `resend.batch.send(...)` in Rust, and `Resend.Emails.send_batch(...)` in Elixir send up to 100 emails in one call.
+**Batch.** `resend.batch.send([...])` in Node.js, `resend.Batch.send([...])` in Python, `Resend::Batch.send([...])` in Ruby, `$resend->batch->send([...])` in PHP, `client.Batch.Send(...)` in Go, `EmailBatchAsync(...)` in .NET, `resend.batch.send(...)` in Rust, and `Resend.Emails.send_batch(...)` in Elixir send up to 100 emails in one call. Each entry is an email with its own fields. The call takes one idempotency key for the whole batch, and a validation mode: `strict`, the default, refuses the whole batch when one entry is invalid, and `permissive` sends the valid entries and answers an `errors` list with each failed entry's `index`. The mode is the `batchValidation` option in Node.js and the `x-batch-validation` header over HTTP. The answer lists each sent entry's `id` in order, as `data.data` in Node.js.
 
 **HTTP.** `POST https://api.resend.com/emails` with `Authorization: Bearer <key>`, a JSON body with the snake_case fields, and an optional `Idempotency-Key` header. `POST https://api.resend.com/emails/batch` is the batch send. Look for `api.resend.com` in `fetch`, `axios`, `got`, `requests`, `httpx`, and `curl` calls.
 
@@ -86,7 +86,7 @@ const { data, error } = await resend.emails.send({
 | `headers` | `headers` | Object of custom headers |
 | `tags` | `tags` | List of `{ name, value }` |
 | `attachments` | `attachments` | List of `{ filename, content, path, contentType, contentId }`. `content` is a Buffer or base64, `path` is a URL Resend fetches |
-| `scheduledAt` | `scheduled_at` | A time to send later |
+| `scheduledAt` | `scheduled_at` | A time to send later: an ISO 8601 time, or natural language such as `in 1 min` |
 | `topicId` | `topic_id` | A topic the recipient can unsubscribe from |
 | `template` | `template` | `{ id, variables }`: a template stored at Resend |
 | `idempotencyKey` option | `Idempotency-Key` header | Up to 256 characters, kept for 24 hours |
@@ -109,6 +109,10 @@ Look for routes that read `email_id` or an `email.` event type, `resend.webhooks
 ## Status reads
 
 `resend.emails.get(id)` and `GET https://api.resend.com/emails/{id}` return the email with `last_event`, such as `delivered`, `bounced`, or `complained`. Code that branches on `last_event` reads Resend's delivery state.
+
+## Scheduled emails
+
+A send with `scheduledAt` waits at Resend until its time. `resend.emails.cancel(id)` cancels it, and `resend.emails.update({ id, scheduledAt })` moves it to another time. Over HTTP they are `POST https://api.resend.com/emails/{id}/cancel` and `PATCH https://api.resend.com/emails/{id}`. `resend.emails.list()` and `GET https://api.resend.com/emails` list the account's emails, scheduled ones included. Look for these and each SDK's spelling of them, such as `Resend::Emails.cancel` in Ruby, and for the sends whose emails they reach.
 
 ## Other APIs
 

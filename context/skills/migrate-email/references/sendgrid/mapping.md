@@ -22,7 +22,7 @@ PostHog fields are written in their Node.js names here, such as `replyTo`. Use t
 | `categories` | none | Always: no PostHog SDK takes tags yet |
 | No `trackingSettings` | none, as "Open and click tracking" says | Opens and clicks follow the account, as "Open and click tracking" below and `account.md` under "Tracking" say |
 | `trackingSettings` with `openTracking` or `clickTracking` | none, as "Open and click tracking" says | Opens and clicks follow "Open and click tracking" below. It stays when the settings do anything else, such as `subscriptionTracking`, `ganalytics`, or an `openTracking` `substitutionTag`: PostHog never fills the tag, so it would stay in the email as text |
-| `sendAt` / `send_at` | none | Always. PostHog's send doesn't take it yet |
+| `sendAt` / `send_at` | none | Always. These files don't map it to PostHog's scheduled time yet |
 | `batchId` / `batch_id` | none | Always. PostHog's send doesn't take it yet |
 | `asm` | none | Always: PostHog has no unsubscribe groups on a transactional send |
 | `ipPoolName` / `ip_pool_name` | none | Always. PostHog's send doesn't take it yet |

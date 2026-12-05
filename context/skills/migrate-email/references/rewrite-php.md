@@ -39,6 +39,8 @@ $posthog = new Client(
 - Code send: `$posthog->emails()->send(['to' => ..., 'template_key' => ..., 'subject' => ..., 'html' => ..., 'text' => ..., 'distinct_id' => ..., 'idempotency_key' => ...])`, with `'from'`, `'reply_to'`, `'sensitive'`, and `'tracking'` optional. `'tracking'` takes `true`, `false`, or an array with `'opens'`, `'clicks'`, and `'engagement'`. Open tracking off is `'tracking' => ['opens' => false]`. `'capture_engagement'` is deprecated: use `'tracking' => ['engagement' => false]`. Sensitive is `'sensitive' => true`.
 - `'reply_to'` takes one address or a list of addresses.
 - Template send: `$posthog->emails()->send(['to' => ..., 'template_id' => ..., 'template_data' => [...], 'distinct_id' => ..., 'idempotency_key' => ...])`.
+- Scheduled time: `'scheduled_at'`, a `DateTimeInterface` or an ISO 8601 string with a UTC offset, in either form.
+- Batch: `$posthog->emails()->batch([...])`, with the code form's keys, or `'template_id'` and `'template_data'`, and `'recipients'`, each with `'to'` and optional `'distinct_id'`, `'template_data'`, and `'idempotency_key'`. It answers a `SendBatchResult` with a result per recipient. Both come with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for them, and read their exact arguments and answer there.
 
 ## A deadline
 

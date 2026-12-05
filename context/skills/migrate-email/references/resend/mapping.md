@@ -20,8 +20,8 @@ The field names below are Node.js's. Every Resend SDK sends the same fields unde
 | `headers` | none | Always. PostHog's send doesn't take it yet |
 | `tags` | none | Always. PostHog's send doesn't take it yet |
 | `attachments` | none | Always. PostHog's send doesn't take it yet |
-| `idempotencyKey` / `Idempotency-Key` | `idempotencyKey` / `Idempotency-Key` | The key can hold anything but visible ASCII characters, such as a space, or be longer than 255 characters. PostHog takes 1 to 255 visible ASCII characters. A key built from a value whose length or characters the code doesn't bound, such as a URL or text from a caller, counts as one that can. The report names that value, so the person can bound the key, such as by hashing that part, and move the site. Otherwise the key keeps its value, and PostHog keeps it for 24 hours as Resend does. The two providers don't share keys: a retry that runs after the deploy, of a send Resend already took, sends a second email. Note it in the report |
-| `scheduledAt` / `scheduled_at` | none | Always. PostHog's send doesn't take it yet |
+| `idempotencyKey` / `Idempotency-Key` | `idempotencyKey` / `Idempotency-Key` | The key can hold anything but visible ASCII characters, such as a space, or be longer than 255 characters. PostHog takes 1 to 255 visible ASCII characters. A key built from a value whose length or characters the code doesn't bound, such as a URL or text from a caller, counts as one that can. The report names that value, so the person can bound the key, such as by hashing that part, and move the site. Otherwise the key keeps its value. Resend keeps a key for 24 hours, and PostHog keeps it for 7 days: a send with the same key within 7 days of the first sends nothing new, and PostHog answers the first send for the same email or refuses another email with `idempotency_key_reused`. A key the code can send again more than 24 hours after its first use, such as one built from a user's id alone or from a weekly digest's week, keeps the site on Resend, and the reason is `sends the same key again after 24 hours`: Resend sent that email again, and PostHog wouldn't. The two providers don't share keys: a retry that runs after the deploy, of a send Resend already took, sends a second email. Note it in the report |
+| `scheduledAt` / `scheduled_at` | the send's scheduled time | A rule of "Scheduled sends" keeps it |
 | `topicId` / `topic_id` | none | Always. PostHog's send doesn't take it yet |
 
 ## Calls
@@ -29,7 +29,7 @@ The field names below are Node.js's. Every Resend SDK sends the same fields unde
 | Resend call | A site stays on Resend when |
 |---|---|
 | A send: `resend.emails.send` or `resend.emails.create` (Node.js), `resend.Emails.send` or `send_async` (Python), `Resend::Emails.send` (Ruby), `$resend->emails->send` or `create` (PHP), `client.Emails.Send`, `SendWithContext`, or `SendWithOptions` (Go), `EmailSendAsync` (.NET), `resend.emails.send` (Rust), `Resend.Emails.send` (Elixir), or `POST /emails` | A field above keeps it |
-| A batch: `batch.send`, `Batch.send`, `Batch.Send`, `EmailBatchAsync`, `send_batch`, or `POST /emails/batch` | Always |
+| A batch: `batch.send`, `Batch.send`, `Batch.Send`, `EmailBatchAsync`, `send_batch`, or `POST /emails/batch` | A rule of "Batches" keeps it |
 | SMTP through `smtp.resend.com` | Always. PostHog has no SMTP relay |
 | A framework mailer that sends through Resend: Laravel's or Rails' `resend` mailer, the `Resend.Swoosh.Adapter` Swoosh adapter in Elixir, or `Resend.FluentEmail` in .NET | Always. PostHog has no mailer driver |
 | A send in a language without a PostHog SDK that sends email, such as Java or Kotlin | Always. Step 7 lists the languages PostHog's SDKs cover |
@@ -47,6 +47,33 @@ The field names below are Node.js's. Every Resend SDK sends the same fields unde
 ## Content
 
 - `html`, `text`, and `react` content is rendered for one recipient before the send. PostHog sends it as it is.
+
+## Scheduled sends
+
+A site that sets `scheduledAt` moves with its time when every rule below holds. Otherwise it stays, and the reason is the one the first rule that fails names. PostHog holds a scheduled email until its time, in the code form and in the template form alike.
+
+- **The SDK takes it.** The PostHog SDK for the site's language takes a scheduled time only from the release that added it, as the rewrite file says under "The send". Step 7 checks the release, and a site whose latest release lacks it stays with the reason `<SDK> doesn't take a send time yet`.
+- **PostHog Cloud.** Only PostHog Cloud schedules emails. The app's PostHog client sends to it when its app host is `https://us.posthog.com` or `https://eu.posthog.com`, set as the app host or derived from a Cloud host such as `https://us.i.posthog.com`. On any other app host, a self-hosted PostHog or a reverse proxy in front of PostHog Cloud included, the SDK refuses a scheduled send with the code `scheduling_requires_cloud` and sends nothing. The reason is `schedules on a host that isn't PostHog Cloud`.
+- **At most 7 days ahead.** PostHog holds an email for at most 7 days after the request, and refuses a later time with the code `scheduled_too_far`, so that email never goes out. A literal offset, such as an hour or 3 days from now, tells you the distance. A time from a caller, a user, or stored data, whose distance from now the code doesn't bound to 7 days, counts as one that can be later. The reason is `can schedule more than 7 days ahead`, and the report names the value, so the person can bound it and move the site.
+- **A time PostHog reads.** PostHog takes a time with a UTC offset: a `Date`, the output of `toISOString()`, or a string such as `2026-11-20T09:00:00Z` or `2026-11-20T10:00:00+01:00`. A literal relative time in Resend's natural language, such as `in 1 hour` or `in 30 min`, moves too: the rewrite works it out in the code. Any other value stays, such as a string without an offset, like `2026-11-20T09:00`, other natural language, like `tomorrow at 9am`, or natural language the code builds at run time. The reason is `sends at a time PostHog can't read: <value>`. A literal relative time next to an idempotency key stays too, and the reason is `works out its send time again on each run`: Resend took the same text on a rerun and answered the first send, but a time worked out again is another request, which PostHog refuses with `idempotency_key_reused`. Such a site moves when the code already keeps the time it first sent, and sends that absolute time.
+- **Left in place.** PostHog can't cancel, move, or list a scheduled email. A site whose emails the code cancels, moves, or lists with Resend, by the id the send answered or by listing the account's emails, stays, and the reason is `cancels, moves, or lists its scheduled emails`. `sdk-reference.md` lists those calls under "Scheduled emails". When you can't tell which site's emails such a call reaches, every site that sets `scheduledAt` stays with that reason.
+
+## Batches
+
+A Resend batch sends up to 100 emails in one call. Each entry is an email of its own, with its own fields, so the batch already sends one email per entry. Read each entry as a site of its own, by "Fields" and "Templates". The batch moves when every entry moves. Otherwise it stays, and the reason names the first entry field that keeps it.
+
+Each entry then goes to PostHog in one of two ways:
+
+- **One PostHog batch** for entries that send the same email, with the same content and fields except `to`, and set no `scheduledAt`, when the SDK for the site's language takes a batch, as its rewrite file says under "The send". A PostHog batch sends one email to each of up to 100 recipients: a code batch for content from the code, or a template batch for a template made in PostHog, with each entry's variables as its recipient's template data. A template brought into the code renders for each entry, so its entries share one email only when every entry renders the same.
+- **One send per entry** for every other entry, and for every entry when the SDK takes no batch. A PostHog batch takes no scheduled time, so an entry with `scheduledAt` goes as its own send.
+
+The batch stays when the code after it relies on Resend refusing the batch as a whole. By default Resend checks every entry first and refuses the whole batch when one is invalid, so none goes out. PostHog can refuse one email and send the others, in a PostHog batch and in single sends alike:
+
+- When the code tells a caller or a person that no email went out on an error, the reason is `reports a failed batch as nothing sent`.
+- When the batch has no idempotency key and the code can send it, or any of its entries, again after an error or an answer that never came, such as in a retry, a re-queued job, or a loop over the entries that failed, the reason is `sends a failed batch again without an idempotency key`. Each PostHog call the batch becomes gets a fresh key from the SDK, so an email whose answer was lost would go out twice. With a key, it moves: each email gets its own key from the batch's, as "Rewrite" says, so a second run sends none of them twice. That replay holds only for the unchanged email within 7 days of the first request that used its key: a changed email under the same key fails with `idempotency_key_reused`, and a send after 7 days goes out again.
+- When the batch call has its own deadline, such as `AbortSignal.timeout(...)` or a request timeout, the reason is `has one deadline for the whole batch`: its entries can go as more than one PostHog call, as single sends or as single sends after a PostHog batch PostHog didn't take, and each call would get the deadline again.
+- An idempotency key that can be longer than 239 characters keeps the batch too, as `idempotencyKey` in "Fields" says: each email's key adds `resend-batch-`, the entry's position, up to `99`, and `-` in front of the batch's key, and PostHog takes at most 255 characters.
+- When another key the app sends to PostHog can start with `resend-batch-`, the reason is `another key can take a batch email's key`: PostHog would refuse that batch email with `idempotency_key_reused`.
 
 ## Templates
 
@@ -119,7 +146,7 @@ How a site that moves is written with PostHog's SDK for its language. Step 7 say
 **The fields.**
 
 - A `to` that is a list with one entry becomes that entry, such as `to: ['jane@example.com']` becoming `to: 'jane@example.com'`.
-- When a helper takes a list of recipients and every caller passes one address, change the parameter to one address and update the callers, so the type keeps a second address out. Never send one email per address in a loop, and never drop the addresses after the first.
+- When a helper takes a list of recipients and every caller passes one address, change the parameter to one address and update the callers, so the type keeps a second address out. Never send one email per address in a loop, and never drop the addresses after the first. A batch is different: its entries are separate emails already, as "Batches" says.
 - `from`, `subject`, `html`, `text`, and the reply-to address keep their values, under the PostHog SDK's names.
 - A send with rendered content gets a template key, as Step 7 says.
 - The idempotency key moves into the send, under the PostHog SDK's name for it.
@@ -128,6 +155,22 @@ How a site that moves is written with PostHog's SDK for its language. Step 7 say
 **Templates brought into the code.** The site renders the email from its `variables`, as "Templates" says, and sends the template key, the rendered subject, HTML, and text, and the `from` and reply-to address: the site's own where it sets them, otherwise the template's. It sends no template ID and no template data.
 
 **Templates made in PostHog.** The site sends the template ID the person gave, and the template data with the site's `variables`. It sends no template key, subject, body, `from`, or reply-to address: the template holds them.
+
+**Scheduled sends.** The time goes into the send's scheduled time, under the name the rewrite file gives.
+
+- A `Date` or a string with a UTC offset keeps its value.
+- A literal relative time becomes a time the code works out from the current time, such as `scheduledAt: 'in 1 hour'` becoming `scheduledAt: new Date(Date.now() + 60 * 60 * 1000)` in Node.js. Work it out once, before the send, so the SDK's retries send the same time.
+- PostHog can accept a scheduled email without confirming its time. The send then fails with the code `schedule_not_confirmed` and carries the email's message ID, and the email may still go out, at another time. Handle that code before the site's other error branches, the way the site handled a send that went out: log the code and the message ID, and go on. Note each site that got this branch in the report, with the advice to read the email's status by that ID.
+- Resend still sends each email it already holds for later, through the account and key the email was sent with. Note in the report that the person keeps the Resend key and account active until the last email Resend holds has gone out.
+
+**Batches.** Build PostHog's sends from the batch's entries, as "Batches" says, in the entries' order: each PostHog batch, and a send for each other entry, one after another.
+
+- Each email's idempotency key is `resend-batch-`, the entry's position in the batch, from 0, `-`, and the batch's key, such as `resend-batch-3-digest-2026-12-04` for the fourth entry of `digest-2026-12-04`, so a second run of the same batch makes the same keys. PostHog keeps keys per project, so a key derived as the batch's key plus a suffix, such as `receipt-42-0`, could be the key of another send, which PostHog then refuses with `idempotency_key_reused` and never sends. The `resend-batch-` prefix keeps the derived keys apart from every other key, as "Batches" says, and the position ends at the first `-` after it, so two batches never derive the same key. A batch without a key sends without keys: the SDK makes one for each email that covers its own retries.
+- Resend answers the entries' ids in order, as `data.data` in Node.js. Each email PostHog took gives its message ID in its entry's place, in the same order: a single send that succeeded, a scheduled single send that failed with `schedule_not_confirmed`, whose error carries the ID, or a recipient result of a PostHog batch that is `queued`. A result that is `failed` or `unconfirmed` gives no ID there, even when it carries one.
+- An email can fail while the others go out. A single send that PostHog refused, and a recipient result of a PostHog batch that is `failed`, each take the path the old code gave a refused batch, for that email only. A single send whose outcome is unknown, after a network error, a `409` still in flight, a `503`, or an error whose status code is from 200 to 299, as Step 7 says under "What every SDK's send takes and answers", and a recipient result that is `unconfirmed`, may still go out: take the path the old code gave a network error, and send it again only with the same idempotency key and the unchanged email, within 7 days of its first request. Never take the refused-entry path for it, and never send it under another key: PostHog may already have queued it. A `2xx` answer without a message ID is such an error, such as posthog-node's `api_error` with a `statusCode` of `202`.
+- When a PostHog batch fails as a whole with the code `batch_unavailable`, or with `not_found` and no field, and every recipient result is `failed`, PostHog sent none of its emails: send each of them on its own, with its own idempotency key. A recipient result that is `unconfirmed` follows the rule above instead. A template batch whose template doesn't exist fails the same way, and its single sends then fail with `not_found` too. Code that read the `errors` of a batch with `permissive` validation, by each entry's `index`, reads the failed emails by their position instead.
+- A suppressed recipient fails its email with the code `recipient_suppressed`, in a single send and in a PostHog batch's result alike. Handle it per email, as "Suppressed recipients" says.
+- The batch validation option, `batchValidation` in Node.js or the `x-batch-validation` header, goes away.
 
 **HTTP.** A request to `https://api.resend.com/emails`, through `fetch`, `axios`, `requests`, `httpx`, `net/http`, Faraday, Guzzle, `HttpClient`, `reqwest`, `Req`, or `curl`, becomes the SDK's send in that language. The `Idempotency-Key` header becomes the send's idempotency key. Code that read the response status reads the SDK's error instead. A request with its own deadline, such as `signal: AbortSignal.timeout(5000)` or `requests.post(..., timeout=5)`, keeps it, as Step 7 says under "Set up the client". An axios `timeout: 5000` in Node.js is a limit the SDK can't keep, as Step 7 says there.
 
