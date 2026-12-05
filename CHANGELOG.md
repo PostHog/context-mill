@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.73.0](https://github.com/PostHog/context-mill/compare/v1.72.0...v1.73.0) (2026-12-05)
+
+
+### Features
+
+* **skills:** rename instrument-llm-analytics to instrument-ai-observability ([#604](https://github.com/PostHog/context-mill/issues/604)) ([5f1da19](https://github.com/PostHog/context-mill/commit/5f1da19242d464bc47895b33e43a03d54e3de328))
+
 ## [1.72.0](https://github.com/PostHog/context-mill/compare/v1.71.0...v1.72.0) (2026-12-04)
 
 
