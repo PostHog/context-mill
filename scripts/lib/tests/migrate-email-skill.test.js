@@ -281,35 +281,68 @@ describe('migrate-email skill', () => {
         });
 
         it.each([
-            ['a Resend file with a content ID under any key, or HTML that uses cid: anywhere', /`contentId` in Node\.js, `content_id`, or `inline_content_id` in Python.*HTML that uses `cid:` anywhere, such as `<img src="cid:logo">` or `background="cid:logo"`/],
+            [
+                'a Resend file with a content ID under any key, or HTML that uses cid: anywhere',
+                /^\| A content ID, under any key, such as `contentId` in Node\.js, `content_id`, or `inline_content_id` in Python \| None\. A file that sets a content ID under any key keeps the site, and so does HTML that uses `cid:` anywhere, such as `<img src="cid:logo">` or `background="cid:logo"`\. The reason is `an inline file with a content ID stays on Resend` \|$/m,
+            ],
         ])('keeps %s on Resend', async (_name, rule) => {
             const { mapping } = await packaged();
 
             expect(mapping).toMatch(rule);
         });
 
+        it('bounds html and text at 5 MiB UTF-8 and forbids tabs or non-ASCII in MIME content types', async () => {
+            const { read } = await packaged();
+            const inventory = read('3-inventory.md');
+
+            expect(inventory).toMatch(
+                /^- the email can be larger than PostHog takes: each of `html` and `text` must stay at most 5 MiB in UTF-8,/m
+            );
+            expect(inventory).toMatch(
+                /using only printable ASCII characters anywhere in the value \(including inside quoted parameter values: never a tab, line break, other control character, or non-ASCII character\)/
+            );
+        });
+
         it('checks attachment_upload_failed before any status branch, in every SDK', async () => {
             const { rewrite } = await packaged();
 
-            expect(rewrite).toMatch(/check the code `attachment_upload_failed` before any branch on a status code, in every SDK: its status code is the file storage's/);
+            expect(rewrite).toMatch(
+                /^- In a site that sends files, check the code `attachment_upload_failed` before any branch on a status code, in every SDK: its status code is the file storage's/m
+            );
         });
 
-        it('puts every moved site with files back when the PostHog it sends to refuses files', async () => {
+        it('puts every moved site with files back, restores test interception, and treats Cloud delivery_unavailable as passing', async () => {
             const { read } = await packaged();
+            const verify = read('8-verify.md');
 
-            expect(read('8-verify.md')).toMatch(/fails with `field_not_accepted`, with status `404` and the name `not_found`[^:]*, or with `delivery_unavailable`[^:]*: put each moved site that sends files back as it was/);
+            expect(verify).toMatch(
+                /When a send with files fails with `field_not_accepted`, with status `404` and the name `not_found` because the PostHog it sends to has no upload route, or with `delivery_unavailable` from a self-hosted PostHog whose file storage is not set up, PostHog doesn't take files from this project yet: put each moved site that sends files back as it was/
+            );
+            expect(verify).toMatch(
+                /Also restore each put-back site's previous test assertions and provider HTTP interception \(removing the PostHog email fake added for it\), so rerunning the tests checks the old call and never sends through the real provider\./
+            );
+            expect(verify).toMatch(
+                /A `delivery_unavailable` from PostHog Cloud is a passing storage outage, not missing file support: record it as a failed check, keep the note, and retry the check email later\./
+            );
+            expect(verify).toMatch(
+                /a self-hosted delivery_unavailable means its files stay on <provider name> until that PostHog takes them \(on PostHog Cloud, delivery_unavailable is a passing storage outage: retry the check email later\)/
+            );
         });
 
         it('sizes the upload allowance by the upload URLs PostHog issues, retries included', async () => {
             const { report } = await packaged();
 
-            expect(report).toMatch(/counts the bytes of each upload URL PostHog issues[^.]*\. So a file whose upload failed and is asked for again counts again/);
+            expect(report).toMatch(
+                /The allowance counts the bytes of each upload URL PostHog issues, once for each distinct file in a request, from every send of the project\. So a file whose upload failed and is asked for again counts again/
+            );
         });
 
         it('decodes a Base64 Resend file before an SDK that reads strings as text', async () => {
             const { mapping } = await packaged();
 
-            expect(mapping).toMatch(/A Base64 string stays a Base64 string only where the rewrite file says the SDK reads one[^:]*: decode it first everywhere else/);
+            expect(mapping).toMatch(
+                /^\| `content`, a Buffer, a Base64 string, or a list of byte values \| The content, as the same bytes\. A Base64 string stays a Base64 string only where the rewrite file says the SDK reads one, as in Node\.js, Python, and Ruby: decode it first everywhere else, or the file goes out as its Base64 text\./m
+            );
         });
 
         it('keeps every Resend batch on Resend', async () => {
