@@ -208,6 +208,106 @@ describe('migrate-email skill', () => {
         expect(unresolvedStepSections(skillDir)).toEqual([]);
     });
 
+    describe('the packaged Resend scheduled-send and key retention rules', () => {
+        async function packaged(provider = 'resend') {
+            outputDir = mkdtempSync(join(tmpdir(), 'migrate-skill-'));
+            const skillDir = await buildSkill(`migrate-email-${provider}`, outputDir);
+            const read = (...parts) => readFileSync(join(skillDir, 'references', ...parts), 'utf8').replace(/\s+/g, ' ');
+            return { read, mapping: read(provider, 'mapping.md'), rewrite: read('7-rewrite.md'), report: read('9-report.md') };
+        }
+
+        it.each([
+            ['an SDK release without a send time', /latest release lacks it stays with the reason `<SDK> doesn't take a send time yet`/],
+            ['a host that is not PostHog Cloud', /refuses a scheduled send with the code `scheduling_requires_cloud` and sends nothing\. The reason is `schedules on a host that isn't PostHog Cloud`/],
+            ['a time that can be more than 7 days ahead', /refuses a later time with the code `scheduled_too_far`[^.]*\.[^`]*The reason is `can schedule more than 7 days ahead`/],
+            ['a time without a UTC offset or in other natural language', /like `2026-11-20T09:00`[^.]*`tomorrow at 9am`[^.]*\. The reason is `sends at a time PostHog can't read: <value>`/],
+            ['a keyed literal relative time worked out on each run', /A literal relative time next to an idempotency key stays too, and the reason is `works out its send time again on each run`[^.]*PostHog refuses with `idempotency_key_reused`/],
+            ['a site whose emails the code cancels, moves, or lists', /the reason is `cancels, moves, or lists its scheduled emails`/],
+            ['a key sent again after Resend forgets it', /PostHog keeps it for at least 7 days from the first request[^|]*the reason is `sends the same key again after 24 hours`/],
+        ])('keeps %s on Resend', async (_name, rule) => {
+            const { mapping } = await packaged();
+
+            expect(mapping).toMatch(rule);
+        });
+
+        it('moves a scheduledAt site with its time instead of always keeping it', async () => {
+            const { mapping } = await packaged();
+
+            expect(mapping).toMatch(/\| `scheduledAt` \/ `scheduled_at` \| the send's scheduled time \| A rule of "Scheduled sends" keeps it \|/);
+            expect(mapping).not.toMatch(/\| `scheduledAt` \/ `scheduled_at` \| none \|/);
+        });
+
+        it('works out a literal relative time once, before the send, so retries send the same time', async () => {
+            const { mapping } = await packaged();
+
+            expect(mapping).toMatch(/`scheduledAt: 'in 1 hour'` becoming `scheduledAt: new Date\(Date\.now\(\) \+ 60 \* 60 \* 1000\)`/);
+            expect(mapping).toMatch(/Work it out once, before the send, so the SDK's retries send the same time/);
+        });
+
+        it('handles schedule_not_confirmed as a send that went out, with its message ID', async () => {
+            const { mapping } = await packaged();
+
+            expect(mapping).toMatch(/fails with the code `schedule_not_confirmed` and carries the email's message ID[^.]*\. Handle that code before the site's other error branches/);
+        });
+
+        it('keeps the Resend key until the emails Resend holds for later have gone out', async () => {
+            const { mapping, report } = await packaged();
+            const after = report.match(/## After cutover(.*)## Summary/)?.[1] ?? '';
+
+            expect(mapping).toMatch(/keeps the Resend key and account active until the last email Resend holds has gone out/);
+            expect(after).toMatch(/Before they remove the app's sending key, they check[^.]*holds no email for later[^.]*\. This wait is for the sending key only/);
+        });
+
+        it('describes 7 days from first request as the safe replay window without guaranteeing a send after it', async () => {
+            const { mapping } = await packaged();
+
+            expect(mapping).toMatch(/for a scheduled email, 7 days from its scheduled time/);
+            expect(mapping).toMatch(/not guaranteed to send again/);
+            expect(mapping).not.toMatch(/PostHog keeps it for 24 hours as Resend does/);
+        });
+
+        it('treats a 2xx answer without a message ID as an unknown outcome, never a refused send', async () => {
+            const { rewrite } = await packaged();
+
+            expect(rewrite).toMatch(/or an error with a status code from 200 to 299, nobody knows whether PostHog took the send/);
+            expect(rewrite).toMatch(/Keep the email and its idempotency key unchanged for a send again, and never treat it as refused/);
+        });
+
+        it.each(SDKS)('has Step 7 check that the installed %s SDK takes a scheduled time', async (sdk) => {
+            const { read, rewrite } = await packaged();
+
+            expect(rewrite).toMatch(/a site with a send time: the send takes a scheduled time\./);
+            expect(read(`rewrite-${sdk}.md`)).toMatch(/- Scheduled time: [^\n]*It comes with newer releases, as `7-rewrite\.md` says under "Set up the SDK": check the installed package for it\./);
+        });
+
+        it('keeps every Resend batch on Resend', async () => {
+            const { read, mapping, rewrite } = await packaged();
+
+            expect(mapping).toMatch(/\| A batch: `batch\.send`[^|]*\| Always \|/);
+            expect(mapping).not.toMatch(/## Batches/);
+            expect(rewrite).not.toMatch(/the client takes a batch/);
+            for (const sdk of SDKS) {
+                expect(read(`rewrite-${sdk}.md`)).not.toMatch(/- Batch: /);
+            }
+        });
+
+        it('has the person delete a temporary full-access key before cutover, and holds only the sending key for held emails', async () => {
+            const { report } = await packaged();
+            const before = report.match(/## Before cutover(.*)## After cutover/)?.[1] ?? '';
+            const after = report.match(/## After cutover(.*)## Summary/)?.[1] ?? '';
+
+            expect(before).toMatch(/first in the list, a full-access provider key the plan says the run created and the person has not deleted: they delete it at the provider now/);
+            expect(after).not.toMatch(/full-access/);
+        });
+
+        it('keeps a SendGrid sendAt site without claiming PostHog takes no send time', async () => {
+            const { mapping } = await packaged('sendgrid');
+
+            expect(mapping).toMatch(/\| `sendAt` \/ `send_at` \| none \| Always\. These files don't map it to PostHog's scheduled time yet \|/);
+            expect(mapping).not.toMatch(/`send_at` \| none \| Always\. PostHog's send doesn't take it yet/);
+        });
+    });
+
     it('publishes each provider and Statsig as wizard migrate subcommands in the menu the Wizard reads', async () => {
         const { generator, skills } = await loadSkills();
         const entries = generateCliEntries({ allSkills: skills.map(generator.serializeSkill) });

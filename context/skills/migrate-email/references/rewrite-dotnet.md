@@ -39,6 +39,7 @@ With `SecretKey` set, the client loads flag definitions from its host with it wh
 
 - Code send: `await emails.SendAsync(new SendCodeEmailOptions { To, TemplateKey, Subject, Html, Text, DistinctId, IdempotencyKey })`, with `From`, `ReplyTo`, `Sensitive`, and `Tracking` optional. `Tracking` takes `EmailTracking.All`, `EmailTracking.None`, or `new EmailTracking { Opens, Clicks, Engagement }`. Open tracking off is `Tracking = new EmailTracking { Opens = false }`. `CaptureEngagement` is deprecated: use `Tracking = new EmailTracking { Engagement = false }`. Sensitive is `Sensitive = true`.
 - Template send: `await emails.SendAsync(new SendTemplateEmailOptions { To, TemplateId, TemplateData, DistinctId, IdempotencyKey })`.
+- Scheduled time: `ScheduledAt`, a `DateTimeOffset`, on `SendCodeEmailOptions` and `SendTemplateEmailOptions`. It comes with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for it.
 - `ReplyTo` is a list, and `TemplateId` is a `Guid`.
 - There is no synchronous send. A site in a method that is not `async` and doesn't return the send's `Task` stays, with the reason `synchronous .NET send`, unless the person agrees to make the method and its callers `async`. Never block on `SendAsync` with `.Result` or `.Wait()`.
 
