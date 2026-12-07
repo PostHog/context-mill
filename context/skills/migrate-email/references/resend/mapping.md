@@ -20,8 +20,8 @@ The field names below are Node.js's. Every Resend SDK sends the same fields unde
 | `headers` | none | Always. PostHog's send doesn't take it yet |
 | `tags` | none | Always. PostHog's send doesn't take it yet |
 | `attachments` | none | Always. PostHog's send doesn't take it yet |
-| `idempotencyKey` / `Idempotency-Key` | `idempotencyKey` / `Idempotency-Key` | The key can hold anything but visible ASCII characters, such as a space, or be longer than 255 characters. PostHog takes 1 to 255 visible ASCII characters. A key built from a value whose length or characters the code doesn't bound, such as a URL or text from a caller, counts as one that can. The report names that value, so the person can bound the key, such as by hashing that part, and move the site. Otherwise the key keeps its value, and PostHog keeps it for 24 hours as Resend does. The two providers don't share keys: a retry that runs after the deploy, of a send Resend already took, sends a second email. Note it in the report |
-| `scheduledAt` / `scheduled_at` | none | Always. PostHog's send doesn't take it yet |
+| `idempotencyKey` / `Idempotency-Key` | `idempotencyKey` / `Idempotency-Key` | The key can hold anything but visible ASCII characters, such as a space, or be longer than 255 characters. PostHog takes 1 to 255 visible ASCII characters. A key built from a value whose length or characters the code doesn't bound, such as a URL or text from a caller, counts as one that can. The report names that value, so the person can bound the key, such as by hashing that part, and move the site. Otherwise the key keeps its value. Resend keeps a key for 24 hours, and PostHog keeps it for at least 7 days from the first request (for a scheduled email, 7 days from its scheduled time): within 7 days of the first request is the safe replay window, during which PostHog sends nothing new and answers the first send for the same email or refuses another email with `idempotency_key_reused`, and a later send with the same key is not guaranteed to send again. A key the code can send again more than 24 hours after its first use, such as one built from a user's id alone or from a weekly digest's week, keeps the site on Resend, and the reason is `sends the same key again after 24 hours`: Resend sent that email again, and PostHog wouldn't. The two providers don't share keys: a retry that runs after the deploy, of a send Resend already took, sends a second email. Note it in the report |
+| `scheduledAt` / `scheduled_at` | the send's scheduled time | A rule of "Scheduled sends" keeps it |
 | `topicId` / `topic_id` | none | Always. PostHog's send doesn't take it yet |
 
 ## Calls
@@ -47,6 +47,16 @@ The field names below are Node.js's. Every Resend SDK sends the same fields unde
 ## Content
 
 - `html`, `text`, and `react` content is rendered for one recipient before the send. PostHog sends it as it is.
+
+## Scheduled sends
+
+A site that sets `scheduledAt` moves with its time when every rule below holds. Otherwise it stays, and the reason is the one the first rule that fails names. PostHog holds a scheduled email until its time, in the code form and in the template form alike.
+
+- **The SDK takes it.** The PostHog SDK for the site's language takes a scheduled time only from the release that added it, as the rewrite file says under "The send". Step 7 checks the release, and a site whose latest release lacks it stays with the reason `<SDK> doesn't take a send time yet`.
+- **PostHog Cloud.** Only PostHog Cloud schedules emails. The app's PostHog client sends to it when its app host is `https://us.posthog.com` or `https://eu.posthog.com`, set as the app host or derived from a Cloud host such as `https://us.i.posthog.com`. On any other app host, a self-hosted PostHog or a reverse proxy in front of PostHog Cloud included, the SDK refuses a scheduled send with the code `scheduling_requires_cloud` and sends nothing. The reason is `schedules on a host that isn't PostHog Cloud`.
+- **At most 7 days ahead.** PostHog holds an email for at most 7 days after the request, and refuses a later time with the code `scheduled_too_far`, so that email never goes out. A literal offset, such as an hour or 3 days from now, tells you the distance. A time from a caller, a user, or stored data, whose distance from now the code doesn't bound to 7 days, counts as one that can be later. The reason is `can schedule more than 7 days ahead`, and the report names the value, so the person can bound it and move the site.
+- **A time PostHog reads.** PostHog takes a time with a UTC offset: a `Date`, the output of `toISOString()`, or a string such as `2026-11-20T09:00:00Z` or `2026-11-20T10:00:00+01:00`. A literal relative time in Resend's natural language, such as `in 1 hour` or `in 30 min`, moves too: the rewrite works it out in the code. Any other value stays, such as a string without an offset, like `2026-11-20T09:00`, other natural language, like `tomorrow at 9am`, or natural language the code builds at run time. The reason is `sends at a time PostHog can't read: <value>`. A literal relative time next to an idempotency key stays too, and the reason is `works out its send time again on each run`: Resend took the same text on a rerun and answered the first send, but a time worked out again is another request, which PostHog refuses with `idempotency_key_reused`. Such a site moves when the code already keeps the time it first sent, and sends that absolute time.
+- **Left in place.** PostHog can't cancel, move, or list a scheduled email. A site whose emails the code cancels, moves, or lists with Resend, by the id the send answered or by listing the account's emails, stays, and the reason is `cancels, moves, or lists its scheduled emails`. `sdk-reference.md` lists those calls under "Scheduled emails". When you can't tell which site's emails such a call reaches, every site that sets `scheduledAt` stays with that reason.
 
 ## Templates
 
@@ -128,6 +138,13 @@ How a site that moves is written with PostHog's SDK for its language. Step 7 say
 **Templates brought into the code.** The site renders the email from its `variables`, as "Templates" says, and sends the template key, the rendered subject, HTML, and text, and the `from` and reply-to address: the site's own where it sets them, otherwise the template's. It sends no template ID and no template data.
 
 **Templates made in PostHog.** The site sends the template ID the person gave, and the template data with the site's `variables`. It sends no template key, subject, body, `from`, or reply-to address: the template holds them.
+
+**Scheduled sends.** The time goes into the send's scheduled time, under the name the rewrite file gives.
+
+- A `Date` or a string with a UTC offset keeps its value.
+- A literal relative time becomes a time the code works out from the current time, such as `scheduledAt: 'in 1 hour'` becoming `scheduledAt: new Date(Date.now() + 60 * 60 * 1000)` in Node.js. Work it out once, before the send, so the SDK's retries send the same time.
+- PostHog can accept a scheduled email without confirming its time. The send then fails with the code `schedule_not_confirmed` and carries the email's message ID, and the email may still go out, at another time. Handle that code before the site's other error branches, the way the site handled a send that went out: log the code and the message ID, and go on. Note each site that got this branch in the report, with the advice to read the email's status by that ID.
+- Resend still sends each email it already holds for later, through the account and key the email was sent with. Note in the report that the person keeps the Resend key and account active until the last email Resend holds has gone out.
 
 **HTTP.** A request to `https://api.resend.com/emails`, through `fetch`, `axios`, `requests`, `httpx`, `net/http`, Faraday, Guzzle, `HttpClient`, `reqwest`, `Req`, or `curl`, becomes the SDK's send in that language. The `Idempotency-Key` header becomes the send's idempotency key. Code that read the response status reads the SDK's error instead. A request with its own deadline, such as `signal: AbortSignal.timeout(5000)` or `requests.post(..., timeout=5)`, keeps it, as Step 7 says under "Set up the client". An axios `timeout: 5000` in Node.js is a limit the SDK can't keep, as Step 7 says there.
 
