@@ -9,7 +9,7 @@ For a site in JavaScript or TypeScript that runs on a server: Node.js, or an edg
 
 ## Install
 
-Install or upgrade `posthog-node` to its latest release with the project's package manager. Install `@react-email/render` too when a site renders a component and the app doesn't have it.
+Install or upgrade `posthog-node` to its latest release with the project's package manager. A site that sends a component renders it with `render` from `react-email` from version 6 on. When the app has `react-email` 6 or later only as a dev dependency, such as for its preview, and the site imports `render` from it, move it to `dependencies`, so a deployment install that leaves out dev dependencies still has `render`. Before it, `render` comes from `@react-email/components` or `@react-email/render`, whichever the app has. Add `@react-email/render` when the app has an older React Email package that exports no `render`, such as `react-email` before version 6, which is only the preview tool. Add `react-email` when the app has no React Email package. `template-to-code.md` says what an email brought into the code adds.
 
 ## The client
 
@@ -35,7 +35,7 @@ export const posthog = new PostHog(process.env.POSTHOG_PROJECT_TOKEN, {
 - Files: `attachments: [{ filename, content, contentType, contentId }]`, up to 10, with `contentType` and `contentId` optional. `content` is a Buffer, a `Uint8Array`, or a Base64 string: pass a file's text as `new TextEncoder().encode(text)`, and an `ArrayBuffer`, such as `await response.arrayBuffer()` gives, as `new Uint8Array(arrayBuffer)`: both work in every runtime the SDK runs in, and some edge runtimes have no global `Buffer`. The SDK refuses an `ArrayBuffer` itself. A release whose send has no attachments field doesn't take files yet: upgrade as Step 7 says, and when the latest release has none either, the site stays.
 - Template send: `posthog.emails.send({ to, templateId, templateData, distinctId, idempotencyKey })`.
 - Scheduled time: `scheduledAt`, a `Date` or an ISO 8601 string with a UTC offset, in either form. It comes with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for it.
-- A component the provider rendered, such as React Email, is rendered in the app with `render` from `@react-email/render`, and sent as `html`.
+- A component the provider rendered, such as React Email, is rendered in the app with the `render` that "Install" names, and sent as `html`.
 
 ## A deadline
 
@@ -60,4 +60,4 @@ For a site whose request had its own deadline, as `7-rewrite.md` says under "Set
 
 ## Check
 
-The project's typecheck, such as its `typecheck` script or `tsc --noEmit`, or its build when it has no typecheck.
+The project's typecheck, such as its `typecheck` script or `tsc --noEmit`, or its build when it has no typecheck. For a site that renders a React Email component, also run the build when the project has one, so a runtime that can't load JSX fails here. When the sender loads JSX directly with no build, render the migrated email once in isolation on the part's runtime, as the trial does, as that check.
