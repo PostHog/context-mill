@@ -52,7 +52,7 @@ function markdownFiles(dir) {
         .map((entry) => join(entry.parentPath ?? entry.path, entry.name));
 }
 
-const STEP_SECTION = /(?:Step (\d)|`(\d)-[a-z-]+\.md`)(?: says| does)? under "([^"]+)"/g;
+const STEP_SECTION = /(?:Step (\d)|`(\d)-[a-z-]+\.md`)(?: [a-z]+){0,2} under "([^"]+)"/g;
 
 function unresolvedStepSections(skillDir) {
     const referencesDir = join(skillDir, 'references');
@@ -278,6 +278,28 @@ describe('migrate-email skill', () => {
 
             expect(rewrite).toMatch(/a site with a send time: the send takes a scheduled time\./);
             expect(read(`rewrite-${sdk}.md`)).toMatch(/- Scheduled time: [^\n]*It comes with newer releases, as `7-rewrite\.md` says under "Set up the SDK": check the installed package for it\./);
+        });
+
+        it.each([
+            ['a Resend file with a content ID under any key, or HTML that uses cid: anywhere', /`contentId` in Node\.js, `content_id`, or `inline_content_id` in Python.*HTML that uses `cid:` anywhere, such as `<img src="cid:logo">` or `background="cid:logo"`/],
+            ['the attachments row on Step 3 "Files"', /\| `attachments` \| `attachments` \| Step 3 says under "Files" that it stays/],
+        ])('keeps %s on Resend', async (_name, rule) => {
+            const { mapping } = await packaged();
+
+            expect(mapping).toMatch(rule);
+        });
+
+        it('checks attachment_upload_failed before any status branch, in every SDK', async () => {
+            const { rewrite } = await packaged();
+
+            expect(rewrite).toMatch(/check the code `attachment_upload_failed` before any branch on a status code, in every SDK: its status code is the file storage's/);
+        });
+
+        it('puts files back when the project or an older PostHog refuses them, and sizes the upload allowance with retries', async () => {
+            const { read, report } = await packaged();
+
+            expect(read('8-verify.md')).toMatch(/fails with `field_not_accepted`, or with status `404` and the name `not_found`[^.]*: put each moved site that sends files back as it was/);
+            expect(report).toMatch(/counts the bytes of each upload URL PostHog issues[^.]*a file whose upload failed and is asked for again counts again/);
         });
 
         it('keeps every Resend batch on Resend', async () => {
