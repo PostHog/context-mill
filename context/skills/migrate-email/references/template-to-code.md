@@ -20,7 +20,7 @@ A template moves into the code when every part of it is in the provider's "Templ
 These parts keep a template on the provider, unless the provider's table says how the code fills them:
 
 - a tag the provider fills from its own account at send time, such as its unsubscribe link, a view-in-browser link, or a block shared between templates that the content doesn't include;
-- a setting the code form has no field for, such as `cc`, `bcc`, an attachment, or a custom header in the template;
+- a setting the code form has no field for, such as `cc`, `bcc`, or a custom header in the template, or a file the template itself attaches;
 - a helper whose result the provider computes in a way the table doesn't describe, such as a date format in a locale the table doesn't name;
 - a template whose emails the provider sent with no text part, as the provider's table says: PostHog makes a text part from the HTML whenever a send has no text, so it would add one. The reason is `turns the plain-text part off`.
 

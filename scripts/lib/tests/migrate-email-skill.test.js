@@ -282,7 +282,6 @@ describe('migrate-email skill', () => {
 
         it.each([
             ['a Resend file with a content ID under any key, or HTML that uses cid: anywhere', /`contentId` in Node\.js, `content_id`, or `inline_content_id` in Python.*HTML that uses `cid:` anywhere, such as `<img src="cid:logo">` or `background="cid:logo"`/],
-            ['the attachments row on Step 3 "Files"', /\| `attachments` \| `attachments` \| Step 3 says under "Files" that it stays/],
         ])('keeps %s on Resend', async (_name, rule) => {
             const { mapping } = await packaged();
 
@@ -295,11 +294,22 @@ describe('migrate-email skill', () => {
             expect(rewrite).toMatch(/check the code `attachment_upload_failed` before any branch on a status code, in every SDK: its status code is the file storage's/);
         });
 
-        it('puts files back when the project or an older PostHog refuses them, and sizes the upload allowance with retries', async () => {
-            const { read, report } = await packaged();
+        it('puts every moved site with files back when the PostHog it sends to refuses files', async () => {
+            const { read } = await packaged();
 
-            expect(read('8-verify.md')).toMatch(/fails with `field_not_accepted`, or with status `404` and the name `not_found`[^.]*: put each moved site that sends files back as it was/);
-            expect(report).toMatch(/counts the bytes of each upload URL PostHog issues[^.]*a file whose upload failed and is asked for again counts again/);
+            expect(read('8-verify.md')).toMatch(/fails with `field_not_accepted`, with status `404` and the name `not_found`[^:]*, or with `delivery_unavailable`[^:]*: put each moved site that sends files back as it was/);
+        });
+
+        it('sizes the upload allowance by the upload URLs PostHog issues, retries included', async () => {
+            const { report } = await packaged();
+
+            expect(report).toMatch(/counts the bytes of each upload URL PostHog issues[^.]*\. So a file whose upload failed and is asked for again counts again/);
+        });
+
+        it('decodes a Base64 Resend file before an SDK that reads strings as text', async () => {
+            const { mapping } = await packaged();
+
+            expect(mapping).toMatch(/A Base64 string stays a Base64 string only where the rewrite file says the SDK reads one[^:]*: decode it first everywhere else/);
         });
 
         it('keeps every Resend batch on Resend', async () => {

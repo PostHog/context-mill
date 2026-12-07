@@ -51,7 +51,7 @@ Each file of a site that moves keeps its fields, under the PostHog SDK's names, 
 | Resend | PostHog |
 |---|---|
 | `filename` | The filename. Resend can name a file from its `path`, and PostHog can't: a file without `filename` keeps the site, as Step 3 says |
-| `content`, a Buffer, a Base64 string, or a list of byte values | The content, as the same bytes or the same Base64 string. A list of byte values, such as Python's `list(f.read())`, goes as the SDK's bytes: `bytes(content)` in Python, `content.pack('C*')` in Ruby |
+| `content`, a Buffer, a Base64 string, or a list of byte values | The content, as the same bytes. A Base64 string stays a Base64 string only where the rewrite file says the SDK reads one, as in Node.js, Python, and Ruby: decode it first everywhere else, or the file goes out as its Base64 text. A list of byte values, such as Python's `list(f.read())`, goes as the SDK's bytes: `bytes(content)` in Python, `content.pack('C*')` in Ruby |
 | `contentType` / `content_type` | The content type, as it is, parameters included. When the site sets none, leave it out: PostHog, like Resend, takes the type from the filename's extension |
 | A content ID, under any key, such as `contentId` in Node.js, `content_id`, or `inline_content_id` in Python | None. A file that sets a content ID under any key keeps the site, and so does HTML that uses `cid:` anywhere, such as `<img src="cid:logo">` or `background="cid:logo"`. The reason is `an inline file with a content ID stays on Resend` |
 | `path`, a URL or a path that Resend fetches | None. The site stays, and the report says to read the file in the app and pass its bytes |
