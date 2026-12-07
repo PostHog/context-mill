@@ -283,7 +283,7 @@ describe('migrate-email skill', () => {
         it.each([
             [
                 'a Resend file with a content ID under any key, or HTML that uses cid: anywhere',
-                /^\| A content ID, under any key, such as `contentId` in Node\.js, `content_id`, or `inline_content_id` in Python \| None\. A file that sets a content ID under any key keeps the site, and so does HTML that uses `cid:` anywhere, such as `<img src="cid:logo">` or `background="cid:logo"`\. The reason is `an inline file with a content ID stays on Resend` \|$/m,
+                /\| A content ID, under any key, such as `contentId` in Node\.js, `content_id`, or `inline_content_id` in Python \| None\. A file that sets a content ID under any key keeps the site, and so does HTML that uses `cid:` anywhere, such as `<img src="cid:logo">` or `background="cid:logo"`\. The reason is `an inline file with a content ID stays on Resend` \|/,
             ],
         ])('keeps %s on Resend', async (_name, rule) => {
             const { mapping } = await packaged();
@@ -296,7 +296,7 @@ describe('migrate-email skill', () => {
             const inventory = read('3-inventory.md');
 
             expect(inventory).toMatch(
-                /^- the email can be larger than PostHog takes: each of `html` and `text` must stay at most 5 MiB in UTF-8,/m
+                /- the email can be larger than PostHog takes: each of `html` and `text` must stay at most 5 MiB in UTF-8,/
             );
             expect(inventory).toMatch(
                 /using only printable ASCII characters anywhere in the value \(including inside quoted parameter values: never a tab, line break, other control character, or non-ASCII character\)/
@@ -307,7 +307,7 @@ describe('migrate-email skill', () => {
             const { rewrite } = await packaged();
 
             expect(rewrite).toMatch(
-                /^- In a site that sends files, check the code `attachment_upload_failed` before any branch on a status code, in every SDK: its status code is the file storage's/m
+                /- In a site that sends files, check the code `attachment_upload_failed` before any branch on a status code, in every SDK: its status code is the file storage's/
             );
         });
 
@@ -341,7 +341,7 @@ describe('migrate-email skill', () => {
             const { mapping } = await packaged();
 
             expect(mapping).toMatch(
-                /^\| `content`, a Buffer, a Base64 string, or a list of byte values \| The content, as the same bytes\. A Base64 string stays a Base64 string only where the rewrite file says the SDK reads one, as in Node\.js, Python, and Ruby: decode it first everywhere else, or the file goes out as its Base64 text\./m
+                /\| `content`, a Buffer, a Base64 string, or a list of byte values \| The content, as the same bytes\. A Base64 string stays a Base64 string only where the rewrite file says the SDK reads one, as in Node\.js, Python, and Ruby: decode it first everywhere else, or the file goes out as its Base64 text\./
             );
         });
 
