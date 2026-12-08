@@ -7,7 +7,8 @@
  *   node scripts/scan-warlock.js dist/skills        # Scan built skill ZIPs (build/CI)
  *   node scripts/scan-warlock.js path/to/file.md    # Scan specific file(s) (local)
  *
- * Exits 0 if clean, 1 if threats found.
+ * Exits 0 if clean, 1 if threats found. A match of a rule whose action is
+ * `warn` prints as a warning and never fails the scan.
  */
 
 import fs from "node:fs";
@@ -214,24 +215,32 @@ function extractZip(zipPath, tmpDir) {
   }
 }
 
-function reportMatch(filePath, match, isFalsePositive = false) {
+const VERDICTS = {
+  threat: { tag: "THREAT DETECTED", annotation: "error", paint: color.red },
+  warning: { tag: "WARNING", annotation: "warning", paint: color.yellow },
+  falsePositive: { tag: "FALSE POSITIVE", annotation: "warning", paint: color.yellow },
+};
+
+function classifyMatch(match) {
+  if (match.triage.verdict === "false_positive") return "falsePositive";
+  if (match.metadata.action === "warn") return "warning";
+  return "threat";
+}
+
+function reportMatch(filePath, match, verdict) {
   const { rule, metadata } = match;
   const sev = metadata.severity || "unknown";
   const cat = metadata.category || "unknown";
   const triageReason = match.triage?.reason;
+  const { tag, annotation, paint } = VERDICTS[verdict];
 
   if (isCI) {
-    const level = isFalsePositive ? "warning" : "error";
-    const tag = isFalsePositive ? "FALSE POSITIVE" : "THREAT DETECTED";
     console.log(
-      `::${level} file=${filePath}::${tag} [${sev}] ${rule}: ${metadata.description || ""}`,
+      `::${annotation} file=${filePath}::${tag} [${sev}] ${rule}: ${metadata.description || ""}`,
     );
   }
 
-  const label = isFalsePositive
-    ? `  ${color.yellow(color.bold("FALSE POSITIVE"))}  [${color.yellow(sev)}] ${cat}`
-    : `  ${color.red(color.bold("THREAT DETECTED"))}  [${color.red(sev)}] ${cat}`;
-  console.log(label);
+  console.log(`  ${paint(color.bold(tag))}  [${paint(sev)}] ${cat}`);
   console.log(`  ${color.dim("Rule:")}     ${rule}`);
   console.log(`  ${color.dim("File:")}     ${filePath}`);
   if (metadata.description)
@@ -399,8 +408,7 @@ async function main() {
   );
 
   // Step 2: Triage each file's matches against that file's own content
-  let threats = 0;
-  let warnings = 0;
+  const verdictCounts = { threat: 0, warning: 0, falsePositive: 0 };
   let triagedMatches = [];
 
   if (allMatches.length > 0) {
@@ -417,15 +425,12 @@ async function main() {
     for (let i = 0; i < triagedMatches.length; i++) {
       const { label } = allMatches[i];
       const match = triagedMatches[i];
-      const isFP = match.triage.verdict === "false_positive";
-      reportMatch(label, match, isFP);
-      if (isFP) {
-        warnings++;
-      } else {
-        threats++;
-      }
+      const verdict = classifyMatch(match);
+      reportMatch(label, match, verdict);
+      verdictCounts[verdict]++;
     }
   }
+  const { threat: threats, warning: warnings, falsePositive: falsePositives } = verdictCounts;
 
   // Cleanup
   if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -438,7 +443,7 @@ async function main() {
     filesScanned: filesToScan.length,
     yaraMatches: allMatches.length,
     threats,
-    falsePositives: warnings,
+    falsePositives,
     result,
     llmTriageEnabled: Boolean(llmProvider),
     durationMs,
@@ -447,11 +452,16 @@ async function main() {
 
   // Summary
   console.log("---");
-  if (warnings > 0) {
+  if (falsePositives > 0) {
     console.log(
       color.yellow(
-        `${warnings} false positive(s) identified by LLM triage (not blocking).`,
+        `${falsePositives} false positive(s) identified by LLM triage (not blocking).`,
       ),
+    );
+  }
+  if (warnings > 0) {
+    console.log(
+      color.yellow(`${warnings} warning(s) from warn-action rules (not blocking).`),
     );
   }
   if (threats > 0) {
