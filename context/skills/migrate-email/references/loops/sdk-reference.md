@@ -49,7 +49,7 @@ await loops.sendTransactionalEmail({
 
 **PHP.** `send` answers Loops' body, as Loops' examples read it. It throws `Loops\Exceptions\APIError` on an API error, with `getStatusCode()`, `getJson()`, and `getMessage()`. Loops' PHP SDK page also names `RateLimitExceededError` for rate limits: read its namespace and methods in the installed package.
 
-Loops' examples also pass `attachments`, each file with the keys `filename`, `content_type`, and `data`. Read the installed client for the body field any other parameter sets.
+Loops' examples also pass `attachments`, each file with the keys `filename`, `contentType`, and `data`, which the client sends as they are. Read the installed client for the body field any other parameter sets.
 
 **Ruby.** `send` answers Loops' body, as Loops' examples read it. It raises `LoopsSdk::APIError` on an API error, with `statusCode` and `json` (Loops' error body). Loops' Ruby SDK page names no class for rate limits: read the installed gem for the class it raises on a `429`.
 
@@ -79,7 +79,7 @@ The fields of one send, in the HTTP body. PHP and Ruby use these names in snake 
 | `email` | One recipient address |
 | `dataVariables` | Object of values for the email's data variables: a string, a number, or a list of objects of strings and numbers (for an array block). Every required variable must be there. An optional variable can be left out or sent as `""` |
 | `addToAudience` | `true` also creates a contact in the Loops audience |
-| `attachments` | A list of `{ filename, contentType, data }` (`content_type` in PHP and Ruby, as Loops' examples show), `data` in base64. Loops enables attachments per account, and the body stays under 4 MB |
+| `attachments` | A list of `{ filename, contentType, data }` (`content_type` in Ruby, as Loops' examples show), `data` in base64. Loops enables attachments per account, and the body stays under 4 MB |
 | `Idempotency-Key` header | Up to 100 characters. Loops answers `409` when the key was used in the last 24 hours |
 
 A send has no field for the subject, sender, reply-to, cc, bcc, content, headers, tags, or a send time. The transactional email in Loops sets the subject, sender, reply-to, cc, and bcc, sometimes from a data variable.
@@ -100,7 +100,8 @@ Loops posts events to one endpoint per account, set in Settings, then Webhooks. 
 
 - For transactional emails: `transactional.email.sent` (with `transactionalName`), `email.delivered`, `email.softBounced`, `email.hardBounced`, and `email.spamReported`.
 - Only for campaign and workflow emails: `email.opened`, `email.clicked`, `email.unsubscribed`, and `email.resubscribed`. Loops tracks no opens or clicks on transactional emails.
-- Not about sends: `campaign.email.sent`, `loop.email.sent`, `contact.created`, `contact.unsubscribed`, `contact.deleted`, `contact.mailingList.subscribed`, `contact.mailingList.unsubscribed`, and `testing.testEvent`.
+- About contacts: `contact.unsubscribed`, which also follows every hard bounce, a transactional email's included.
+- Not about sends: `campaign.email.sent`, `loop.email.sent`, `contact.created`, `contact.deleted`, `contact.mailingList.subscribed`, `contact.mailingList.unsubscribed`, and `testing.testEvent`.
 
 Each request carries the headers `webhook-id`, `webhook-timestamp`, and `webhook-signature`.
 
