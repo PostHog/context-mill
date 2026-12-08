@@ -17,7 +17,7 @@ A sending domain set up at Loops carries these records. Keep all of them until t
 
 - Loops sends from the From name the person sets in each email, on the team's sending domain, such as `hello@mail.example.com`. A Loops team has one sending domain. An app that sends from several domains uses one Loops team, with its own API key, per domain: each domain has its own records.
 - PostHog's sender uses its own label for its MAIL FROM, `feedback` by default. Never give PostHog the label `envelope`, which Loops uses.
-- Loops' SPF record sits at `envelope.<sending domain>`, not at the sending domain. Leave it alone. When PostHog's SPF record goes to a name that already has a `v=spf1` record, merge PostHog's include into it.
+- Loops' SPF record sits at `envelope.<sending domain>`, not at the sending domain. Leave it alone.
 - PostHog's DKIM records have their own names, so they sit next to Loops' DKIM records.
 - Keep the one `_dmarc` record of the domain or its parent. Never add a second one, even when Loops' records page shows one.
 
