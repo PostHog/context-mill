@@ -23,7 +23,7 @@ Create one feature flag per tour in PostHog. This controls targeting independent
 
 Naming convention: `tour-<feature-area>-<what-it-teaches>` — e.g. `tour-dashboards-first-chart`, `tour-onboarding-data-source`.
 
-Use the PostHog MCP tool or the PostHog UI (Flags → New feature flag):
+Use the `create-feature-flag` PostHog tool (via `exec` or `hog api`) or the PostHog UI (Flags → New feature flag):
 
 - **Key**: `tour-<name>` (lowercase, hyphens)
 - **Rollout**: set to the target audience using person/group properties or a percentage rollout

@@ -29,7 +29,7 @@ You don't pass anything extra. Its result tells you what happened:
 
 ## Mirror it yourself on older wizards
 
-Which notebook tool the PostHog MCP offers depends on a feature flag, so check
+Which notebook tool PostHog offers depends on a feature flag, so check
 the catalog once:
 
 ```

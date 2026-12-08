@@ -14,7 +14,7 @@ Emit:
 
 ## Tools
 
-Reach `integrations-github-repos-retrieve` and `external-data-sources-create` through the PostHog `exec` tool (`info` then `call` for each).
+Reach `integrations-github-repos-retrieve` and `external-data-sources-create` through the PostHog `exec` tool or `hog api` (`info` then `call` for each).
 
 ## Do
 
