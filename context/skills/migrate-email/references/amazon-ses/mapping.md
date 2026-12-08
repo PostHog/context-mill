@@ -18,7 +18,7 @@ PostHog fields are written in their Node.js names here, such as `replyTo`. Use t
 | `Content.Template` with `TemplateName` or `TemplateArn` and `TemplateData` / `SendTemplatedEmail` with `Template` or `TemplateArn` and `TemplateData` | the template's email, brought into the code and rendered with `TemplateData`, sent as `subject`, `html`, and `text`. A template made in PostHog, by its `templateId` with `templateData`, only when the person asks for one | See "Templates" |
 | `Content.Template.TemplateContent` with `TemplateData` | none: the code renders `TemplateData` into its `Subject`, `Html`, and `Text` before the send | It uses a tag other than `{{name}}` or a path such as `{{contact.firstName}}`, as "Templates" says |
 | `Content.Raw` / `SendRawEmail` | `from`, `to`, `replyTo`, `subject`, `html`, `text`, and `attachments`, from the values the code builds the MIME message from | As "Raw MIME messages" says |
-| `Content.Simple.Attachments`, `Content.Template.Attachments` | `attachments` | Step 3 says so under "Files", or "Attachments" does |
+| `Content.Simple.Attachments`, `Content.Template.Attachments` | `attachments` | Step 3 says under "Files", or "Attachments" does |
 | `Headers` | none | Always: no PostHog SDK takes headers yet |
 | `EmailTags` / `Tags` | none | Always: no PostHog SDK takes tags yet |
 | `ConfigurationSetName`, or the sending identity's default configuration set when the send names none | none | A webhook handler matches the set's events by message id or by a tag (see "Webhooks"), or the set's `DeliveryOptions.TlsPolicy` is `REQUIRE`, or its `DeliveryOptions.MaxDeliverySeconds` is below 50400, the most Amazon SES allows, or it has a `MessageSecurityOptions.SigningScheme.SmimeScheme` or an `ArchivingOptions.ArchiveArn`: Amazon SES delivered it only over TLS, gave up after that time, signed it with S/MIME, or archived it in Mail Manager, and PostHog's send has none of these. A set whose sending is off keeps the site only until the person agrees to deliver through PostHog, as "Sending turned off" says. Otherwise it moves: note the set's name in the plan row, because its event destinations stop getting events for this site. `account.md` says how to read an identity's default set |
@@ -94,7 +94,7 @@ Sort the parts first. A body part is a `text/plain` or `text/html` part with no 
 | Any other header, such as `List-Unsubscribe`, `In-Reply-To`, or an `X-` header | none | Always, as the `Headers` row says |
 | A `text/plain` body part | `text` | Its `Content-Type` has a parameter other than `charset`, such as `format=flowed`, or its charset is other than UTF-8 or US-ASCII, as the `Charset` row says: US-ASCII text is the same in UTF-8. Decode its transfer encoding, such as quoted-printable, to its text |
 | A `text/html` body part | `html` | The same as `text/plain` |
-| A file | One entry of `attachments`, as the table below says | Step 3 says so under "Files" |
+| A file | One entry of `attachments`, as the table below says | Step 3 says under "Files" |
 | Any other part, such as a second HTML part, a `text/calendar` part inside `multipart/alternative`, a `message/rfc822` part, or a signed or encrypted message, such as `multipart/signed` or `application/pkcs7-mime` | none | Always. The reason is `a MIME part PostHog doesn't send: <type>` |
 
 Each file of the message becomes one entry of PostHog's `attachments`, under the PostHog SDK's names, after Step 3's checks under "Files":
@@ -178,7 +178,7 @@ Amazon SES templates are Handlebars. In the code:
 | `{{! note }}`, `{{!-- note --}}`, `{{log …}}` | Nothing |
 | The template's `Subject` / `SubjectPart` | The send's `subject`, rendered with the same conversions and no escaping |
 | The template's `Html` / `HtmlPart` | The send's `html`. A template without an HTML part sends `text` only |
-| The template's `Text` / `TextPart` | The send's `text`, with no escaping. A template without a text part sends `html` only |
+| The template's `Text` / `TextPart` | The send's `text`, with no escaping. A template without a text part sends `html` only. A React Email component renders its own text part instead, as `template-to-code.md` says |
 
 - Handlebars truth, for `if` and `unless`: `false`, a missing value, `null`, `""`, `0`, and an empty list are false. Everything else is true, including `"0"`, `"false"`, and an empty object. Write that test out in the code, as `template-to-code.md` says. The docs don't say whether a value missing from `TemplateData` that only an `if`, `unless`, `each`, or `with` reads fails the render: treat it as false, and note it in the plan row.
 - Any other helper, a `{{> name}}`, and the `{{amazonSESUnsubscribeUrl}}` tag, which Amazon SES fills only for a send with `ListManagementOptions`, keep the template on Amazon SES.

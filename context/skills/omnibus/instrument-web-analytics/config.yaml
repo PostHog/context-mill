@@ -1,0 +1,43 @@
+# Aggregated web analytics skill - all platforms in one skill
+type: skill
+template: description.md
+category: web-analytics
+description: Add PostHog web analytics to track visitors, pageviews, sessions, and traffic sources. Use when setting up a website or web app, or when its web analytics numbers look wrong, to ensure pageviews, page leaves, and web vitals are captured once and correctly. Also handles initial PostHog SDK setup if not yet installed.
+tags: [web-analytics, sdk-install, javascript_web]
+audience: customer
+shared_docs:
+  - https://posthog.com/docs/web-analytics/troubleshooting.md
+  - https://posthog.com/docs/web-analytics/web-vitals.md
+  - https://posthog.com/docs/libraries/js/config.md
+  - https://posthog.com/docs/data/sessions.md
+  - https://posthog.com/docs/privacy/data-collection.md
+  - https://posthog.com/docs/data/test-accounts.md
+  - https://posthog.com/docs/health-checks/authorized-urls.md
+  - https://posthog.com/docs/product-analytics/capture-events.md
+variants:
+  - id: all
+    display_name: all supported web platforms
+    tags: []
+    docs_urls:
+      # JavaScript and the HTML snippet
+      - https://posthog.com/docs/web-analytics/installation/web.md
+      - https://posthog.com/docs/web-analytics/installation/html-snippet.md
+      # Frameworks
+      - https://posthog.com/docs/web-analytics/installation/nextjs.md
+      - https://posthog.com/docs/web-analytics/installation/react.md
+      - https://posthog.com/docs/web-analytics/installation/react-router.md
+      - https://posthog.com/docs/web-analytics/installation/remix.md
+      - https://posthog.com/docs/web-analytics/installation/tanstack.md
+      - https://posthog.com/docs/web-analytics/installation/vue.md
+      - https://posthog.com/docs/web-analytics/installation/nuxt.md
+      - https://posthog.com/docs/web-analytics/installation/svelte.md
+      - https://posthog.com/docs/web-analytics/installation/astro.md
+      - https://posthog.com/docs/web-analytics/installation/angular.md
+      - https://posthog.com/docs/web-analytics/installation/docusaurus.md
+      - https://posthog.com/docs/web-analytics/installation/phoenix.md
+      # Site builders and tag managers
+      - https://posthog.com/docs/web-analytics/installation/gtm.md
+      - https://posthog.com/docs/web-analytics/installation/wordpress.md
+      - https://posthog.com/docs/web-analytics/installation/shopify.md
+      - https://posthog.com/docs/web-analytics/installation/webflow.md
+      - https://posthog.com/docs/web-analytics/installation/framer.md

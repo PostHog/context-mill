@@ -30,6 +30,12 @@ Everything you need is on disk. Do not fetch the {display_name} docs. Never tell
 
 The plan file `.posthog-email-migration-plan.md` lives at the project root. Step 3 writes it, the later steps update it, and the last step writes the report from it and deletes it.
 
+## PostHog tools
+
+{{> skills-and-tools}}
+
+Where a step says the PostHog MCP, it means whichever of the two this session has.
+
 ## Rules
 
 - Change send code only in Step 7, and fix it only in Step 8: the sites that move, the helpers, callers, and tests they need, and other PostHog SDK code that the SDK's upgrade breaks. Leave every site that stays as it is.

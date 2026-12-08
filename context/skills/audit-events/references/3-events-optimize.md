@@ -91,7 +91,7 @@ Run **two** Greps in parallel:
 
 Read each file that contains a hit, once. Record:
 - Whether `capture_pageview` is set, and to what value. If unset, the default is `true` for posthog-js (browser captures `$pageview` automatically).
-- Whether `capture_pageleave` is set, and to what value. Default is `true` for posthog-js.
+- Whether `capture_pageleave` is set, and to what value. Default is `'if_capture_pageview'` for posthog-js: page leaves are captured only while `capture_pageview` is on.
 - Whether the project looks like a high-traffic SPA (React Router / Next.js client routes / Vue Router / SvelteKit / TanStack Router are good signals).
 - The init file:line where these defaults are (or could be) set.
 

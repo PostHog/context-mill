@@ -12,13 +12,16 @@
 import fs from 'fs';
 import path from 'path';
 import { generateAllSkills, fetchDoc } from './lib/skill-generator.js';
-import { generateMarketplace } from './lib/marketplace-generator.js';
 import {
     loadDocsConfig,
     zipSkillToBuffer,
     createBundledArchive,
+    bundleIds,
+    writeAliasSkills,
     writeManifestAndMenu,
 } from './lib/build-phases.js';
+import { checkSkillResolvability, absentMessage, missingMessage } from './lib/skill-resolvability.js';
+import { WIZARD_FRAMEWORKS, WIZARD_MATCH_KEYS, WIZARD_TASK_SKILLS, FRAMEWORK_PACK_FAMILY } from './lib/wizard-skill-picks.js';
 
 const BUILD_VERSION = process.env.BUILD_VERSION || 'dev';
 
@@ -57,31 +60,25 @@ async function main() {
         });
 
         // Non-blocking: a skill with no tags of its own gets only the commandments that apply to every skill.
+        // A skill with `match` publishes `key:value` menu tags, so it needs no commandment tags.
         for (const skill of skills) {
-            if (!skill.tags?.length) console.warn(`  [WARN] Skill "${skill.id}" has no tags`);
+            if (!skill.tags?.length && !skill.match) console.warn(`  [WARN] Skill "${skill.id}" has no tags`);
         }
 
         const docEntries = loadDocsConfig(configDir);
 
         console.log('\nCreating skill ZIPs...');
         const skillZips = {};
-        for (const skill of skills) {
-            const skillDir = path.join(tempDir, skill.id);
+        writeAliasSkills({ skills, skillsDir: tempDir });
+        for (const id of bundleIds(skills)) {
+            const skillDir = path.join(tempDir, id);
             const buffer = await zipSkillToBuffer(skillDir);
-            const filename = `${skill.id}.zip`;
+            const filename = `${id}.zip`;
             skillZips[filename] = buffer;
 
             fs.writeFileSync(path.join(skillsDir, filename), buffer);
             console.log(`  ✓ ${filename} (${(buffer.length / 1024).toFixed(1)} KB)`);
         }
-        console.log('\nGenerating marketplace plugins...');
-        const marketplaceResult = generateMarketplace({
-            skills,
-            tempDir,
-            version: BUILD_VERSION,
-            outputDir: distDir,
-            configDir,
-        });
 
         fs.rmSync(tempDir, { recursive: true, force: true });
 
@@ -107,6 +104,23 @@ async function main() {
         const skillMenu = JSON.parse(fs.readFileSync(path.join(skillsDir, 'skill-menu.json'), 'utf8'));
         const menuEntries = Object.values(skillMenu.categories).flat().length;
         console.log(`  ✓ skill-menu.json (${Object.keys(skillMenu.categories).length} categories, ${menuEntries} entries)`);
+
+        // Every run the wizard can send resolves a skill in every family it picks from.
+        const resolvability = checkSkillResolvability(skillMenu, {
+            frameworks: WIZARD_FRAMEWORKS,
+            matchKeys: WIZARD_MATCH_KEYS,
+            taskSkills: WIZARD_TASK_SKILLS,
+            packFamily: FRAMEWORK_PACK_FAMILY,
+        });
+        for (const { family, id, reason } of resolvability.unreachable) {
+            console.warn(`  [WARN] No pick in family "${family}" reaches "${id}": ${reason}`);
+        }
+        const failures = [
+            resolvability.absent.length > 0 && absentMessage(resolvability.absent),
+            resolvability.missing.length > 0 && missingMessage(resolvability.missing),
+        ].filter(Boolean);
+        if (failures.length > 0) throw new Error(failures.join('\n\n'));
+        console.log(`  ✓ ${WIZARD_FRAMEWORKS.length} frameworks resolve in ${resolvability.families.join(', ') || 'no family'}`);
 
         const releaseAssetDocs = docEntries.filter(d => d.release_asset);
         if (releaseAssetDocs.length > 0) {
@@ -142,9 +156,6 @@ async function main() {
                 console.log(`  - ${doc.id} (${docContents[doc.id].length} chars)`);
             }
         }
-        console.log(`\nMarketplace: ${marketplaceResult.marketplaceDir}`);
-        console.log(`  ${marketplaceResult.pluginCount} plugins, ${marketplaceResult.skillCount} skills`);
-
     } catch (e) {
         console.error('\n[FATAL] Build failed:', e.message);
         console.error(e.stack);
