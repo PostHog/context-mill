@@ -1,0 +1,52 @@
+# Aggregated data warehouse skill - all sources in one skill. The Wizard uses data-warehouse-source instead.
+type: skill
+template: description.md
+category: data-warehouse
+description: Connect PostHog data warehouse sources to query data from the databases and services a project already uses. Use when the user wants data from Stripe, Hubspot, their own database, or another tool next to product analytics. Sends PostHog's connect link for each source, so no secret passes through the conversation.
+tags: [data-warehouse, sources]
+audience: customer
+shared_docs:
+  - https://posthog.com/docs/data-pipelines/sources.md
+variants:
+  - id: all
+    display_name: all supported sources
+    tags: []
+    docs_urls:
+      # Databases
+      - https://posthog.com/docs/data-pipelines/sources/postgres.md
+      - https://posthog.com/docs/data-pipelines/sources/mysql.md
+      - https://posthog.com/docs/data-pipelines/sources/supabase.md
+      - https://posthog.com/docs/data-pipelines/sources/neon.md
+      - https://posthog.com/docs/data-pipelines/sources/snowflake.md
+      - https://posthog.com/docs/data-pipelines/sources/bigquery.md
+      - https://posthog.com/docs/data-pipelines/sources/redshift.md
+      - https://posthog.com/docs/data-pipelines/sources/mongodb.md
+      - https://posthog.com/docs/data-pipelines/sources/clickhouse.md
+      - https://posthog.com/docs/data-pipelines/sources/convex.md
+      - https://posthog.com/docs/data-pipelines/sources/s3.md
+      # Payments and revenue
+      - https://posthog.com/docs/data-pipelines/sources/stripe.md
+      - https://posthog.com/docs/data-pipelines/sources/chargebee.md
+      - https://posthog.com/docs/data-pipelines/sources/paddle.md
+      - https://posthog.com/docs/data-pipelines/sources/polar.md
+      - https://posthog.com/docs/data-pipelines/sources/revenuecat.md
+      # CRM and support
+      - https://posthog.com/docs/data-pipelines/sources/hubspot.md
+      - https://posthog.com/docs/data-pipelines/sources/salesforce.md
+      - https://posthog.com/docs/data-pipelines/sources/attio.md
+      - https://posthog.com/docs/data-pipelines/sources/zendesk.md
+      - https://posthog.com/docs/data-pipelines/sources/intercom.md
+      # Commerce
+      - https://posthog.com/docs/data-pipelines/sources/shopify.md
+      - https://posthog.com/docs/data-pipelines/sources/woocommerce.md
+      # Engineering
+      - https://posthog.com/docs/data-pipelines/sources/github.md
+      - https://posthog.com/docs/data-pipelines/sources/linear.md
+      - https://posthog.com/docs/data-pipelines/sources/sentry.md
+      # Marketing and messaging
+      - https://posthog.com/docs/data-pipelines/sources/google-ads.md
+      - https://posthog.com/docs/data-pipelines/sources/meta-ads.md
+      - https://posthog.com/docs/data-pipelines/sources/klaviyo.md
+      - https://posthog.com/docs/data-pipelines/sources/mailchimp.md
+      - https://posthog.com/docs/data-pipelines/sources/resend.md
+      - https://posthog.com/docs/data-pipelines/sources/twilio.md
