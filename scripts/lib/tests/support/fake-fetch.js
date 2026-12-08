@@ -1,0 +1,49 @@
+import fs from 'node:fs';
+
+const SCAN_EVENTS_WEBHOOK =
+  'https://webhooks.us.posthog.com/public/webhooks/019a7a81-7961-0000-d3e3-b5f34cc2a32b';
+
+function headerOf(init, name) {
+  return new Headers(init.headers).get(name);
+}
+
+function isJsonPost(init) {
+  return init.method === 'POST' && headerOf(init, 'content-type')?.includes('application/json');
+}
+
+function recordScanEvent(init) {
+  fs.writeFileSync(process.env.WEBHOOK_EVENT_FILE, init.body);
+  return new Response(null, { status: 200 });
+}
+
+function answerTriage(init) {
+  const { messages } = JSON.parse(init.body);
+  const matchCount = (messages[0].content.match(/^\[\d+\] rule:/gm) ?? []).length;
+  const verdicts = Array.from({ length: matchCount }, (_, index) => ({
+    index,
+    verdict: process.env.TRIAGE_VERDICT,
+    reason: 'Canned verdict from the test gateway.',
+  }));
+  return Response.json({
+    id: 'msg_test',
+    type: 'message',
+    role: 'assistant',
+    model: 'claude-haiku-4-5',
+    content: [{ type: 'text', text: JSON.stringify(verdicts) }],
+    stop_reason: 'end_turn',
+    stop_sequence: null,
+    usage: { input_tokens: 1, output_tokens: 1 },
+  });
+}
+
+globalThis.fetch = async (input, init = {}) => {
+  const url = String(input instanceof Request ? input.url : input);
+  if (isJsonPost(init) && url === SCAN_EVENTS_WEBHOOK) {
+    return recordScanEvent(init);
+  }
+  const triageUrl = process.env.ANTHROPIC_BASE_URL && `${process.env.ANTHROPIC_BASE_URL}/v1/messages`;
+  if (isJsonPost(init) && url === triageUrl && headerOf(init, 'authorization') === 'Bearer test-token') {
+    return answerTriage(init);
+  }
+  throw new Error(`Unexpected fetch: ${init.method ?? 'GET'} ${url}`);
+};

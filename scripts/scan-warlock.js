@@ -430,19 +430,19 @@ async function main() {
       verdictCounts[verdict]++;
     }
   }
-  const { threat: threats, warning: warnings, falsePositive: falsePositives } = verdictCounts;
+  const { threat: blockingThreats, warning: warnings, falsePositive: falsePositives } = verdictCounts;
 
   // Cleanup
   if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
 
   const durationMs = Date.now() - startTime;
-  const result = threats > 0 ? "fail" : "pass";
+  const result = blockingThreats > 0 ? "fail" : "pass";
 
   // Track results in PostHog
   await trackScanResult({
     filesScanned: filesToScan.length,
     yaraMatches: allMatches.length,
-    threats,
+    threats: blockingThreats + warnings,
     warnings,
     falsePositives,
     result,
@@ -465,8 +465,8 @@ async function main() {
       color.yellow(`${warnings} warning(s) from warn-action rules (not blocking).`),
     );
   }
-  if (threats > 0) {
-    console.log(color.red(`FAILED: ${threats} threat(s) detected.`));
+  if (blockingThreats > 0) {
+    console.log(color.red(`FAILED: ${blockingThreats} threat(s) detected.`));
     console.log("Fix the flagged content before releasing.");
     process.exit(1);
   } else {
