@@ -34,14 +34,14 @@ A field the site doesn't set takes the account's Sending Defaults: `track_opens`
 | `async` | none | It is `true`, or can be, and the code reads a recipient's `status` or `reject_reason` from the answer. Mailchimp Transactional answered such a send `queued` for every recipient, where PostHog refuses a suppressed address at once, so the code would take a branch it never took. The reason is `reads the answer of an async send`. Otherwise never |
 | `tags` | none | Always: no PostHog SDK takes tags yet |
 | `metadata`, `recipient_metadata` | none | Always: no PostHog SDK takes metadata yet |
-| `attachments` | `attachments` | Step 3 says so under "Files", or a file has no `type` and its filename's extension names none. See "Attachments" |
-| `images` | `attachments`, each with its content ID | Step 3 says so under "Files", counting the images with the attachments. See "Attachments" |
+| `attachments` | `attachments` | Step 3 says under "Files", or a file has no `type` and its filename's extension names none. See "Attachments" |
+| `images` | `attachments`, each with its content ID | Step 3 says under "Files", counting the images with the attachments. See "Attachments" |
 | `subaccount` | none | Always. The subaccount has its own reports, quota, and denylist at Mailchimp Transactional |
 | `tracking_domain` | none: dropped | Never. Note in the plan row that PostHog counts no clicks for the site when it moves in the code form |
 | `signing_domain`, `return_path_domain` | none | Always. PostHog's send doesn't take it yet |
 | `google_analytics_domains`, `google_analytics_campaign` | none | Always. PostHog's send doesn't take it yet |
 | `ip_pool` | none | Always. PostHog's send doesn't take it yet |
-| `send_at` | none | Always. PostHog's send doesn't take it yet |
+| `send_at` | none | Always. These files don't map it to PostHog's scheduled time yet |
 
 **Attachments.** Mailchimp Transactional takes a send's files in two lists of `{ type, name, content }`: `attachments`, the files the email carries, and `images`, the images its HTML shows inline. `send-template` takes both lists too, and a stored template holds no files, so a template site's files come only from its `message`. Each file of a site that moves becomes one entry of PostHog's `attachments`, under the PostHog SDK's names, as its rewrite file gives them:
 
@@ -149,7 +149,7 @@ A stored template site moves by bringing the template into the code, as `templat
 | The template | In the code |
 |---|---|
 | `publish_code` | The send's `html`. A template without HTML sends the site's `html` when the site sets one |
-| `publish_text` | The send's `text`, with no escaping. A template without text sends `html` only when Mailchimp Transactional made its text part: the site's `auto_text` is `true`, or the site leaves it out and the account's plain-text box is on. Otherwise its emails had no text part, and the template stays, as `template-to-code.md` says: the reason is `turns the plain-text part off`, or `plain-text part not checked` when the person can't tell the box |
+| `publish_text` | The send's `text`, with no escaping. A template without text sends `html` only when Mailchimp Transactional made its text part: the site's `auto_text` is `true`, or the site leaves it out and the account's plain-text box is on. A React Email component renders its own text part instead, as `template-to-code.md` says. Otherwise its emails had no text part, and the template stays, as `template-to-code.md` says: the reason is `turns the plain-text part off`, or `plain-text part not checked` when the person can't tell the box |
 | `publish_subject` | The send's `subject`, rendered with no escaping |
 | `publish_from_email` with `publish_from_name` | The send's `from`, with the name rendered with no escaping |
 
