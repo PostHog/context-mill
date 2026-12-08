@@ -7,8 +7,8 @@
  * and example-apps/ for changes. A file edit triggers an incremental rebuild of
  * only the skills that own the path; manifest.json and skill-menu.json are
  * regenerated from the in-memory skill list. The bundled
- * skills-mcp-resources.zip and marketplace tree stay at initial-build state
- * until the next manual `npm run build`.
+ * skills-mcp-resources.zip stays at initial-build state until the next manual
+ * `npm run build`.
  *
  * Doc URLs (`docs_urls`, `shared_docs`, `docs.yaml`) are fetched once during
  * the initial build. Subsequent partial rebuilds reuse the inlined doc text
