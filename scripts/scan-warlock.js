@@ -7,8 +7,7 @@
  *   node scripts/scan-warlock.js dist/skills        # Scan built skill ZIPs (build/CI)
  *   node scripts/scan-warlock.js path/to/file.md    # Scan specific file(s) (local)
  *
- * Exits 0 if clean, 1 if threats found. A match of a rule whose action is
- * `warn` prints as a warning and never fails the scan.
+ * Exits 0 if clean, 1 if threats found.
  */
 
 import fs from "node:fs";
@@ -260,7 +259,7 @@ function reportMatch(filePath, match, verdict) {
 const POSTHOG_WEBHOOK_URL =
   "https://webhooks.us.posthog.com/public/webhooks/019a7a81-7961-0000-d3e3-b5f34cc2a32b";
 
-async function trackScanResult({ filesScanned, yaraMatches, threats, falsePositives, result, llmTriageEnabled, durationMs, triaged }) {
+async function trackScanResult({ filesScanned, yaraMatches, threats, warnings, falsePositives, result, llmTriageEnabled, durationMs, triaged }) {
   // Build per-rule breakdown: { ruleName: { true_positive: N, false_positive: N } }
   const rulesByVerdict = {};
   if (triaged) {
@@ -281,6 +280,7 @@ async function trackScanResult({ filesScanned, yaraMatches, threats, falsePositi
     files_scanned: filesScanned,
     yara_matches: yaraMatches,
     threats,
+    warnings,
     false_positives: falsePositives,
     result,
     llm_triage_enabled: llmTriageEnabled,
@@ -443,6 +443,7 @@ async function main() {
     filesScanned: filesToScan.length,
     yaraMatches: allMatches.length,
     threats,
+    warnings,
     falsePositives,
     result,
     llmTriageEnabled: Boolean(llmProvider),
