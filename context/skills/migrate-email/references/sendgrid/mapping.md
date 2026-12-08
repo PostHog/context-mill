@@ -16,7 +16,7 @@ PostHog fields are written in their Node.js names here, such as `replyTo`. Use t
 | `templateId` with `dynamicTemplateData` | the template's email, brought into the code and rendered with `dynamicTemplateData`, sent as `subject`, `html`, and `text`. A template made in PostHog, by its `templateId` with `templateData`, only when the person asks for one | See "Templates". A legacy template, whose id has no `d-` prefix, always stays |
 | `cc`, `bcc` | none | Always. PostHog's send doesn't take it yet |
 | `replyTo`, `replyToList` | `replyTo`, one address or a list | An entry carries a name, there are more than 10, or the code builds the value at run time and you cannot tell that it holds bare addresses only |
-| `attachments` | none | Always. PostHog's send doesn't take it yet |
+| `attachments` | none | Always. These files don't map SendGrid's attachments yet |
 | `headers` | none | Always: no PostHog SDK takes headers yet |
 | `customArgs` | none | Always: no PostHog SDK takes tags yet |
 | `categories` | none | Always: no PostHog SDK takes tags yet |

@@ -19,7 +19,7 @@ The field names below are Node.js's. Every Resend SDK sends the same fields unde
 | `replyTo` / `reply_to` | `replyTo`, one address or a list | An entry carries a name, such as `Jane <jane@example.com>`, there are more than 10, or the code builds the value at run time and you cannot tell that it holds bare addresses only |
 | `headers` | none | Always. PostHog's send doesn't take it yet |
 | `tags` | none | Always. PostHog's send doesn't take it yet |
-| `attachments` | none | Always. PostHog's send doesn't take it yet |
+| `attachments` | `attachments` | Step 3 says under "Files" that it stays, a file sets a content ID, or a file has a `path`. See "Attachments" |
 | `idempotencyKey` / `Idempotency-Key` | `idempotencyKey` / `Idempotency-Key` | The key can hold anything but visible ASCII characters, such as a space, or be longer than 255 characters. PostHog takes 1 to 255 visible ASCII characters. A key built from a value whose length or characters the code doesn't bound, such as a URL or text from a caller, counts as one that can. The report names that value, so the person can bound the key, such as by hashing that part, and move the site. Otherwise the key keeps its value. Resend keeps a key for 24 hours, and PostHog keeps it for at least 7 days from the first request (for a scheduled email, 7 days from its scheduled time): within 7 days of the first request is the safe replay window, during which PostHog sends nothing new and answers the first send for the same email or refuses another email with `idempotency_key_reused`, and a later send with the same key is not guaranteed to send again. A key the code can send again more than 24 hours after its first use, such as one built from a user's id alone or from a weekly digest's week, keeps the site on Resend, and the reason is `sends the same key again after 24 hours`: Resend sent that email again, and PostHog wouldn't. The two providers don't share keys: a retry that runs after the deploy, of a send Resend already took, sends a second email. Note it in the report |
 | `scheduledAt` / `scheduled_at` | the send's scheduled time | A rule of "Scheduled sends" keeps it |
 | `topicId` / `topic_id` | none | Always. PostHog's send doesn't take it yet |
@@ -43,6 +43,20 @@ The field names below are Node.js's. Every Resend SDK sends the same fields unde
 | `data.id` stored for a webhook or a status read | Always, when Resend webhooks or status reads use the id |
 | Code that reads what Resend's answer carries from its response headers: `headers` on the answer in Node.js, `http_headers` on the answer or `headers` on an error in Python, `headers` on the answer or an error in Ruby, and `RateLimitExceededError`'s `rate_limit_limit`, `rate_limit_remaining`, `rate_limit_reset`, and `retry_after`, the fields of `*resend.RateLimitError` in Go, `Limits` on the answer or the exception in .NET, the `ratelimit_*` fields of `Error::RateLimit` in Rust, the headers of an HTTP request's answer, and the same in any SDK whose answer or error carries them | When it reads anything but the retry delay of a refused send, such as a `retry-after` header of a `429`: PostHog's answer carries no headers, and its error carries only the retry delay. The reason is `reads <header or field> from Resend's answer`. The retry delay moves as "The retry delay" says. A `headers` the code takes from the answer and never uses goes away |
 | A send the code can cancel, such as a request with a `signal` a caller passes in or an `AbortController` it aborts, on a `fetch` or axios request or in the options of `resend.emails.send(payload, { signal })`, which the SDK passes to its request, or a Go `context` or .NET cancellation token that a caller can cancel | Unless the PostHog send in that language takes the same cancellation, as Go's `Send(ctx, ...)` and .NET's `SendAsync(..., cancellationToken)` do: pass it there. Otherwise always, as in Node.js, whose send takes no signal: an email the old code cancelled would go out. A fixed deadline, such as `AbortSignal.timeout(...)`, moves as Step 7 says |
+
+## Attachments
+
+Each file of a site that moves keeps its fields, under the PostHog SDK's names, as its rewrite file gives them:
+
+| Resend | PostHog |
+|---|---|
+| `filename` | The filename. Resend can name a file from its `path`, and PostHog can't: a file without `filename` keeps the site, as Step 3 says |
+| `content`, a Buffer, a Base64 string, or a list of byte values | The content, as the same bytes. A Base64 string stays a Base64 string only where the rewrite file says the SDK reads one, as in Node.js, Python, and Ruby: decode it first everywhere else, or the file goes out as its Base64 text. A list of byte values, such as Python's `list(f.read())`, goes as the SDK's bytes: `bytes(content)` in Python, `content.pack('C*')` in Ruby |
+| `contentType` / `content_type` | The content type, as it is, parameters included. When the site sets none, leave it out: PostHog, like Resend, takes the type from the filename's extension |
+| A content ID, under any key, such as `contentId` in Node.js, `content_id`, or `inline_content_id` in Python | None. A file that sets a content ID under any key keeps the site, and so does HTML that uses `cid:` anywhere, such as `<img src="cid:logo">` or `background="cid:logo"`. The reason is `an inline file with a content ID stays on Resend` |
+| `path`, a URL or a path that Resend fetches | None. The site stays, and the report says to read the file in the app and pass its bytes |
+
+Resend takes an email of up to 40 MB after Base64 encoding with its files, as PostHog does. PostHog also takes at most 10 files, as Step 3 says.
 
 ## Content
 
@@ -133,6 +147,7 @@ How a site that moves is written with PostHog's SDK for its language. Step 7 say
 - `from`, `subject`, `html`, `text`, and the reply-to address keep their values, under the PostHog SDK's names.
 - A send with rendered content gets a template key, as Step 7 says.
 - The idempotency key moves into the send, under the PostHog SDK's name for it.
+- `attachments` keeps its list, each file rewritten as "Attachments" says.
 - Resend sets open and click tracking per domain, not per send, so the call doesn't show it. Step 3 reads the domain's open and click tracking from the person in one question, as `account.md` says under "Open tracking" and "Click tracking". A site whose plan note says `opens off` turns off the `opens` switch of tracking, as Step 7 says. Step 7 marks every code send sensitive and never turns `clicks` on, so when the domain tracks clicks in Resend, note in the plan and the report that PostHog doesn't count these emails' clicks.
 
 **Templates brought into the code.** The site renders the email from its `variables`, as "Templates" says, and sends the template key, the rendered subject, HTML, and text, and the `from` and reply-to address: the site's own where it sets them, otherwise the template's. It sends no template ID and no template data.
