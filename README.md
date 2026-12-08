@@ -88,7 +88,7 @@ Run `npm run build` to generate the release artifacts:
 
 | Output | Description |
 |--------|-------------|
-| `dist/skills/<id>.zip` | Per-skill bundles (SKILL.md + references + shared docs) |
+| `dist/skills/<id>.zip` | Per-skill bundles (SKILL.md + references + shared docs), and one per alias of a renamed skill |
 | `dist/skills/manifest.json` | Versioned manifest of every bundled skill and its download URL. It ships inside `skills-mcp-resources.zip`, not as its own release asset |
 | `dist/skills/skill-menu.json` | Category groupings and `cliEntries` — the wizard's command lookup table. Each skill entry carries `id`, `name`, `downloadUrl`, `title`, `description` and `tags`. The tags say which projects a skill serves: they add a `key:value` tag for each `match` key, such as `framework:<framework>`, its group and (when set) `default` to the skill's own |
 | `dist/skills-mcp-resources.zip` | One bundle of `manifest.json` and every skill ZIP, for the MCP server |
@@ -148,11 +148,44 @@ placeholders for the consumer to fill from the framework's pack:
 The consumer copies those pages and the rules file into the skill's
 `references/`. `scripts/lib/skill-composition.js` is the reference for that.
 
+### The resolvability check
+
+The wizard picks a run's skill by menu id or by skill family, a category key
+with `/` as `-`. A family pick takes the run's match keys, such as
+`framework:nextjs`. It keeps the family's entries that carry a `framework:` tag,
+drops any whose `key:value` tag disagrees with the run, and takes the entry
+with the most agreeing tags, then the `default` tag, then menu order. A key
+the run has no value for never disagrees.
+
+`npm run build` runs that pick over the built `skill-menu.json`, once for every
+run the wizard can send. A run is a detected framework, alone or with a value
+the wizard can send for each other match key, such as
+`frameworkVariant:pages-router`.
+
+- The build fails when a run resolves no skill in a family a run picks from.
+  The error names every such family and run.
+- The build fails when a wizard task names a skill that is no menu id and no
+  family with an entry. The error names every such skill.
+- The build warns for each entry of a picked family that no run reaches: it
+  has no `framework:` tag, it names a framework the wizard does not detect, it
+  names a match key value the wizard does not send, or another entry outranks
+  it on every run. The entry is still served by its id.
+
+The families a run picks from are the skills a wizard task names that are no
+menu id, and `integration`, the family every run's framework pack comes from.
+
+`scripts/lib/wizard-skill-picks.js` states what the wizard picks with: the
+frameworks it detects, the other match keys it sends with each framework's
+values, the skills its tasks name and the pack family. Update it when the
+wizard adds a framework, a match key or a variant, or a task names another
+skill. The check is `scripts/lib/skill-resolvability.js`.
+
 ### Manifest structure
 
 The manifest describes the built skills — one resource per skill, with `id`,
 `name`, `description`, `tags`, `uri`, and a `downloadUrl` pointing at the
-GitHub release asset. Each bundled skill contains a `SKILL.md`, `references/`
+GitHub release asset. A renamed skill also gets one resource per former id,
+with `aliasOf` naming the skill; see [Renaming a skill](#renaming-a-skill). Each bundled skill contains a `SKILL.md`, `references/`
 step files, and any shared docs pulled from posthog.com at build time.
 
 ### Adding a new skill
@@ -160,6 +193,39 @@ step files, and any shared docs pulled from posthog.com at build time.
 Add numbered step files to `context/skills/<skill>/references/` using the
 convention `<n>-<name>.md` with `next_step:` frontmatter pointing to the next
 file. The build script discovers, orders, and bundles them automatically.
+
+### Renaming a skill
+
+Clients ask for a skill by name, and a released client keeps asking for the
+name it was built with. To rename a skill group without breaking them, move
+its folder and list the old group key under `aliases` in `config.yaml`:
+
+```yaml
+# context/skills/instrument-mcp-analytics/config.yaml
+aliases: [mcp-analytics]
+# context/skills/instrument-session-replay/config.yaml
+aliases: [integration/session-replay]
+```
+
+Each variant answers to the old id it had: the `all` variant of
+`instrument-mcp-analytics` to `mcp-analytics`, the `python` variant to
+`mcp-analytics-python`, and `instrument-session-replay` to
+`integration-session-replay`. The build:
+
+- Writes the aliases into the skill's `SKILL.md` as `metadata.aliases`.
+- Adds a manifest resource for each alias, with the old id, URI and zip, and
+  `aliasOf` naming the skill. The PostHog MCP server and `hog` resolve an alias
+  to the skill on read and install, and never list or search it. A consumer
+  that predates `aliasOf` still finds the old id.
+- Gives each alias a menu entry in `skill-menu.json`, under the old group key
+  as its category, and a zip of its own. The zip holds the skill with its
+  `SKILL.md` named after the alias. The wizard resolves a menu id exactly and
+  installs the skill into a folder named after that id, so a wizard that pins
+  the old name installs the same files it did before the rename.
+- Fails when an alias is already the name of a skill (as built, or as an
+  omnibus skill is served), of a skill group, or of another alias.
+
+Aliases add no `cliEntries`, so `wizard skill list` shows only the new name.
 
 ## Wizard CLI commands
 
@@ -221,7 +287,7 @@ build; the team-owned skills below route review to their owning team instead.
 | `context/skills/revenue-analytics/`, `context/skills/web-analytics/` | `@PostHog/team-web-analytics` |
 | `context/skills/data-warehouse-source/`, `context/skills/data-warehouse-destination/` | `@PostHog/team-warehouse-sources` |
 | `context/skills/self-driving/` | `@PostHog/team-self-driving` |
-| `context/skills/mcp-analytics/` | `@PostHog/mcp-analytics` |
+| `context/skills/instrument-mcp-analytics/` | `@PostHog/mcp-analytics` |
 | `context/skills/metrics/` | `@PostHog/team-apm` |
 | `context/skills/replay-vision*/` | `@PostHog/team-replay` |
 | `context/skills/ai-observability/`, `context/skills/llm-analytics/` | `@PostHog/team-ai-observability` |

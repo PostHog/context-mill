@@ -5,7 +5,7 @@ How to fix each check's finding. Apply a fix **only** for findings the user sele
 Each finding has a **fix type**:
 
 - **code** — edit the user's project (usually the PostHog initialization / config).
-- **settings** — change a PostHog project setting via the settings-mutation MCP tool. If no such tool is available, record it as manual guidance instead — do not fabricate a tool call.
+- **settings** — change a PostHog project setting via the settings-mutation tool. If no such tool is available, record it as manual guidance instead — do not fabricate a tool call.
 - **manual** — environment- or app-specific. The doctor explains it in the report; the user acts. Not offered in the `wizard_ask` multi-select.
 
 ## Mapping
@@ -32,7 +32,8 @@ posthog.init('<token>', {
 ```
 
 Notes:
-- In recent `posthog-js`, `capture_pageleave` defaults to `true`, so a low ratio usually means it was explicitly set to `false` or a single-page app isn't firing it on route changes — set it to `true` (or `'history_change'` for SPA route-based pageleaves).
+- `capture_pageleave` defaults to `'if_capture_pageview'`: `posthog-js` sends `$pageleave` only while `capture_pageview` is on (`true` or `'history_change'`), and no `defaults` date changes that. A low ratio usually means `capture_pageleave: false`, or `capture_pageview: false` with pageviews captured by hand. Fix it with `capture_pageleave: true`. `'history_change'` is not a `capture_pageleave` value.
+- `$pageleave` fires when the page unloads, not on client-side route changes, so a single-page app sends fewer page leaves than pageviews even when correctly configured.
 - If the SDK is wrapped (Next.js `PostHogProvider`, a custom provider, etc.), edit the options object passed there.
 - Change only this one option. Do not touch unrelated init config.
 
@@ -46,13 +47,13 @@ posthog.init('<token>', {
 })
 ```
 
-Settings (optional): web-vitals autocapture can also be toggled in PostHog project settings (Web Analytics / Autocapture). If a settings-mutation MCP tool is available, enable it; otherwise note it under "Manual follow-up". Web vitals is `info` severity — keep the change minimal and don't override an existing `capture_performance` object's other keys.
+Settings (optional): web-vitals autocapture can also be toggled in PostHog project settings (Web Analytics / Autocapture). If a settings-mutation tool is available, enable it; otherwise note it under "Manual follow-up". Web vitals is `info` severity — keep the change minimal and don't override an existing `capture_performance` object's other keys.
 
 ### `dark_authorized_urls` — settings
 
 The finding is an authorized URL (`app_urls`) with effectively zero traffic. Because the user selected this finding, treat that as consent to remove the stale URL:
 
-- If a PostHog settings-mutation MCP tool is available, fetch the current `app_urls` (via `project-get`), remove the dark URL(s), and write the updated list back.
+- If a PostHog settings-mutation tool is available, fetch the current `app_urls` (via `project-get`), remove the dark URL(s), and write the updated list back.
 - If no settings tool is available, record manual guidance: list the exact URL(s) to remove and link the project settings page.
 
 Caveat to surface in the report: zero traffic can also mean an ad blocker is eating events (not a stale URL). If the host is one the user clearly still ships to, recommend a reverse proxy (`partial_reverse_proxy` docs) instead of removal.

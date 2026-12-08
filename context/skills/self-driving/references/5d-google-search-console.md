@@ -14,7 +14,7 @@ Emit:
 
 ## Tools
 
-Reach both through the PostHog `exec` tool (`info` then `call`): `data-warehouse-source-connect-link` and `external-data-sources-list`.
+Reach both through the PostHog `exec` tool or `hog api` (`info` then `call`): `data-warehouse-source-connect-link` and `external-data-sources-list`.
 
 ## Do
 

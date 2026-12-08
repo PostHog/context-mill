@@ -24,7 +24,7 @@ Emit:
 
 ## Tools
 
-Reach the scout-config tools through the PostHog `exec` tool — `info` then `call` for `scout-config-sync`, `scout-config-list`, `scout-config-update`, and `scout-metadata-get`.
+Reach the scout-config tools through the PostHog `exec` tool or `hog api` — `info` then `call` for `scout-config-sync`, `scout-config-list`, `scout-config-update`, and `scout-metadata-get`.
 
 ## Do
 

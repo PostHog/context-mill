@@ -12,7 +12,7 @@ Emit:
 
 ## Tools
 
-Reach `external-data-sources-create` through the PostHog `exec` tool (`info` then `call`); `integrations-list` and `integrations-linear-teams-retrieve` are reached the same way.
+Reach `external-data-sources-create` through the PostHog `exec` tool or `hog api` (`info` then `call`); `integrations-list` and `integrations-linear-teams-retrieve` are reached the same way.
 
 ## Do
 

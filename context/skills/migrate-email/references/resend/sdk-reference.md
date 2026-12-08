@@ -86,7 +86,7 @@ const { data, error } = await resend.emails.send({
 | `headers` | `headers` | Object of custom headers |
 | `tags` | `tags` | List of `{ name, value }` |
 | `attachments` | `attachments` | List of `{ filename, content, path, contentType, contentId }`. `content` is a Buffer or base64, `path` is a URL Resend fetches |
-| `scheduledAt` | `scheduled_at` | A time to send later |
+| `scheduledAt` | `scheduled_at` | A time to send later: an ISO 8601 time, or natural language such as `in 1 min` |
 | `topicId` | `topic_id` | A topic the recipient can unsubscribe from |
 | `template` | `template` | `{ id, variables }`: a template stored at Resend |
 | `idempotencyKey` option | `Idempotency-Key` header | Up to 256 characters, kept for 24 hours |
@@ -109,6 +109,10 @@ Look for routes that read `email_id` or an `email.` event type, `resend.webhooks
 ## Status reads
 
 `resend.emails.get(id)` and `GET https://api.resend.com/emails/{id}` return the email with `last_event`, such as `delivered`, `bounced`, or `complained`. Code that branches on `last_event` reads Resend's delivery state.
+
+## Scheduled emails
+
+A send with `scheduledAt` waits at Resend until its time. `resend.emails.cancel(id)` cancels it, and `resend.emails.update({ id, scheduledAt })` moves it to another time. Over HTTP they are `POST https://api.resend.com/emails/{id}/cancel` and `PATCH https://api.resend.com/emails/{id}`. `resend.emails.list()` and `GET https://api.resend.com/emails` list the account's emails, scheduled ones included. Look for these and each SDK's spelling of them, such as `Resend::Emails.cancel` in Ruby, and for the sends whose emails they reach.
 
 ## Other APIs
 

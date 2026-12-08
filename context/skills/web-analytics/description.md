@@ -29,7 +29,7 @@ The audit never changes anything. Changes happen only in the fix phase, and only
 {{> mcp-tool-calling}}
 
 **Audit (read-only):**
-- `query-run` (HogQL) — primary tool. Use for all event queries.
+- `execute-sql` (HogQL) — primary tool. Use for all event queries.
 - `project-get` — fetch project settings, including `app_urls` (the user-configured authorized URLs).
 - `docs-search` — to fetch the latest doc URL for a remediation link.
 
@@ -38,9 +38,9 @@ The audit never changes anything. Changes happen only in the fix phase, and only
 
 **Fix:**
 - `Read` and `Edit` — apply code fixes to the user's project (e.g. PostHog init options).
-- A PostHog settings-mutation MCP tool (e.g. `project-update` or an equivalent settings/property update tool) — apply settings fixes. If you cannot find such a tool, do NOT guess a tool name and do NOT fabricate a call: record the fix as manual guidance in the report instead.
+- A PostHog settings-mutation tool (e.g. `project-settings-update` or an equivalent settings/property update tool) — apply settings fixes. If you cannot find such a tool, do NOT guess a tool name and do NOT fabricate a call: record the fix as manual guidance in the report instead.
 
-If you're unsure which MCP tools exist, discover them through the `exec` tool (`search <regex>`, then `info <tool>`) before calling. Never edit `.env` directly — if a fix needs environment values, use the wizard-tools MCP.
+If you're unsure which PostHog tools exist, discover them with `search <regex>`, then `info <tool>`, as above, before calling. Never edit `.env` directly — if a fix needs environment values, use the wizard-tools MCP.
 
 ## Pre-flight
 
@@ -63,14 +63,14 @@ Do not re-query to decide the window per check — the decision is made once her
 
 ## Phase 1 — Audit (read-only)
 
-Run ALL checks in `references/checks.md`. This phase is strictly read-only — issue only `query-run` and `project-get` calls; do not modify anything yet.
+Run ALL checks in `references/checks.md`. This phase is strictly read-only — issue only `execute-sql` and `project-get` calls; do not modify anything yet.
 
-The checks share no state — issue their `query-run` calls in parallel when your tool harness supports concurrent calls. Note that Checks 3 and 4 share a single combined query (see `checks.md`); run that query once and apply both pass/fail rules to the result.
+The checks share no state — issue their `execute-sql` calls in parallel when your tool harness supports concurrent calls. Note that Checks 3 and 4 share a single combined query (see `checks.md`); run that query once and apply both pass/fail rules to the result.
 
 For each check:
 
 1. Read the check's HogQL query and pass/fail rule.
-2. Run the query verbatim via `query-run`. Do not modify the query (other than swapping `INTERVAL 7 DAY` for `INTERVAL 30 DAY` if pre-flight selected the 30-day window).
+2. Run the query verbatim via `execute-sql`. Do not modify the query (other than swapping `INTERVAL 7 DAY` for `INTERVAL 30 DAY` if pre-flight selected the 30-day window).
 3. Apply the rule. If it fires, capture: severity (per the rule), host(s) affected, raw counts, and the remediation doc URL listed in the check.
 4. Report `[STATUS] Running check N: <name>` before each check.
 5. Append the finding (or "passed") to your in-memory findings list.
@@ -98,7 +98,7 @@ Report `[STATUS] Asking which fixes to apply` before the call.
 For each finding the user selected (and only those), apply the remediation mapped in `references/remediation.md`:
 
 - **code** fixes: locate the relevant file (e.g. the `posthog.init(...)` call) with Grep/Read, then Edit it. Always Read a file immediately before editing it. Make the minimal change for that finding only.
-- **settings** fixes: apply via the PostHog settings-mutation MCP tool if one is available; otherwise record the fix as manual guidance in the report.
+- **settings** fixes: apply via the PostHog settings-mutation tool if one is available; otherwise record the fix as manual guidance in the report.
 - Never apply a fix for a finding the user did not select. Never make changes beyond the mapped remediation.
 - Track, per fix, what changed (file + setting), so the report's "Fixes applied" section is accurate.
 
@@ -155,7 +155,7 @@ Report abort states with `[ABORT]` prefixed messages — wording must match exac
 
 - `[ABORT] No web analytics events` — pre-flight finds no `$pageview` events in the last 30 days, but a PostHog SDK is present.
 - `[ABORT] PostHog SDK not installed` — pre-flight finds no `$pageview` events and the PostHog SDK is not present in the project.
-- `[ABORT] Insufficient permissions` — `query-run` returns a permissions error on the pre-flight query.
+- `[ABORT] Insufficient permissions` — `execute-sql` returns a permissions error on the pre-flight query.
 
 Stop all further work after emitting `[ABORT]`.
 
