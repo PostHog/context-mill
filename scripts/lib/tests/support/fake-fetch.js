@@ -8,7 +8,8 @@ function headerOf(init, name) {
 }
 
 function isJsonPost(init) {
-  return init.method === 'POST' && headerOf(init, 'content-type')?.includes('application/json');
+  const mediaType = headerOf(init, 'content-type')?.split(';')[0].trim();
+  return init.method === 'POST' && mediaType === 'application/json';
 }
 
 function recordScanEvent(init) {
@@ -16,14 +17,10 @@ function recordScanEvent(init) {
   return new Response(null, { status: 200 });
 }
 
-function answerTriage(init) {
-  const { messages } = JSON.parse(init.body);
-  const matchCount = (messages[0].content.match(/^\[\d+\] rule:/gm) ?? []).length;
-  const verdicts = Array.from({ length: matchCount }, (_, index) => ({
-    index,
-    verdict: process.env.TRIAGE_VERDICT,
-    reason: 'Canned verdict from the test gateway.',
-  }));
+function answerTriage() {
+  const verdicts = [
+    { index: 0, verdict: process.env.TRIAGE_VERDICT, reason: 'Canned verdict from the test gateway.' },
+  ];
   return Response.json({
     id: 'msg_test',
     type: 'message',
@@ -43,7 +40,7 @@ globalThis.fetch = async (input, init = {}) => {
   }
   const triageUrl = process.env.ANTHROPIC_BASE_URL && `${process.env.ANTHROPIC_BASE_URL}/v1/messages`;
   if (isJsonPost(init) && url === triageUrl && headerOf(init, 'authorization') === 'Bearer test-token') {
-    return answerTriage(init);
+    return answerTriage();
   }
   throw new Error(`Unexpected fetch: ${init.method ?? 'GET'} ${url}`);
 };
