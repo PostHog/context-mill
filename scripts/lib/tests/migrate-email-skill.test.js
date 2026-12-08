@@ -371,6 +371,19 @@ describe('migrate-email skill', () => {
             expect(mapping).toMatch(/\| `sendAt` \/ `send_at` \| none \| Always\. These files don't map it to PostHog's scheduled time yet \|/);
             expect(mapping).not.toMatch(/`send_at` \| none \| Always\. PostHog's send doesn't take it yet/);
         });
+
+        it('keeps a Loops site whose key is sent again after Loops forgets it', async () => {
+            const { mapping } = await packaged('loops');
+
+            expect(mapping).toMatch(/Loops keeps a key for 24 hours[^|]*the reason is `sends the same key again after 24 hours`/);
+        });
+
+        it("keeps a Loops rate-limit branch off PostHog's quota codes, as Step 7 does", async () => {
+            const { mapping } = await packaged('loops');
+
+            expect(mapping.match(/`quota_limited`/g)?.length).toBeGreaterThan(0);
+            expect(mapping.match(/`quota_limited`/g)?.length).toBe(mapping.match(/`upload_quota_exceeded`/g)?.length);
+        });
     });
 
     it('publishes each provider and Statsig as wizard migrate subcommands in the menu the Wizard reads', async () => {

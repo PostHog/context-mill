@@ -55,7 +55,7 @@ Loops' examples also pass `attachments`, each file with the keys `filename`, `co
 
 Loops' examples also pass `attachments`, each file with the keys `filename`, `content_type`, and `data`. Read the installed client for the body field any other parameter sets.
 
-**HTTP.** `POST https://app.loops.so/api/v1/transactional` with `Authorization: Bearer <key>`. Loops' docs name one host, with no regional host. Code can point an SDK client at another URL, such as a proxy or a test server, where the client takes one: a send through it is still a Loops site. A success answers `200` with `{ "success": true }` and no message id. An error answers `{ "success": false, "message": "..." }`, sometimes with an `error` object of `path` and `message`. A `409` means the `Idempotency-Key` was used in the last 24 hours. A `429` means the rate limit, 10 requests per second per team. Look for `app.loops.so` in `fetch`, `axios`, `got`, `requests`, `httpx`, `net/http`, `HttpClient`, and `curl` calls.
+**HTTP.** `POST https://app.loops.so/api/v1/transactional` with `Authorization: Bearer <key>`. Loops' docs name one host, with no regional host. Code can point an SDK client at another URL, such as a proxy or a test server, where the client takes one: a send through it is still a Loops site, and `mapping.md` says under "HTTP" when it moves. A success answers `200` with `{ "success": true }` and no message id. An error answers `{ "success": false, "message": "..." }`, sometimes with an `error` object of `path` and `message`. A `409` means the `Idempotency-Key` was used in the last 24 hours. A `429` means the rate limit, 10 requests per second per team. Look for `app.loops.so` in `fetch`, `axios`, `got`, `requests`, `httpx`, `net/http`, `HttpClient`, and `curl` calls.
 
 ```json
 {
