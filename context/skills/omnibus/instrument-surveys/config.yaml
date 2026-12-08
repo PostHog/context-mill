@@ -1,0 +1,36 @@
+# Aggregated surveys skill - all platforms in one skill
+type: skill
+template: description.md
+category: surveys
+description: Add PostHog surveys to ask users questions inside an app or website. Use when the user wants an NPS, CSAT, or feedback survey, a feedback button, or a survey form built into their own UI. Checks that the SDK and project can show surveys, creates the survey in PostHog, then adds only the code its type needs. Also handles initial PostHog SDK setup if not yet installed.
+tags: [surveys, sdk-install]
+audience: customer
+shared_docs:
+  - https://posthog.com/docs/surveys/sdk-feature-support.md
+  - https://posthog.com/docs/advanced/content-security-policy.md
+variants:
+  - id: all
+    display_name: all supported platforms
+    tags: []
+    docs_urls:
+      # JavaScript and the HTML snippet
+      - https://posthog.com/docs/surveys/installation/web.md
+      # Frameworks
+      - https://posthog.com/docs/surveys/installation/react.md
+      - https://posthog.com/docs/surveys/installation/nextjs.md
+      - https://posthog.com/docs/surveys/installation/react-router.md
+      - https://posthog.com/docs/surveys/installation/remix.md
+      - https://posthog.com/docs/surveys/installation/vue.md
+      - https://posthog.com/docs/surveys/installation/nuxt.md
+      - https://posthog.com/docs/surveys/installation/svelte.md
+      - https://posthog.com/docs/surveys/installation/angular.md
+      - https://posthog.com/docs/surveys/installation/astro.md
+      # Site builders
+      - https://posthog.com/docs/surveys/installation/webflow.md
+      - https://posthog.com/docs/surveys/installation/framer.md
+      - https://posthog.com/docs/surveys/installation/bubble.md
+      # Mobile
+      - https://posthog.com/docs/surveys/installation/react-native.md
+      - https://posthog.com/docs/surveys/installation/ios.md
+      - https://posthog.com/docs/surveys/installation/android.md
+      - https://posthog.com/docs/surveys/installation/flutter.md

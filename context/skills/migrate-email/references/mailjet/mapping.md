@@ -21,8 +21,8 @@ A Mailjet send is a list of messages. A site with more than one entry in `Messag
 | `TemplateErrorReporting`, `TemplateErrorDeliver` | none | Never | `Mj-TemplateErrorReporting`, `Mj-TemplateErrorDeliver` |
 | `Cc`, `Bcc` | none | Always. PostHog's send doesn't take it yet | `Cc`, `Bcc`, one string |
 | `ReplyTo` | `replyTo` | It carries a `Name`, or the code builds the value at run time and you cannot tell that it holds a bare address only | none: v3 sets it in `Headers`, which keeps the site |
-| `Attachments` | `attachments` | Step 3 says so under "Files". See "Attachments" below | `Attachments` |
-| `InlinedAttachments` | `attachments`, each with its content ID | Step 3 says so under "Files". See "Attachments" below | `Inline_attachments` |
+| `Attachments` | `attachments` | Step 3 says under "Files". See "Attachments" below | `Attachments` |
+| `InlinedAttachments` | `attachments`, each with its content ID | Step 3 says under "Files". See "Attachments" below | `Inline_attachments` |
 | `Headers` | none | Always: no PostHog SDK takes headers yet | `Headers` |
 | `CustomID` | none | Always: no PostHog SDK takes tags yet. A webhook handler or the message API may also read it back (see "Webhooks") | `Mj-CustomID` |
 | `EventPayload` | none | Always: no PostHog SDK takes tags yet | `Mj-EventPayload` |
@@ -118,7 +118,7 @@ Mailjet's template language, in the code:
 | Inside the loop: `{{ item }}`, `{{ item.name }}`, `{% for x in item.list %}` | The current item, its field, or a loop inside it. Mailjet has no index, first, or last value, and a `{{var:name}}` inside the loop still reads the send's value |
 | The template's `Headers.Subject`, or the site's `Subject` | The send's `subject`, rendered with the same language and no escaping |
 | The template's `Html-part` | The send's `html`. `MJMLContent` is not used: the HTML part is already rendered from it |
-| The template's `Text-part` | The send's `text`, with no escaping. An empty `Text-part` on a template with `IsTextPartGenerationEnabled` sends `html` only: Mailjet made a text part from the HTML, and PostHog does the same. The docs don't say what text Mailjet made: note it in the plan row. An empty `Text-part` on a template without it, or when you can't tell, sent no text part, which a PostHog send can't do: the template stays, and the reason is `turns the plain-text part off` |
+| The template's `Text-part` | The send's `text`, with no escaping. An empty `Text-part` on a template with `IsTextPartGenerationEnabled` sends `html` only: Mailjet made a text part from the HTML, and PostHog does the same. A React Email component renders its own text part instead, as `template-to-code.md` says. The docs don't say what text Mailjet made: note it in the plan row. An empty `Text-part` on a template without it, or when you can't tell, sent no text part, which a PostHog send can't do: the template stays, and the reason is `turns the plain-text part off` |
 | The template's `Headers.From`, `Headers.Reply-to` | The send's `from` and `replyTo`, as the "Fields" table writes `From` and `ReplyTo` |
 
 **Escaping.** Mailjet's docs never say it escapes a value, and its `Escape` function is there to escape one, so Mailjet inserted each value as it is. In the HTML part, a value the code builds as HTML itself goes in as it is, under the rule of `template-to-code.md`. Escape every other value, and note each one that carries text from a user, a form, or another service in the plan row. Never escape a value in the text part or the subject.
