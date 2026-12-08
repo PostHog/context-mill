@@ -375,16 +375,15 @@ describe('migrate-email skill', () => {
         it('keeps a Loops site whose key is sent again after Loops forgets it', async () => {
             const { mapping } = await packaged('loops');
 
-            expect(mapping).toMatch(/A key the code can send again more than 24 hours after its first use[^|.]*keeps the site on Loops, and the reason is `sends the same key again after 24 hours`/);
+            expect(mapping).toMatch(/A key the code can send again more than 24 hours after its first use, such as one built from a user's id alone or from a weekly digest's week, keeps the site on Loops, and the reason is `sends the same key again after 24 hours`/);
         });
 
         it("keeps a Loops rate-limit branch off PostHog's quota codes, as Step 7 does", async () => {
             const { mapping } = await packaged('loops');
 
-            const checks = [...mapping.matchAll(/[`']quota_limited[`'].{0,40}/g)].map(([check]) => check);
-
-            expect(checks.length).toBeGreaterThan(0);
-            for (const check of checks) expect(check).toMatch(/[`']upload_quota_exceeded[`']/);
+            expect(mapping).toContain("err.statusCode === 429 && err.code !== 'quota_limited' && err.code !== 'upload_quota_exceeded'`");
+            expect(mapping.match(/neither `quota_limited` nor `upload_quota_exceeded`/g)?.length).toBe(4);
+            expect(mapping.match(/quota_limited/g)?.length).toBe(5);
         });
     });
 
