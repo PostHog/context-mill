@@ -17,6 +17,21 @@ function recordScanEvent(init) {
   return new Response(null, { status: 200 });
 }
 
+function isMessagesRequest(init) {
+  try {
+    const { model, max_tokens: maxTokens, messages } = JSON.parse(init.body);
+    return (
+      typeof model === 'string' &&
+      Number.isInteger(maxTokens) &&
+      Array.isArray(messages) &&
+      messages.length > 0 &&
+      messages.every(({ role, content }) => role === 'user' && typeof content === 'string')
+    );
+  } catch {
+    return false;
+  }
+}
+
 function answerTriage() {
   const verdicts = [
     { index: 0, verdict: process.env.TRIAGE_VERDICT, reason: 'Canned verdict from the test gateway.' },
@@ -39,7 +54,7 @@ globalThis.fetch = async (input, init = {}) => {
     return recordScanEvent(init);
   }
   const triageUrl = process.env.ANTHROPIC_BASE_URL && `${process.env.ANTHROPIC_BASE_URL}/v1/messages`;
-  if (isJsonPost(init) && url === triageUrl && headerOf(init, 'authorization') === 'Bearer test-token') {
+  if (isJsonPost(init) && url === triageUrl && headerOf(init, 'authorization') === 'Bearer test-token' && isMessagesRequest(init)) {
     return answerTriage();
   }
   throw new Error(`Unexpected fetch: ${init.method ?? 'GET'} ${url}`);

@@ -471,7 +471,7 @@ async function main() {
     process.exit(1);
   } else {
     console.log(
-      color.green(`PASSED: No threats found in ${filesToScan.length} file(s).`),
+      color.green(`PASSED: No blocking threats found in ${filesToScan.length} file(s).`),
     );
     process.exit(0);
   }
