@@ -22,10 +22,10 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-function scanFile(content) {
+function scanFile(content, { ci = '' } = {}) {
   const file = path.join(dir, 'skill.md');
   fs.writeFileSync(file, content);
-  const env = { ...process.env, CI: '' };
+  const env = { ...process.env, CI: ci };
   delete env.ANTHROPIC_AUTH_TOKEN;
   delete env.ANTHROPIC_BASE_URL;
   delete env.CONTEXT_MILL_WARLOCK_GATEWAY_TOKEN_FILE;
@@ -42,6 +42,14 @@ describe('scan-warlock exit status for matches triage did not clear', () => {
     expect(result.stdout).toContain('posthog_hardcoded_unknown_api_host');
     expect(result.stdout).toContain('WARNING');
     expect(result.stdout).not.toContain('THREAT DETECTED');
+    expect(result.status).toBe(0);
+  });
+
+  it('annotates a warn-action match as a CI warning and passes in CI', () => {
+    const result = scanFile(UNKNOWN_API_HOST, { ci: 'true' });
+
+    expect(result.stdout).toMatch(/^::warning file=.*::WARNING .*posthog_hardcoded_unknown_api_host/m);
+    expect(result.stdout).not.toContain('::error');
     expect(result.status).toBe(0);
   });
 

@@ -319,7 +319,7 @@ async function main() {
     console.log("LLM triage enabled (using PostHog gateway).\n");
   } else {
     console.log(
-      "LLM triage disabled (no gateway token configured). All matches will be treated as threats.\n",
+      "LLM triage disabled (no gateway token configured).\n",
     );
   }
 
