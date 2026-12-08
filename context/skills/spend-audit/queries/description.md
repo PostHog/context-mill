@@ -1,6 +1,6 @@
 # Spend audit queries
 
-Every measurement runs as HogQL through the PostHog MCP. Run `info` on the SQL
+Every measurement runs as HogQL through the PostHog MCP server or the hog CLI. Run `info` on the SQL
 tool once (`search execute-sql`, or `search query` when that name is absent),
 then `call` it with the statement. Windows are always the last 30 days, so a
 count is a monthly volume.

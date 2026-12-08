@@ -20,7 +20,7 @@ Emit:
 
 ## Tools
 
-Reach these PostHog tools through the `exec` tool — `info` then `call` for `skill-get`, `skill-file-get`, `scout-create`, and `scout-config-list`.
+Reach these PostHog tools through the `exec` tool or `hog api` — `info` then `call` for `skill-get`, `skill-file-get`, `scout-create`, and `scout-config-list`.
 
 ## Do
 

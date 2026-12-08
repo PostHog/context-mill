@@ -2,7 +2,7 @@
 type: docs-only
 template: description.md
 category: integration-steps
-description: How to call PostHog MCP tools (discover, inspect, then call)
+description: How to call PostHog tools through the MCP server or the hog CLI (discover, inspect, then call)
 tags: [orchestrator, mcp]
 variants:
   - id: all

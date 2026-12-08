@@ -17,7 +17,7 @@ Fields set in the transporter's `defaults`, the second argument of `createTransp
 | `cc`, `bcc` | none | Always. PostHog's send doesn't take it yet |
 | A recipient in the envelope only, such as an address in Python's `sendmail` `to_addrs` that no header names | none | Always. PostHog's send doesn't take it yet |
 | `replyTo` | `replyTo`, one address or a list. Write each entry as a bare address string before you count them: an address object with no name, such as `{ address: 'support@example.com' }`, as its address, and a comma-separated string as a list of its addresses | An entry carries a name, there are more than 10, or the code builds the value at run time and you cannot tell that it holds bare addresses only. A value passed in as a parameter is read at its callers, as Step 3 says: when every caller passes one bare address or nothing, it moves |
-| `attachments` | `attachments` | Step 3 says so under "Files", or a file sets an option that "Attachments" keeps on SMTP, such as a URL, `raw`, or headers of its own. See "Attachments" |
+| `attachments` | `attachments` | Step 3 says under "Files", or a file sets an option that "Attachments" keeps on SMTP, such as a URL, `raw`, or headers of its own. See "Attachments" |
 | `headers` | none | Always: no PostHog SDK takes headers yet. This includes every header the code sets on a MIME message, such as `msg["X-Entity-Ref-ID"]` or `addCustomHeader` |
 | `list` | none | Always: no PostHog SDK takes headers yet. `List-Unsubscribe` is a header too |
 | `priority` | none | Always. PostHog's send doesn't take it yet |

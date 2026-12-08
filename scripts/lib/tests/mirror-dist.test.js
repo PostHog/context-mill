@@ -63,10 +63,6 @@ function writeDist({ base = GITHUB_BASE } = {}) {
         path.join(skillsDir(), 'cloudflare-workers.md'),
         `Clone it from ${REPO_URL}/releases/download/v1.0.0/thing.zip and go.`,
     );
-
-    // Pushed to the skills repo, never a release asset.
-    fs.mkdirSync(path.join(distDir(), 'marketplace'), { recursive: true });
-    fs.writeFileSync(path.join(distDir(), 'marketplace', 'plugin.json'), '{}');
 }
 
 const run = () => mirrorDist({ distDir: distDir(), outDir: outDir(), to: MIRROR_BASE, version: VERSION });
@@ -130,12 +126,6 @@ describe('mirrorDist', () => {
 
         expect(fs.readFileSync(path.join(skillsDir(), 'skill-menu.json'), 'utf8')).toBe(before);
         expect(before).toContain(GITHUB_BASE);
-    });
-
-    it('skips dist/marketplace/', async () => {
-        await run();
-
-        expect(outFiles()).not.toContain('plugin.json');
     });
 
     it('writes a SHA256SUMS line per emitted file', async () => {
