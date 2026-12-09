@@ -83,7 +83,8 @@ jobs:
   build-and-release:
     name: Build, tag, upload assets, publish release
     needs: check-version
-    if: needs.check-version.outputs.is-new-version == 'true'
+    # Releases are cut from main; a run on another ref builds and publishes nothing.
+    if: needs.check-version.outputs.is-new-version == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write        # create/edit releases, push `latest` tag
