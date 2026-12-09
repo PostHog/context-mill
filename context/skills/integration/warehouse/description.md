@@ -175,7 +175,8 @@ Then write one line per source saying which of four ends it reached:
 - **skipped** — say why, in one line.
 
 Claim nothing you did not observe. A deep link is a handoff, not a
-connection.
+connection, until its source appears in the second
+`external-data-sources-list`.
 
 When you connected no source, say so in that first line and give the reason.
 For example: `Connected 0 of 5 detected sources. The user skipped the connect
@@ -192,7 +193,8 @@ the tool accepts:
 - **`not needed`** — you connected no source, and a retry cannot change that.
   Use this when the user skipped or declined, when every detected source was
   already in PostHog, when the hosts are unreachable
-  from PostHog's network, or when every detected source is `deep-link`. Say
+  from PostHog's network, or when every detected source is `deep-link` and none of them appeared in the
+  second list. Say
   which reason applies, and list every browser URL you gave. Do **not** use
   `done`.
 - **`failed`** — you connected no source because every
