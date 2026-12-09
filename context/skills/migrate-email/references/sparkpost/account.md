@@ -2,9 +2,9 @@
 
 What the migration needs from the person's SparkPost account. The agent never changes the account: it reads what the person exports or allows.
 
-An account lives in one region: `app.sparkpost.com` with `api.sparkpost.com`, or `app.eu.sparkpost.com` with `api.eu.sparkpost.com`. When the app reads more than one SparkPost API key, ask the person which account each belongs to. When the sites send from more than one account, such as a US and an EU account, ask which account's sites move: every site of another account stays, and the reason is `sends from another SparkPost account`. The subaccounts of one account count as that account, as `mapping.md` says under "Subaccounts". Every read and export of this file then uses that account's host, read key, and dashboard, never another account's.
+An account uses one API endpoint: public US (`app.sparkpost.com` with `https://api.sparkpost.com`), public EU (`app.eu.sparkpost.com` with `https://api.eu.sparkpost.com`), or an Enterprise tenant endpoint (such as `https://<tenant>.api.e.sparkpost.com`). Resolve the account's actual API base URL from the client configuration (or ask the person when config does not show it). When the app reads more than one SparkPost API key, ask the person which account each belongs to. When the sites send from more than one account, such as a US, EU, or Enterprise account, ask which account's sites move: every site of another account stays, and the reason is `sends from another SparkPost account`. The subaccounts of one account count as that account, as `mapping.md` says under "Subaccounts". Every read and export of this file then uses that account's host, read key, and dashboard, never another account's.
 
-**EU accounts.** An app on an EU account names `api.eu.sparkpost.com`, or sets the client's host to it by a setting, as `sdk-reference.md` says under "EU accounts". When the account whose sites move is an EU account, use `api.eu.sparkpost.com` in every request of this file instead of `api.sparkpost.com`.
+**EU and Enterprise accounts.** An app on an EU or Enterprise account names `api.eu.sparkpost.com` or its tenant host (such as `<tenant>.api.e.sparkpost.com`), or sets the client's base URL via configuration, as `sdk-reference.md` says under "EU accounts". Use that account's resolved API base URL in every request of this file (including relative `next` pagination links) instead of `https://api.sparkpost.com`.
 
 ## DNS records
 
@@ -58,7 +58,7 @@ SparkPost keeps one suppression list per account, and one per subaccount. Each e
 
 **No export.** SparkPost's dashboard shows the list under Recipients, then Suppressions, but its docs describe no file export there, and a file from other tooling may leave out `list_id` or `open_tracking` entries. Read the list from the API.
 
-**Read from the API.** With `Authorization: $SPARKPOST_READ_API_KEY`, on `api.eu.sparkpost.com` for an EU account (see the top of this file):
+**Read from the API.** With `Authorization: $SPARKPOST_READ_API_KEY`, substituting the account's resolved API base URL (`api.eu.sparkpost.com` for EU or `<tenant>.api.e.sparkpost.com` for Enterprise; see the top of this file) on both the initial request and every `rel="next"` pagination link:
 
 ```
 GET https://api.sparkpost.com/api/v1/suppression-list?cursor=initial&per_page=10000&types=transactional,non_transactional,open_tracking
