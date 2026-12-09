@@ -2,17 +2,16 @@
 
 Your task input lists the data sources the wizard found in this project. Each
 one carries a **kind** (the PostHog source-type name, e.g. `Postgres`,
-`Stripe`), a **label**, the **signal** it was detected by, and a **mode**. The
+`Stripe`), a **label**, and the **signal** it was detected by. The
 `kind` is the only valid `source_type`. The `label` is display text, and it is
 often not a valid source type: the kind `HuggingFace` has the label `Hugging
 Face`. The steps below say `source_type` = the kind — copy that token verbatim,
-and use the `label` only in text you show the user. The modes are:
+and use the `label` only in text you show the user.
 
-- **`in-cli`** — send the user to PostHog's connect page for the source. The
-  user enters the connection details there, and the page creates the source
-  when they save it.
-- **`deep-link`** — hand the user a pre-filled URL to finish in the PostHog app
-  (OAuth sources).
+Every source goes to PostHog's connect page, OAuth sources included. The user
+signs in or enters the connection details there, and the page creates the
+source when they save it. This overrides any `mode` or pre-filled-URL
+instruction in your task input.
 
 The signal also names the file that holds it. An example signal is: found
 `OPENAI_API_KEY` in apps/api/.env.local. The wizard read that file itself.
@@ -117,28 +116,28 @@ link. They are the top reasons a first attempt fails.
 1. `[STATUS] Preparing connect links`
 2. Call `external-data-sources-list`. A source whose kind the project already
    has needs no link: report it as already in PostHog.
-3. For each remaining `in-cli` source, call `data-warehouse-source-connect-link`
+3. For each remaining source, call `data-warehouse-source-connect-link`
    with `source_type` set to its kind. Append `&return_to=index` to the
    `connect_url` it returns; with that parameter the page creates the source
    when the user saves it. Keep the `index_url` from any of the responses. If
-   the call fails for a source, give that source its deep-link URL instead.
-4. For each `deep-link` source, build its new-source URL as described below.
-5. Optionally call `check_env_keys` with the key names and no `filePath`, only
+   the call fails for a source, give that source its fallback URL instead.
+4. Optionally call `check_env_keys` with the key names and no `filePath`, only
    to word the question: "we noticed `STRIPE_SECRET_KEY` is set in
    `apps/api/.env`, paste a restricted key with read access into the page".
-6. Make ONE `wizard_ask` call with `subject: "warehouse"`. Its single question
+5. Make ONE `wizard_ask` call with `subject: "warehouse"`. Its single question
    lists one line per source with its label, its link and the pre-flight hints
    for its kind, then the `index_url` as the place to connect several in a row.
    Give it two options: `I'm done connecting` and `Skip for now`.
-7. Call `external-data-sources-list` again. Each detected source whose kind now
+6. Call `external-data-sources-list` again. Each detected source whose kind now
    appears, and did not in step 2, is connected:
    `[STATUS] Connected <label>`. Each one still missing keeps its link for your
    report.
 
-### Deep-link URLs
+### Fallback URLs
 
-Build the URL against the PostHog **app** host — the `Base URL` the PostHog MCP
-reports in its active-environment block (for example `https://us.posthog.com`).
+Only when `data-warehouse-source-connect-link` fails for a source, build its
+new-source URL instead, against the PostHog **app** host — the `Base URL` the
+PostHog MCP reports in its active-environment block (for example `https://us.posthog.com`).
 Do **not** use the ingestion host shown as `PostHog Host` in your project
 context (for example `https://us.i.posthog.com`): that serves the API, not the
 app UI, so a link built from it lands the user nowhere.
@@ -174,9 +173,8 @@ Then write one line per source saying which of four ends it reached:
 - **needs the browser** — give the full URL.
 - **skipped** — say why, in one line.
 
-Claim nothing you did not observe. A deep link is a handoff, not a
-connection, until its source appears in the second
-`external-data-sources-list`.
+Claim nothing you did not observe. A link is a handoff, not a connection,
+until its source appears in the second `external-data-sources-list`.
 
 When you connected no source, say so in that first line and give the reason.
 For example: `Connected 0 of 5 detected sources. The user skipped the connect
@@ -192,10 +190,9 @@ the tool accepts:
   the handoff, and name any source you handed to the browser.
 - **`not needed`** — you connected no source, and a retry cannot change that.
   Use this when the user skipped or declined, when every detected source was
-  already in PostHog, when the hosts are unreachable
-  from PostHog's network, or when every detected source is `deep-link` and none of them appeared in the
-  second list. Say
-  which reason applies, and list every browser URL you gave. Do **not** use
+  already in PostHog, when the hosts are unreachable from PostHog's network,
+  or when the user answered the ask but no source appeared in the second list.
+  Say which reason applies, and list every browser URL you gave. Do **not** use
   `done`.
 - **`failed`** — you connected no source because every
   `data-warehouse-source-connect-link` call returned a tool error. Put the

@@ -74,9 +74,15 @@ describe.each(Object.entries(CONNECT_PAGE_SKILLS))('%s connect-page contract', (
         expect(skill).not.toMatch(/data-warehouse-stored-credentials-list|credential_id/);
     });
 
+    it('sends every source to the connect page, with no mode split', () => {
+        expect(skill).toMatch(/Every source goes to PostHog's connect page, OAuth sources included/);
+        expect(skill).not.toMatch(/`in-cli`|`deep-link`|\*\*mode\*\*|Respect the mode/);
+        expect(skill).not.toMatch(/every detected source is `deep-link`/);
+    });
+
     it('requires a connected-count line and a matching complete_task status', () => {
         expect(skill).toMatch(/(Connected|Created) N of M detected sources/);
-        expect(skill).toMatch(/A deep link is a handoff, not a\s+(connection|created source)/);
+        expect(skill).toMatch(/A link is a handoff, not a\s+(connection|created source)/);
         for (const status of ['`done`', '`not needed`', '`failed`']) {
             expect(skill).toContain(status);
         }

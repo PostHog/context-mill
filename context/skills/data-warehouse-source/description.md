@@ -2,10 +2,9 @@
 
 This skill connects a data source the project already uses (a database like Postgres/MySQL, or an API-key source like Stripe) to PostHog's data warehouse, so the data can be queried alongside product analytics.
 
-The wizard has already scanned the project and lists the detected sources in your prompt. Each detected source has a **kind** (e.g. `Postgres`, `Stripe` — this is the PostHog source-type name), a **label**, and a **mode**. The `kind` is the only valid `source_type`. The `label` is display text, and it is often not a valid source type: the kind `HuggingFace` has the label `Hugging Face`. The steps below say `source_type` = the kind — copy that token verbatim, and use the `label` only in text you show the user. The modes are:
+The wizard has already scanned the project and lists the detected sources in your prompt. Each detected source has a **kind** (e.g. `Postgres`, `Stripe` — this is the PostHog source-type name), and a **label**. The `kind` is the only valid `source_type`. The `label` is display text, and it is often not a valid source type: the kind `HuggingFace` has the label `Hugging Face`. The steps below say `source_type` = the kind — copy that token verbatim, and use the `label` only in text you show the user.
 
-- **`in-cli`** — send the user to PostHog's connect page for the source. The user enters the connection details there, and the page creates the source when they save it.
-- **`deep-link`** — give the user a pre-filled URL to finish in the PostHog app (OAuth sources).
+Every source goes to PostHog's connect page, OAuth sources included. The user signs in or enters the connection details there, and the page creates the source when they save it. This overrides any `mode` or pre-filled-URL instruction in your prompt.
 
 Each detected source also names the signal that matched it, and the file that holds it. An example signal is: found `OPENAI_API_KEY` in apps/api/.env.local. The wizard read that file itself. Trust the path it gives you. Do not assume the key is in `.env`.
 
@@ -59,15 +58,14 @@ If your prompt lists no detected sources, emit `[ABORT] No data source detected`
 
 1. `[STATUS] Preparing connect links`
 2. Call `external-data-sources-list`. A source whose kind the project already has needs no link: report it as already in PostHog.
-3. For each remaining `in-cli` source, call `data-warehouse-source-connect-link` with `source_type` set to its kind. Append `&return_to=index` to the `connect_url` it returns; with that parameter the page creates the source when the user saves it. Keep the `index_url` from any of the responses. If the call fails for a source, give that source its deep-link URL instead.
-4. For each `deep-link` source, build its new-source URL as described below.
-5. Optionally call `mcp__wizard-tools__check_env_keys` with the key names and no `filePath`, only to word the question (e.g. "we noticed `STRIPE_SECRET_KEY` is set in `apps/api/.env`; paste a restricted key with read access into the page"). You still cannot read the value.
-6. Make ONE `wizard_ask` call with `subject: "warehouse"`. Its single question lists one line per source with its label, its link and the pre-flight hints for its kind, then the `index_url` as the place to connect several in a row. Give it two options: `I'm done connecting` and `Skip for now`.
-7. Call `external-data-sources-list` again. Each detected source whose kind now appears, and did not in step 2, is created: `[STATUS] Connected <label>`. Each one still missing keeps its link for the report.
+3. For each remaining source, call `data-warehouse-source-connect-link` with `source_type` set to its kind. Append `&return_to=index` to the `connect_url` it returns; with that parameter the page creates the source when the user saves it. Keep the `index_url` from any of the responses. If the call fails for a source, give that source its fallback URL instead.
+4. Optionally call `mcp__wizard-tools__check_env_keys` with the key names and no `filePath`, only to word the question (e.g. "we noticed `STRIPE_SECRET_KEY` is set in `apps/api/.env`; paste a restricted key with read access into the page"). You still cannot read the value.
+5. Make ONE `wizard_ask` call with `subject: "warehouse"`. Its single question lists one line per source with its label, its link and the pre-flight hints for its kind, then the `index_url` as the place to connect several in a row. Give it two options: `I'm done connecting` and `Skip for now`.
+6. Call `external-data-sources-list` again. Each detected source whose kind now appears, and did not in step 2, is created: `[STATUS] Connected <label>`. Each one still missing keeps its link for the report.
 
-### Deep-link URLs
+### Fallback URLs
 
-Build the URL from the project context in your prompt (PostHog Host + Project ID):
+Only when `data-warehouse-source-connect-link` fails for a source, build its new-source URL from the project context in your prompt (PostHog Host + Project ID):
 `<host>/project/<projectId>/data-warehouse/new-source?kind=<kind>&utm_source=wizard&utm_campaign=warehouse-source`
 Keep the `utm_*` params exactly as written — they let PostHog attribute sources finished in the browser back to the wizard handoff.
 
@@ -83,7 +81,7 @@ Start the report with one line that counts what you created:
 
 - `Created N of M detected sources in PostHog.`
 
-Count a source as created only when it appears in `external-data-sources-list` after the ask. A deep link is a handoff, not a created source, until its source appears in that second list. Then summarize:
+Count a source as created only when it appears in `external-data-sources-list` after the ask. A link is a handoff, not a created source, until its source appears in that second list. Then summarize:
 
 - Which sources were already in PostHog before this run. They count toward neither N nor `done`.
 - Which sources were created in PostHog. Say the first sync can take a while, and that the user can turn tables off in the app.
@@ -103,7 +101,7 @@ Emit a final `[STATUS]` line that carries the same count as the report, e.g. `[S
 When the wizard gives you a `complete_task` tool, pick the status from what you created. Use only the values it accepts:
 
 - **`done`** — you created at least one source in PostHog. Name the created sources in the handoff. Also name any source you handed to the browser.
-- **`not needed`** — you created no source, and a retry cannot change that. Use this when the user skipped or declined, when every detected source was already in PostHog, when the hosts are unreachable from PostHog's network, or when every detected source is `deep-link` and none of them appeared in the second list. Say which reason applies in the handoff, and list every browser URL you gave. Do **not** use `done`.
+- **`not needed`** — you created no source, and a retry cannot change that. Use this when the user skipped or declined, when every detected source was already in PostHog, when the hosts are unreachable from PostHog's network, or when the user answered the ask but no source appeared in the second list. Say which reason applies in the handoff, and list every browser URL you gave. Do **not** use `done`.
 - **`failed`** — you created no source because every `data-warehouse-source-connect-link` call returned a tool error. Put the errors in the handoff. The wizard may retry the task, so use this only for an error a retry could clear — never for a user who declined.
 
 Without a `complete_task` tool, the report's first line carries this outcome instead.
