@@ -22,3 +22,6 @@ variants:
   - id: loops
     display_name: Loops
     tags: [loops]
+  - id: brevo
+    display_name: Brevo
+    tags: [brevo]

@@ -98,6 +98,7 @@ longer exist — only some keep an alias.
 | `wizard migrate resend` | `migrate-email-resend` |
 | `wizard migrate sendgrid` | `migrate-email-sendgrid` |
 | `wizard migrate loops` | `migrate-email-loops` |
+| `wizard migrate brevo` | `migrate-email-brevo` |
 
 **Commands vs. skills:** those audit subcommands **are** skills, promoted to
 commands via `cli: role: command`. A `role: skill` skill is reachable only via
