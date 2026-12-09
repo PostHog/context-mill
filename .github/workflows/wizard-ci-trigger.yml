@@ -189,6 +189,16 @@ jobs:
               return;
             }
 
+            // Wizard CI builds branches of this repository, and a fork's branch is not one.
+            const ownRepo = `${context.repo.owner}/${context.repo.repo}`;
+            if (pr.data.head.repo?.full_name !== ownRepo) {
+              core.setFailed(
+                `Wizard CI runs branches of ${ownRepo} only. ` +
+                  'Push the branch to this repository to run it.'
+              );
+              return;
+            }
+
             const comment = context.payload.comment.body;
             const match = comment.match(/\/wizard-ci\s+(\S+)/);
             const firstArg = match ? match[1] : 'all';
@@ -222,6 +232,16 @@ jobs:
               return;
             }
 
+            // The branch name is checked like a pin before it is sent on.
+            const contextMillRef = pr.data.head.ref;
+            if (!isPlausibleRef(contextMillRef)) {
+              core.setFailed(
+                'The pull request branch name is not a valid git ref for Wizard CI. ' +
+                  'Use letters, digits, `.`, `_`, `-` and `/`.'
+              );
+              return;
+            }
+
             // React with rocket to show we're processing
             await github.rest.reactions.createForIssueComment({
               owner: context.repo.owner,
@@ -241,7 +261,7 @@ jobs:
                 source_repo: 'context-mill',
                 source_pr_number: context.payload.issue.number,
                 source_pr_url: pr.data.html_url,
-                context_mill_ref: pr.data.head.ref,
+                context_mill_ref: contextMillRef,
                 // Omit the key when unpinned. The workbench then uses `main`.
                 ...(wizardRef ? { wizard_ref: wizardRef } : {}),
                 notify_slack: 'false',
