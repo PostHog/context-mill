@@ -77,6 +77,26 @@ function unresolvedStepSections(skillDir) {
     return missing;
 }
 
+// Each quoted name on a line that cites the shared file must be a heading of that file,
+// of the file the line is in, or of another reference file the line names.
+function unresolvedSharedFileSections(skillDir) {
+    const referencesDir = join(skillDir, 'references');
+    const headingsIn = (path) =>
+        existsSync(path) ? [...readFileSync(path, 'utf8').matchAll(/^#+ (.+)$/gm)].map((match) => match[1].trim()) : [];
+    const missing = [];
+    for (const file of markdownFiles(skillDir)) {
+        for (const line of readFileSync(file, 'utf8').split('\n')) {
+            if (!line.includes(`\`${ATTACHMENT_RULES}\``)) continue;
+            const named = [...line.matchAll(/`([a-z0-9-]+\.md)`/g)].map((match) => join(referencesDir, match[1]));
+            const headings = [file, ...named].flatMap(headingsIn);
+            for (const [, section] of line.matchAll(/"([A-Z][^"]*)"/g)) {
+                if (!headings.includes(section)) missing.push(`${relative(skillDir, file)} → "${section}"`);
+            }
+        }
+    }
+    return missing;
+}
+
 function unresolvedReferences(skillDir) {
     const missing = [];
     for (const file of markdownFiles(skillDir)) {
@@ -217,6 +237,7 @@ describe('migrate-email skill', () => {
         const skillDir = await buildSkill(`migrate-email-${provider}`, outputDir);
 
         expect(unresolvedStepSections(skillDir)).toEqual([]);
+        expect(unresolvedSharedFileSections(skillDir)).toEqual([]);
     });
 
     describe('the shared file attachment rules', () => {
@@ -265,7 +286,6 @@ describe('migrate-email skill', () => {
                 expect(table, sdk).toContain(`| \`${name}\` | ${version} |`);
                 expect(read(`rewrite-${sdk}.md`), sdk).toMatch(/The first release that takes files is in `file-attachments\.md` under "SDK releases that take files"\./);
             }
-            expect(read('3-inventory.md')).not.toMatch(/Read that table and the "The send" section of the language's rewrite file now/);
         });
     });
 
@@ -280,7 +300,9 @@ describe('migrate-email skill', () => {
             expect(inventory).toMatch(/`in the code, not a template in PostHog: <opens off\|click tracking set at run time> needs a code send`/);
             expect(inventory).toMatch(/stays, and the reason is `open tracking set at run time`/);
             expect(inventory).toMatch(/stays, and the reason is `its clicks feed a webhook handler`/);
-            expect(inventory).not.toMatch(/When it can't, it stays, and the reason is `opens off needs a code send`/);
+            expect(readFileSync(join(skillDir, 'references', ATTACHMENT_RULES), 'utf8').replace(/\s+/g, ' ')).toMatch(
+                /A site that Step 3 already moves into the code for its tracking, under "Opens the provider didn't track", moves into the code: the person's ask doesn't keep it\./,
+            );
         });
     });
 
@@ -410,26 +432,24 @@ describe('migrate-email skill', () => {
         });
 
         it('states that every PostHog Cloud project takes files, and gates only self-hosted ones', async () => {
-            const { rewrite, files } = await packaged();
+            const { files } = await packaged();
 
             expect(files).toMatch(/Files are open to every project on PostHog Cloud\. A self-hosted PostHog can open them to some projects only, and refuses a send with files from any other with `field_not_accepted`\./);
-            expect(`${rewrite} ${files}`).not.toMatch(/a project PostHog doesn't open files to yet/);
         });
 
         it('writes a files-not-checked note only off PostHog Cloud, and always the storage egress note', async () => {
             const { files } = await packaged();
             const check = files.match(/## Check the files(.*)## Upload allowance/)?.[1] ?? '';
 
-            expect(check).toMatch(/On PostHog Cloud, write no note for it: every Cloud project takes files\./);
+            expect(check).toMatch(/On PostHog Cloud, write no `files not checked` note: every Cloud project takes files\./);
             expect(check).toMatch(/On a self-hosted PostHog, or when you can't tell, write under the sites table, for each site that sends files and still moves, `before cutover: files not checked: send one email from it;/);
             expect(check).toMatch(/Whatever the check showed, a check from this machine says nothing about another network\. For each deployment that runs a moved site with files, write `before cutover: send one email with a new file from <deployment>;/);
         });
 
-        it('drops the override that told agents to distrust the bundled api.md on files', async () => {
-            const { read, rewrite } = await packaged();
+        it('names the bundled attachments page as the source for files on a send', async () => {
+            const { read } = await packaged();
             const description = read('..', 'SKILL.md');
 
-            expect(rewrite).not.toMatch(/bundled `api\.md` may still say that attachments are unavailable/);
             expect(description).toMatch(/`attachments\.md` covers files on a send and their error codes\./);
         });
 
@@ -444,7 +464,11 @@ describe('migrate-email skill', () => {
             expect(rewrite).toMatch(/never a value: no recipient address, distinct ID, or key/);
             expect(verify).toMatch(/Add each test file you change for a site to the site's `changes` line in the plan, with the provider mock or interception the test had/);
             expect(putBack).toMatch(/For each site you put back, even when other moved sites in its language remain:/);
+            expect(putBack).toMatch(/In each test file its line names, restore the tests of this site only to the assertions they had before/);
             expect(putBack).toMatch(/such as `jest\.mock\('resend'\)`, a `mock\.patch` of `resend\.Emails\.send`, or an interception of the provider's HTTP requests/);
+            expect(putBack).toMatch(/Leave the tests of each other moved site in the file, and the setup they share, as they are\./);
+            expect(putBack).toMatch(/Keep each change that the `changes` line of a moved site that stays moved also names/);
+            expect(verify).toMatch(/Note each file you fix outside the moved sites for the report, and add it to the `changes` line of the site whose rewrite caused it/);
             expect(putBack).toMatch(/Delete each `before cutover:` note of the site, its other notes under the sites table that describe the move, and its `changes` line\./);
             expect(putBack).toMatch(/When no moved site is left in a language, also undo everything that language's `changes` line names/);
             expect(putBack).toMatch(/Then run the build and the tests once, and record their results for the code as it now is\./);

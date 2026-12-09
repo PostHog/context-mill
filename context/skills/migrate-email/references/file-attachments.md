@@ -40,7 +40,7 @@ A site that sends files moves only when every file can go through PostHog's send
 
 A content type with parameters, such as `text/calendar; charset=utf-8; method=REQUEST` for a calendar invite, keeps them: PostHog takes them as they are. Pass the content type as the old send had it, parameters included. Without its `method`, a mail app shows a calendar invite as a file, with no invitation.
 
-A send by template ID takes no files, so a site with files never moves to a template made in PostHog, even when the person asked for one: it moves into the code, and when the person wants its template made in PostHog, it stays, and the reason is `a template in PostHog takes no files`.
+A send by template ID takes no files, so a site with files never moves to a template made in PostHog, even when the person asked for one: it moves into the code, and when the person wants its template made in PostHog, it stays, and the reason is `a template in PostHog takes no files`. A site that Step 3 already moves into the code for its tracking, under "Opens the provider didn't track", moves into the code: the person's ask doesn't keep it.
 
 Write each file of a site that moves in the `content` cell of its plan row: its filename, or where the code builds it, its content type, and the content ID the send passes when the HTML shows it inline.
 
@@ -84,7 +84,7 @@ When that send fails:
 
 When no email with files goes out in Step 8, because the part is skipped at any point, the person declines, no site with files passes `distinctId`, or the send with files fails:
 
-- On PostHog Cloud, write no note for it: every Cloud project takes files. The email client's host tells which: `https://us.i.posthog.com` or `https://eu.i.posthog.com` is PostHog Cloud.
+- On PostHog Cloud, write no `files not checked` note: every Cloud project takes files. The email client's host tells which: `https://us.i.posthog.com` or `https://eu.i.posthog.com` is PostHog Cloud.
 - On a self-hosted PostHog, or when you can't tell, write under the sites table, for each site that sends files and still moves, `before cutover: files not checked: send one email from it; a field_not_accepted, a 404 not_found, or a self-hosted delivery_unavailable means its files stay on <provider name> until that PostHog takes them (on PostHog Cloud, delivery_unavailable is a passing storage outage: retry the check email later)`. The SDK picks the project by its secret key, so a send with files checks only the local key's project: add the same note for each deployment whose email key belongs to another project, or whose project you can't tell.
 
 Whatever the check showed, a check from this machine says nothing about another network. For each deployment that runs a moved site with files, write `before cutover: send one email with a new file from <deployment>; it must reach PostHog's file storage, so allow that host where the deployment limits where it can send, such as with an egress allowlist or a proxy`, and name the storage's hosts from "How a send with files works" when the deployment sends to PostHog Cloud.
