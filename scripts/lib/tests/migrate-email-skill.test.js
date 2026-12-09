@@ -11,7 +11,7 @@ const DOCS_PAGES = {
     'https://posthog.com/docs/workflows/transactional-emails/api.md': '# Send transactional emails with the API\n',
 };
 const REFERENCE_PATH = /references\/[A-Za-z0-9_./-]+\.md/g;
-const PROVIDERS = ['resend', 'sendgrid', 'brevo'];
+const PROVIDERS = ['resend', 'sendgrid', 'loops', 'brevo'];
 const PROVIDER_FILES = ['sdk-reference.md', 'mapping.md', 'account.md'];
 const SDKS = ['node', 'python', 'go', 'ruby', 'php', 'dotnet', 'rust', 'elixir'];
 
@@ -370,6 +370,20 @@ describe('migrate-email skill', () => {
 
             expect(mapping).toMatch(/\| `sendAt` \/ `send_at` \| none \| Always\. These files don't map it to PostHog's scheduled time yet \|/);
             expect(mapping).not.toMatch(/`send_at` \| none \| Always\. PostHog's send doesn't take it yet/);
+        });
+
+        it('keeps a Loops site whose key is sent again after Loops forgets it', async () => {
+            const { mapping } = await packaged('loops');
+
+            expect(mapping).toMatch(/A key the code can send again more than 24 hours after its first use, such as one built from a user's id alone or from a weekly digest's week, keeps the site on Loops, and the reason is `sends the same key again after 24 hours`/);
+        });
+
+        it("keeps a Loops rate-limit branch off PostHog's quota codes, as Step 7 does", async () => {
+            const { mapping } = await packaged('loops');
+
+            expect(mapping).toContain("err.statusCode === 429 && err.code !== 'quota_limited' && err.code !== 'upload_quota_exceeded'`");
+            expect(mapping.match(/neither `quota_limited` nor `upload_quota_exceeded`/g)?.length).toBe(4);
+            expect(mapping.match(/quota_limited/g)?.length).toBe(5);
         });
     });
 
