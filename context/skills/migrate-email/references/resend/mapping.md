@@ -56,7 +56,7 @@ Each file of a site that moves keeps its fields, under the PostHog SDK's names, 
 | A content ID, under any key, such as `contentId` in Node.js, `content_id`, or `inline_content_id` in Python | None. A file that sets a content ID under any key keeps the site, and so does HTML that uses `cid:` anywhere, such as `<img src="cid:logo">` or `background="cid:logo"`. The reason is `an inline file with a content ID stays on Resend` |
 | `path`, a URL or a path that Resend fetches | None. The site stays, and the report says to read the file in the app and pass its bytes |
 
-Resend takes an email of up to 40 MB after Base64 encoding with its files, as PostHog does. PostHog also takes at most 10 files, as Step 3 says.
+Resend takes an email of up to 40 MB after Base64 encoding with its files, as PostHog does. Step 3's other checks of its files still apply, as it says under "Files".
 
 ## Content
 
