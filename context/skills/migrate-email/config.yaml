@@ -25,3 +25,7 @@ variants:
   - id: brevo
     display_name: Brevo
     tags: [brevo]
+  - id: mandrill
+    display_name: Mailchimp Transactional
+    tags: [mandrill]
+
