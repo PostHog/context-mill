@@ -92,44 +92,46 @@ describe('data-warehouse-source reporting contract', () => {
     });
 });
 
-describe('integration warehouse step skill', () => {
-    it('tells the seeded install task to ask once per source, tagged with a subject', () => {
-        expect(STEP_SKILL).toMatch(/One `wizard_ask` call per source, tagged with `subject`/);
-        expect(STEP_SKILL).toMatch(/counts its batching guard per subject/);
-        expect(STEP_SKILL).toMatch(/never interrupted/);
+const REFUSED_TOOLS = [
+    'external-data-sources-create',
+    'external-data-sources-db-schema',
+    'data-warehouse-source-setup',
+    'external-data-sources-check-cdc-prerequisites-create',
+    'external-data-sources-partial-update',
+    'external-data-sources-update-webhook-inputs-create',
+];
+
+/** The wizard refuses these tools, so the skills it loads must send every source to the connect page. */
+const CONNECT_PAGE_SKILLS = {
+    'integration-warehouse': STEP_SKILL,
+};
+
+describe.each(Object.entries(CONNECT_PAGE_SKILLS))('%s connect-page contract', (_name, skill) => {
+    it('builds a connect link per source that creates the source on save', () => {
+        expect(skill).toMatch(/`data-warehouse-source-connect-link`/);
+        expect(skill).toMatch(/Append `&return_to=index` to the\s+`connect_url`/);
+        expect(skill).toMatch(/`index_url`/);
     });
 
-    it('no longer asks the agent to pack several sources into one call', () => {
-        // The old text told the agent to dodge the run-wide nudge by packing
-        // sources together. Five sources need 15-25 fields, so that advice was
-        // impossible and the agent fell back to browser links instead.
-        expect(STEP_SKILL).not.toMatch(/pack\s+several sources into one call/);
-        expect(STEP_SKILL).not.toMatch(/don't make one call per source/);
-        expect(STEP_SKILL).toMatch(/Never put two different sources in one call/);
+    it('shares every link in one wizard_ask, then checks the source list', () => {
+        expect(skill).toMatch(/ONE `wizard_ask` call/);
+        expect(skill).toMatch(/Call `external-data-sources-list` again/);
+        expect(skill).toMatch(/A decline ends the ask/);
     });
 
-    it('scopes a cancellation to one source instead of ending the round', () => {
-        expect(STEP_SKILL).toMatch(/A decline answers one source, not the run/);
-        expect(STEP_SKILL).toMatch(/Stop asking only after two cancellations/);
-    });
-
-    it('keeps every credential out of the agent and its tool arguments', () => {
-        // The gateway operator prompt forbids secrets in tool arguments, so an
-        // agent that collects typed credentials reports itself blocked.
-        expect(STEP_SKILL).toMatch(/No secret passes through you/);
-        expect(STEP_SKILL).toMatch(/`data-warehouse-source-connect-link`/);
-        expect(STEP_SKILL).toMatch(/`data-warehouse-stored-credentials-list`/);
-        expect(STEP_SKILL).toMatch(/payload: \{ "credential_id": "<id>" \}/);
-        expect(STEP_SKILL).not.toMatch(/plain `text` answers/);
-        expect(STEP_SKILL).not.toMatch(/`external-data-sources-create`/);
+    it('names each refused tool once and never stored credentials', () => {
+        for (const tool of REFUSED_TOOLS) {
+            expect(skill.split(`\`${tool}\``).length - 1, tool).toBe(1);
+        }
+        expect(skill).not.toMatch(/data-warehouse-stored-credentials-list|credential_id/);
     });
 
     it('requires a connected-count line and a matching complete_task status', () => {
-        expect(STEP_SKILL).toMatch(/Connected N of M detected sources/);
-        expect(STEP_SKILL).toMatch(/A deep link is a handoff, not a\s+connection/);
+        expect(skill).toMatch(/Connected N of M detected sources/);
+        expect(skill).toMatch(/A deep link is a handoff, not a\s+connection/);
         for (const status of ['`done`', '`not needed`', '`failed`']) {
-            expect(STEP_SKILL).toContain(status);
+            expect(skill).toContain(status);
         }
-        expect(STEP_SKILL).toMatch(/you connected at least one source/);
+        expect(skill).toMatch(/you connected at least one source/);
     });
 });
