@@ -17,15 +17,10 @@ Supported sources: Postgres, MySQL, Supabase, Neon, Snowflake, BigQuery, Redshif
 {{> mcp-tool-calling}}
 
 - `external-data-sources-wizard`: the fields each source type needs. Always pass `source_type`, such as `"Postgres,Stripe"`. The unfiltered response is hundreds of KB.
-- `external-data-sources-list`: the sources the project already has.
-- `data-warehouse-source-connect-link`: a `connect_url` for one `source_type`. On that page the user signs in with OAuth or enters credentials, and PostHog stores them encrypted. The page doesn't create the source.
-- `data-warehouse-stored-credentials-list`: the credentials the user stored, newest first, with a `credential_id` each, never the secrets.
-- `data-warehouse-source-setup`: creates a source from `payload: {"credential_id": "<uuid>"}`, with every table turned on and a webhook where the source supports one.
-- `external-data-sources-db-schema`: lists a source's tables and their incremental fields. Takes the same `credential_id` without using it up.
-- `external-data-sources-create`: creates a source with the tables you pick in `payload.schemas`. Its `payload` also takes a `credential_id`.
-- `external-data-sources-update-webhook-inputs-create`: sends the webhook values a new source still needs.
+- `external-data-sources-list`: the sources the project has.
+- `data-warehouse-source-connect-link`: a `connect_url` for one `source_type`, and an `index_url` that lists every source type. On that page the user signs in with OAuth or enters the connection details, and PostHog checks them against a live connection. Its response also carries `instructions` for a page that only stores the details; skip them, since the `&return_to=index` you add makes the page create the source.
 
-A stored credential works for one setup, expires 24 hours after the user stores it, and is visible only to the PostHog user who filled in the page, so that must be the user this session is logged in as. A failed call doesn't use it up. `source_type` is the exact kind `external-data-sources-wizard` returns, such as `Hubspot`, and the link, the credential, and the setup call must use the same one.
+The connect page creates the source, so this skill calls no tool that creates or edits one: not `external-data-sources-create`, `external-data-sources-db-schema`, `data-warehouse-source-setup`, `external-data-sources-check-cdc-prerequisites-create`, `external-data-sources-partial-update` or `external-data-sources-update-webhook-inputs-create`. `source_type` is the exact kind `external-data-sources-wizard` returns, such as `Hubspot`.
 
 ## Instructions
 
@@ -45,32 +40,27 @@ STEP 2: Agree the list with the user.
     - PostHog connects from its own servers, so a database on `localhost` or a private network never works. Some managed databases need PostHog's IP addresses allowed first.
     - **Supabase** is its own kind, `Supabase`. It needs the Session pooler host and the database password, not an API key.
     - **Stripe** takes a restricted API key or OAuth. A restricted key needs the read permissions its reference lists, plus Write on Webhooks for real-time sync.
+    - A database source syncs the tables in the schema the user picks on the page, so they should pick their own schema and turn off tables they don't need.
 
-STEP 3: Send a connect link for each source.
-  - Call `data-warehouse-source-connect-link` with the kind, send the user the `connect_url`, and say what to have ready, such as a restricted Stripe key or a Hubspot login.
-  - Send the links for several sources at once, then wait until the user says they finished.
+STEP 3: Send every connect link at once.
+  - For each source, call `data-warehouse-source-connect-link` with the kind and append `&return_to=index` to the `connect_url`; with that parameter the page creates the source when the user saves it.
+  - Send the user every link in one message, with what to have ready for each, such as a restricted Stripe key or a Hubspot login, and the `index_url` as the place to connect several in a row. Then wait until the user says they finished.
+  - Never ask the user to paste a password, key, token or connection string into the conversation, and never put one in a tool argument or a command line. When a user offers one, send them the link instead.
+  - When the link tool fails, give the user `<PostHog app host>/project/<project ID>/data-warehouse/new-source?kind=<kind>`. The app host is where the user logs in, such as `https://us.posthog.com`. Take it and the project ID from the tool or CLI which started this setup, or from the PostHog MCP server's `projects-get` tool.
 
-STEP 4: Create each source from its stored credential.
-  - Take the newest `credential_id` from `data-warehouse-stored-credentials-list` for the kind. If there is none, the user hasn't finished that page or used another PostHog login. Ask them to check, and send a new link if theirs expired.
-  - For a source with a small fixed set of tables, such as Stripe or Zendesk, call `data-warehouse-source-setup` with the `credential_id`.
-  - For a database, setup would sync every table, which can be costly. List the tables with `external-data-sources-db-schema`, ask which to sync, then call `external-data-sources-create` with those tables. Use `incremental` sync on the suggested field where one exists, and `full_refresh` otherwise.
-  - If the response has a `webhook` with `pending_inputs`, ask the user for those values and send them with `external-data-sources-update-webhook-inputs-create`.
-  - On `credential_expired` or `credential_not_found`, send a new link. On any other error, tell the user its `message` and go on to the next source.
+STEP 4: Check what was created.
+  - Call `external-data-sources-list` again. A source is connected when its kind appears there and did not in STEP 1.
+  - For a source still missing, ask the user whether they saved the page while logged in to this PostHog project, and send a new link if theirs stopped working.
 
-STEP 5: Fall back when the connect link can't be used.
-  - If the link tool fails, or the user asks you to use credentials they already gave, create the source from those with the fields `external-data-sources-wizard` lists. Credentials in the project's environment count only after the user agrees, and only for a host PostHog can reach. A development `.env` usually points at `localhost` or test data.
-  - With `hog api call`, pass credentials on stdin with `-`, never on the command line.
-  - OAuth sources always go through a page. When the link can't be used, give the user `<PostHog app host>/project/<project ID>/data-warehouse/new-source?kind=<kind>`. The app host is where the user logs in, such as `https://us.posthog.com`. Take it and the project ID from the tool or CLI which started this setup, or from the PostHog MCP server's `projects-get` tool.
-
-STEP 6: Report.
-  - Start with one line that counts what you created: `Connected N of M sources in PostHog.` Count a source only when a setup or create call succeeded. When you connected none, give the reason, and don't describe the run as complete.
-  - List the connected sources and their tables, then each source still waiting on the user with its link, then any source you skipped and why.
+STEP 5: Report.
+  - Start with one line that counts what you created: `Connected N of M sources in PostHog.` Count a source only when it appears in `external-data-sources-list`. When you connected none, give the reason, and don't describe the run as complete.
+  - List the connected sources, then each source still waiting on the user with its link, then any source you skipped and why.
   - Tell the user the first sync can take a while, and that the tables then appear in the data warehouse, where they can query them with SQL.
   - Offer the next step for what the user wants, and load its skill once a source is connected: `querying-posthog-data` to query the tables, `modeling-revenue-metrics` for revenue from a billing source, or `building-a-dashboard` for a dashboard.
 
 ## Key principles
 
-- **Connect link first**: Credentials go through PostHog's page. Never ask the user to paste a secret into the chat.
+- **Connect link only**: Connection details go through PostHog's page. Never ask the user to paste a secret into the chat.
 - **No secrets in the output**: Never print, log, or write a password, API key, or token. Name the key, never its value.
 - **Consent first**: Connect only the sources the user picked.
 - **Report what you created**: A link the user hasn't finished is a handoff, not a connected source.
