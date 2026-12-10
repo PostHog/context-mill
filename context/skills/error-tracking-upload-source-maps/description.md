@@ -22,7 +22,7 @@ hog logs in one of three ways, and never with the public project token the SDK u
 
 - **A developer machine**: `hog auth login`, once per machine and project. A person approves it in the browser. It stores the login in the system keychain and writes `host` and `projectId` to `posthog.json`. When PostHog's previous CLI was logged in on the machine, `hog auth migrate` moves that login to hog instead.
 - **CI on GitHub Actions, GitLab.com or Depot CI**: the job's OIDC token, so CI stores no key at all. A person runs `hog ci setup --scope error_tracking:write` once in the repository, and an organization admin approves it in PostHog. See "Set up CI for automatic uploads".
-- **Everywhere else**: a personal API key with the `error_tracking:write` scope, in `HOG_PERSONAL_API_KEY`. That covers other CI providers and machines where nobody can log in. Builds inside `docker build` or over SSH can use one too, but on GitHub Actions, GitLab.com and Depot CI, uploading from the runner needs no key (see "Set up CI for automatic uploads"). The quickest path is the "Source map upload" preset on PostHog's personal API keys settings page.
+- **Everywhere else**: a personal API key with the `error_tracking:write` scope, in `HOG_PERSONAL_API_KEY`. That covers other CI providers and machines where nobody can log in. It also covers builds inside `docker build` or over SSH, which the OIDC token doesn't reach. The quickest path is the "Source map upload" preset on PostHog's personal API keys settings page.
 
 #### Tips
 - The public project token (the one in your SDK `init`) will **not** work for uploads. It has no write scope for symbol sets.
@@ -257,7 +257,7 @@ Source maps are only uploaded when the **production build** runs, so the environ
 Then pick the login for that spot:
 
 - **The OIDC token**, when hog runs directly on a GitHub Actions, GitLab.com or Depot CI runner. CI stores no key. This is the default.
-- **Docker and SSH builds on those providers**: the OIDC token doesn't reach hog inside a `docker build` or on a remote machine. Prefer bringing the build output back to the runner and uploading it there with the OIDC token. A key inside the build is the fallback. The "Docker and SSH builds" tip below lists the trade-offs.
+- **A personal API key for Docker and SSH builds**, on those providers too: the OIDC token doesn't reach hog inside a `docker build` or on a remote machine. The "Docker and SSH builds" tip below says what to offer the user instead.
 - **A personal API key** in `HOG_PERSONAL_API_KEY`, everywhere else: other CI providers and self-managed GitLab.
 
 #### Tips
@@ -270,23 +270,10 @@ Then pick the login for that spot:
 - **In CI, credentials travel as environment variables, never as a file.** Do not materialize a `.env` on the runner (e.g. `printf … > .env` before the build), and never copy or un-ignore one into a Docker image. It's redundant, and a secrets file on disk can leak into artifacts, caches, or image layers. A build script that passes `--dotenv-file .env` to hog works unchanged in CI even though `.env` doesn't exist there: real environment variables take precedence over the file, and a missing file is skipped with a warning.
 - **Never commit secret values.** Reference credentials by name only: BuildKit secret ids, `${{ secrets.* }}` in GitHub Actions. The personal API key stays out of version control. The project ID and host are not secrets: `posthog.json` holds them.
 - Layers stack. A workflow can call a composite action that runs `docker build` against a Dockerfile. Wire **every** layer the key must pass through, from the outer `${{ secrets.* }}` reference down to the secret mount on the build `RUN`.
-- **Docker and SSH builds: upload from the runner when you can.** On GitHub Actions, GitLab.com and Depot CI, build as today, bring the build output back to the runner, run `hog error-tracking process` there with the OIDC token, and ship the processed files. See the "keyless" examples. Compared with a key inside the build:
-  - Pros:
-    - No long-lived key in CI secrets, build arguments or image layers.
-    - The OIDC token is short-lived, and only works for this project and the runs the trust policy allows.
-    - The upload step is the same as in CI without Docker. hog reads the release from the runner's git variables, so nothing has to be forwarded into the build.
-    - hog runs only on the runner, so the image and the server don't need it.
-  - Cons:
-    - More steps: export the output, process it, then build the image from it (Docker) or copy it back (SSH).
-    - The Dockerfile needs a stage that holds only the build output, and the final stage has to copy from that stage.
-    - The files you ship must be the processed ones. `process` injects chunk IDs into them, and shipping the unprocessed copy leaves stack traces unresolved.
-    - It only works where `hog ci setup` does: GitHub Actions, GitLab.com and Depot CI. Everywhere else, use the key.
-    - Over SSH, the output travels to the runner and back, the runner needs SSH access of its own, and the server must not serve the new build until the processed copy is back.
-    - A build that uploads through a bundler plugin moves the upload out of the plugin: leave the plugin's switch off in the image and process the exported folder instead.
-  Process on the runner, not inside the image. `hog error-tracking inject` runs without a login only when it resolves no release, so an image that injects its own bundles ships them without a release.
-- **Docker builds with a key (fallback): mount the key as a BuildKit secret** on the build `RUN`, in the build stage. It exists for that command only and is never written to a layer, in multi-stage and single-stage Dockerfiles alike. Never put the key in `ARG` or `ENV`: `docker history` and `docker inspect` reveal them. hog finds `posthog.json` when the build context includes it; otherwise pass `HOG_PROJECT_ID` and `HOG_HOST` with `ARG`/`ENV`, which is fine for those non-secret values.
+- **Docker and SSH builds: wire the key, and offer the runner upload as a follow-up.** Wire the key as the Docker and SSH examples show. Don't move the upload out of the build yourself. On GitHub Actions, GitLab.com and Depot CI, tell the user they can drop the key later: export the build output to the runner, run `hog error-tracking process <dir> --delete-after` there with the OIDC token, and ship the processed files. That restructures the Dockerfile stages or the deploy steps. The export must keep every build argument and secret the build reads, such as `NEXT_PUBLIC_*` or `VITE_*` values, or the app ships without them.
+- **Docker builds: mount the key as a BuildKit secret** on the build `RUN`, in the build stage. It exists for that command only and is never written to a layer, in multi-stage and single-stage Dockerfiles alike. Never put the key in `ARG` or `ENV`: `docker history` and `docker inspect` reveal them. hog finds `posthog.json` when the build context includes it; otherwise pass `HOG_PROJECT_ID` and `HOG_HOST` with `ARG`/`ENV`, which is fine for those non-secret values.
 - **Composite / reusable actions can't read `secrets`.** Inside a `.github/actions/*/action.yml` only `${{ inputs.* }}` is available. Add an `inputs:` entry for the key, reference `${{ inputs.* }}` there, and pass `${{ secrets.* }}` from the calling workflow's `with:` block. A composite action step that builds on the runner gets the job's OIDC token without any input.
-- **Build over SSH with a key (fallback):** the runner's environment and OIDC token don't reach the remote box. Set the key inline immediately before the build command inside the `script:`. `${{ secrets.* }}` is substituted by Actions *before* the script is sent, so the value travels with the script. hog must be installed on that box.
+- **Build over SSH:** the runner's environment and OIDC token don't reach the remote box. Set the key inline immediately before the build command inside the `script:`. `${{ secrets.* }}` is substituted by Actions *before* the script is sent, so the value travels with the script. hog must be installed on that box.
 - **The worked examples are exemplars, not an allowlist.** For any provider not shown (CircleCI, Jenkins, Bitbucket, Azure Pipelines, …), apply the same principle with your knowledge of that provider: find the job that runs the production build, expose the key there via the provider's native secret mechanism (CircleCI project env vars / contexts, Jenkins credentials and `withCredentials`, …), and cross the same boundaries the same way: Docker builds still need a secret mount, SSH sessions still need inline vars. These providers have no OIDC login for PostHog yet.
 - **Make only the edits the provider actually needs.** Some providers inject project-level variables straight into every job's environment (GitLab CI/CD variables work this way), so an inline build step may need **no functional pipeline change at all** for a key. When that's the conclusion, still add a short comment on the build job naming the required variables and where to create them (see the GitLab example). The requirement must be visible in the repo, not only in your hand-off. Tell the user exactly which variables to create and where.
 - You can't create CI secrets or trust policies. Whenever the pipeline reads a credential, tell the user where to add it before their next deploy: GitHub: **Settings → Secrets and variables → Actions**; GitLab: **Settings → CI/CD → Variables**; other providers: their equivalent secret store. For OIDC, give them the `hog ci setup` command instead.
@@ -311,62 +298,7 @@ Then pick the login for that spot:
   ```
   Use this project's ID in place of `12345`, and the branch the trust policy names. A `permissions:` block on a job sets every permission it doesn't list to `none`, so keep any the job already lists, and add `contents: read` when the job checks out code. A direct hog step needs no switch: give it `--no-fail`. Then tell the user to run `hog ci setup --scope error_tracking:write` in the repository and to have an organization admin approve it.
 - **Depot CI (`.depot/workflows/`)** Same as GitHub Actions: `permissions: id-token: write` on the job. When the repository also has `.github/workflows`, `hog ci setup` needs `--provider depot_ci`.
-- **GitHub Actions: `docker build`, keyless (preferred)** Give the build output its own stage, export it to the runner, process it there with the OIDC token, then build the image from the processed files. A build context named after a stage replaces that stage, so the final build copies the runner's files and skips the build stage:
-  ```dockerfile
-  # syntax=docker/dockerfile:1
-  FROM node:22-slim AS build
-  WORKDIR /app
-  COPY package.json package-lock.json ./
-  RUN npm ci
-  COPY . .
-  RUN npm run build
-
-  # CI replaces this stage with the processed output: --build-context dist=<dir>
-  FROM scratch AS dist
-  COPY --from=build /app/dist /
-
-  FROM nginx:alpine
-  # Leaves out maps that stayed behind when the upload was skipped
-  COPY --from=dist --exclude=**/*.map / /usr/share/nginx/html
-  ```
-  ```yaml
-  jobs:
-    build:
-      runs-on: ubuntu-latest
-      permissions:
-        id-token: write # lets hog get an OIDC token for PostHog
-        contents: read
-      steps:
-        - uses: actions/checkout@v6
-        - uses: docker/setup-buildx-action@v3
-        - uses: PostHog/setup-hog@v1
-        - name: Export the build output
-          uses: docker/build-push-action@v6
-          with:
-            context: .
-            target: dist
-            outputs: type=local,dest=dist
-        - name: Upload source maps
-          run: hog error-tracking process dist --delete-after --no-fail
-        - name: Build and push image
-          uses: docker/build-push-action@v6
-          with:
-            context: .
-            build-contexts: dist=dist
-            push: true
-            tags: ${{ steps.meta.outputs.tags }}
-  ```
-  Keep the existing build step's inputs on the last step, and add the export and upload steps before it. Raw `docker build` runs the same three steps: `docker build --target dist --output type=local,dest=dist .`, then hog, then `docker build --build-context dist=dist -t <tag> .`. A plain local `docker build .` still works, because the `dist` stage falls back to the build stage. Adapt the stage to what the app ships: a Node server copies its build folder from `dist` the same way. Name it as a follow-up to run `hog ci setup --scope error_tracking:write`.
-- **GitHub Actions: build over SSH, keyless (preferred)** Keep the remote build, then copy the output to the runner, process it there, and copy it back before the app restarts. Move any restart out of the build script into a step after the copy back. The runner needs SSH access to the server, for example the deploy key loaded with `webfactory/ssh-agent`:
-  ```yaml
-  - name: Upload source maps from the runner
-    run: |
-      rsync -a deploy@${{ secrets.DEPLOY_HOST }}:/srv/app/dist/ dist/
-      hog error-tracking process dist --delete-after --no-fail
-      rsync -a --delete --delete-excluded --exclude='*.map' dist/ deploy@${{ secrets.DEPLOY_HOST }}:/srv/app/dist/
-  ```
-  The job needs `permissions: id-token: write` and hog on the runner, as in the inline example.
-- **GitHub Actions: `docker build` / `docker/build-push-action` (key fallback)** The OIDC token doesn't reach a `docker build`, so this build uploads with a personal API key, mounted as a BuildKit secret on the build `RUN`:
+- **GitHub Actions: `docker build` / `docker/build-push-action`** The OIDC token doesn't reach a `docker build`, so this build uploads with a personal API key, mounted as a BuildKit secret on the build `RUN`:
   ```dockerfile
   # syntax=docker/dockerfile:1
   FROM node:22-slim AS build
@@ -409,7 +341,7 @@ Then pick the login for that spot:
       # ...existing inputs...
       hog-personal-api-key: ${{ secrets.HOG_PERSONAL_API_KEY }}
   ```
-- **GitHub Actions: build over SSH (key fallback)** When a step SSHes into a server and runs the build there (e.g. `appleboy/ssh-action` with `git pull && npm run build`), set the key inline right before the build command inside the `script:`. Mirror however the script already passes runtime vars:
+- **GitHub Actions: build over SSH** When a step SSHes into a server and runs the build there (e.g. `appleboy/ssh-action` with `git pull && npm run build`), set the key inline right before the build command inside the `script:`. Mirror however the script already passes runtime vars:
   ```yaml
   - uses: appleboy/ssh-action@v1
     with:
@@ -431,7 +363,7 @@ Then pick the login for that spot:
       - npm ci
       - npm run build
   ```
-  Install hog in the job when the project doesn't bring it. The trust policy presets on GitLab are a protected branch or a protected environment, so a pipeline on an unprotected branch gets no token. A job that builds with `docker build` or over SSH uses the same keyless recipe as the GitHub Actions examples, in its `script:`.
+  Install hog in the job when the project doesn't bring it. The trust policy presets on GitLab are a protected branch or a protected environment, so a pipeline on an unprotected branch gets no token. A job that builds with `docker build` or over SSH uses a key, as the Docker and SSH examples show.
 - **Self-managed GitLab (key fallback)** hog's OIDC login only trusts GitLab.com. Project CI/CD variables are injected into every job's environment automatically, so a job that runs the build inline (`script: - npm run build`) needs **no functional YAML change**: no `variables:` block, and do NOT add a script line that writes the variables into a `.env` file (`printf … > .env`, `echo … >> .env`, etc.). The build already sees them as environment variables, which take precedence over any dotenv file. DO leave a comment on the build job so the requirement is visible in the repo, not only in your hand-off:
   ```yaml
   build:
@@ -454,7 +386,6 @@ Then pick the login for that spot:
 hog links the release to a **git commit, branch and repo** so Error Tracking can show which deploy an error came from. It detects that from the CI's git env vars or a local `.git` directory. You never touch the hog invocation itself (it's usually baked into `npm run build` or a bundler plugin); you just make the git context available in the build environment. A `docker build` is where this breaks: it sees **neither** the env vars nor `.git` (the same boundary credentials hit), so the release ends up linked to nothing unless you forward the vars in.
 
 #### Tips
-- **Uploading from the runner needs none of this.** With the keyless Docker recipe, hog runs on the runner and reads its git variables itself.
 - **Forward GitHub's git env vars into the Docker build** the same way you pass other build settings. Declare each as an `ARG` **and** promote it to `ENV`, because `ARG` alone isn't visible to hog's environment lookup. That's all detection needs: no hog flags, no `.git`.
 
 #### Examples
@@ -528,7 +459,7 @@ Confirm the upload landed and report what changed.
 - Verify in PostHog Error Tracking settings on the **Symbol sets** page: a new symbol set should appear after the build completes.
 - When handing off, list the files you edited (paths only), the env-var **key** names you set (never values), whether a test affordance was added and reverted, and the exact build command to run.
 - List every follow-up from "Check the SDK and plugin versions", such as "upgrade `<package>` to `<version>` to upload symbols", with the upload step it unlocks.
-- If you wired CI, list the pipeline files you changed (`Dockerfile`, workflow, pipeline config) and spell out every manual follow-up: install hog on each build machine that doesn't get it from the project; run `hog ci setup --scope error_tracking:write` in the repository and have an organization admin approve it, for OIDC; create each secret the pipeline reads, in the provider's settings, before the next deploy; delete the previous CLI's key secret once a run passes with hog; or the note that the build path couldn't be traced.
+- If you wired CI, list the pipeline files you changed (`Dockerfile`, workflow, pipeline config) and spell out every manual follow-up: install hog on each build machine that doesn't get it from the project; run `hog ci setup --scope error_tracking:write` in the repository and have an organization admin approve it, for OIDC; create each secret the pipeline reads, in the provider's settings, before the next deploy; delete the previous CLI's key secret once a run passes with hog; for a Docker or SSH build on GitHub Actions, GitLab.com or Depot CI, the option to upload from the runner and drop the key; or the note that the build path couldn't be traced.
 
 ## General tips
 - The reference files cover {display_name} platform integrations. Flutter Dart AOT symbol upload follows the `--split-debug-info` and `hog error-tracking upload` steps here.
