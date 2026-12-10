@@ -3,6 +3,10 @@ name: Wizard CI Trigger
 on:
   pull_request:
     types: [opened]
+    paths-ignore:
+      - 'facts-library/**'
+      - 'hosthog.json'
+      - '.github/workflows/facts-library.yml'
   issue_comment:
     types: [created]
   workflow_dispatch:

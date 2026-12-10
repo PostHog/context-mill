@@ -1,3 +1,9 @@
+packages:
+  - '.'
+  - '!facts-library/**'
+minimumReleaseAge: 10080
+blockExoticSubdeps: true
+trustPolicy: no-downgrade
 onlyBuiltDependencies:
   - esbuild
 allowBuilds:

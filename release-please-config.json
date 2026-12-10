@@ -6,7 +6,8 @@
       "release-type": "node",
       "include-v-in-tag": true,
       "include-component-in-tag": false,
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["facts-library", "hosthog.json", ".github/workflows/facts-library.yml"]
     }
   }
 }

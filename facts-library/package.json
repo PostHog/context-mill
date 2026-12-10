@@ -1,0 +1,31 @@
+{
+  "name": "@posthog/facts-library",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.json && cp src/schema.sql dist/schema.sql",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "dev": "NODE_ENV=development node --watch --experimental-strip-types src/server.ts",
+    "start": "node dist/server.js",
+    "test": "rm -rf dist-test && tsc -p tsconfig.test.json && cp src/schema.sql dist-test/schema.sql && node --test dist-test/*.test.js",
+    "audit": "pnpm audit --audit-level=low"
+  },
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "hono": "4.13.23",
+    "pg": "8.23.1",
+    "pg-boss": "12.40.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@types/node": "24.19.4",
+    "@types/pg": "8.23.1",
+    "typescript": "5.9.3"
+  }
+}
