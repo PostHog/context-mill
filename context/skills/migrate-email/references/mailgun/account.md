@@ -28,11 +28,11 @@ The steps call this key the full-access provider key.
 
 ## Template content
 
-A site whose template moves needs the content of the version it sends, the active version or the one the site names with `t:version`: Step 3 checks it, and Step 7 brings it into the code, or the person makes a template in PostHog from it when they ask for one. The API returns the content, as the Handlebars or Go source of the version's HTML. A version has no text part of its own: `t:text` makes one at send time.
+A site whose template moves needs the content of the version it sends, the active version or the one the site names with `t:version`: Step 3 checks it, and Step 7 brings it into the code, or the person makes a template in PostHog from it when they ask for one. Before reading a template, check which Mailgun account the sending client uses, including subaccount selection via `mg.setSubaccount(...)` or the `X-Mailgun-On-Behalf-Of` header. When the sending account can't be checked (for example, it is chosen at run time or unknown), keep the site on Mailgun, and the reason is `template sending account not checked`. The API returns the content, as the Handlebars or Go source of the version's HTML. A version has no text part of its own: `t:text` makes one at send time.
 
-**Copy from the dashboard.** In the Mailgun dashboard, open the template and the version the site sends. Ask the person for the template's name, the version's engine, its HTML content with the `{{` placeholders as they are, and its `From`, `Reply-To`, and `Subject` headers when the version sets them. When the site names the template by its id, ask for its name too, and check that the template the person opened has that id.
+**Copy from the dashboard.** In the Mailgun dashboard for that same sending account (or subaccount), open the template and the version the site sends. Ask the person to confirm the copy comes from that account, and ask for the template's name, the version's engine, its HTML content with the `{{` placeholders as they are, and its `From`, `Reply-To`, and `Subject` headers when the version sets them. When the site names the template by its id, ask for its name too, and check that the template the person opened has that id.
 
-**Read from the API.** With the user `api` and the password `$MAILGUN_READ_API_KEY`:
+**Read from the API.** With the user `api` and the password `$MAILGUN_READ_API_KEY` for that same sending account (or, when reading a subaccount's templates with a parent account's read key, pass the same `X-Mailgun-On-Behalf-Of` header on each request so the `/v4/templates` fallback reads the subaccount's account templates rather than a same-named template on the parent account):
 
 - `GET https://api.mailgun.net/v3/<domain>/templates/<name>?active=yes`, or `https://api.eu.mailgun.net` for an EU domain, reads a template of the sending domain with its active version.
 - `GET https://api.mailgun.net/v3/<domain>/templates/<name>/versions/<tag>`, or `https://api.eu.mailgun.net` for an EU domain, reads the version a site names with `t:version`.
@@ -55,13 +55,13 @@ For a site that sets neither `o:tracking-opens` nor `o:tracking`, open tracking 
 
 For a site that moves to a template made in PostHog, click tracking off means Mailgun didn't track the site's clicks, and no answer means nobody knows, as Step 3 says under "A template in PostHog". A send's own tracking fields override the domain's setting, as `mapping.md` says under "Tracking".
 
-## Archive setting
+## Archive and TLS settings
 
-A domain can post a copy of each delivered message to a URL, its `archive_to`, with no field on the send, as `mapping.md` says under "Tracking".
+A domain can post a copy of each delivered message to a URL, its `archive_to`, with no field on the send, and can require TLS for every message it delivers, its `require_tls`, including sends that set no `o:require-tls`, as `mapping.md` says under "Tracking".
 
-**Ask the person** whether the sending domain posts a copy of each delivered message to a URL.
+**Ask the person** whether the sending domain posts a copy of each delivered message to a URL, and whether it requires TLS for delivery.
 
-**Read from the API.** `GET https://api.mailgun.net/v4/domains/<domain>`, or `https://api.eu.mailgun.net` for an EU domain, with the user `api` and the password `$MAILGUN_READ_API_KEY`. The answer's `domain.archive_to` holds the URL when one is set.
+**Read from the API.** `GET https://api.mailgun.net/v4/domains/<domain>`, or `https://api.eu.mailgun.net` for an EU domain, with the user `api` and the password `$MAILGUN_READ_API_KEY` (preserving `X-Mailgun-On-Behalf-Of` when using a parent read key for a subaccount domain). The answer's `domain.archive_to` holds the URL when one is set, and `domain.require_tls` is `true` when the domain delivers only over TLS.
 
 ## Suppression list
 
