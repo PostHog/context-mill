@@ -38,6 +38,8 @@ These are more like model airplanes. They're dramatically simplified to make it 
 
 But the leanness makes these useful for agent-driven development. Use these as context to help your agent make better integration decisions about PostHog.
 
+Each example has a `posthog.json`, the project file [hog](https://posthog.com/docs/cli), PostHog's CLI, reads. It holds placeholder values (`"projectId": 12345` on US Cloud), so replace them with your own project before you run hog in an example.
+
 ```
 example-apps/
 ├── android/                                # Android (Kotlin)
