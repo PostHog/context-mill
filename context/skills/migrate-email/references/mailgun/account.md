@@ -83,6 +83,8 @@ Each answers `{ items, paging }`, and each item holds the entry's `address`. Rea
 | Bounces | `bounce` |
 | Complaints | `complaint` |
 
+Before batching for import, merge all selected domains' Bounces and Complaints entries by address without case sensitivity (trimming surrounding whitespace). When an address appears as both `bounce` and `complaint`, on the same domain or across domains, import it as `bounce` only: PostHog deduplicates repeated addresses by the first entry it receives, and only `bounce` blocks moved transactional sends (a `complaint` entry blocks only PostHog's marketing email, as Step 5 says).
+
 **Leave out unsubscribes.** Mailgun keeps an unsubscribe for one sending domain, or for some of its tags only, while PostHog's list covers the whole project: imported, it would block PostHog's marketing email that the recipient never unsubscribed from. They are not suppressions.
 
 **Leave out allowlists.** An allowlist holds addresses and domains that Mailgun never adds to its bounce list. They are not suppressions.

@@ -13,7 +13,7 @@ Mailgun fields are written in their HTTP names. An SDK key sets the field of the
 | `from` | `from` | Never. `Name <address>` moves as it is. When the code builds it from a name and an address (including dynamic or template-derived names) and the name holds a comma, a quote, a backslash, or another special character, escape each `\` as `\\` and then each `"` as `\"` before wrapping it in double quotes. It needs a verified sender (Step 4) |
 | The sending domain of the call | none | Never. Step 4 sets up the sender for the domain of `from`. When the two differ, note it in the plan row |
 | `to` | `to` | It holds more than one address, as a list or a comma-separated string. A list with one entry moves as that entry. `Name <address>` moves as the bare address: note in the plan row that the To line loses the name. A string from one stored address, such as a user's email, holds one address. A string the code joins from several, or takes from input or a mail object that can hold several, counts as several |
-| `subject` | `subject` | Never |
+| `subject` | `subject` | It is missing, empty, or can evaluate to an empty string at run time (for a template send, check the effective subject: the call's `subject` override, else the version's `Subject` header). PostHog's send requires a nonempty subject; keep the site on Mailgun with the reason `subject missing or can be empty` instead of inventing one |
 | `text`, `html` | `text`, `html` | It sets `html` and no `text`: Mailgun's docs name no text part it makes for such a send, only `t:text` for a template, and PostHog makes one from the HTML whenever a send has no text. The reason is `turns the plain-text part off`, as `template-to-code.md` says for a template |
 | `%recipient%`, `%recipient.<name>%`, `%unsubscribe_url%`, `%tag_unsubscribe_url%`, or `%mailing_list_unsubscribe_url%` in `subject`, `text`, or `html` | none | Always: Mailgun fills them at send time from `recipient-variables` or its unsubscribe lists |
 | `template` with `t:variables`, `h:X-Mailgun-Variables`, or `v:` values | the template's email, brought into the code and rendered with those values, sent as `subject` and `html`, and `text` when the site sets `t:text`. A template made in PostHog, by its `templateId` with `templateData`, only when the person asks for one | See "Templates" |
@@ -112,13 +112,13 @@ Mailgun templates are Handlebars, with the block helpers `if`, `unless`, `each`,
 
 | Mailgun | In the code |
 |---|---|
-| `{{name}}`, `{{ name }}` | The value, escaped. A missing or `null` value renders as nothing |
-| `{{user.first_name}}` | The nested value, escaped. A missing step of the path renders as nothing |
+| `{{name}}`, `{{ name }}` | The value, converted to text the way Handlebars renders it and escaped (in React Email / JSX, convert with `value == null ? '' : String(value)` so `true` and `false` render as text instead of being omitted; keep the original typed values for conditions and loops). A missing or `null` value renders as nothing |
+| `{{user.first_name}}` | The nested value, formatted with the same string conversion (including booleans in JSX) and escaped. A missing step of the path renders as nothing |
 | `{{{name}}}` | The value as it is, unescaped, under the rule of `template-to-code.md` |
 | `{{#if a}}…{{else if b}}…{{else}}…{{/if}}` | A branch that tests each value for Handlebars truth, in order |
 | `{{#unless a}}…{{else}}…{{/unless}}` | The same branch, with the test turned around |
 | `{{#each items}}…{{else}}…{{/each}}`, when `items` is always a list or missing | A loop over the list, in order. The `{{else}}` part shows when the list is empty or missing |
-| Inside `{{#each}}`: `{{this}}`, `{{this.name}}`, or a bare `{{name}}` | The current item, or its field, escaped |
+| Inside `{{#each}}`: `{{this}}`, `{{this.name}}`, or a bare `{{name}}` | The current item, or its field, formatted with the same string conversion (including booleans in JSX) and escaped |
 | Inside `{{#each}}`: `{{@index}}`, `{{@first}}`, `{{@last}}`, `{{../name}}` | The item's position from 0, whether it is the first or the last, and the value one level out |
 | `{{#with author}}…{{else}}…{{/with}}` | A branch on the Handlebars truth of `author`. Inside it, a bare name reads a field of `author`. The `{{else}}` part shows when `author` is false |
 | `{{#equal plan "pro"}}…{{/equal}}` | A branch on both sides, written as strings, being the same: `5` equals `"5"` |
@@ -183,7 +183,7 @@ Mailgun's webhooks stop getting events for a site that moves. PostHog records th
 | `clicked` | `$workflows_email_link_clicked`, only when PostHog tracks the email's clicks: for a template made in PostHog that is not marked sensitive and with tracking on, or a code send whose tracking leaves clicks on, as the table in Step 7 under "Sensitive emails and tracking" says. Step 7 marks every code send sensitive and never turns `clicks` on, so its links go out as they are, and PostHog counts no clicks |
 | `temporary_fail`, `unsubscribed` | none |
 
-PostHog's events carry no Mailgun message id, no `user-variables`, and no Mailgun tags. A site whose events a handler matches by `message.headers["message-id"]`, by a `v:` or `X-Mailgun-Variables` value, or by an `o:tag` stays on Mailgun. For every other handler, the report tells the person which events it handles, which PostHog events take their place, and that a webhook destination in PostHog (Data pipelines, then Destinations) can post them to an endpoint. The handler itself keeps working for the sites that stay. Never change it.
+Check every event field each webhook handler reads or matches. PostHog's events carry no Mailgun message id, no `user-variables`, and no Mailgun tags, and sensitive sends (every code send, which Step 7 marks sensitive, plus any PostHog template marked sensitive) omit the subject from engagement events. A site whose events a handler reads or matches by any field PostHog does not supply on the matching event, including `message.headers["message-id"]`, `message.headers.subject` (such as `event-data.message.headers.subject`) on a sensitive send, a `v:` or `X-Mailgun-Variables` value, or an `o:tag`, stays on Mailgun, and the reason is `its <field> feeds a webhook handler`. For every other handler, the report tells the person which events it handles, which PostHog events take their place, and that a webhook destination in PostHog (Data pipelines, then Destinations) can post them to an endpoint. The handler itself keeps working for the sites that stay. Never change it.
 
 A site whose emails a handler acts on for an event that has no PostHog event in the table, `temporary_fail`, `unsubscribed`, or a `permanent_fail` for an address on a suppression list, stays, and the reason is `its <event> events feed a webhook handler`.
 
