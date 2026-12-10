@@ -460,19 +460,30 @@ describe('migrate-email skill', () => {
 
             expect(rewrite).toMatch(/## Record what you change/);
             expect(rewrite).toMatch(/One line for each language that has a site that moves: `changes <language>: <SDK> <installed at <version>\|upgraded from <old version> to <new version>\|already at <version>>`/);
-            expect(rewrite).toMatch(/One line for each site that moves: `changes <site>: <each source file you edit for it>`/);
+            expect(rewrite).toMatch(/One line for each site that moves: `changes <site>: <each source file you edit for it, with each change in it>`/);
+            expect(rewrite).toMatch(/Name each change by the function, call, or import it touches, and mark it `\(shared\)` when another moving site in the file uses it too\./);
+            expect(rewrite).toMatch(/Write a site's line in the same edit of the plan right after you rewrite that site, before you rewrite the next one/);
             expect(rewrite).toMatch(/never a value: no recipient address, distinct ID, or key/);
             expect(verify).toMatch(/Add each test file you change for a site to the site's `changes` line in the plan, with the provider mock or interception the test had/);
             expect(putBack).toMatch(/For each site you put back, even when other moved sites in its language remain:/);
             expect(putBack).toMatch(/In each test file its line names, restore the tests of this site only to the assertions they had before/);
             expect(putBack).toMatch(/such as `jest\.mock\('resend'\)`, a `mock\.patch` of `resend\.Emails\.send`, or an interception of the provider's HTTP requests/);
             expect(putBack).toMatch(/Leave the tests of each other moved site in the file, and the setup they share, as they are\./);
-            expect(putBack).toMatch(/Keep each change that the `changes` line of a moved site that stays moved also names/);
+            expect(putBack).toMatch(/In a file that the `changes` line of a moved site that stays moved also names, revert only the changes this site's line names there, and keep each change that line marks `\(shared\)` while a site that stays moved still uses it/);
             expect(verify).toMatch(/Note each file you fix outside the moved sites for the report, and add it to the `changes` line of the site whose rewrite caused it/);
             expect(putBack).toMatch(/Delete each `before cutover:` note of the site, its other notes under the sites table that describe the move, and its `changes` line\./);
             expect(putBack).toMatch(/When no moved site is left in a language, also undo everything that language's `changes` line names/);
             expect(putBack).toMatch(/Then run the build and the tests once, and record their results for the code as it now is\./);
             expect(read('9-report.md')).toMatch(/except a note that starts with `before cutover:` or `changes`/);
+        });
+
+        it('undoes a site in Step 7 with the same guards as Step 8, without reading Step 8 early', async () => {
+            const { rewrite } = await packaged();
+            const undo = rewrite.match(/When a site turns out to need something `mapping\.md` keeps on the provider,[^\n]*/)?.[0] ?? '';
+
+            expect(undo).toMatch(/In a file that another moving site's `changes` line also names, undo only the changes this site's line names there, and keep each change marked `\(shared\)` while a moving site still uses it\./);
+            expect(undo).toMatch(/When no moving site is left in its language, undo that language too, as "Set up the SDK" says/);
+            expect(undo).not.toMatch(/Step 8/);
         });
 
         it('sizes the upload allowance by the upload URLs PostHog issues, retries included', async () => {
