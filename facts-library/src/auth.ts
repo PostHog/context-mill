@@ -5,9 +5,9 @@ export interface AuthConfig {
     devEmail?: string
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/
 
-export function resolveActor(c: Context, config: AuthConfig = {}): string | null {
+function resolveActor(c: Context, config: AuthConfig = {}): string | null {
     const headerEmail = c.req.header('x-auth-request-email')?.trim().toLowerCase()
     if (headerEmail && EMAIL_RE.test(headerEmail)) {
         return headerEmail

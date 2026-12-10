@@ -3,29 +3,29 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@10.34.9",
   "scripts": {
-    "build": "tsc && cp src/schema.sql dist/schema.sql",
-    "typecheck": "tsc --noEmit",
-    "dev": "NODE_ENV=development tsx watch src/server.ts",
+    "build": "rm -rf dist && tsc -p tsconfig.json && cp src/schema.sql dist/schema.sql",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "dev": "NODE_ENV=development node --watch --experimental-strip-types src/server.ts",
     "start": "node dist/server.js",
-    "test": "vitest run"
+    "test": "rm -rf dist-test && tsc -p tsconfig.test.json && cp src/schema.sql dist-test/schema.sql && node --test dist-test/*.test.js",
+    "audit": "pnpm audit --audit-level=low"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.6.0"
   },
   "dependencies": {
-    "@hono/node-server": "^1.14.1",
-    "hono": "^4.7.6",
-    "pg": "^8.14.1",
-    "pg-boss": "^10.1.5",
-    "zod": "^3.24.2"
+    "@hono/node-server": "2.1.11",
+    "hono": "4.13.23",
+    "pg": "8.23.1",
+    "pg-boss": "12.40.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.2.17",
-    "@types/node": "^22.13.10",
-    "@types/pg": "^8.11.11",
-    "tsx": "^4.19.3",
-    "typescript": "^5.8.2",
-    "vitest": "^3.0.9"
+    "@electric-sql/pglite": "0.6.1",
+    "@types/node": "24.19.4",
+    "@types/pg": "8.23.1",
+    "typescript": "5.9.3"
   }
 }

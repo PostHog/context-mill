@@ -1,6 +1,6 @@
 import { JOB_QUEUES, type JobRunRow } from './jobs.js'
 
-export function escapeHtml(value: unknown): string {
+function escapeHtml(value: unknown): string {
     return String(value ?? '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
@@ -70,6 +70,7 @@ th { padding: 8px 16px; font-size: 12px; font-weight: 500; color: var(--muted); 
 td { padding: 10px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
 tr:last-child td { border-bottom: none; }
 .mono { font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.detail { max-width: 420px; overflow-wrap: anywhere; word-break: break-word; }
 .pill { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-family: var(--font-mono); }
 .pill-completed { color: var(--ok); background: var(--ok-bg); }
 .pill-running, .pill-queued { color: var(--warn); background: var(--warn-bg); }
@@ -95,18 +96,21 @@ export function renderJobsPage(jobs: JobRunRow[]): string {
             : jobs
                   .map((j) => {
                       const created = new Date(j.created_at).toISOString().replace('T', ' ').slice(0, 19)
-                      const detail = j.error
-                          ? escapeHtml(j.error)
-                          : j.result
-                            ? escapeHtml(JSON.stringify(j.result))
-                            : escapeHtml(JSON.stringify(j.payload))
+                      const detail =
+                          j.status === 'failed' && j.error
+                              ? escapeHtml(j.error)
+                              : j.result
+                                ? escapeHtml(JSON.stringify(j.result))
+                                : j.error
+                                  ? escapeHtml(j.error)
+                                  : escapeHtml(JSON.stringify(j.payload))
                       return `<tr>
   <td class="mono">#${escapeHtml(j.id)}</td>
   <td class="mono">${escapeHtml(j.queue)}</td>
   <td><span class="pill pill-${escapeHtml(j.status)}">${escapeHtml(j.status)}</span></td>
   <td class="mono">${escapeHtml(j.requested_by)}</td>
   <td class="mono">${escapeHtml(created)}</td>
-  <td class="mono">${detail}</td>
+  <td class="mono detail">${detail}</td>
 </tr>`
                   })
                   .join('')

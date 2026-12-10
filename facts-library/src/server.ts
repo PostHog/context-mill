@@ -1,33 +1,33 @@
 import { serve } from '@hono/node-server'
+import { fromPglite } from 'pg-boss'
 import { createApp } from './app.js'
-import { type Sql, connectPostgres, migrate } from './db.js'
-import { createInProcessScheduler, createPgBossScheduler } from './jobs.js'
+import { type Sql, connectPostgres, migrate, wrapPglite } from './db.js'
+import { type JobScheduler, createPgBossScheduler } from './jobs.js'
 
-async function openDatabase(): Promise<{ sql: Sql; databaseUrl: string | undefined }> {
+async function openRuntime(): Promise<{ sql: Sql; jobs: JobScheduler }> {
     const databaseUrl = process.env.DATABASE_URL
     if (databaseUrl) {
-        return { sql: connectPostgres(databaseUrl), databaseUrl }
+        const sql = connectPostgres(databaseUrl)
+        await migrate(sql)
+        return { sql, jobs: createPgBossScheduler(sql) }
     }
     if (process.env.NODE_ENV !== 'development') {
         throw new Error('DATABASE_URL is required outside NODE_ENV=development')
     }
     const { PGlite } = await import('@electric-sql/pglite')
     const pglite = new PGlite(process.env.PGLITE_DATA_DIR || './.repos/pglite')
-    const sql: Sql = {
-        query: <R = Record<string, unknown>>(text: string, params?: unknown[]) =>
-            pglite.query<R>(text, params),
-        exec: (sqlText: string) => pglite.exec(sqlText),
-        close: () => pglite.close(),
+    const sql = wrapPglite(pglite)
+    await migrate(sql)
+    return {
+        sql,
+        jobs: createPgBossScheduler(sql, { backend: 'pglite', db: fromPglite(pglite) }),
     }
-    return { sql, databaseUrl: undefined }
 }
 
 async function main(): Promise<void> {
     const port = Number(process.env.PORT || 4321)
-    const { sql, databaseUrl } = await openDatabase()
-    await migrate(sql)
-
-    const jobs = databaseUrl ? createPgBossScheduler(databaseUrl, sql) : createInProcessScheduler(sql)
+    const hostname = process.env.HOST || (process.env.NODE_ENV === 'development' ? '127.0.0.1' : '0.0.0.0')
+    const { sql, jobs } = await openRuntime()
     await jobs.start()
 
     const app = createApp({
@@ -39,14 +39,17 @@ async function main(): Promise<void> {
         },
     })
 
-    const server = serve({ fetch: app.fetch, hostname: '0.0.0.0', port }, () => {
-        console.log(`HogRef listening on http://0.0.0.0:${port}`)
+    const server = serve({ fetch: app.fetch, hostname, port }, () => {
+        console.log(`HogRef listening on http://${hostname}:${port}`)
     })
 
+    let shuttingDown = false
     const shutdown = async () => {
+        if (shuttingDown) return
+        shuttingDown = true
         server.close()
         await jobs.stop()
-        await sql.close?.()
+        await sql.close()
         process.exit(0)
     }
     process.on('SIGINT', shutdown)

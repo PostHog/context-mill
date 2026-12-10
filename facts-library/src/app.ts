@@ -1,4 +1,6 @@
-import { Hono } from 'hono'
+import { type Context, Hono, type MiddlewareHandler } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import { csrf } from 'hono/csrf'
 import { z } from 'zod'
 import { type AuthConfig, requireActor } from './auth.js'
 import type { Sql } from './db.js'
@@ -7,7 +9,7 @@ import { renderJobsPage, renderPlaceholderPage } from './render.js'
 
 const EnqueueJobSchema = z.object({
     queue: z.enum(JOB_QUEUES),
-    payload: z.record(z.unknown()).optional().default({}),
+    payload: z.record(z.string(), z.unknown()).optional().default({}),
 })
 
 export interface AppDeps {
@@ -16,15 +18,54 @@ export interface AppDeps {
     auth?: AuthConfig
 }
 
+function allowedOrigins(c: Context): Set<string> {
+    const reqUrl = new URL(c.req.url)
+    const allowed = new Set<string>([reqUrl.origin])
+    const proto = c.req.header('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase()
+    const host = (c.req.header('x-forwarded-host') ?? c.req.header('host'))?.split(',')[0]?.trim().toLowerCase()
+    if (host && (proto === 'http' || proto === 'https')) {
+        allowed.add(`${proto}://${host}`)
+    } else if (host) {
+        allowed.add(`${reqUrl.protocol}//${host}`)
+    }
+    return allowed
+}
+
+function browserOriginGuard(): MiddlewareHandler {
+    const formCsrf = csrf({
+        origin: (origin, c) => allowedOrigins(c).has(origin),
+        secFetchSite: 'same-origin',
+    })
+    return async (c, next) => {
+        if (!/^(GET|HEAD|OPTIONS)$/i.test(c.req.method)) {
+            const origin = c.req.header('origin')
+            if (origin !== undefined && !allowedOrigins(c).has(origin)) {
+                return c.json({ error: 'Cross-origin request rejected' }, 403)
+            }
+            const secFetchSite = c.req.header('sec-fetch-site')
+            if (secFetchSite !== undefined && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
+                return c.json({ error: 'Cross-site browser request rejected' }, 403)
+            }
+        }
+        return formCsrf(c, next)
+    }
+}
+
 export function createApp({ sql, jobs, auth }: AppDeps) {
     const app = new Hono<{ Variables: { actor: string } }>()
 
     app.get('/healthz', async (c) => {
-        await sql.query('select 1')
-        return c.json({ ok: true })
+        try {
+            await sql.query('select 1')
+            return c.json({ ok: true })
+        } catch {
+            return c.json({ ok: false }, 503)
+        }
     })
 
     app.use('*', requireActor(auth))
+    app.use('*', browserOriginGuard())
+    app.use('/api/*', bodyLimit({ maxSize: 64 * 1024 }))
 
     app.get('/', (c) => c.redirect('/jobs', 302))
 
@@ -49,14 +90,23 @@ export function createApp({ sql, jobs, auth }: AppDeps) {
     })
 
     app.post('/api/jobs', async (c) => {
-        const contentType = c.req.header('content-type') ?? ''
+        const contentType = (c.req.header('content-type') ?? '').toLowerCase()
+        const isForm = contentType.startsWith('application/x-www-form-urlencoded')
+        const isJson = contentType.startsWith('application/json')
+        if (!isForm && !isJson) {
+            return c.json({ error: 'Content-Type must be application/json or application/x-www-form-urlencoded' }, 415)
+        }
+
         let rawBody: unknown
-        const isForm = contentType.includes('application/x-www-form-urlencoded')
         if (isForm) {
             const form = await c.req.parseBody()
             rawBody = { queue: form.queue, payload: {} }
         } else {
-            rawBody = await c.req.json().catch(() => ({}))
+            try {
+                rawBody = await c.req.json()
+            } catch {
+                return c.json({ error: 'Malformed JSON body' }, 400)
+            }
         }
 
         const parsed = EnqueueJobSchema.safeParse(rawBody)
