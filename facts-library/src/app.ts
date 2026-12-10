@@ -4,12 +4,30 @@ import { csrf } from 'hono/csrf'
 import { z } from 'zod'
 import { type AuthConfig, requireActor } from './auth.js'
 import type { Sql } from './db.js'
+import {
+    DECISION_KINDS,
+    DECISION_STATUSES,
+    DecisionValidationError,
+    listDecisions,
+    setDecisionStatus,
+} from './decisions.js'
 import { JOB_QUEUES, type JobScheduler } from './jobs.js'
-import { renderJobsPage, renderPlaceholderPage } from './render.js'
+import { handleMcpJsonRpc } from './mcp.js'
+import { renderDecisionsPage, renderJobsPage, renderPlaceholderPage } from './render.js'
+import { createFactsTools } from './tools.js'
 
 const EnqueueJobSchema = z.object({
     queue: z.enum(JOB_QUEUES),
     payload: z.record(z.string(), z.unknown()).optional().default({}),
+})
+
+const DecisionStatusBodySchema = z.object({
+    status: z.enum(DECISION_STATUSES),
+})
+
+const DecisionListQuerySchema = z.object({
+    status: z.enum(DECISION_STATUSES).optional(),
+    kind: z.enum(DECISION_KINDS).optional(),
 })
 
 export interface AppDeps {
@@ -53,6 +71,7 @@ function browserOriginGuard(): MiddlewareHandler {
 
 export function createApp({ sql, jobs, auth }: AppDeps) {
     const app = new Hono<{ Variables: { actor: string } }>()
+    const tools = createFactsTools({ sql, jobs })
 
     app.get('/healthz', async (c) => {
         try {
@@ -66,19 +85,27 @@ export function createApp({ sql, jobs, auth }: AppDeps) {
     app.use('*', requireActor(auth))
     app.use('*', browserOriginGuard())
     app.use('/api/*', bodyLimit({ maxSize: 64 * 1024 }))
+    app.use('/mcp', bodyLimit({ maxSize: 256 * 1024 }))
 
-    app.get('/', (c) => c.redirect('/jobs', 302))
+    app.get('/', (c) => c.redirect('/decisions', 302))
 
     app.get('/jobs', async (c) => {
         const recent = await jobs.listRecent(50)
         return c.html(renderJobsPage(recent))
     })
 
+    app.get('/decisions', async (c) => {
+        const parsedQuery = DecisionListQuerySchema.safeParse({
+            status: c.req.query('status'),
+            kind: c.req.query('kind'),
+        })
+        const statusFilter = parsedQuery.success ? parsedQuery.data.status : undefined
+        const decisions = await listDecisions(sql, { status: statusFilter })
+        return c.html(renderDecisionsPage(decisions, statusFilter))
+    })
+
     app.get('/surfaces', (c) =>
         c.html(renderPlaceholderPage('surfaces', 'Surfaces', 'Surface discovery lands in PR 3.'))
-    )
-    app.get('/decisions', (c) =>
-        c.html(renderPlaceholderPage('decisions', 'Decisions', 'Triggered Decisions and /mcp land in PR 2.'))
     )
     app.get('/docs', (c) =>
         c.html(renderPlaceholderPage('docs', 'Docs', 'Sectioned Markdown compiler lands in PR 4.'))
@@ -119,6 +146,89 @@ export function createApp({ sql, jobs, auth }: AppDeps) {
             return c.redirect('/jobs', 303)
         }
         return c.json({ job }, 201)
+    })
+
+    app.get('/api/decisions', async (c) => {
+        const parsedQuery = DecisionListQuerySchema.safeParse({
+            status: c.req.query('status'),
+            kind: c.req.query('kind'),
+        })
+        if (!parsedQuery.success) {
+            return c.json({ error: 'Invalid decision query parameters', issues: parsedQuery.error.issues }, 400)
+        }
+        const decisions = await listDecisions(sql, parsedQuery.data)
+        return c.json({ decisions })
+    })
+
+    app.post('/api/decisions/:id/status', async (c) => {
+        const id = c.req.param('id')
+        if (!/^D-[0-9]{3,}$/.test(id)) {
+            return c.json({ error: 'Invalid decision ID' }, 400)
+        }
+
+        const contentType = (c.req.header('content-type') ?? '').toLowerCase()
+        const isForm = contentType.startsWith('application/x-www-form-urlencoded')
+        const isJson = contentType.startsWith('application/json')
+        if (!isForm && !isJson) {
+            return c.json({ error: 'Content-Type must be application/json or application/x-www-form-urlencoded' }, 415)
+        }
+
+        let rawBody: unknown
+        if (isForm) {
+            const form = await c.req.parseBody()
+            rawBody = { status: form.status }
+        } else {
+            try {
+                rawBody = await c.req.json()
+            } catch {
+                return c.json({ error: 'Malformed JSON body' }, 400)
+            }
+        }
+
+        const parsed = DecisionStatusBodySchema.safeParse(rawBody)
+        if (!parsed.success) {
+            return c.json({ error: 'Invalid status update', issues: parsed.error.issues }, 400)
+        }
+
+        try {
+            const decision = await setDecisionStatus(sql, id, parsed.data.status, c.get('actor'))
+            if (isForm) {
+                return c.redirect('/decisions', 303)
+            }
+            return c.json({ decision })
+        } catch (err) {
+            if (err instanceof DecisionValidationError) {
+                return c.json({ error: err.message }, 422)
+            }
+            throw err
+        }
+    })
+
+    app.on(['GET', 'DELETE'], '/mcp', (c) =>
+        c.json({ error: 'Stateless Streamable HTTP MCP accepts POST /mcp only' }, 405)
+    )
+
+    app.post('/mcp', async (c) => {
+        const contentType = (c.req.header('content-type') ?? '').toLowerCase()
+        if (!contentType.startsWith('application/json')) {
+            return c.json({ error: 'Content-Type must be application/json' }, 415)
+        }
+
+        let payload: unknown
+        try {
+            payload = await c.req.json()
+        } catch {
+            return c.json(
+                { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error: malformed JSON' } },
+                400
+            )
+        }
+
+        const out = await handleMcpJsonRpc(tools, payload, c.get('actor'))
+        if (out.status === 202 || !out.body) {
+            return c.body(null, 202)
+        }
+        return c.json(out.body, out.status)
     })
 
     return app
