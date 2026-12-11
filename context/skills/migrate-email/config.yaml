@@ -12,6 +12,7 @@ references:
 shared_docs:
   - https://posthog.com/docs/workflows/transactional-emails.md
   - https://posthog.com/docs/workflows/transactional-emails/api.md
+  - https://posthog.com/docs/workflows/transactional/attachments.md
 variants:
   - id: resend
     display_name: Resend
