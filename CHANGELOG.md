@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.73.0](https://github.com/PostHog/context-mill/compare/v1.72.0...v1.73.0) (2026-12-11)
+
+
+### Features
+
+* **migrate-email:** add shared file attachment rules ([#607](https://github.com/PostHog/context-mill/issues/607)) ([32b39b8](https://github.com/PostHog/context-mill/commit/32b39b868f6ad4a49d4474e1f0776958d81e3a90))
+* **migrate-email:** support Resend scheduledAt and 7-day key retention ([#602](https://github.com/PostHog/context-mill/issues/602)) ([26a1e82](https://github.com/PostHog/context-mill/commit/26a1e82849474e95172b45a1216c4bb15d31fe06))
+* **migrate-email:** write JavaScript and TypeScript emails with React Email ([#487](https://github.com/PostHog/context-mill/issues/487)) ([41fcd2e](https://github.com/PostHog/context-mill/commit/41fcd2ecb9f4bbb652849c89bf71da5d6a6ef6ee))
+* **skills:** move Amazon SES sends to PostHog ([#464](https://github.com/PostHog/context-mill/issues/464)) ([572d6db](https://github.com/PostHog/context-mill/commit/572d6dbbe672d2322d0973a99b2490417a567212))
+* **skills:** move Brevo sends to PostHog ([#465](https://github.com/PostHog/context-mill/issues/465)) ([b45663f](https://github.com/PostHog/context-mill/commit/b45663fdac027ad52b980208d45e245e2864800b))
+* **skills:** move Loops sends to PostHog ([#462](https://github.com/PostHog/context-mill/issues/462)) ([7f2bd98](https://github.com/PostHog/context-mill/commit/7f2bd98a713c21a884c722f49dbb614e8efd096d))
+* **skills:** move Mailjet sends to PostHog ([#466](https://github.com/PostHog/context-mill/issues/466)) ([b2b0f5d](https://github.com/PostHog/context-mill/commit/b2b0f5df8deb75b55544cfcc7f29ab88280552f1))
+* **skills:** move Mandrill sends to PostHog ([#467](https://github.com/PostHog/context-mill/issues/467)) ([4bdbadb](https://github.com/PostHog/context-mill/commit/4bdbadb4cff674834d9e57e468e14fdf6b17bbc5))
+* **skills:** move SparkPost sends to PostHog ([#468](https://github.com/PostHog/context-mill/issues/468)) ([b751014](https://github.com/PostHog/context-mill/commit/b751014e6d3abae84100eb7cb182b73e9af3deb7))
+* **skills:** rename instrument-llm-analytics to instrument-ai-observability ([#604](https://github.com/PostHog/context-mill/issues/604)) ([5f1da19](https://github.com/PostHog/context-mill/commit/5f1da19242d464bc47895b33e43a03d54e3de328))
+
+
+### Bug Fixes
+
+* **skills:** fetch SDK references from their /docs/libraries URLs ([#613](https://github.com/PostHog/context-mill/issues/613)) ([a75085c](https://github.com/PostHog/context-mill/commit/a75085c12e0d09263d3a1989dac94c2c91ac81d4))
+* **warlock:** let warn-action matches pass the build ([#608](https://github.com/PostHog/context-mill/issues/608)) ([5377549](https://github.com/PostHog/context-mill/commit/53775494d10a30729a67092f86bb62d3a19d3f52))
+
 ## [1.72.0](https://github.com/PostHog/context-mill/compare/v1.71.0...v1.72.0) (2026-12-04)
 
 
