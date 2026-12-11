@@ -12,11 +12,12 @@
 import fs from 'fs';
 import path from 'path';
 import { generateAllSkills, fetchDoc } from './lib/skill-generator.js';
-import { generateMarketplace } from './lib/marketplace-generator.js';
 import {
     loadDocsConfig,
     zipSkillToBuffer,
     createBundledArchive,
+    bundleIds,
+    writeAliasSkills,
     writeManifestAndMenu,
 } from './lib/build-phases.js';
 import { checkSkillResolvability, absentMessage, missingMessage } from './lib/skill-resolvability.js';
@@ -68,23 +69,16 @@ async function main() {
 
         console.log('\nCreating skill ZIPs...');
         const skillZips = {};
-        for (const skill of skills) {
-            const skillDir = path.join(tempDir, skill.id);
+        writeAliasSkills({ skills, skillsDir: tempDir });
+        for (const id of bundleIds(skills)) {
+            const skillDir = path.join(tempDir, id);
             const buffer = await zipSkillToBuffer(skillDir);
-            const filename = `${skill.id}.zip`;
+            const filename = `${id}.zip`;
             skillZips[filename] = buffer;
 
             fs.writeFileSync(path.join(skillsDir, filename), buffer);
             console.log(`  ✓ ${filename} (${(buffer.length / 1024).toFixed(1)} KB)`);
         }
-        console.log('\nGenerating marketplace plugins...');
-        const marketplaceResult = generateMarketplace({
-            skills,
-            tempDir,
-            version: BUILD_VERSION,
-            outputDir: distDir,
-            configDir,
-        });
 
         fs.rmSync(tempDir, { recursive: true, force: true });
 
@@ -162,9 +156,6 @@ async function main() {
                 console.log(`  - ${doc.id} (${docContents[doc.id].length} chars)`);
             }
         }
-        console.log(`\nMarketplace: ${marketplaceResult.marketplaceDir}`);
-        console.log(`  ${marketplaceResult.pluginCount} plugins, ${marketplaceResult.skillCount} skills`);
-
     } catch (e) {
         console.error('\n[FATAL] Build failed:', e.message);
         console.error(e.stack);

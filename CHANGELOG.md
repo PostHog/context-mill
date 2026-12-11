@@ -1,5 +1,46 @@
 # Changelog
 
+## [1.72.0](https://github.com/PostHog/context-mill/compare/v1.71.0...v1.72.0) (2026-12-04)
+
+
+### Features
+
+* **commandments:** tell React Native 5.x installs to pass `projectToken` to `PostHogProvider` and follow the 5.0 migration guide for flag hooks ([#578](https://github.com/PostHog/context-mill/issues/578)) ([c3a24c8](https://github.com/PostHog/context-mill/commit/c3a24c857d01565425962f01fa8d3633f1202ff5))
+* **examples:** move the React Native and Expo apps to posthog-react-native 5.0.0 ([#578](https://github.com/PostHog/context-mill/issues/578), [#599](https://github.com/PostHog/context-mill/issues/599)) ([c0cbb53](https://github.com/PostHog/context-mill/commit/c0cbb53956b9a244c9da94bee51273deb5c01ef0))
+
+## [1.71.0](https://github.com/PostHog/context-mill/compare/v1.70.0...v1.71.0) (2026-12-03)
+
+
+### Features
+
+* **marketplace:** publish web analytics, data warehouse, experiments and surveys plugins ([#592](https://github.com/PostHog/context-mill/issues/592)) ([a65d666](https://github.com/PostHog/context-mill/commit/a65d666ef7664e8e9540d0c9f2912edba551cd62))
+* **marketplace:** rename posthog-llm-analytics to posthog-ai-observability ([#593](https://github.com/PostHog/context-mill/issues/593)) ([2b0c2ed](https://github.com/PostHog/context-mill/commit/2b0c2ed670ad9065f0597cc1948e93a4f04ba0ff))
+* **skills:** add experiments and surveys setup skills ([#591](https://github.com/PostHog/context-mill/issues/591)) ([36d4a0b](https://github.com/PostHog/context-mill/commit/36d4a0b8357b52396dc2970a4264175301f1227e))
+* **skills:** add web analytics and data warehouse setup skills ([#588](https://github.com/PostHog/context-mill/issues/588)) ([92afc7c](https://github.com/PostHog/context-mill/commit/92afc7c1129ae64fa7ef5c317e2c615d105db901))
+* **skills:** give the hog cli form wherever skills name posthog mcp tools ([#594](https://github.com/PostHog/context-mill/issues/594)) ([5cdff37](https://github.com/PostHog/context-mill/commit/5cdff375145d64a47332bc18b47dd1bf7f784ee3))
+* **skills:** let a skill keep its former names as aliases ([#589](https://github.com/PostHog/context-mill/issues/589)) ([786f8a1](https://github.com/PostHog/context-mill/commit/786f8a125452973d7590291b7eb90cf59a0a057b))
+
+
+### Bug Fixes
+
+* **skills:** retry the SDK add without lifecycle scripts when project scripts fail ([#587](https://github.com/PostHog/context-mill/issues/587)) ([4f2c317](https://github.com/PostHog/context-mill/commit/4f2c317d340869ea302ffd9ecd04ee47e748034f))
+* **skills:** state the real capture_pageleave default ([#590](https://github.com/PostHog/context-mill/issues/590)) ([3752dc9](https://github.com/PostHog/context-mill/commit/3752dc9ec91d21eb8704bf87c41eedbd48ec3775))
+
+## [1.70.0](https://github.com/PostHog/context-mill/compare/v1.69.0...v1.70.0) (2026-12-01)
+
+
+### Features
+
+* **skills:** let an omnibus skill say who it is for ([#561](https://github.com/PostHog/context-mill/issues/561)) ([b0d33ca](https://github.com/PostHog/context-mill/commit/b0d33caf563aae4e6e8422978ab83b7d10122066))
+* **skills:** publish SDK skills per major for projects on an older SDK ([#546](https://github.com/PostHog/context-mill/issues/546)) ([e5f3562](https://github.com/PostHog/context-mill/commit/e5f35624bd90ae750f63ff9b9e44ecd89cde2bd4))
+
+
+### Bug Fixes
+
+* **examples:** make the example apps follow the install rules they teach ([#567](https://github.com/PostHog/context-mill/issues/567)) ([b67f4ec](https://github.com/PostHog/context-mill/commit/b67f4eccb365ccf710da55c96468db9a578840bd))
+* **integration:** plain HTML sites get the HTML snippet, not a package install ([#566](https://github.com/PostHog/context-mill/issues/566)) ([553f9ca](https://github.com/PostHog/context-mill/commit/553f9ca4a6055d44305be9a429fb70a258ed8b34))
+* **self-driving:** describe GA usage-based billing, not beta pricing ([#557](https://github.com/PostHog/context-mill/issues/557)) ([5a52866](https://github.com/PostHog/context-mill/commit/5a528664514d910688e1ce4c425633cb85647457))
+
 ## [1.69.0](https://github.com/PostHog/context-mill/compare/v1.68.0...v1.69.0) (2026-11-26)
 
 

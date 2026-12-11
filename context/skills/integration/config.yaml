@@ -392,7 +392,7 @@ variants:
     tags: [javascript_web, javascript]
     docs_urls:
       - https://posthog.com/docs/libraries/js.md
-      - https://posthog.com/docs/references/posthog-js.md
+      - https://posthog.com/docs/libraries/js/1.x.x.md
     docs:
       error-tracking:
         - https://posthog.com/docs/error-tracking/installation/web.md

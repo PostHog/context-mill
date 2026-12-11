@@ -3,6 +3,7 @@ template: description.md
 category: integration
 description: Add PostHog SDK integration to your application. Use when setting up PostHog for the first time or reviewing PRs that need PostHog initialization. Covers SDK installation, provider setup, and basic configuration for any framework.
 tags: [sdk-install]
+audience: customer
 shared_docs:
   - https://posthog.com/docs/getting-started/identify-users.md
 variants:
@@ -90,7 +91,7 @@ variants:
       - https://posthog.com/docs/libraries/angular.md
       # JavaScript / Server + Client
       - https://posthog.com/docs/libraries/js.md
-      - https://posthog.com/docs/references/posthog-js.md
+      - https://posthog.com/docs/libraries/js/1.x.x.md
       - https://posthog.com/docs/libraries/node.md
       - https://posthog.com/docs/libraries/nestjs.md
       - https://posthog.com/docs/libraries/fastify.md

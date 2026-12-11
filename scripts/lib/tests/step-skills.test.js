@@ -282,6 +282,7 @@ describe('the integration step skills', () => {
 
     it('are fourteen skills, each written once', () => {
         expect(steps.map(([key]) => dashed(key)).sort()).toEqual([
+            'instrument-session-replay',
             'integration-build',
             'integration-capture',
             'integration-dashboard',
@@ -294,7 +295,6 @@ describe('the integration step skills', () => {
             'integration-mcp',
             'integration-notebook',
             'integration-report',
-            'integration-session-replay',
             'integration-warehouse',
         ]);
         for (const [key, group] of steps) {

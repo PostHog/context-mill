@@ -83,7 +83,8 @@ jobs:
   build-and-release:
     name: Build, tag, upload assets, publish release
     needs: check-version
-    if: needs.check-version.outputs.is-new-version == 'true'
+    # Releases are cut from main; a run on another ref builds and publishes nothing.
+    if: needs.check-version.outputs.is-new-version == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write        # create/edit releases, push `latest` tag
@@ -241,9 +242,7 @@ jobs:
 
       # Fire Slack once the release is genuinely shipped for consumers (draft
       # flipped to --latest, `latest` git tag moved, release-please PR
-      # lifecycle closed). The downstream PostHog/skills mirror step below is a
-      # useful side effect but not gating for the
-      # wizard, so their failure shouldn't swallow the release announcement.
+      # lifecycle closed).
       - name: Notify Slack of release
         uses: slackapi/slack-github-action@485a9d42d3a73031f12ec201c457e2162c45d02d # v2.0.0
         with:
@@ -253,79 +252,6 @@ jobs:
             {
               "text": ":rocket: context-mill *<https://github.com/${{ github.repository }}/releases/tag/${{ env.RELEASE_TAG }}|${{ env.RELEASE_TAG }}>* released"
             }
-
-      - name: Generate skills repo token
-        id: skills_token
-        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
-        with:
-          app-id: ${{ secrets.SKILLS_PUSH_APP_ID }}
-          private-key: ${{ secrets.SKILLS_PUSH_APP_PRIVATE_KEY }}
-          repositories: skills
-
-      - name: Push plugins to skills repo
-        id: skills_push
-        env:
-          SKILLS_REPO_TOKEN: ${{ steps.skills_token.outputs.token }}
-        run: |
-          MANIFEST="dist/push-manifest.json"
-          TARGET_REPO=$(jq -r '.target_repo' "$MANIFEST")
-          # ghcommit-action resolves its `repository` input under $GITHUB_WORKSPACE,
-          # so the clone lives there rather than in a mktemp dir.
-          WORK_DIR="$GITHUB_WORKSPACE/.skills-push"
-          rm -rf "$WORK_DIR"
-
-          echo "Cloning $TARGET_REPO..."
-          git clone "https://x-access-token:${SKILLS_REPO_TOKEN}@github.com/${TARGET_REPO}.git" "$WORK_DIR"
-          {
-            echo "target_repo=$TARGET_REPO"
-            echo "target_branch=$(git -C "$WORK_DIR" rev-parse --abbrev-ref HEAD)"
-          } >> "$GITHUB_OUTPUT"
-
-          # Read each plugin entry from the push manifest and sync to the destination
-          jq -c '.plugins[]' "$MANIFEST" | while read -r entry; do
-            NAME=$(echo "$entry" | jq -r '.name')
-            SOURCE="dist/$(echo "$entry" | jq -r '.source')"
-            DEST="$WORK_DIR/$(echo "$entry" | jq -r '.destination')"
-
-            echo "  Syncing $NAME → $(echo "$entry" | jq -r '.destination')"
-
-            # Clear destination (preserve README.md if present)
-            if [ -d "$DEST" ]; then
-              find "$DEST" -mindepth 1 -not -name 'README.md' -not -name '.' -exec rm -rf {} + 2>/dev/null || true
-            fi
-            mkdir -p "$DEST"
-
-            # Copy plugin contents
-            cp -r "$SOURCE"/. "$DEST"/
-          done
-
-          cd "$WORK_DIR"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "No changes to push"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      # The target repo requires signed commits, so the mirrored content is
-      # committed through the GitHub API instead of pushed with git.
-      - name: Commit plugins to skills repo
-        if: steps.skills_push.outputs.changed == 'true'
-        uses: planetscale/ghcommit-action@a6b150b81dca5dd027baa898604418eec9e11465 # v0.2.22
-        with:
-          commit_message: Update generated plugins from context-mill ${{ env.RELEASE_TAG }}
-          repo: ${{ steps.skills_push.outputs.target_repo }}
-          branch: ${{ steps.skills_push.outputs.target_branch }}
-          repository: .skills-push
-        env:
-          GITHUB_TOKEN: ${{ steps.skills_token.outputs.token }}
-
-      # The clone embeds the App token in its remote URL and now lives in the
-      # workspace rather than a mktemp dir, so drop it before any later step runs.
-      - name: Remove the mirror clone
-        if: always()
-        run: rm -rf "$GITHUB_WORKSPACE/.skills-push"
 
       # Mirror the release to S3 so consumers have a second origin to fetch from
       # when GitHub Releases is unavailable.
@@ -345,13 +271,9 @@ jobs:
       # It only reads dist/, which nothing above mutates.
       #
       # Running last also means the default "skip if any earlier step failed"
-      # rule would let the PostHog/skills mirror above
-      # take S3 down with them — which is exactly what happened in v1.47.0, when
-      # a transient 502 from the skills commit skipped this step and the release
-      # shipped with no S3 mirror. That mirror is explicitly NOT gating
-      # (see the "Notify Slack" comment above), so the condition below keys off
-      # the release actually being published rather than off the whole job's
-      # health. `!cancelled()` is what opts out of the default skip-on-failure;
+      # rule would let a non-gating step above, such as the Slack notification,
+      # skip the mirror. So the condition below keys off the release actually
+      # being published rather than off the whole job's health. `!cancelled()` is what opts out of the default skip-on-failure;
       # it's preferred over `always()` so a cancelled run doesn't still upload.
       # If anything release-critical failed, `publish` never ran, its conclusion
       # isn't 'success', and the mirror correctly stays skipped.

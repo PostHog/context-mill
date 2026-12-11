@@ -154,5 +154,5 @@ Once the proxy is live, set `VITE_POSTHOG_HOST` to the proxy URL, for example `h
 ## Learn More
 
 - [PostHog JavaScript SDK Documentation](https://posthog.com/docs/libraries/js)
-- [PostHog JavaScript SDK API Reference](https://posthog.com/docs/references/posthog-js)
+- [PostHog JavaScript SDK API Reference](https://posthog.com/docs/libraries/js/1.x.x)
 - [PostHog Product Analytics](https://posthog.com/docs/product-analytics)
