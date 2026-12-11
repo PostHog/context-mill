@@ -1,6 +1,6 @@
 ---
 title: Catalog hints from the project's code
-description: Send table and column descriptions from the project's ORM models for a created database source
+description: Send table and column descriptions from the project's ORM models for a connected database source
 ---
 
 # Catalog hints from the project's code
@@ -13,20 +13,20 @@ You read code in this step. You do not change it.
 
 Run this step once for each source that meets all of these conditions:
 
-- `external-data-sources-create` returned success for it.
+- The source exists in PostHog. Either `connect_sources` marks it connected, or `external-data-sources-create` returned success for it. When `connect_sources` has `connectedChecked: false`, the source counts when `external-data-sources-list` lists it.
 - Its kind is an app database: `Postgres`, `Supabase`, `MySQL`, `MSSQL`, `CockroachDB`, or `Oracle`.
-- You created it with `access_method` `warehouse`. Skip a `direct` source, because it never syncs, and PostHog applies descriptions and checks joins only after a sync.
+- `external-data-sources-retrieve` shows its `access_method` as `warehouse`. Skip a `direct` source, because it never syncs, and PostHog applies descriptions and checks joins only after a sync.
 
 Skip every other source. A SaaS source such as `Stripe` has canonical descriptions that are better than descriptions from code. A warehouse such as `Snowflake` or `BigQuery` rarely holds the tables that the project's models define.
 
 Skip the step for all sources in these cases:
 
-- You created no database source.
+- No database source exists in PostHog after the setup.
 - The user did not choose the step. Step 1 tells you how to check.
 - Your prompt has a `## Catalog hints` section that says `No ORM models or SQL files found. Skip the catalog hints step.`
 - The tool is not available. Step 2 tells you how to check.
 
-A skipped step is not a failure of the run. It never changes whether a source counts as created.
+A skipped step is not a failure of the run. It never changes whether a source counts as connected.
 
 ## 1. Read the catalog hints section of your prompt
 
@@ -79,10 +79,13 @@ When you find no ORM and no SQL schema file, skip the step. Write this line in t
 
 ## 4. Choose the tables
 
-The `external-data-sources-db-schema` listing for this source is the only list of valid tables. Each row has a `table` name and an `available_columns` list. Each item in that list has the column name in `field`.
+Find the source `id` in `external-data-sources-list`. Call `external-data-sources-retrieve` with that `id`. Its `schemas` rows are the only list of valid tables. Each row has an `id`, a `name`, and `should_sync`.
 
-1. Keep only the tables that the create call set to sync. When the create call had no `schemas` array, keep the rows with `should_sync_default: true`.
-2. Describe at most 50 tables for each source. When more than 50 tables sync, take the 50 with the highest `rows` count in the listing. When the listing has no `rows` count, take them in listing order.
+1. Keep only the rows with `should_sync: true`. The user chose those tables when they connected the source.
+2. Describe at most 50 tables for each source, in listing order.
+3. Get the columns of each table that you kept. Call `external-data-schemas-retrieve` with the row's `id`, all calls in one message. Its `available_columns` list holds the column names in `name`. When the list is empty, the source has not reported the columns yet. Give that table no columns in the subagent prompt.
+
+In this step, "the listing" means these rows and their `available_columns`.
 
 ## 5. Give the tables to subagents in batches
 
@@ -92,7 +95,7 @@ Do not read the models yourself. Subagents find, read, and describe the model of
 
 1. Split the tables that you chose into batches of about 10 tables, in the order of step 4.
 2. Your next tool calls are the subagent calls: one `dispatch_agent` call for each batch, all in one message, so that they run at the same time. When your subagent tool is named `Agent`, use it.
-3. Write each subagent prompt from the template below. A subagent cannot see your prompt or the listing, so its prompt must hold every fact that it needs. List every other source of the project in each prompt, also a source that existed before this run. Call `external-data-sources-list` for the kind and the id of each source. Call `external-data-schemas-list` for its table names. Copy each table name exactly, because `Customer` and `customer` are different names.
+3. Write each subagent prompt from the template below. A subagent cannot see your prompt or the listing, so its prompt must hold every fact that it needs. List every other source of the project in each prompt, also a source that existed before this run. Call `external-data-sources-list` for the kind and the id of each source. Call `external-data-sources-retrieve` with each id for its table names in `schemas`. Copy each table name exactly, because `Customer` and `customer` are different names.
 4. Wait for all the subagents. Collect the saved counts and the table lines from their answers.
 5. When a subagent fails or returns no table lines, dispatch its batch one more time.
 6. When a subagent had no tool to send with, it returns a JSON array. Send that array yourself under step 7. Send every item, and do not choose a subset.
@@ -122,7 +125,7 @@ Read these files first:
 - <the path of this file, such as .claude/skills/data-warehouse-source-setup/references/catalog-hints.md>. Do the "Each batch has these steps" list of its step 5, and follow its rules in step 6.
 - <the path of each recipe that you read, such as .claude/skills/data-warehouse-source-setup/references/catalog-hints-django.md>.
 
-Source id: <the source id from the create response>
+Source id: <the source id from external-data-sources-list>
 
 Other sources in this project, one on each line: kind | source id | its table names, exactly as PostHog lists them. Write "none" when there is no other source.
 - Stripe | <source id> | Customer, Invoice, Subscription
@@ -191,7 +194,7 @@ Follow these rules for each description:
 
 ## 7. Send the descriptions
 
-Call the tool with the source `id` from the create response and the `descriptions` array. Follow the schema that `info` returned. For example:
+Call the tool with the source `id` from `external-data-sources-list` and the `descriptions` array. Follow the schema that `info` returned. For example:
 
 ```text
 exec({ "command": "call external-data-sources-catalog-hints-create {\"id\": \"<source id>\", \"descriptions\": [ ... ]}" })

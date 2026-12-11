@@ -24,9 +24,9 @@ You have the wizard's local tools available, and the PostHog tools below:
 - **`external-data-sources-wizard`** — returns the required fields per source type. **Always call this for a source kind before creating it** — never guess field names. **Pass `source_type` with the kind(s) you need** (e.g. `source_type: "Postgres"`, or comma-separated `"Postgres,Stripe"`). The unfiltered response describes every source and is hundreds of KB — large enough to blow your context budget — so never call it without `source_type`.
 - **`external-data-sources-db-schema`** — validates credentials and lists the tables available for sync. Use this for database sources before creating.
 - **`external-data-sources-create`** — creates the source. Follow its input schema exactly for the `payload` and `schemas` shape; the tool definition is the source of truth.
-- **`external-data-sources-catalog-hints-create`** — sends table and column descriptions from the project's code for a created database source. Only the catalog hints step uses it. `references/catalog-hints.md` tells you how. Most projects do not have this tool yet.
+- **`external-data-sources-catalog-hints-create`** — sends table and column descriptions from the project's code for a database source that exists in PostHog. Only the catalog hints step uses it. `references/catalog-hints.md` tells you how. Most projects do not have this tool yet.
 - **`data-catalog-join-candidates-create`** — sends the joins that the project's code states. Only the catalog hints step uses it. Most projects do not have this tool yet.
-- **`external-data-sources-list`** and **`external-data-schemas-list`** — list the project's sources and their tables. The catalog hints step uses them to find joins to other sources.
+- **`external-data-sources-list`**, **`external-data-sources-retrieve`** and **`external-data-schemas-retrieve`** — list the project's sources, one source's tables, and one table's columns. The catalog hints step uses them to choose tables and to find joins to other sources.
 - **`mcp__wizard-tools__check_env_keys`** — tells you which `.env` keys EXIST, and in which file. Call it with `keys` and **no `filePath`**. It then scans every `.env` file in the project, including `.env.local` and nested files such as `apps/api/.env`. Pass `filePath` only to limit the check to one file. It answers `{ "status": "present" | "missing", "foundIn": [file paths] }` for each key. It never returns values.
 - **`mcp__wizard-tools__wizard_ask`** — the ONLY way to obtain credential values from the user. It takes up to 8 `questions` and an optional `subject` tag. Always set `subject` to the source kind you are collecting for.
 
@@ -93,13 +93,13 @@ Process each detected source in turn.
    Keep the `utm_*` params exactly as written — they let PostHog attribute sources finished in the browser back to the wizard handoff.
 3. Tell the user to open that URL to finish connecting `<label>` (OAuth happens in the app). Include the URL in your report. Do not attempt credential collection.
 
-### Catalog hints for each created database source
+### Catalog hints for each connected database source
 
-Run this step after you process every detected source. The user then answers all credential prompts before you start to read code.
+Run this step after you process every detected source. When you connect the sources with `connect_sources`, run it after that call returns. The user then finishes every source before you start to read code.
 
-Run it once for each source that `external-data-sources-create` created with an app database kind: `Postgres`, `Supabase`, `MySQL`, `MSSQL`, `CockroachDB`, or `Oracle`. Skip SaaS sources such as `Stripe`, because their canonical descriptions are better than descriptions from code. Follow `references/catalog-hints.md`. You choose the synced tables. Subagents find, read, and describe their models in batches of about 10 tables, and they send the descriptions.
+Run it once for each source that exists in PostHog with an app database kind. `connect_sources` marks such a source connected, or `external-data-sources-create` created it. The kinds are `Postgres`, `Supabase`, `MySQL`, `MSSQL`, `CockroachDB`, and `Oracle`. Skip SaaS sources such as `Stripe`, because their canonical descriptions are better than descriptions from code. Follow `references/catalog-hints.md`. You choose the synced tables. Subagents find, read, and describe their models in batches of about 10 tables, and they send the descriptions.
 
-Skip the step when you created no database source, or when the `## Catalog hints` section of your prompt says to skip it. When the tool is not available, skip the step and report `Code descriptions are not available for this project yet.` A skipped or refused catalog hints step is not a failure. It never changes the count of created sources, the abort cases, or the task status.
+Skip the step when no database source exists in PostHog, or when the `## Catalog hints` section of your prompt says to skip it. When the tool is not available, skip the step and report `Code descriptions are not available for this project yet.` A skipped or refused catalog hints step is not a failure. It never changes the count of created sources, the abort cases, or the task status.
 
 ### Non-interactive / CI
 
@@ -118,7 +118,7 @@ Count a source as created only when `external-data-sources-create` returned succ
 - Which sources were created in PostHog (kind + which tables sync).
 - Which sources need browser setup, with their URLs.
 - Any source that was skipped, and why.
-- The catalog hints result for each created database source. Report only the counts that the tool saved, and say that they apply after the first sync. Say how many refused descriptions you dropped, and how many tables you described when the 50-table limit applied. Add a coverage line for each source. For example: `Postgres: 42 column descriptions from the code apply after the first sync.` and `Postgres: checked 41 synced tables, found a model for 39, and described 31.` `references/catalog-hints.md` has the other lines.
+- The catalog hints result for each connected database source. Report only the counts that the tool saved, and say that they apply after the first sync. Say how many refused descriptions you dropped, and how many tables you described when the 50-table limit applied. Add a coverage line for each source. For example: `Postgres: 42 column descriptions from the code apply after the first sync.` and `Postgres: checked 41 synced tables, found a model for 39, and described 31.` `references/catalog-hints.md` has the other lines.
 
 When you created no source, say so in the first line and give the reason. For example: `Created 0 of 5 detected sources in PostHog. The user cancelled the credential prompts, so all 5 need browser setup.` Do not describe the run as complete, successful, or set up.
 

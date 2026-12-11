@@ -260,7 +260,16 @@ describe('data-warehouse-source catalog hints step', () => {
         expect(CATALOG_HINTS).toMatch(/also a source that existed before this run\. Call `external-data-sources-list`/);
         // With 289 items from the subagents, the main agent sent one item for each table, so subagents send their own.
         expect(CATALOG_HINTS).toMatch(/Use `call_posthog_tool` with the tool `external-data-sources-catalog-hints-create`/);
-        expect(CATALOG_HINTS).toMatch(/Source id: <the source id from the create response>/);
+        expect(CATALOG_HINTS).toMatch(/Source id: <the source id from external-data-sources-list>/);
         expect(CATALOG_HINTS).toMatch(/Do not choose a subset/);
+    });
+
+    it('starts from a source that the connect page or the create call made', () => {
+        // The wizard connects sources on the PostHog connect page, so no create response holds the source or its tables.
+        expect(CATALOG_HINTS).toMatch(/Either `connect_sources` marks it connected, or `external-data-sources-create` returned success for it/);
+        expect(CATALOG_HINTS).toMatch(/Call `external-data-sources-retrieve` with that `id`\. Its `schemas` rows are the only list of valid tables/);
+        expect(CATALOG_HINTS).toMatch(/Keep only the rows with `should_sync: true`/);
+        expect(CATALOG_HINTS).toMatch(/Call `external-data-schemas-retrieve` with the row's `id`/);
+        expect(CATALOG_HINTS).not.toMatch(/external-data-sources-db-schema|create response|external-data-schemas-list/);
     });
 });
