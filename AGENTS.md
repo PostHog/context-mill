@@ -103,6 +103,7 @@ longer exist — only some keep an alias.
 | `wizard migrate mailjet` | `migrate-email-mailjet` |
 | `wizard migrate amazon-ses` | `migrate-email-amazon-ses` |
 | `wizard migrate sparkpost` | `migrate-email-sparkpost` |
+| `wizard migrate mailgun` | `migrate-email-mailgun` |
 
 **Commands vs. skills:** those audit subcommands **are** skills, promoted to
 commands via `cli: role: command`. A `role: skill` skill is reachable only via
