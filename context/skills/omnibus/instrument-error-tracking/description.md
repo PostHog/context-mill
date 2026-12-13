@@ -40,6 +40,9 @@ STEP 5: Add manual error captures.
 STEP 6: Upload source maps (frontend/mobile only).
   - Configure source map uploads so stack traces resolve to original source code, not minified bundles.
   - Follow the platform-specific reference for upload configuration (build plugins, CI scripts, etc.).
+  - Uploads run hog, PostHog's CLI.
+  - Commit a `posthog.json` at the project root with the PostHog app host and the project ID (`{ "host": "https://us.posthog.com", "projectId": 12345 }`, with your own values). hog reads the project from it. It never holds a key.
+  - In CI on GitHub Actions, GitLab.com or Depot CI, hog logs in with the job's OIDC token after a person runs `hog ci setup --scope error_tracking:write` and an organization admin approves it. Use a personal API key in `HOG_PERSONAL_API_KEY` only elsewhere, such as other providers. For a build inside `docker build` or over SSH on those providers, prefer bringing the build output back to the runner and uploading it there with the OIDC token. A key inside the build is the fallback.
 
 STEP 7: Set up environment variables.
   - Check if the project already has PostHog environment variables configured (e.g. in `.env`, `.env.local`, or framework-specific env files). If valid values already exist, skip this step.
@@ -65,5 +68,5 @@ Each platform reference contains SDK-specific installation and manual capture pa
 - **Environment variables**: Always use environment variables for PostHog keys. Never hardcode them.
 - **Minimal changes**: Add error tracking alongside existing error handling. Don't replace or restructure existing code.
 - **Autocapture first**: Enable exception autocapture before adding manual captures.
-- **Source maps**: Upload source maps so stack traces resolve to original source code, not minified bundles.
+- **Source maps**: Upload source maps with hog so stack traces resolve to original source code, not minified bundles. `posthog.json` names the host and project for the upload.
 - **Manual capture for boundaries**: Use `captureException()` at error boundaries and catch blocks for errors that don't propagate to the global handler.

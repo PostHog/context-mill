@@ -214,24 +214,32 @@ function extractZip(zipPath, tmpDir) {
   }
 }
 
-function reportMatch(filePath, match, isFalsePositive = false) {
+const VERDICTS = {
+  threat: { tag: "THREAT DETECTED", annotation: "error", paint: color.red },
+  warning: { tag: "WARNING", annotation: "warning", paint: color.yellow },
+  falsePositive: { tag: "FALSE POSITIVE", annotation: "warning", paint: color.yellow },
+};
+
+function classifyMatch(match) {
+  if (match.triage.verdict === "false_positive") return "falsePositive";
+  if (match.metadata.action === "warn") return "warning";
+  return "threat";
+}
+
+function reportMatch(filePath, match, verdict) {
   const { rule, metadata } = match;
   const sev = metadata.severity || "unknown";
   const cat = metadata.category || "unknown";
   const triageReason = match.triage?.reason;
+  const { tag, annotation, paint } = VERDICTS[verdict];
 
   if (isCI) {
-    const level = isFalsePositive ? "warning" : "error";
-    const tag = isFalsePositive ? "FALSE POSITIVE" : "THREAT DETECTED";
     console.log(
-      `::${level} file=${filePath}::${tag} [${sev}] ${rule}: ${metadata.description || ""}`,
+      `::${annotation} file=${filePath}::${tag} [${sev}] ${rule}: ${metadata.description || ""}`,
     );
   }
 
-  const label = isFalsePositive
-    ? `  ${color.yellow(color.bold("FALSE POSITIVE"))}  [${color.yellow(sev)}] ${cat}`
-    : `  ${color.red(color.bold("THREAT DETECTED"))}  [${color.red(sev)}] ${cat}`;
-  console.log(label);
+  console.log(`  ${paint(color.bold(tag))}  [${paint(sev)}] ${cat}`);
   console.log(`  ${color.dim("Rule:")}     ${rule}`);
   console.log(`  ${color.dim("File:")}     ${filePath}`);
   if (metadata.description)
@@ -251,7 +259,7 @@ function reportMatch(filePath, match, isFalsePositive = false) {
 const POSTHOG_WEBHOOK_URL =
   "https://webhooks.us.posthog.com/public/webhooks/019a7a81-7961-0000-d3e3-b5f34cc2a32b";
 
-async function trackScanResult({ filesScanned, yaraMatches, threats, falsePositives, result, llmTriageEnabled, durationMs, triaged }) {
+async function trackScanResult({ filesScanned, yaraMatches, threats, warnings, falsePositives, result, llmTriageEnabled, durationMs, triaged }) {
   // Build per-rule breakdown: { ruleName: { true_positive: N, false_positive: N } }
   const rulesByVerdict = {};
   if (triaged) {
@@ -272,6 +280,7 @@ async function trackScanResult({ filesScanned, yaraMatches, threats, falsePositi
     files_scanned: filesScanned,
     yara_matches: yaraMatches,
     threats,
+    warnings,
     false_positives: falsePositives,
     result,
     llm_triage_enabled: llmTriageEnabled,
@@ -310,7 +319,7 @@ async function main() {
     console.log("LLM triage enabled (using PostHog gateway).\n");
   } else {
     console.log(
-      "LLM triage disabled (no gateway token configured). All matches will be treated as threats.\n",
+      "LLM triage disabled (no gateway token configured).\n",
     );
   }
 
@@ -399,8 +408,7 @@ async function main() {
   );
 
   // Step 2: Triage each file's matches against that file's own content
-  let threats = 0;
-  let warnings = 0;
+  const verdictCounts = { threat: 0, warning: 0, falsePositive: 0 };
   let triagedMatches = [];
 
   if (allMatches.length > 0) {
@@ -417,28 +425,26 @@ async function main() {
     for (let i = 0; i < triagedMatches.length; i++) {
       const { label } = allMatches[i];
       const match = triagedMatches[i];
-      const isFP = match.triage.verdict === "false_positive";
-      reportMatch(label, match, isFP);
-      if (isFP) {
-        warnings++;
-      } else {
-        threats++;
-      }
+      const verdict = classifyMatch(match);
+      reportMatch(label, match, verdict);
+      verdictCounts[verdict]++;
     }
   }
+  const { threat: blockingThreats, warning: warnings, falsePositive: falsePositives } = verdictCounts;
 
   // Cleanup
   if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
 
   const durationMs = Date.now() - startTime;
-  const result = threats > 0 ? "fail" : "pass";
+  const result = blockingThreats > 0 ? "fail" : "pass";
 
   // Track results in PostHog
   await trackScanResult({
     filesScanned: filesToScan.length,
     yaraMatches: allMatches.length,
-    threats,
-    falsePositives: warnings,
+    threats: blockingThreats + warnings,
+    warnings,
+    falsePositives,
     result,
     llmTriageEnabled: Boolean(llmProvider),
     durationMs,
@@ -447,20 +453,25 @@ async function main() {
 
   // Summary
   console.log("---");
-  if (warnings > 0) {
+  if (falsePositives > 0) {
     console.log(
       color.yellow(
-        `${warnings} false positive(s) identified by LLM triage (not blocking).`,
+        `${falsePositives} false positive(s) identified by LLM triage (not blocking).`,
       ),
     );
   }
-  if (threats > 0) {
-    console.log(color.red(`FAILED: ${threats} threat(s) detected.`));
+  if (warnings > 0) {
+    console.log(
+      color.yellow(`${warnings} warning(s) from warn-action rules (not blocking).`),
+    );
+  }
+  if (blockingThreats > 0) {
+    console.log(color.red(`FAILED: ${blockingThreats} threat(s) detected.`));
     console.log("Fix the flagged content before releasing.");
     process.exit(1);
   } else {
     console.log(
-      color.green(`PASSED: No threats found in ${filesToScan.length} file(s).`),
+      color.green(`PASSED: No blocking threats found in ${filesToScan.length} file(s).`),
     );
     process.exit(0);
   }

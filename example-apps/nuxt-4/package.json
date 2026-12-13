@@ -10,7 +10,7 @@
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
-    "@posthog/nuxt": "^1.9.0",
+    "@posthog/nuxt": "^1.11.0",
     "nuxt": "^4.3.0",
     "posthog-node": "^5.64.0",
     "vue": "^3.5.27",
