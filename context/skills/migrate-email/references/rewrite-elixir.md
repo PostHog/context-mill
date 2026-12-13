@@ -38,7 +38,8 @@ Give email a named instance of its own in the application's children, also when 
 - `reply_to:` takes one address or a list of addresses.
 - Files: `attachments: [%{filename: ..., content: ..., content_type: ..., content_id: ...}]`, up to 10 maps with atom keys, with `:content_type` and `:content_id` optional. `:content` is the file's raw binary, such as `File.read!/1` gives. Base64 content is sent as its text, so decode it first with `Base.decode64!/1`. A release whose send has no attachments field doesn't take files yet: upgrade as Step 7 says, and when the latest release has none either, the site stays.
 - Template send: `PostHog.Emails.send(MyApp.PostHogEmail, to: ..., template_id: ..., template_data: %{...}, distinct_id: ..., idempotency_key: ...)`.
-- Scheduled time: `scheduled_at:`, a `DateTime` or an ISO 8601 string with a UTC offset, in either form. It comes with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for it.
+- Scheduled time: `scheduled_at:`, a `DateTime` or an ISO 8601 string with a UTC offset, in either form.
+- Batch: `PostHog.Emails.batch(MyApp.PostHogEmail, ...)` with the code form's options, or `template_id:` and `template_data:`, and `recipients:`, each with `to` and optional `distinct_id`, `template_data`, and `idempotency_key`. It answers a result per recipient. Both come with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for them, and read their exact arguments and answer there.
 
 ## A deadline
 

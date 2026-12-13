@@ -208,7 +208,7 @@ describe('migrate-email skill', () => {
         expect(unresolvedStepSections(skillDir)).toEqual([]);
     });
 
-    describe('the packaged Resend scheduled-send and key retention rules', () => {
+    describe('the packaged Resend batch, scheduled-send, and key retention rules', () => {
         async function packaged(provider = 'resend') {
             outputDir = mkdtempSync(join(tmpdir(), 'migrate-skill-'));
             const skillDir = await buildSkill(`migrate-email-${provider}`, outputDir);
@@ -224,6 +224,16 @@ describe('migrate-email skill', () => {
             ['a keyed literal relative time worked out on each run', /A literal relative time next to an idempotency key stays too, and the reason is `works out its send time again on each run`[^.]*PostHog refuses with `idempotency_key_reused`/],
             ['a site whose emails the code cancels, moves, or lists', /the reason is `cancels, moves, or lists its scheduled emails`/],
             ['a key sent again after Resend forgets it', /PostHog keeps it for at least 7 days from the first request[^|]*the reason is `sends the same key again after 24 hours`/],
+            ['an unkeyed batch whose code can send any entry again', /no idempotency key and the code can send it, or any of its entries, again[^.]*, the reason is `sends a failed batch again without an idempotency key`/],
+            ['a keyed replay outside 7 days or with a changed email', /safe replay window holds for the unchanged email within 7 days of the first request/],
+            ['a batch with one deadline', /`has one deadline for the whole batch`/],
+            ['a keyed batch rebuilt differently on retry', /`rebuilds a keyed batch differently on retry`/],
+            ['a batch key that leaves no room for the prefix', /idempotency key that can be longer than 239 characters keeps the batch/],
+            ['another key or unverified project namespace for the prefix', /exclusivity of the `resend-batch-` prefix across every service in the destination PostHog project cannot be established, the reason is `another key can take a batch email's key`/],
+            [
+                'a Resend file with a content ID under any key, or HTML that uses cid: anywhere',
+                /\| A content ID, under any key, such as `contentId` in Node\.js, `content_id`, or `inline_content_id` in Python \| None\. A file that sets a content ID under any key keeps the site, and so does HTML that uses `cid:` anywhere, such as `<img src="cid:logo">` or `background="cid:logo"`\. The reason is `an inline file with a content ID stays on Resend` \|/,
+            ],
         ])('keeps %s on Resend', async (_name, rule) => {
             const { mapping } = await packaged();
 
@@ -258,37 +268,55 @@ describe('migrate-email skill', () => {
             expect(after).toMatch(/Before they remove the app's sending key, they check[^.]*holds no email for later[^.]*\. This wait is for the sending key only/);
         });
 
+        it('derives each batch email key under a prefix that fits within PostHog key limits for position 99', async () => {
+            const { mapping } = await packaged();
+            const example = mapping.match(/such as `(resend-batch-\d+-[!-~]+?)` for the fourth entry of `([!-~]+?)`/);
+            const limitMatch = mapping.match(/idempotency key that can be longer than (\d+) characters keeps the batch/);
+            const maxBatchKeyLen = Number(limitMatch?.[1]);
+
+            expect(example?.[1]).toBe(`resend-batch-3-${example?.[2]}`);
+            expect(mapping).not.toMatch(/batch's key followed by `-` and the entry's position/);
+            expect(`resend-batch-99-${'k'.repeat(maxBatchKeyLen)}`.length).toBe(255);
+            expect(`resend-batch-99-${'k'.repeat(maxBatchKeyLen + 1)}`.length).toBe(256);
+        });
+
         it('describes 7 days from first request as the safe replay window without guaranteeing a send after it', async () => {
             const { mapping } = await packaged();
 
             expect(mapping).toMatch(/for a scheduled email, 7 days from its scheduled time/);
             expect(mapping).toMatch(/not guaranteed to send again/);
             expect(mapping).not.toMatch(/PostHog keeps it for 24 hours as Resend does/);
+            expect(mapping).not.toMatch(/and a send after 7 days goes out again/);
         });
 
-        it('treats a 2xx answer without a message ID as an unknown outcome, never a refused send', async () => {
-            const { rewrite } = await packaged();
+        it('treats a 2xx answer without a message ID as an unknown outcome, never a refused send or entry', async () => {
+            const { mapping, rewrite } = await packaged();
 
             expect(rewrite).toMatch(/or an error with a status code from 200 to 299, nobody knows whether PostHog took the send/);
             expect(rewrite).toMatch(/Keep the email and its idempotency key unchanged for a send again, and never treat it as refused/);
+            expect(mapping).toMatch(/or an error whose status code is from 200 to 299[^.]*may still go out/);
+            expect(mapping).toMatch(/Never take the refused-entry path for it, and never send it under another key/);
         });
 
-        it.each(SDKS)('has Step 7 check that the installed %s SDK takes a scheduled time', async (sdk) => {
-            const { read, rewrite } = await packaged();
-
-            expect(rewrite).toMatch(/a site with a send time: the send takes a scheduled time\./);
-            expect(read(`rewrite-${sdk}.md`)).toMatch(/- Scheduled time: [^\n]*It comes with newer releases, as `7-rewrite\.md` says under "Set up the SDK": check the installed package for it\./);
-        });
-
-        it.each([
-            [
-                'a Resend file with a content ID under any key, or HTML that uses cid: anywhere',
-                /\| A content ID, under any key, such as `contentId` in Node\.js, `content_id`, or `inline_content_id` in Python \| None\. A file that sets a content ID under any key keeps the site, and so does HTML that uses `cid:` anywhere, such as `<img src="cid:logo">` or `background="cid:logo"`\. The reason is `an inline file with a content ID stays on Resend` \|/,
-            ],
-        ])('keeps %s on Resend', async (_name, rule) => {
+        it('sends each email of a batch PostHog refused with batch_unavailable on its own', async () => {
             const { mapping } = await packaged();
 
-            expect(mapping).toMatch(rule);
+            expect(mapping).toMatch(/fails as a whole with the code `batch_unavailable`[^.]*PostHog sent none of its emails: send each of them on its own, with its own idempotency key/);
+        });
+
+        it('routes batch entries with scheduledAt or attachments to single sends instead of a PostHog batch', async () => {
+            const { mapping } = await packaged();
+
+            expect(mapping).toMatch(/set neither `scheduledAt` nor `attachments`/);
+            expect(mapping).toMatch(/A PostHog batch takes no scheduled time and no files, so an entry with `scheduledAt` or `attachments` goes as its own send/);
+        });
+
+        it.each(SDKS)('has Step 7 check that the installed %s SDK takes a scheduled time and a batch', async (sdk) => {
+            const { read, rewrite } = await packaged();
+
+            expect(rewrite).toMatch(/a site with a send time: the send takes a scheduled time;/);
+            expect(rewrite).toMatch(/entries of a provider batch that `mapping\.md` sends as one PostHog batch: the client takes a batch\./);
+            expect(read(`rewrite-${sdk}.md`)).toMatch(/- Scheduled time: [^\n]*- Batch: [^\n]*Both come with newer releases, as `7-rewrite\.md` says under "Set up the SDK": check the installed package for them, and read their exact arguments and answer there\./);
         });
 
         it('bounds html and text at 5 MiB UTF-8 and forbids tabs or non-ASCII in MIME content types', async () => {
@@ -345,23 +373,13 @@ describe('migrate-email skill', () => {
             );
         });
 
-        it('keeps every Resend batch on Resend', async () => {
-            const { read, mapping, rewrite } = await packaged();
-
-            expect(mapping).toMatch(/\| A batch: `batch\.send`[^|]*\| Always \|/);
-            expect(mapping).not.toMatch(/## Batches/);
-            expect(rewrite).not.toMatch(/the client takes a batch/);
-            for (const sdk of SDKS) {
-                expect(read(`rewrite-${sdk}.md`)).not.toMatch(/- Batch: /);
-            }
-        });
-
         it('has the person delete a temporary full-access key before cutover, and holds only the sending key for held emails', async () => {
             const { report } = await packaged();
             const before = report.match(/## Before cutover(.*)## After cutover/)?.[1] ?? '';
             const after = report.match(/## After cutover(.*)## Summary/)?.[1] ?? '';
 
             expect(before).toMatch(/first in the list, a full-access provider key the plan says the run created and the person has not deleted: they delete it at the provider now/);
+            expect(after).toMatch(/Before they remove the app's sending key, they check[^.]*\. This wait is for the sending key only/);
             expect(after).not.toMatch(/full-access/);
         });
 
