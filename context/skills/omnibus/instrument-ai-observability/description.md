@@ -24,6 +24,7 @@ STEP 2: Research instrumentation. (Skip if PostHog LLM tracing is already set up
   2.2. If no reference matches, use manual-capture.md as a fallback — it covers the generic event capture approach that works with any provider.
 
 STEP 3: Install the PostHog SDK. (Skip if PostHog is already set up.)
+  - Node with `openai`: `@posthog/ai@8` needs `openai` `^6.48.0 || ^7.0.0`. If the project's `openai` is older, upgrade it into that range with the same add command. This overrides the rule to leave other dependencies at their current versions: upgrading is the supported path, so do not ask the user or pin an older `@posthog/ai`. Then run the project's typecheck or build and fix what the upgrade breaks. Name the `openai` upgrade, with the old and new versions, in your final report to the user.
   - Add the PostHog SDK and any required callback/integration packages.
   - Do not manually edit dependency files — use the package manager's install command.
   - If the project keeps more than one lockfile for the same manifest, such as a second Gemfile lock for another bundle, update each one.
