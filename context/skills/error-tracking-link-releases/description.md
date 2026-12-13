@@ -48,44 +48,79 @@ Resolve the release only where the app is **deployed to production**. Resolving 
 
 ### Resolve the release in CI
 
-The resolve step needs a PostHog **personal API key** with the error tracking write scope, and the project ID. It reads the repository name and commit from the CI run or from Git. It names the release after the repository and uses the commit SHA as the version.
+The resolve step runs hog, PostHog's command line, with `hog error-tracking release`. It reads the repository name and commit from the CI run or from Git, names the release after the repository, and uses the commit SHA as the version. It needs a login with the `error_tracking:write` scope and the project to resolve in.
+
+hog logs in from CI one of two ways:
+
+- **The job's OIDC token**, on GitHub Actions, GitLab.com and Depot CI. CI stores no key. A person runs `hog ci setup --scope error_tracking:write` once in the repository and picks which runs may get a token, such as pushes to `main` or deploys to the `production` environment, and an organization admin approves it in PostHog. This is the default.
+- **A personal API key** in `HOG_PERSONAL_API_KEY`, on every other provider, self-managed GitLab included. When the app is built in Docker or deployed over SSH, resolve on the runner with the OIDC token and pass the ID in, as below, rather than sending a key into the build or the server.
+
+When the deploy already resolves the release with PostHog's previous CLI, or with `PostHog/resolve-release@v1`, move that step to hog as below. The [migration guide](https://posthog.com/docs/cli/migrating.md) maps the commands and variables.
 
 #### Tips
-- You cannot create CI secrets. Reference them by name. The user creates them after the run.
-- Reuse credential names the pipeline already has. If the repo already uploads source maps with `POSTHOG_CLI_API_KEY` / `POSTHOG_CLI_PROJECT_ID` secrets, read those. Otherwise use the names from the reference: the secret `POSTHOG_CLI_API_KEY` and, on GitHub Actions, the variable `POSTHOG_PROJECT_ID`.
-- The host: US Cloud is the default. For any other PostHog app URL (EU Cloud `https://eu.posthog.com`, or a self-hosted instance), set the host explicitly to the PostHog app URL from your project context. The host is not a secret, so write it as a literal.
-- A deploy must never fail because PostHog is unreachable or the secret is not created yet. On GitHub Actions, add `continue-on-error: true` and `timeout-minutes: 5` to the resolve step. With the CLI, let a failed resolve produce an empty ID. The SDK treats an empty `POSTHOG_RELEASE_ID` as unset.
+- Write a `posthog.json` at the repository root (or next to this app, in a monorepo) with the PostHog app host and the project ID, and commit it. hog and the `PostHog/resolve-release` action read the project from it, so CI needs no project variable. It never holds a key:
+  ```json
+  {
+    "$schema": "https://raw.githubusercontent.com/PostHog/posthog/master/hog/posthog.schema.json",
+    "host": "https://us.posthog.com",
+    "projectId": 12345
+  }
+  ```
+  Use the host and project ID from your project context. The host is the app host (`https://us.posthog.com`, `https://eu.posthog.com`, or a self-hosted URL), never the `*.i.posthog.com` ingestion host. When the file exists, set those two keys and keep the rest.
+- You cannot create CI secrets or trust policies. Reference secrets by name, and name `hog ci setup` as a follow-up. The user does both after the run.
+- The trust policy decides which runs get a token. Put the resolve step where the policy matches: a deploy job that runs on pushes to the default branch matches `--preset branch_push=main`, and a job with `environment: production` matches `--preset environment=production`. Say which one fits in your handoff.
+- In a job that uses OIDC, don't set `HOG_PERSONAL_API_KEY`: it wins over the token. Remove any other personal API key variable from that job. The user deletes that secret once a deploy passes.
+- The host: a CI job's OIDC login reads `host` from `posthog.json` only when it is PostHog Cloud. A self-hosted instance also needs `HOG_HOST` in the job (or the action's `host` input). With a personal API key, set `HOG_HOST` next to the key unless the host is US Cloud. The host is not a secret, so write it as a literal.
+- A deploy must never fail because PostHog is unreachable, the trust policy is not approved yet, or a secret is not created yet. On GitHub Actions, add `continue-on-error: true` and `timeout-minutes: 5` to the resolve step. With hog in a script, let a failed resolve produce an empty ID. The SDK treats an empty `POSTHOG_RELEASE_ID` as unset.
 - Never write a key value into a file. Secrets stay in the CI provider's secret store.
 
 #### Examples
-- **GitHub Actions** — add the `PostHog/resolve-release@v1` action to the deploy job, **before** the step that ships the app, and read its `release-id` output where the ID has to go:
+- **GitHub Actions**: add the `PostHog/resolve-release@v2` action to the deploy job, **before** the step that ships the app, give the job its OIDC token, and read the action's `release-id` output where the ID has to go:
   ```yaml
-  - name: Resolve PostHog release
-    id: posthog-release
-    uses: PostHog/resolve-release@v1
-    continue-on-error: true
-    timeout-minutes: 5
-    with:
-      api-key: ${{ secrets.POSTHOG_CLI_API_KEY }}
-      project-id: ${{ vars.POSTHOG_PROJECT_ID }}
-      # Only when the PostHog app URL is not US Cloud:
-      # host: https://eu.posthog.com
+  deploy:
+    permissions:
+      id-token: write # lets hog get an OIDC token for PostHog
+      contents: read
+    steps:
+      - uses: actions/checkout@v6 # for posthog.json
+      - name: Resolve PostHog release
+        id: posthog-release
+        uses: PostHog/resolve-release@v2
+        continue-on-error: true
+        timeout-minutes: 5
+        with:
+          hog-version: 1
   ```
-  The action does not need a checkout and installs its own checksum-verified `posthog-cli`. Its output is `${{ steps.posthog-release.outputs.release-id }}`.
-- **GitHub Actions, several deploy jobs** — resolve in one job, expose it as a job output (`outputs: release-id: ${{ steps.posthog-release.outputs.release-id }}`), add `needs: <that job>` to the others, and read `${{ needs.<that job>.outputs.release-id }}` there.
-- **GitLab CI, CircleCI, Jenkins, Bitbucket, and other providers** — run `posthog-cli release resolve` in the deploy job, from a checkout of the repository. The CLI reads `POSTHOG_CLI_API_KEY`, `POSTHOG_CLI_PROJECT_ID`, and `POSTHOG_CLI_HOST` from the job's environment. Expose them through the provider's secret store (GitLab: **Settings → CI/CD → Variables**, injected into every job automatically). Install the CLI in the job:
+  A `permissions:` block on a job sets every permission it doesn't list to `none`, so keep any the job already lists. The action installs a checksum-verified hog and puts it on `PATH`. Without a checkout or a `posthog.json`, pass `project-id` (and `host` when it is not US Cloud) as inputs. Its output is `${{ steps.posthog-release.outputs.release-id }}`. A pull request from a fork gets no OIDC token: the action warns, leaves the output empty, and passes.
+- **GitHub Actions, several deploy jobs**: resolve in one job, expose it as a job output (`outputs: release-id: ${{ steps.posthog-release.outputs.release-id }}`), add `needs: <that job>` to the others, and read `${{ needs.<that job>.outputs.release-id }}` there. Only the resolving job needs `id-token: write`.
+- **Depot CI (`.depot/workflows/`)**: Depot CI runs GitHub Actions workflows, so use the same step and `permissions: id-token: write`. When the repository also has `.github/workflows`, the follow-up is `hog ci setup --provider depot_ci --scope error_tracking:write`.
+- **GitLab.com**: give the deploy job an ID token whose audience is the PostHog host, install hog, and run the resolve from a checkout of the repository (GitLab checks it out by default):
   ```yaml
   deploy:
     stage: deploy
-    # PostHog release linking: this job needs POSTHOG_CLI_API_KEY (masked) and
-    # POSTHOG_CLI_PROJECT_ID as CI/CD variables (Settings → CI/CD → Variables).
+    id_tokens:
+      HOG_ID_TOKEN: # lets hog get a PostHog token
+        aud: https://us.posthog.com
     script:
-      - curl --proto '=https' --tlsv1.2 -LsSf https://download.posthog.com/cli | sh
-      - export PATH="$HOME/.posthog:$PATH"
-      - export POSTHOG_RELEASE_ID="$(posthog-cli release resolve || true)"
-      - ./deploy.sh   # must hand POSTHOG_RELEASE_ID to the app — see the next step
+      - curl -fsSL https://releases.posthog.com/hog/install.sh | sh
+      - export PATH="$HOME/.local/bin:$PATH"
+      - export POSTHOG_RELEASE_ID="$(hog error-tracking release -o text || true)"
+      - ./deploy.sh   # must hand POSTHOG_RELEASE_ID to the app; see the next step
   ```
-  The command prints only the release ID. Use `npm install -g @posthog/cli` instead of the installer when the job image already ships Node. The CLI needs 0.12.0 or later. The installer needs `curl` in the image. On a slim image that has no `curl`, install it in the same job with the image's package manager. Set `POSTHOG_CLI_HOST` in the job's `variables:` only when the PostHog app URL is not US Cloud.
+  `-o text` prints only the release ID. Use the host from `posthog.json` as `aud`. On GitLab, the trust policy covers a protected branch or a protected environment, so the job must run on one. Use `npm install -g hog` instead of the install script when the job image already ships Node. The install script needs `curl`; on a slim image without it, install it in the same job with the image's package manager. On Alpine, hog also needs `libstdc++` and `libgcc`.
+- **Self-managed GitLab, CircleCI, Jenkins, Bitbucket, and other providers**: these have no OIDC login for PostHog yet, so the job uses a personal API key. Install hog and run `hog error-tracking release -o text` the same way as the GitLab.com example, without `id_tokens`. hog reads `HOG_PERSONAL_API_KEY` from the job's environment, and the project from `posthog.json`. Expose the key through the provider's secret store (GitLab: **Settings → CI/CD → Variables**, injected into every job automatically) and leave a comment on the job naming it:
+  ```yaml
+  deploy:
+    stage: deploy
+    # PostHog release linking: this job needs HOG_PERSONAL_API_KEY (masked) as a
+    # CI/CD variable (Settings → CI/CD → Variables). posthog.json names the project.
+    script:
+      - curl -fsSL https://releases.posthog.com/hog/install.sh | sh
+      - export PATH="$HOME/.local/bin:$PATH"
+      - export POSTHOG_RELEASE_ID="$(hog error-tracking release -o text || true)"
+      - ./deploy.sh
+  ```
+  Recommend a key with only the `error_tracking:write` scope and only this project. Set `HOG_HOST` in the job's `variables:` only when the PostHog app URL is not US Cloud.
 
 ### Give the release ID to the running app
 
@@ -101,7 +136,7 @@ This is where release linking usually fails without an error. The ID must be in 
 - Leave the ID out of `.env`, `.env.example`, and every local config. Local runs send no release ID, and that is the correct behavior.
 
 #### Examples
-- **CI builds a Docker image** — pass the ID as a build argument and declare it in the final stage:
+- **CI builds a Docker image**: pass the ID as a build argument and declare it in the final stage:
   ```yaml
   - name: Build and push image
     uses: docker/build-push-action@v6
@@ -116,21 +151,21 @@ This is where release linking usually fails without an error. The ID must be in 
   ENV POSTHOG_RELEASE_ID=$POSTHOG_RELEASE_ID
   ```
   Merge into the existing `build-args:` / `with:` block. Do not add a second build step. With raw `docker build`, add `--build-arg POSTHOG_RELEASE_ID="$POSTHOG_RELEASE_ID"`.
-- **CI starts the container** (`docker run` / `docker compose up` in the deploy script, often over SSH) — pass it with the other runtime variables: `-e POSTHOG_RELEASE_ID="${{ steps.posthog-release.outputs.release-id }}"`, or an `environment:` entry in the compose file that reads `${POSTHOG_RELEASE_ID}` from the shell that runs compose.
-- **SSH deploy that starts the process inline** (`nohup gunicorn …`, `bundle exec puma -d`) — set it inline on that command, exactly like the variables already passed there. Actions substitutes `${{ … }}` before it sends the script:
+- **CI starts the container** (`docker run` / `docker compose up` in the deploy script, often over SSH): pass it with the other runtime variables: `-e POSTHOG_RELEASE_ID="${{ steps.posthog-release.outputs.release-id }}"`, or an `environment:` entry in the compose file that reads `${POSTHOG_RELEASE_ID}` from the shell that runs compose.
+- **SSH deploy that starts the process inline** (`nohup gunicorn …`, `bundle exec puma -d`): set it inline on that command, exactly like the variables already passed there. Actions substitutes `${{ … }}` before it sends the script:
   ```yaml
   script: |
     cd /srv/app
     POSTHOG_RELEASE_ID="${{ steps.posthog-release.outputs.release-id }}" \
       nohup gunicorn app:app > app.log 2>&1 &
   ```
-- **SSH deploy that restarts a service** (systemd, supervisord) — the SSH session's environment never reaches the service. Write the value into the file the unit already reads (its `EnvironmentFile=`), replace the old line rather than appending another, and restart the service. If the repo ships the unit or its env file template, add `POSTHOG_RELEASE_ID` there too.
+- **SSH deploy that restarts a service** (systemd, supervisord): the SSH session's environment never reaches the service. Write the value into the file the unit already reads (its `EnvironmentFile=`), replace the old line rather than appending another, and restart the service. If the repo ships the unit or its env file template, add `POSTHOG_RELEASE_ID` there too.
 - **PHP-FPM pool config in the repo**:
   ```ini
   ; Pass the release ID from the master process to the workers.
   env[POSTHOG_RELEASE_ID] = $POSTHOG_RELEASE_ID
   ```
-- **Platforms** (Fly.io, Render, Heroku, Kamal, Kubernetes) — use the platform's per-deploy environment mechanism: `fly deploy --env POSTHOG_RELEASE_ID=…`, a Kamal `env.clear` entry filled from the deploy environment, a Kubernetes `env:` entry set by the rollout (`kubectl set env` / Helm `--set`). If the platform only takes environment variables from its dashboard, you cannot set a per-deploy value. Name that as a manual follow-up.
+- **Platforms** (Fly.io, Render, Heroku, Kamal, Kubernetes): use the platform's per-deploy environment mechanism: `fly deploy --env POSTHOG_RELEASE_ID=…`, a Kamal `env.clear` entry filled from the deploy environment, a Kubernetes `env:` entry set by the rollout (`kubectl set env` / Helm `--set`). If the platform only takes environment variables from its dashboard, you cannot set a per-deploy value. Name that as a manual follow-up.
 
 ### Leave local development alone
 
@@ -138,8 +173,9 @@ Release linking is a **production-deploy concern only**. Local runs, tests, and 
 
 #### Tips
 - Do not edit local run scripts, `Makefile` targets, `Procfile.dev`, `bin/dev`, `docker-compose.yml` files used for development, or test configuration.
-- Do not add `POSTHOG_RELEASE_ID` or the CLI credentials to `.env` or `.env.example`, and do not ask for the personal API key. Nothing runs locally that uses them.
-- Do not install `posthog-cli` locally, and do not run `posthog-cli release resolve` yourself. Running it creates a real release.
+- Do not add `POSTHOG_RELEASE_ID` or the hog credentials (`HOG_PERSONAL_API_KEY`) to `.env` or `.env.example`, and do not ask for a personal API key. Nothing runs locally that uses them. `posthog.json` holds no credentials, so writing it is fine.
+- Do not install hog locally for this, and do not run `hog error-tracking release` yourself. Running it creates a real release.
+- Do not run `hog ci setup` yourself. It asks an organization admin to trust the repository, and the user picks which runs to trust.
 
 ### Verify and hand off
 
@@ -148,15 +184,17 @@ You cannot run the deploy. Check the path by reading it, then report what the us
 #### Tips
 - Walk the path once more, from the resolve step to the process that creates the client. Check that every hop passes the value on, and that the name is exactly `POSTHOG_RELEASE_ID` at the end.
 - In your handoff, list the files you changed (paths only), the SDK version before and after, and the traced deploy path, hop by hop.
-- List every secret and variable the user must create, with its exact name and where it goes: GitHub **Settings → Secrets and variables → Actions** (secret `POSTHOG_CLI_API_KEY`, variable `POSTHOG_PROJECT_ID`), or the provider's equivalent. The key needs the error tracking write scope.
+- With OIDC (GitHub Actions, GitLab.com, Depot CI), list the trust policy follow-up: in the repository, logged in with `hog auth login`, run `hog ci setup --scope error_tracking:write` with the preset that matches the deploy job (for example `--preset branch_push=main` or `--preset environment=production`), then an organization admin approves the request in PostHog. When the repo had a key secret for the previous CLI, say to delete it once a deploy passes with hog.
+- With a personal API key (other providers), list every secret and variable the user must create, with its exact name and where it goes: secret `HOG_PERSONAL_API_KEY` in the provider's secret store (GitLab: **Settings → CI/CD → Variables**), plus `HOG_HOST` when the host is not US Cloud. The key needs the `error_tracking:write` scope.
+- Name the `posthog.json` you wrote or changed, with its host and project ID.
 - Say plainly that local runs are unchanged and send no release ID.
 - Verification after the next production deploy: capture an exception, open it in Error Tracking. The stack trace shows the release with its version and commit, and the exception's `$release_id` equals the ID the deploy resolved.
 
 #### Examples
-- **Untraceable setup** — no CI config, no deploy script, and no start step you can open: make no CI changes. Tell the user that their production deploy must run `posthog-cli release resolve` (or the `PostHog/resolve-release` action) and start the app with the printed ID in `POSTHOG_RELEASE_ID`. Link the {display_name} reference. If part of the path is recognisable (for example, a `Dockerfile` that an unknown CI builds), wire the parts you recognise and say exactly what the rest must pass in, such as `--build-arg POSTHOG_RELEASE_ID=…`.
+- **Untraceable setup**: no CI config, no deploy script, and no start step you can open. Make no CI changes. Tell the user that their production deploy must run `hog error-tracking release -o text` (or the `PostHog/resolve-release@v2` action on GitHub Actions) and start the app with the printed ID in `POSTHOG_RELEASE_ID`. Link the {display_name} reference. If part of the path is recognisable (for example, a `Dockerfile` that an unknown CI builds), wire the parts you recognise and say exactly what the rest must pass in, such as `--build-arg POSTHOG_RELEASE_ID=…`.
 
 ## General tips
-- Two different keys: the **personal API key** resolves releases in CI; the **public project token** powers the SDK at runtime. Do not swap them, and never put the personal key in the app's environment.
+- Two different credentials: a **CI login** (the job's OIDC token, or a personal API key) resolves releases in CI; the **public project token** powers the SDK at runtime. Do not swap them, and never put a personal key in the app's environment.
 - The SDK reads `POSTHOG_RELEASE_ID` once, when the client is created. Setting it after the app has started does nothing until the next restart.
 - Only production deploys resolve releases. Pull requests, previews, tests, and local runs stay untouched.
 - Only edit deploy files that already exist, and follow the patterns they already use.

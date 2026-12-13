@@ -119,7 +119,7 @@ For the "Verify before merging" checklist, write GitHub-style checkboxes (`- [ ]
 - Always: "Run a full production build (the wizard only verified the files it touched) and fix any lint or type errors introduced by the generated code."
 - Always: "Run the test suite — call sites that were rewritten or instrumented may need updated mocks or fixtures."
 - If you added environment variables: "Add the exact PostHog env var names you added to `.env.example` and any monorepo/bootstrap scripts so collaborators know what to set."
-- If this integration ships a minified production browser bundle (most SPA/SSR web frameworks — e.g. Next.js, Nuxt, SvelteKit, Astro, Vite-based apps): "Wire source-map upload (`posthog-cli sourcemap` or your bundler's upload step) into CI so production stack traces de-minify."
+- If this integration ships a minified production browser bundle (most SPA/SSR web frameworks, e.g. Next.js, Nuxt, SvelteKit, Astro, Vite-based apps): "Wire source-map upload (your bundler's PostHog plugin, or `hog error-tracking process` after the build) into CI so production stack traces de-minify."
 - If AI Observability was set up in this run: "Trigger the LLM call path(s) you instrumented and confirm `$ai_generation` events appear in PostHog AI Observability."
 - If Logs was set up in this run: trigger the code path that emits one of the
   added log lines and confirm the entry appears in PostHog Logs with the
