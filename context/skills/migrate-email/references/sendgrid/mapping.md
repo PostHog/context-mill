@@ -27,7 +27,7 @@ PostHog fields are written in their Node.js names here, such as `replyTo`. Use t
 | `asm` | none | Always: PostHog has no unsubscribe groups on a transactional send |
 | `ipPoolName` / `ip_pool_name` | none | Always. PostHog's send doesn't take it yet |
 | `mailSettings` / `mail_settings` | none | Always. Sandbox mode is not a send |
-| `personalizations` | the fields of its one entry. An entry's own `from` or `subject` takes the place of the send's, as the [Mail Send reference](https://www.twilio.com/docs/sendgrid/api-reference/mail-send/mail-send) says such values override the message's | It holds more than one entry. One entry moves when each field in it moves |
+| `personalizations` | the fields of its one entry. An entry's own `from` or `subject` takes the place of the send's, as the [Mail Send reference](https://www.twilio.com/docs/sendgrid/api-reference/mail-send/mail-send) says such values override the message's, provided that when both the message and the personalization set `from`, both share the same root domain on every send | It holds more than one entry, or both the message and the entry set `from` and you cannot establish that both share the same root domain on every send (SendGrid's [personalizations rule](https://www.twilio.com/docs/sendgrid/for-developers/sending-email/personalizations) rejects a domain mismatch; reason: `personalization from domain not verified to match message from`). One entry moves when each field in it moves |
 
 **Open and click tracking.** No SendGrid field maps directly in the call to PostHog's tracking: Step 7 sets `tracking` from the plan, as it says under "Sensitive emails and tracking", and never writes the deprecated `captureEngagement` field. SendGrid decides opens and clicks one at a time. Each of `openTracking` and `clickTracking` that the send's `trackingSettings` sets with a fixed `enable` decides for itself, whatever the account's setting is: a fixed `openTracking` with `enable: false` means no pixel. Each of the two that the send doesn't set follows the account's setting, even when the send sets the other, as `account.md` says under "Tracking". When an `enable` changes from send to send, Step 3 decides, as it says under "Opens the provider didn't track".
 
@@ -70,7 +70,7 @@ They don't say what an SDK sends for a file the code gives it in another form th
 | SMTP through `smtp.sendgrid.net` | Always. PostHog has no SMTP relay |
 | A framework mailer (Django, Rails, Laravel, Swoosh, Bamboo) | Always. PostHog has no mailer driver |
 | A send in a language without a PostHog SDK that sends email, such as Java or Kotlin | Always. Step 7 lists the languages PostHog's SDKs cover |
-| A send through a SendGrid client the code configures with a setting for every send that can refuse a send or change its fields or content, such as rules on the content | When the installed client shows that the setting refuses or changes a send before any request, such as one whose content matches a rule: PostHog's send has no such check. SendGrid's docs don't describe such settings, so the site also stays when the installed client doesn't settle what one does. The API key, which follows "Subusers" in `account.md`, the host or a data residency, which follow "EU subusers" in `sdk-reference.md`, and a timeout, which follows "HTTP" under "Rewrite", are not such settings |
+| A send through a SendGrid client the code configures with a setting for every send that can refuse a send or change its fields or content, such as rules on the content | When the installed client shows that the setting refuses or changes a send before any request, such as one whose content matches a rule: PostHog's send has no such check. SendGrid's docs don't describe such settings, so the site also stays when the installed client doesn't settle what one does. The API key, which follows "Subusers" in `account.md`, SendGrid's documented API hosts (`api.sendgrid.com`, `api.eu.sendgrid.com`, or an EU data-residency option whose installed client routes to `api.eu.sendgrid.com`, as "EU subusers" in `sdk-reference.md` says), and a timeout, which follows "HTTP" under "Rewrite", are not such settings. Any other configured host, such as a custom outbound relay or proxy, keeps the site on SendGrid (`sends through a custom host`), because PostHog does not route through that relay or preserve its controls |
 
 ## Code around the send
 
@@ -164,7 +164,7 @@ How a site that moves is written with PostHog's SDK. Step 7 says when to use eac
 
 **The PostHog client.** Set `migratedFrom: 'sendgrid'` on the client that Step 7 configures, when its client options take it.
 
-**The call.** The SendGrid send becomes one PostHog send. Build its fields from the message the site built, `attachments` included. A personalization's own `from` or `subject` takes the place of the message's, as the `personalizations` row under "Fields" says.
+**The call.** The SendGrid send becomes one PostHog send. Build its fields from the message the site built, `attachments` included. A personalization's own `from` or `subject` takes the place of the message's, as the `personalizations` row under "Fields" says (only after confirming both sender domains share the same root domain on every send when both set `from`).
 
 **The fields.**
 
