@@ -40,7 +40,7 @@ A site that leaves out `TrackOpens` or `TrackLinks`, or sets it to `null`, sends
 
 When its links follow a server whose link tracking setting is not given, nobody knows, as Step 3 says under "A template in PostHog".
 
-**Read from the API.** `GET https://api.postmarkapp.com/server` with `Accept: application/json` and `X-Postmark-Server-Token` set to the migration token of that server. The answer holds `TrackOpens`, a boolean, `TrackLinks`: `None`, `HtmlAndText`, `HtmlOnly`, or `TextOnly`, and `DeliveryType`: `Live`, or `Sandbox` for a server that delivers nothing.
+**Read from the API.** Call `GET https://api.postmarkapp.com/server` with `Accept: application/json` and `X-Postmark-Server-Token` set to the migration token of that server. Because `GET /server` also returns `ApiTokens` (including the server's existing production sending keys, which remain valid after Step 5 deletes the migration token), `InboundHash`, and webhook URLs that can contain credentials, never call it with raw `curl` or an HTTP tool that prints the full response, and never print or save the raw response anywhere. Run a local script that reads the migration token from the git-ignored env file in the environment, parses the JSON response in memory, and emits only `TrackOpens` (boolean), `TrackLinks` (`None`, `HtmlAndText`, `HtmlOnly`, or `TextOnly`), and `DeliveryType` (`Live`, or `Sandbox` for a server that delivers nothing).
 
 ## Sender signatures
 
@@ -56,7 +56,7 @@ A site whose template moves needs the content of the template and of its layout:
 
 **Copy from the dashboard.** In Postmark: the server the site sends from, then Templates, then the template. Ask the person for the template's id or alias, its subject, its HTML, and its text body when it has one. When the template uses a layout, ask for the layout's HTML and text too.
 
-**Read from the API.** `GET https://api.postmarkapp.com/templates/{templateIdOrAlias}` with `Accept: application/json` and `X-Postmark-Server-Token` set to the migration token of the server the site sends from: each server has its own templates, and an id or alias finds only that server's. The answer holds `TemplateId`, `Alias`, `Name`, `Subject`, `HtmlBody`, `TextBody`, `TemplateType` (`Standard` or `Layout`), `LayoutTemplate`, and `Active`. When `LayoutTemplate` holds an alias, read that layout with the same route and token.
+**Read from the API.** Using a local script that reads the server's migration token from the environment (never passing the token inline on the command line or printing it), call `GET https://api.postmarkapp.com/templates/{templateIdOrAlias}` with `Accept: application/json` and `X-Postmark-Server-Token`: each server has its own templates, and an id or alias finds only that server's. Parse the response in memory and write only `TemplateId`, `Alias`, `Name`, `Subject`, `HtmlBody`, `TextBody`, `TemplateType` (`Standard` or `Layout`), `LayoutTemplate`, and `Active` to the temporary file Step 3 writes. When `LayoutTemplate` holds an alias, read that layout with the same route and token.
 
 Read the person's copies where they saved them. An API answer goes only into the temporary file Step 3 writes, which is deleted as `template-to-code.md` says. Never write the content into the plan or the report.
 
@@ -66,7 +66,7 @@ Postmark keeps one suppression list per message stream. It refuses a send to an 
 
 **Export from the dashboard (preferred).** In Postmark: each server, then its `outbound` stream, then Suppressions, then **Export**. It saves a JSON file. Ask the person where they saved it. Read its fields to find each entry's address and reason.
 
-**Read from the API.** `GET https://api.postmarkapp.com/message-streams/outbound/suppressions/dump` with `Accept: application/json` and `X-Postmark-Server-Token` set to the server's migration token. It answers `{ "Suppressions": [{ "EmailAddress", "SuppressionReason", "Origin", "CreatedAt" }] }` for the whole stream in one call, with no paging. Wait and retry on `429`.
+**Read from the API.** Using a local script that reads the server's migration token from the environment (never printing tokens or recipient email addresses to tool output), call `GET https://api.postmarkapp.com/message-streams/outbound/suppressions/dump` with `Accept: application/json` and `X-Postmark-Server-Token`. It answers `{ "Suppressions": [{ "EmailAddress", "SuppressionReason", "Origin", "CreatedAt" }] }` for the whole stream in one call, with no paging. Wait and retry on `429`.
 
 **Map each entry.**
 
