@@ -48,6 +48,7 @@ example-apps/
 ├── astro-ssr/                              # Astro, server-side rendering
 ├── astro-static/                           # Astro, static output
 ├── astro-view-transitions/                 # Astro with View Transitions
+├── bun/                                    # Bun (Bun.serve, server-side)
 ├── django/                                 # Django
 ├── elixir/                                 # Phoenix (Elixir)
 ├── expo/                                   # Expo (React Native)
