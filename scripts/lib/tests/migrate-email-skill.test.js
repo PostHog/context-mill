@@ -473,6 +473,7 @@ describe('migrate-email skill', () => {
             expect(verify).toMatch(/Note each file you fix outside the moved sites for the report, and add it to the `changes` line of the site whose rewrite caused it/);
             expect(putBack).toMatch(/Delete each `before cutover:` note of the site, its other notes under the sites table that describe the move, and its `changes` line\./);
             expect(putBack).toMatch(/When no moved site is left in a language, also undo everything that language's `changes` line names/);
+            expect(putBack).toMatch(/each env variable name it added to the env example file that no moved site in another language still reads\./);
             expect(putBack).toMatch(/Then run the build and the tests once, and record their results for the code as it now is\./);
             expect(read('9-report.md')).toMatch(/except a note that starts with `before cutover:` or `changes`/);
         });
@@ -482,7 +483,7 @@ describe('migrate-email skill', () => {
             const undo = rewrite.match(/When a site turns out to need something `mapping\.md` keeps on the provider,[^\n]*/)?.[0] ?? '';
 
             expect(undo).toMatch(/In a file that another moving site's `changes` line also names, undo only the changes this site's line names there, and keep each change marked `\(shared\)` while a moving site still uses it\./);
-            expect(undo).toMatch(/When no moving site is left in its language, also undo everything that language's `changes` line names: the SDK's install or upgrade, with each change its rewrite file's "Install" made, the code fixed for the upgrade, the email client's module, and each env variable name added to the env example file\. Delete each `before cutover:` note that line names, and the line\./);
+            expect(undo).toMatch(/When no moving site is left in its language, also undo everything that language's `changes` line names: the SDK's install or upgrade, with each change its rewrite file's "Install" made, the code fixed for the upgrade, the email client's module, and each env variable name it added to the env example file that no moving site in another language still reads\. Delete each `before cutover:` note that line names, and the line\./);
             expect(undo).not.toMatch(/Step 8/);
         });
 

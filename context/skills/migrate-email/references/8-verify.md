@@ -64,7 +64,7 @@ For each site you put back, even when other moved sites in its language remain:
 - Delete each `before cutover:` note of the site, its other notes under the sites table that describe the move, and its `changes` line.
 - Set its row's `moves` to `no` with the reason that put it back, such as one `file-attachments.md` gives under "Check the files".
 
-When no moved site is left in a language, also undo everything that language's `changes` line names: the SDK's install or upgrade, with each change its rewrite file's "Install" made, the code fixed for the upgrade, the email client's module, and each env variable name added to the env example file. Delete each `before cutover:` note that line names, and the line.
+When no moved site is left in a language, also undo everything that language's `changes` line names: the SDK's install or upgrade, with each change its rewrite file's "Install" made, the code fixed for the upgrade, the email client's module, and each env variable name it added to the env example file that no moved site in another language still reads. Delete each `before cutover:` note that line names, and the line.
 
 Then run the build and the tests once, and record their results for the code as it now is.
 
