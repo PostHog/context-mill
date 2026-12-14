@@ -12,7 +12,7 @@ const DOCS_PAGES = {
     'https://posthog.com/docs/workflows/transactional/attachments.md': '# Attachments\n\nEmails that you send from code can carry files.\n',
 };
 const REFERENCE_PATH = /references\/[A-Za-z0-9_./-]+\.md/g;
-const PROVIDERS = ['resend', 'sendgrid', 'loops'];
+const PROVIDERS = ['resend', 'sendgrid', 'loops', 'brevo', 'mandrill', 'mailjet', 'amazon-ses', 'sparkpost', 'mailgun', 'postmark', 'smtp'];
 const PROVIDER_FILES = ['sdk-reference.md', 'mapping.md', 'account.md'];
 const SDKS = ['node', 'python', 'go', 'ruby', 'php', 'dotnet', 'rust', 'elixir'];
 const ATTACHMENT_RULES = 'file-attachments.md';
