@@ -99,6 +99,12 @@ variants:
     docs_urls:
       - https://posthog.com/docs/error-tracking/installation/rust.md
 
+  - id: java
+    display_name: Java
+    tags: [java, java-server]
+    docs_urls:
+      - https://posthog.com/docs/error-tracking/installation/java.md
+
   - id: dotnet
     display_name: .NET / ASP.NET Core
     tags: [dotnet, aspnetcore, csharp]
