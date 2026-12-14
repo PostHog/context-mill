@@ -62,6 +62,6 @@ Outside the Wizard, skip the `[STATUS]` lines, and tell the person why you stopp
 
 {references}
 
-`transactional-emails.md` is the transactional email overview. It covers how to create a transactional email and its API key, idempotency, and the error codes. `api.md` covers the send route, including content from your code, and the checks of a send.
+`transactional-emails.md` is the transactional email overview. It covers how to create a transactional email and its API key, idempotency, and the error codes. `api.md` covers the send route, including content from your code, and the checks of a send. `attachments.md` covers files on a send and their error codes. `file-attachments.md` has this skill's rules for a send with files, which every step that handles files reads.
 
 When the `sending-transactional-emails` skill is available, read it for the PostHog side of a send. Its `moving-from-other-providers.md` moves sends to a template stored in PostHog. This skill moves the {display_name} sends to PostHog's SDKs with the content in the app's code, and brings a template stored at {display_name} into the code too. It moves a send to a template the person makes in PostHog only when they ask for one. Where the two disagree, this skill's steps win.
