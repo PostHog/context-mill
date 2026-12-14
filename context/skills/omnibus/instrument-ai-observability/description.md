@@ -29,7 +29,7 @@ STEP 3: Install the PostHog SDK. (Skip if PostHog is already set up.)
   - If the project keeps more than one lockfile for the same manifest, such as a second Gemfile lock for another bundle, update each one.
 
 STEP 4: Add LLM tracing.
-  - Before you edit, read `traces.md`, `sessions.md`, and `spans.md`. Map each conversation in the app to a session, each turn to a trace, and each tool call to a span, as those docs define them.
+  - Before you edit, read the instrumentation best practices in `instrumentation.md`, then `traces.md`, `sessions.md`, and `spans.md`.
   - Instrument LLM calls to capture input tokens, output tokens, model name, latency, and costs for every generation.
   - Follow the provider-specific reference for the exact callback/middleware setup.
   - Do not alter the fundamental architecture of existing files. Make additions minimal and targeted.
@@ -47,7 +47,7 @@ STEP 6: Set up environment variables.
   - Read the keys as optional: a missing key must never break the build or boot. Follow the missing-configuration rule in `references/COMMANDMENTS.md`.
 
 STEP 7: Verify the events arrived.
-  - After the app makes an LLM call, run `hog query run "select count() from posthog.ai_events where timestamp > now() - interval 1 hour"`. AI events land in `posthog.ai_events`, not `events`, so a count of the `events` table, such as the one `hog setup` shows, can read 0 or count unrelated events.
+  - AI events land in the `posthog.ai_events` table, not `events`, so a count of `events`, such as the one `hog setup` shows, can read 0 or count unrelated events. Query `posthog.ai_events` instead: its own columns, such as `trace_id`, `session_id`, `parent_id`, `span_id`, `model`, `provider`, `input_tokens`, `output_tokens`, `total_cost_usd`, `latency`, and `is_error`, show that the calls arrived and how they group.
 
 ## Reference files
 
