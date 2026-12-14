@@ -29,6 +29,7 @@ STEP 3: Install the PostHog SDK. (Skip if PostHog is already set up.)
   - If the project keeps more than one lockfile for the same manifest, such as a second Gemfile lock for another bundle, update each one.
 
 STEP 4: Add LLM tracing.
+  - Before you edit, read `traces.md`, `sessions.md`, and `spans.md`. Map each conversation in the app to a session, each turn to a trace, and each tool call to a span, as those docs define them.
   - Instrument LLM calls to capture input tokens, output tokens, model name, latency, and costs for every generation.
   - Follow the provider-specific reference for the exact callback/middleware setup.
   - Do not alter the fundamental architecture of existing files. Make additions minimal and targeted.
@@ -44,6 +45,9 @@ STEP 6: Set up environment variables.
   - Reference these environment variables in code instead of hardcoding them.
   - List the key names in `.env.example`, or the env template the project already uses, with placeholder values, so the next developer knows what to set. Create `.env.example` if the project has none. Never put real values in it.
   - Read the keys as optional: a missing key must never break the build or boot. Follow the missing-configuration rule in `references/COMMANDMENTS.md`.
+
+STEP 7: Verify the events arrived.
+  - After the app makes an LLM call, run `hog query run "select count() from posthog.ai_events where timestamp > now() - interval 1 hour"`. AI events land in `posthog.ai_events`, not `events`, so a count of the `events` table, such as the one `hog setup` shows, can read 0 or count unrelated events.
 
 ## Reference files
 

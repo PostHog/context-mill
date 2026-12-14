@@ -10,6 +10,8 @@ audience: customer
 shared_docs:
   - https://posthog.com/docs/ai-observability/basics.md
   - https://posthog.com/docs/ai-observability/traces.md
+  - https://posthog.com/docs/ai-observability/sessions.md
+  - https://posthog.com/docs/ai-observability/spans.md
   - https://posthog.com/docs/ai-observability/calculating-costs.md
 variants:
   - id: all
