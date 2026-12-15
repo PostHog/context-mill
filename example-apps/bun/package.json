@@ -1,11 +1,10 @@
 {
   "name": "posthog-bun-example",
   "version": "1.0.0",
-  "description": "Simple Todo API on Bun with PostHog",
+  "description": "Minimal Bun.serve API with PostHog",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun --watch src/index.ts",
     "build": "bun build ./src/index.ts --target=bun --minify --sourcemap=external --outdir=dist && hog error-tracking process ./dist --delete-after --no-fail",
     "start": "bun dist/index.js"
   },
