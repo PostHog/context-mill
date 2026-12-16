@@ -579,7 +579,7 @@ describe('Facts Library Slice 3: Git verification, single-worker queue, Catalog/
             await app.request('/proposals?status=active', { headers: actorHeaders })
         ).text()
         assert.ok(proposalsHtml.includes('D-010 · HogQL ClickHouse Functions'))
-        assert.ok(proposalsHtml.includes('Dry-Run Verification'))
+        assert.ok(proposalsHtml.includes('paths ·'))
 
         // 4. Agent loop reports deterministic LLM_UNCONFIGURED when unconfigured, and runs tools when client is supplied.
         await assert.rejects(
@@ -1050,12 +1050,11 @@ describe('Facts Library Slice 3: Git verification, single-worker queue, Catalog/
             // Local working tree HEAD was never mutated.
             assert.equal(run(localDir, ['rev-parse', 'HEAD']), shaOld)
 
-            // After refresh: /sync shows Up to date and Fresh.
+            // After refresh: /sync collapses Repository Bindings to a quiet 1-line fresh strip.
             const afterSync = await (await app.request('/sync', { headers })).text()
             assert.ok(!afterSync.includes('1 stale binding · Update'))
-            assert.ok(afterSync.includes('origin/main'))
-            assert.ok(afterSync.includes(shaNew.slice(0, 7)))
-            assert.ok(afterSync.includes('Fresh'))
+            assert.ok(!afterSync.includes('Fetch &amp; bump to origin/main'))
+            assert.ok(afterSync.includes(`origin/main @ ${shaNew.slice(0, 7)}`))
 
             // Push a third commit to origin and prove jobs auto-fetch origin/main without manual refresh.
             writeFileSync(join(seedDir, 'functions.mdx'), '# Updated third commit\n')

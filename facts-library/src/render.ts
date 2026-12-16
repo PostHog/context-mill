@@ -220,20 +220,11 @@ function renderTopbar(active: NavTab, header: ShellHeaderData): string {
             ? `<span class="badge-queue">${escapeHtml(activeQueueCount)}</span>`
             : ''
     const hasStale = header.staleRepoCount > 0
-    const dotCls = hasStale
-        ? 'dot-warn'
+    const rightAlert = hasStale
+        ? `<a href="/sync" class="sync-pill" style="background:#fffdf6;border-color:#e8b384;color:var(--warn);"><span class="dot-warn"></span><span class="mono">${escapeHtml(header.staleRepoCount)} stale binding${header.staleRepoCount === 1 ? '' : 's'} · Update</span></a>`
         : header.paused
-          ? 'dot-warn'
-          : header.runningCount > 0
-            ? 'dot-run'
-            : 'dot-ok'
-    const stateLabel = header.paused ? 'Paused' : header.runningCount > 0 ? 'Syncing' : 'Synced'
-    const syncText = hasStale
-        ? `${header.staleRepoCount} stale binding${header.staleRepoCount === 1 ? '' : 's'} · Update`
-        : `${header.repoSlug} @ ${header.shortSha} · ${stateLabel}`
-    const syncStyle = hasStale
-        ? ' style="background:#fffdf6;border-color:#e8b384;color:var(--warn);"'
-        : ''
+          ? `<a href="/queue" class="sync-pill" style="background:#fffdf6;border-color:#e8b384;color:var(--warn);"><span class="dot-warn"></span><span>Queue paused</span></a>`
+          : ''
 
     return `<header class="topbar">
   <div class="top-left">
@@ -245,7 +236,7 @@ function renderTopbar(active: NavTab, header: ShellHeaderData): string {
       <a href="/queue" class="tab${active === 'queue' ? ' active' : ''}">Queue ${qBadge}</a>
     </nav>
   </div>
-  <a href="/sync" class="sync-pill"${syncStyle}><span class="${dotCls}"></span><span class="mono">${escapeHtml(syncText)}</span></a>
+  ${rightAlert}
 </header>`
 }
 
@@ -354,8 +345,9 @@ function coverageBadgeHtml(fact: CatalogFactItem): string {
             : fact.docs_status === 'miss'
               ? '<span class="pill pill-miss">miss</span>'
               : fact.docs_status === 'covered'
-                ? '<span class="pill pill-covered">covered</span>'
+                ? ''
                 : '<span class="pill pill-unknown">unmapped</span>'
+    if (!primary && !stalePill) return '<span></span>'
     return `<span style="display:inline-flex;gap:5px;align-items:center;justify-self:end;">${primary}${stalePill}</span>`
 }
 
@@ -457,7 +449,6 @@ function renderPerFactSidebar(
     </form>
     <button class="btn btn-subtle btn-sm" type="button" data-copy="${escapeHtml(mcpRef)}">Copy /mcp ref</button>
   </div>
-  <div class="muted" style="font-size:11.5px;">Queues 1 surgical patch task in <a href="/queue" style="text-decoration:underline;">Queue</a> strictly for <span class="mono">${escapeHtml(fact.code)}</span>.</div>
 </aside>`
 }
 
@@ -579,9 +570,7 @@ function renderTrackedNestedSurfacesView(data: DomainCatalogData, header: ShellH
                    <input type="hidden" name="fact_codes" value="${escapeHtml(s.code)}" />
                    <button class="btn btn-subtle btn-sm" type="submit">Fix surface</button>
                  </form>`
-              : g.coveredCount > 0
-                ? `<span class="pill pill-covered">${escapeHtml(g.coveredCount)} / ${escapeHtml(g.items.length)} covered</span>${rescanBtn}`
-                : `<span class="pill pill-untracked">${escapeHtml(g.items.length)} fact${g.items.length === 1 ? '' : 's'}</span>${rescanBtn}`
+              : `<span class="mono muted">${escapeHtml(g.items.length)}</span>${rescanBtn}`
 
         const nestedRows = g.items
             .map((f) => {
@@ -605,9 +594,9 @@ function renderTrackedNestedSurfacesView(data: DomainCatalogData, header: ShellH
         return `<div class="surf-card${g.missCount > 0 ? ' has-miss' : ''}">
   <div class="surf-head">
     <div class="surf-head-left">
-      <span class="pill pill-info">${escapeHtml(s.code)}</span>
+      <span class="mono muted">${escapeHtml(s.code)}</span>
       <span class="surf-name">${escapeHtml(s.public_name)}</span>
-      <span class="pill pill-untracked">${escapeHtml(s.kind)}</span>
+      ${s.kind !== domain.slug ? `<span class="mono muted">${escapeHtml(s.kind)}</span>` : ''}
       ${pinLabel ? `<span class="surf-pin">${escapeHtml(pinLabel)}</span>` : ''}
       ${renderGatesAndStage(s)}
     </div>
@@ -983,20 +972,18 @@ export function renderCatalogPage(data: DomainCatalogData, header: ShellHeaderDa
 
     const domainTotalPending = data.domainJobs.running + data.domainJobs.queued
     const domainQueueBanner =
-        domainTotalPending > 0
+        domainTotalPending > 0 && (!header.llmProvider || data.domainJobs.paused)
             ? !header.llmProvider
                 ? `<div class="card card-pad" style="background:#fffdf6;border-color:#edd7a8;flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;">
   <div>
-    <span class="pill pill-warn">${escapeHtml(domainTotalPending)} ${escapeHtml(displayName)} task${domainTotalPending === 1 ? '' : 's'} queued · No LLM key</span>
-    <span class="muted" style="margin-left:8px;">Restart with <span class="mono">ANTHROPIC_API_KEY</span> or <span class="mono">GEMINI_API_KEY</span> and resume Queue to finish scanning, or settle facts via <span class="mono">POST /mcp</span>.</span>
+    <span class="pill pill-warn">${escapeHtml(domainTotalPending)} queued · No LLM key</span>
+    <span class="muted" style="margin-left:8px;">Set <span class="mono">ANTHROPIC_API_KEY</span> or settle via <span class="mono">POST /mcp</span>.</span>
   </div>
   <a class="btn btn-subtle btn-sm" href="/queue?domain=${encodeURIComponent(domain.slug)}">Open Queue</a>
 </div>`
-                : data.domainJobs.paused
-                  ? `<div class="card card-pad" style="background:#fffdf6;border-color:#edd7a8;flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;">
+                : `<div class="card card-pad" style="background:#fffdf6;border-color:#edd7a8;flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;">
   <div>
-    <span class="pill pill-warn">${escapeHtml(domainTotalPending)} ${escapeHtml(displayName)} task${domainTotalPending === 1 ? '' : 's'} paused</span>
-    <span class="muted" style="margin-left:8px;">Worker ready (<span class="mono">${escapeHtml(header.llmProvider)}</span>). Resume queue to finish scanning ${escapeHtml(displayName)}.</span>
+    <span class="pill pill-warn">${escapeHtml(domainTotalPending)} ${escapeHtml(displayName)} paused</span>
   </div>
   <div class="actions">
     <form class="inline-act" method="post" action="/api/queue/pool">
@@ -1007,13 +994,10 @@ export function renderCatalogPage(data: DomainCatalogData, header: ShellHeaderDa
     <a class="btn btn-subtle btn-sm" href="/queue?domain=${encodeURIComponent(domain.slug)}">Open Queue</a>
   </div>
 </div>`
-                  : `<div class="card card-pad" style="background:#fffaf7;border-color:#f0c2ab;flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;">
-  <div>
-    <span class="pill pill-accent">&#9679; Scanning ${escapeHtml(displayName)}</span>
-    <span class="muted" style="margin-left:8px;">${escapeHtml(data.domainJobs.running)} running · ${escapeHtml(data.domainJobs.queued)} upcoming in Queue.</span>
-  </div>
-  <a class="btn btn-subtle btn-sm" href="/queue?domain=${encodeURIComponent(domain.slug)}">Open Queue</a>
-</div>`
+            : ''
+    const scanningInline =
+        domainTotalPending > 0 && header.llmProvider && !data.domainJobs.paused
+            ? `<a class="mono muted" href="/queue?domain=${encodeURIComponent(domain.slug)}" style="display:inline-flex;align-items:center;gap:5px;"><span class="dot-run"></span>Scanning (${escapeHtml(domainTotalPending)})</a>`
             : ''
 
     const headHtml = domain.tracked
@@ -1021,11 +1005,11 @@ export function renderCatalogPage(data: DomainCatalogData, header: ShellHeaderDa
   <div>
     <div class="domain-title-row">
       <h1 class="domain-title">${escapeHtml(displayName)}</h1>
-      <span class="pill pill-tracked">&#9679; Tracked · ${escapeHtml(domain.surfaceCount)} surfaces · ${escapeHtml(domain.totalFactCount)} facts</span>
-      ${data.missCount > 0 ? `<span class="pill pill-miss">${escapeHtml(data.missCount)} miss${data.missCount === 1 ? '' : 'es'} in posthog.com</span>` : ''}
+      <span class="mono muted">${escapeHtml(domain.surfaceCount)} surfaces · ${escapeHtml(domain.totalFactCount)} facts</span>
+      ${data.missCount > 0 ? `<span class="pill pill-miss">${escapeHtml(data.missCount)} miss${data.missCount === 1 ? '' : 'es'}</span>` : ''}
       ${data.staleCount > 0 ? `<span class="pill pill-warn">${escapeHtml(data.staleCount)} stale</span>` : ''}
+      ${scanningInline}
     </div>
-    <div class="domain-sub">Each surface nests its individual facts underneath. Click any fact for its per-fact inspector and 1-miss fix, or rescan to pull new surfaces and facts.</div>
   </div>
   <div class="actions">
     ${
@@ -1038,7 +1022,7 @@ export function renderCatalogPage(data: DomainCatalogData, header: ShellHeaderDa
     <form class="inline-act" method="post" action="/api/domains/${encodeURIComponent(domain.slug)}/rescan">
       <button class="btn btn-subtle" type="submit">Rescan ${escapeHtml(displayName)}</button>
     </form>
-    <a class="btn btn-subtle" href="/api/domains/${encodeURIComponent(domain.slug)}/reference.md">Export Reference (.md)</a>
+    <a class="btn btn-subtle" href="/api/domains/${encodeURIComponent(domain.slug)}/reference.md">Export .md</a>
   </div>
 </div>
 ${domainQueueBanner}
@@ -1055,8 +1039,9 @@ ${domainQueueBanner}
     <div class="domain-title-row">
       <h1 class="domain-title">${escapeHtml(displayName)}</h1>
       <span class="pill pill-untracked">Untracked · surface inventory only</span>
+      <span class="mono muted">${escapeHtml(domain.surfaceCount)} surface${domain.surfaceCount === 1 ? '' : 's'}${ruleIds ? ` · ${escapeHtml(ruleIds)}` : ''}</span>
+      ${scanningInline}
     </div>
-    <div class="domain-sub">${escapeHtml(domain.surfaceCount)} outward-facing surface${domain.surfaceCount === 1 ? '' : 's'} mapped${ruleIds ? ` via ${escapeHtml(ruleIds)}` : ''}. Click Track to extract deep facts, compile Reference, and watch future PRs.</div>
   </div>
   <div class="actions">
     ${
@@ -1277,26 +1262,18 @@ export function renderProposalsPage(data: ProposalsPageData, header: ShellHeader
   <div class="domain-head">
     <div>
       <div class="domain-title-row">
-        <span class="pill pill-${escapeHtml(d.status)}">${escapeHtml(d.status)} · ${escapeHtml(d.kind)}</span>
-        <strong style="font-size:14.5px;">${escapeHtml(d.id)} · ${escapeHtml(d.title)}</strong>
-        <span class="mono muted">p${escapeHtml(d.priority)} · ${escapeHtml(d.updated_by)}</span>
+        <span class="pill pill-${escapeHtml(d.status)}">${escapeHtml(d.kind)}</span>
+        <strong style="font-size:14px;">${escapeHtml(d.id)} · ${escapeHtml(d.title)}</strong>
+        <span class="mono muted">p${escapeHtml(d.priority)}</span>
+        ${conflictCount > 0 ? `<span class="pill pill-failed">${escapeHtml(conflictCount)} conflict${conflictCount === 1 ? '' : 's'}</span>` : ''}
       </div>
-      <div class="muted" style="margin-top:4px;">${escapeHtml(d.scope_summary)}</div>
+      <div class="muted" style="margin-top:3px;">${escapeHtml(d.scope_summary)}</div>
     </div>
     <div class="actions">${actionButtons.join('')}</div>
   </div>
-  <div class="two-col">
-    <div class="meta-box">
-      <div class="meta-title">Declared Wiring Files &amp; Grouping</div>
-      <div class="mono" style="font-size:11.5px;">${wiringList}<br />${assignsLine}</div>
-    </div>
-    <div class="meta-box">
-      <div class="meta-title">Dry-Run Verification</div>
-      <div style="font-size:12px;">
-        &bull; <strong>${escapeHtml(wiringPaths.length)}</strong> entrypoint path${wiringPaths.length === 1 ? '' : 's'} · <strong>${escapeHtml(matchingFactCount)}</strong> mapped facts<br />
-        &bull; <strong>${escapeHtml(conflictCount)}</strong> equal-priority rule conflict${conflictCount === 1 ? '' : 's'}
-      </div>
-    </div>
+  <div class="mono muted" style="font-size:11.5px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:6px;border-top:1px solid #ecece4;">
+    <span>${wiringList} &nbsp; ${assignsLine}</span>
+    <span>${escapeHtml(wiringPaths.length)} path${wiringPaths.length === 1 ? '' : 's'} · ${escapeHtml(matchingFactCount)} facts</span>
   </div>
   ${guidance}
 </div>`
@@ -1334,10 +1311,7 @@ export function renderProposalsPage(data: ProposalsPageData, header: ShellHeader
         header,
         `<div class="page-wrap">
   <div class="domain-head">
-    <div>
-      <h1 class="domain-title">Proposals needing review (${escapeHtml(data.counts.proposed)})</h1>
-      <div class="domain-sub">Agents propose entrypoint and grouping rules when unmapped code appears. Approving queues bounded surface discovery tasks in Queue.</div>
-    </div>
+    <h1 class="domain-title">Proposals (${escapeHtml(data.counts.proposed)})</h1>
     <div class="chips">${chipsHtml}</div>
   </div>
   ${cardsHtml}
@@ -1348,27 +1322,21 @@ export function renderProposalsPage(data: ProposalsPageData, header: ShellHeader
 
 function renderTickStageChips(tick: JobRunRow): string {
     if (tick.status === 'completed') {
-        return `<div class="step-row">
-  <span class="step-chip done">&#10003; Batch</span>
-  <span class="step-chip done">&#10003; Reconcile</span>
-  <span class="step-chip done">&#10003; Docs</span>
-</div>`
+        return `<span class="mono" style="color:var(--ok);">&#10003; Done</span>`
     }
     if (tick.status === 'failed' || tick.status === 'cancelled') {
-        return `<div class="step-row">
-  <span class="step-chip done">&#10003; Batch</span>
-  <span class="step-chip fail">&#10005; ${escapeHtml(tick.status)}</span>
-</div>`
+        return `<span class="pill pill-${escapeHtml(tick.status)}">${escapeHtml(tick.status)}</span>`
     }
-    const isRunning = tick.status === 'running'
-    const batchCls = isRunning && tick.step !== 'pack_pr_range' && tick.step !== 'scan_tree' ? 'done' : isRunning ? 'active' : ''
-    const recCls = isRunning && (tick.step === 'map_diff' || tick.step === 'verify_pins_and_rules' || tick.step === 'propose_rules') ? 'active' : isRunning && tick.step === 'settle_tx' ? 'done' : ''
-    const docsCls = isRunning && tick.step === 'settle_tx' ? 'active' : ''
-    return `<div class="step-row">
-  <span class="step-chip ${batchCls}">${batchCls === 'done' ? '&#10003;' : batchCls === 'active' ? '&#9679;' : '&#9675;'} Batch</span>
-  <span class="step-chip ${recCls}">${recCls === 'done' ? '&#10003;' : recCls === 'active' ? '&#9679;' : '&#9675;'} Reconcile</span>
-  <span class="step-chip ${docsCls}">${docsCls === 'active' ? '&#9679;' : '&#9675;'} Docs</span>
-</div>`
+    if (tick.status !== 'running') {
+        return `<span class="mono muted">Queued</span>`
+    }
+    const stage =
+        tick.step === 'pack_pr_range' || tick.step === 'scan_tree'
+            ? 'Batch'
+            : tick.step === 'settle_tx'
+              ? 'Docs'
+              : 'Reconcile'
+    return `<span style="display:inline-flex;align-items:center;gap:6px;" class="mono"><span class="dot-run"></span>${escapeHtml(stage)}</span>`
 }
 
 function renderJobResultHtml(job: JobRunRow): string {
@@ -1428,27 +1396,51 @@ function renderJobResultHtml(job: JobRunRow): string {
 function renderRepoBindingsCard(bindings: RepoBindingStatus[]): string {
     if (bindings.length === 0) return ''
     const staleCount = bindings.filter((b) => b.freshness === 'stale').length
-    const statusPill =
-        staleCount > 0
-            ? `<span class="pill pill-warn">${escapeHtml(staleCount)} stale</span>`
-            : `<span class="pill pill-tracked">Up to date</span>`
+    const missingCount = bindings.filter((b) => b.freshness === 'missing').length
+
+    // Healthy state: collapse to a quiet 1-line strip instead of a full table of green pills.
+    if (staleCount === 0 && missingCount === 0) {
+        const inlineSummary = bindings
+            .map((b) => {
+                const shortRef = b.boundRef.replace(/^refs\/remotes\//, '')
+                const shortSha = b.boundSha ? b.boundSha.slice(0, 7) : 'unpinned'
+                return `${b.slug} (${shortRef} @ ${shortSha})`
+            })
+            .join(' · ')
+        const tooltip = bindings
+            .map((b) => `${b.slug}: ${b.path ?? '-'} (${b.boundDate?.slice(0, 10) ?? '-'})`)
+            .join('\n')
+        return `<div class="card" style="padding:8px 14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;" title="${escapeHtml(tooltip)}">
+  <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap;">
+    <span class="dot-ok"></span>
+    <span class="mono muted">${escapeHtml(inlineSummary)}</span>
+  </span>
+  <div class="actions">
+    <form class="inline-act" method="post" action="/api/repos/check">
+      <input type="hidden" name="redirect_to" value="/sync" />
+      <button class="btn btn-subtle btn-sm" type="submit">Check remote</button>
+    </form>
+    <form class="inline-act" method="post" action="/api/repos/refresh">
+      <input type="hidden" name="repo" value="all" />
+      <input type="hidden" name="redirect_to" value="/sync" />
+      <button class="btn btn-subtle btn-sm" type="submit">Refresh</button>
+    </form>
+  </div>
+</div>`
+    }
 
     const rowsHtml = bindings
         .map((b) => {
-            const roleLabel = b.role === 'source' ? 'source' : 'docs'
             const shortRef = b.boundRef.replace(/^refs\/remotes\//, '')
             const shortSha = b.boundSha ? b.boundSha.slice(0, 7) : 'unpinned'
-            const datePart = b.boundDate ? b.boundDate.slice(0, 10) : ''
             const agePart = b.ageDays !== null ? `${b.ageDays}d ago` : ''
-            const metaBits = [datePart, agePart].filter(Boolean).join(' · ')
-            const pathLine = b.path ? `<div class="mono muted" style="font-size:11px;margin-top:2px;">${escapeHtml(b.path)}${b.isBare ? ' (bare mirror)' : ''}</div>` : ''
 
             const freshnessHtml =
                 b.freshness === 'stale'
-                    ? `<span class="pill pill-miss">Stale</span><div class="muted" style="font-size:11.5px;margin-top:3px;">${escapeHtml(b.staleReasons.join(' · '))}</div>`
+                    ? `<span class="pill pill-miss">Stale</span> <span class="muted" style="font-size:12px;">${escapeHtml(b.staleReasons.join(' · '))}</span>`
                     : b.freshness === 'missing'
                       ? `<span class="pill pill-untracked">Not configured</span>`
-                      : `<span class="pill pill-tracked">Fresh</span>${b.remoteError ? `<div class="muted" style="font-size:11px;margin-top:2px;">Remote check skipped</div>` : ''}`
+                      : `<span class="muted">Up to date</span>`
 
             const actionHtml = !b.exists
                 ? '<span class="muted mono">-</span>'
@@ -1459,8 +1451,8 @@ function renderRepoBindingsCard(bindings: RepoBindingStatus[]): string {
 </form>`
 
             return `<tr>
-  <td><strong class="mono">${escapeHtml(b.slug)}</strong> <span class="pill pill-untracked">${escapeHtml(roleLabel)}</span>${pathLine}</td>
-  <td class="mono"><strong>${escapeHtml(shortRef)}</strong> · ${escapeHtml(shortSha)}${metaBits ? `<div class="muted" style="font-size:11px;margin-top:2px;">${escapeHtml(metaBits)}</div>` : ''}</td>
+  <td class="mono"><strong>${escapeHtml(b.slug)}</strong></td>
+  <td class="mono">${escapeHtml(shortRef)} · ${escapeHtml(shortSha)}${agePart ? ` <span class="muted">(${escapeHtml(agePart)})</span>` : ''}</td>
   <td>${freshnessHtml}</td>
   <td class="pin">${actionHtml}</td>
 </tr>`
@@ -1471,8 +1463,7 @@ function renderRepoBindingsCard(bindings: RepoBindingStatus[]): string {
   <div class="toolbar">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <strong>Repository Bindings</strong>
-      ${statusPill}
-      <span class="muted" style="font-size:12px;">Fetches <span class="mono">origin/&lt;branch&gt;</span> without modifying your local working tree.</span>
+      ${staleCount > 0 ? `<span class="pill pill-warn">${escapeHtml(staleCount)} stale</span>` : ''}
     </div>
     <div class="actions">
       <form class="inline-act" method="post" action="/api/repos/check">
@@ -1498,31 +1489,12 @@ function renderRepoBindingsCard(bindings: RepoBindingStatus[]): string {
 }
 
 export function renderSyncPage(data: SyncPageData, header: ShellHeaderData): string {
-    const shortSha = data.lastSha ? data.lastSha.slice(0, 7) : 'unpinned'
+    const shortSha = data.lastSha ? data.lastSha.slice(0, 7) : ''
     const active = data.activeTick
-
-    const activeCardHtml = active
-        ? `<div class="card card-pad" style="background:#fffaf7;border-color:#f0c2ab;">
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-      <span class="pill ${active.status === 'running' ? 'pill-accent' : 'pill-warn'}">&#9679; Tick #${escapeHtml(active.id)} ${escapeHtml(active.status)}</span>
-      <span class="mono"><strong>${escapeHtml(active.scope_label || `${data.repoSlug} ${data.defaultBranch}`)}</strong></span>
-    </div>
-    <span class="mono muted">${data.pool.paused ? 'Worker paused · resume in Queue' : `${data.reconcileRunning + data.reconcileQueued} reconcile unit(s) in Queue`}</span>
-  </div>
-  <div class="step-row">
-    <span class="step-chip ${active.status === 'running' ? 'done' : 'active'}">${active.status === 'running' ? '&#10003;' : '&#9679;'} Batch main changes</span>
-    <span class="muted">&rarr;</span>
-    <span class="step-chip ${data.reconcileRunning > 0 ? 'active' : ''}">${data.reconcileRunning > 0 ? '&#9679;' : '&#9675;'} Reconcile facts${data.reconcileQueued + data.reconcileRunning > 0 ? ` (${data.reconcileRunning}/${data.reconcileRunning + data.reconcileQueued})` : ''}</span>
-    <span class="muted">&rarr;</span>
-    <span class="step-chip">${data.compileQueued > 0 ? `&#9675; Update docs (${data.compileQueued})` : '&#9675; Update docs'}</span>
-  </div>
-</div>`
-        : ''
 
     const rowsHtml =
         data.ticks.length === 0
-            ? `<tr><td colspan="5" class="empty">No sync ticks recorded yet. Click "Sync main now" or "Scan entrypoints" above.</td></tr>`
+            ? `<tr><td colspan="5" class="empty">No sync ticks yet.</td></tr>`
             : data.ticks
                   .map((t) => {
                       const isInit = t.queue === 'propose_entrypoints'
@@ -1536,16 +1508,16 @@ export function renderSyncPage(data: SyncPageData, header: ShellHeaderData): str
                                       t.domain_slug
                                           ? `Scoped to ${formatDomainName(t.domain_slug)}`
                                           : isInit
-                                            ? 'Repo entrypoint discovery'
-                                            : 'Batched main diff'
+                                            ? 'Entrypoint scan'
+                                            : 'Main diff'
                                   )
                       const rangeSha =
                           t.result && typeof t.result.sha === 'string' && t.result.sha.length >= 7
                               ? ` @ ${t.result.sha.slice(0, 7)}`
                               : ''
-                      const rangeLabel = `${t.scope_label || `${data.repoSlug} @ ${shortSha}`}${rangeSha}`
+                      const rangeLabel = `${t.scope_label || `${data.repoSlug}${shortSha ? ` @ ${shortSha}` : ''}`}${rangeSha}`
                       return `<tr class="${active?.id === t.id ? 'selected' : ''}">
-  <td class="mono"><strong>#${escapeHtml(t.id)}</strong>${isInit ? ' <span class="pill pill-untracked">init</span>' : ''}</td>
+  <td class="mono"><strong>#${escapeHtml(t.id)}</strong>${isInit ? ' <span class="muted">init</span>' : ''}</td>
   <td class="mono">${escapeHtml(rangeLabel)}</td>
   <td>${renderTickStageChips(t)}</td>
   <td class="detail" style="font-size:12px;">${summaryHtml}</td>
@@ -1560,19 +1532,15 @@ export function renderSyncPage(data: SyncPageData, header: ShellHeaderData): str
         header,
         `<div class="page-wrap">
   <div class="domain-head">
-    <div>
-      <div class="domain-title-row">
-        <h1 class="domain-title">Sync</h1>
-        <span class="pill pill-tracked">&#9679; ${escapeHtml(data.repoSlug)} · ${escapeHtml(data.defaultBranch)}</span>
-        <span class="pill pill-untracked">Schedule: daily</span>
-      </div>
-      <div class="domain-sub">Recurring 3-step loop (<span class="mono">Batch main changes &rarr; Reconcile facts &rarr; Update docs</span>) keeping surfaces, tracked facts, and misses caught up with <span class="mono">${escapeHtml(data.defaultBranch)}</span>.</div>
+    <div class="domain-title-row">
+      <h1 class="domain-title">Sync</h1>
+      <span class="mono muted">${escapeHtml(data.repoSlug)} · ${escapeHtml(data.defaultBranch)} · daily</span>
     </div>
     <div class="actions">
       <form class="inline-act" method="post" action="/api/jobs">
         <input type="hidden" name="queue" value="propose_entrypoints" />
         <input type="hidden" name="redirect_to" value="/sync" />
-        <input class="search-input" style="width:200px;padding:5px 8px;" type="text" name="path_prefix" placeholder="Scope (e.g. posthog/hogql)" aria-label="Optional path prefix" />
+        <input class="search-input" style="width:190px;padding:5px 8px;" type="text" name="path_prefix" placeholder="Scope (e.g. posthog/hogql)" aria-label="Optional path prefix" />
         <button class="btn btn-subtle" type="submit">Scan entrypoints</button>
       </form>
       <form class="inline-act" method="post" action="/api/jobs">
@@ -1583,17 +1551,15 @@ export function renderSyncPage(data: SyncPageData, header: ShellHeaderData): str
     </div>
   </div>
 
-  ${activeCardHtml}
-
   ${renderRepoBindingsCard(data.repoBindings)}
 
   <div class="card">
     <div class="toolbar">
       <strong>Recent Sync Ticks</strong>
-      <span class="mono muted">Cursor: last_sha = ${escapeHtml(shortSha)}</span>
+      ${shortSha ? `<span class="mono muted">cursor ${escapeHtml(shortSha)}</span>` : ''}
     </div>
     <table>
-      <thead><tr><th>Tick</th><th>Commit Range</th><th>Loop Stages</th><th>Changes Found</th><th>Started (UTC)</th></tr></thead>
+      <thead><tr><th>Tick</th><th>Scope</th><th>Stage</th><th>Result</th><th>Started (UTC)</th></tr></thead>
       <tbody>${rowsHtml}</tbody>
     </table>
   </div>
@@ -1679,44 +1645,25 @@ function buildQueueHref(opts: { status?: string; domain?: string; q?: string }):
 
 export function renderWorkQueuePage(data: WorkQueuePageData, header: ShellHeaderData): string {
     const { pool } = data
-    const poolPillCls = pool.paused ? 'pill-warn' : pool.runningCount > 0 ? 'pill-accent' : 'pill-tracked'
-    const poolPillText = pool.paused
-        ? 'Worker paused (0 / 1)'
-        : pool.runningCount > 0
-          ? 'Worker 1 / 1 running'
-          : 'Worker idle (0 / 1)'
-
-    const llmPill = header.llmProvider
-        ? `<span class="pill pill-tracked">LLM: ${escapeHtml(header.llmProvider)}</span>`
-        : `<span class="pill pill-warn">No LLM key configured</span>`
 
     const runningStrip = pool.runningJob
-        ? `<div class="card card-pad" style="background:#fffaf7;border-color:#f0c2ab;flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;">
+        ? `<div class="card" style="padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-    <span class="pill pill-accent">&#9679; Running now</span>
+    <span class="dot-run"></span>
     <strong>${escapeHtml(humanTaskName(pool.runningJob.queue))}</strong>
     ${renderQueueTargetCell(pool.runningJob)}
-    <span class="mono muted">· from ${escapeHtml(triggeredFromLabel(pool.runningJob))}</span>
+    <span class="muted">· ${escapeHtml(triggeredFromLabel(pool.runningJob))}</span>
   </div>
   <form class="inline-act" method="post" action="/api/jobs/${encodeURIComponent(String(pool.runningJob.id))}/cancel">
     <button class="btn btn-sm" type="submit">Cancel</button>
   </form>
 </div>`
         : !header.llmProvider
-          ? `<div class="card card-pad" style="background:#fffdf6;border-color:#edd7a8;flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;">
-  <div>
-    <span class="pill pill-warn">Worker not configured</span>
-    <span class="muted" style="margin-left:8px;">Start HogRef with <span class="mono">ANTHROPIC_API_KEY</span>, <span class="mono">GEMINI_API_KEY</span>, or <span class="mono">LLM_GATEWAY_URL</span> before clicking Resume queue, or settle facts directly via <span class="mono">POST /mcp</span>.</span>
-  </div>
+          ? `<div class="card" style="padding:10px 14px;background:#fffdf6;border-color:#edd7a8;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+  <span class="pill pill-warn">No LLM key</span>
+  <span class="muted">Set <span class="mono">ANTHROPIC_API_KEY</span> or settle facts via <span class="mono">POST /mcp</span>.</span>
 </div>`
-          : pool.paused && pool.queuedCount > 0
-            ? `<div class="card card-pad" style="background:#fffdf6;border-color:#edd7a8;flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;">
-  <div>
-    <span class="pill pill-warn">Paused</span>
-    <span class="muted" style="margin-left:8px;">${escapeHtml(pool.queuedCount)} upcoming task${pool.queuedCount === 1 ? '' : 's'} ready to drain with <span class="mono">${escapeHtml(header.llmProvider)}</span>. Click Resume queue to start.</span>
-  </div>
-</div>`
-            : ''
+          : ''
 
     const statusTabs: Array<{ key: WorkQueuePageData['statusFilter']; label: string }> = [
         { key: 'queued', label: `Upcoming (${data.statusCounts.queued})` },
@@ -1738,10 +1685,13 @@ export function renderWorkQueuePage(data: WorkQueuePageData, header: ShellHeader
                 `<option value="${escapeHtml(d.slug)}"${data.domainFilter === d.slug ? ' selected' : ''}>${escapeHtml(formatDomainName(d.slug))}</option>`
         ),
     ].join('')
+    const showFilters = data.domains.length > 0 || data.jobs.length > 0 || Boolean(data.searchQuery)
 
+    const emptyLabel =
+        data.statusFilter === 'queued' && pool.runningJob ? 'Nothing else queued.' : 'No tasks in this view.'
     const rowsHtml =
         data.jobs.length === 0
-            ? `<tr><td colspan="5" class="empty">No tasks in this view.</td></tr>`
+            ? `<tr><td colspan="5" class="empty">${emptyLabel}</td></tr>`
             : data.jobs
                   .map((j, idx) => {
                       const controls: string[] = []
@@ -1783,13 +1733,9 @@ export function renderWorkQueuePage(data: WorkQueuePageData, header: ShellHeader
         header,
         `<div class="page-wrap">
   <div class="domain-head">
-    <div>
-      <div class="domain-title-row">
-        <h1 class="domain-title">Queue</h1>
-        <span class="pill ${poolPillCls}">${escapeHtml(poolPillText)}</span>
-        ${llmPill}
-      </div>
-      <div class="domain-sub">Upcoming tasks waiting for the HostHog worker slot. Reorder with Run next or cancel individual items.</div>
+    <div class="domain-title-row">
+      <h1 class="domain-title">Queue</h1>
+      ${pool.paused ? '<span class="pill pill-warn">Paused</span>' : ''}
     </div>
     <div class="actions">
       <form class="inline-act" method="post" action="/api/queue/pool">
@@ -1804,13 +1750,23 @@ export function renderWorkQueuePage(data: WorkQueuePageData, header: ShellHeader
   <div class="card">
     <div class="toolbar">
       <div class="chips">${tabsHtml}</div>
-      <form class="inline-act" method="get" action="/queue">
+      ${
+          showFilters
+              ? `<form class="inline-act" method="get" action="/queue">
         <input type="hidden" name="status" value="${escapeHtml(data.statusFilter)}" />
-        <select class="select-input" name="domain" aria-label="Filter by domain" data-auto-submit>
-          ${domainOptions}
-        </select>
-        <input class="search-input" style="width:190px;padding:5px 8px;" type="search" name="q" value="${escapeHtml(data.searchQuery)}" placeholder="Filter queue..." />
-      </form>
+        ${
+            data.domains.length > 0
+                ? `<select class="select-input" name="domain" aria-label="Filter by domain" data-auto-submit>${domainOptions}</select>`
+                : ''
+        }
+        ${
+            data.jobs.length > 0 || data.searchQuery
+                ? `<input class="search-input" style="width:180px;padding:5px 8px;" type="search" name="q" value="${escapeHtml(data.searchQuery)}" placeholder="Filter queue..." />`
+                : ''
+        }
+      </form>`
+              : ''
+      }
     </div>
     <table>
       <thead><tr><th>Order</th><th>Task</th><th>Target</th><th>Triggered From</th><th>Controls</th></tr></thead>
