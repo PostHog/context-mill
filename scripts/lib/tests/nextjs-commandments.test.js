@@ -59,12 +59,22 @@ describe('Next.js commandments consistency', () => {
 
             const joined = rules.join('\n');
             expect(joined).toContain('@posthog/next');
+            expect(joined).toContain('^1.2.0');
             expect(joined).toContain('<PostHogProvider>');
             expect(joined).toContain('<ClientPostHogProvider');
             expect(joined).toContain('<PostHogErrorBoundary>');
             expect(joined).toContain('captureGlobalError');
-            expect(joined).toContain('export { register, onRequestError } from \'@posthog/next\'');
+            expect(joined).toContain('getClientPostHog()');
+            expect(joined).toContain('@posthog/next/server');
+            expect(joined).toContain('getServerPostHog()');
+            expect(joined).toContain('shutdownPostHog()');
+            expect(joined).toContain("export { register, onRequestError } from '@posthog/next/instrumentation'");
             expect(joined).toContain('createRegister');
+            expect(joined).toContain('registerPostHog()');
+            expect(joined).toContain('captureRequestError');
+            expect(joined).toContain('withPostHogProxy');
+            expect(joined).toContain("output: 'export'");
+            expect(joined).toContain('traces.beforeSpanSend');
             expect(joined).toContain('getPostHog(req, res)');
             expect(joined).toContain('NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN');
         },
@@ -233,5 +243,15 @@ describe('Next.js commandments consistency', () => {
         for (const nextjsRule of nextjsOnlyRules) {
             expect(nodeRules).not.toContain(nextjsRule);
         }
+    });
+
+    it('keeps Next.js integration and feature-flag variants on next-js.md without standalone React/Node feature-flag docs', () => {
+        const appRouter = getSkill('integration-nextjs-app-router');
+        const pagesRouter = getSkill('integration-nextjs-pages-router');
+        const ffNextjs = getSkill('feature-flags-nextjs');
+
+        expect(appRouter.docs['feature-flags']).toEqual(['https://posthog.com/docs/libraries/next-js.md']);
+        expect(pagesRouter.docs['feature-flags']).toEqual(['https://posthog.com/docs/libraries/next-js.md']);
+        expect(ffNextjs.docs_urls).toEqual(['https://posthog.com/docs/libraries/next-js.md']);
     });
 });

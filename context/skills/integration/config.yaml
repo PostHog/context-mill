@@ -27,8 +27,6 @@ variants:
         - https://posthog.com/docs/error-tracking/installation/nextjs.md
       feature-flags:
         - https://posthog.com/docs/libraries/next-js.md
-        - https://posthog.com/docs/feature-flags/installation/react.md
-        - https://posthog.com/docs/feature-flags/installation/nodejs.md
 
   - id: nextjs-pages-router
     match: { framework: nextjs, frameworkVariant: pages-router }
@@ -42,8 +40,6 @@ variants:
         - https://posthog.com/docs/error-tracking/installation/nextjs.md
       feature-flags:
         - https://posthog.com/docs/libraries/next-js.md
-        - https://posthog.com/docs/feature-flags/installation/react.md
-        - https://posthog.com/docs/feature-flags/installation/nodejs.md
 
   - id: react-react-router-6
     match: { framework: react-router, frameworkVariant: v6 }

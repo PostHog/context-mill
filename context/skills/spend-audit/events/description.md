@@ -4,7 +4,7 @@ Find event volume that buys nothing and events nobody looks at. Read
 `volume_by_event`, `events_by_host`, `events_by_lib` and
 `custom_properties_by_event` from the `measure-volumes` handoff. Grep the code
 for `posthog\.capture(Immediate)?\(|\.capture(Immediate)?\(`, `autocapture`, `capture_pageview`,
-`capture_pageleave`, `capture_heatmaps|enable_heatmaps`, `posthog\.init\(|<PostHogProvider|<ClientPostHogProvider|createPostHog\(` when
+`capture_pageleave`, `capture_heatmaps|enable_heatmaps`, `posthog\.init\(|<PostHogProvider|<ClientPostHogProvider|createPostHog\(|getServerPostHog\(` when
 it is connected.
 
 | Check id                         | Condition                                                                                                              | Finding                                                                                                                                                                                                                                                                                                                                               |

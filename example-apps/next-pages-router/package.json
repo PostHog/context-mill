@@ -15,7 +15,7 @@
     "test:report": "playwright show-report"
   },
   "dependencies": {
-    "@posthog/next": "^1.0.0",
+    "@posthog/next": "^1.2.0",
     "next": "15.5.7",
     "react": "19.1.2",
     "react-dom": "19.1.2"

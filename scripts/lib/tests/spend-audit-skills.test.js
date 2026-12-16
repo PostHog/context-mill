@@ -73,6 +73,15 @@ describe('spend audit skills', () => {
         expect(template).toContain('cross_subdomain_cookie');
         expect(template).toContain('NEXT_PUBLIC_VERCEL_ENV');
         expect(template).not.toContain("VERCEL_ENV !== 'production'");
+        expect(template).toContain('@posthog/next/instrumentation');
+        expect(template).toContain('registerPostHog');
+        expect(template).toContain('@posthog/next/server');
+        expect(template).toContain('getServerPostHog');
+    });
+
+    it('flags skill includes @posthog/next in flags-server-no-local-eval', () => {
+        const flagsTemplate = readFileSync(join(CONFIG_DIR, 'skills', 'spend-audit', 'flags', 'description.md'), 'utf8');
+        expect(flagsTemplate).toMatch(/`flags-server-no-local-eval`.*`@posthog\/next`/);
     });
 
     it('errors and events skills align with code-fixes for @posthog/next App Router', () => {

@@ -4,7 +4,7 @@ Find exception volume a few noisy issues produce. Read `exceptions_by_issue`
 and `exceptions_total` from the `measure-volumes` handoff. Grep the code for
 `capture_exceptions|captureException|capture_exception`, `before_send|beforeSend`,
 `error_tracking`, `autocapture_exceptions`, `ignore_errors|ignoreErrors`,
-`posthog\.init\(|<PostHogProvider|<ClientPostHogProvider|createPostHog\(` when
+`posthog\.init\(|<PostHogProvider|<ClientPostHogProvider|createPostHog\(|createRegister\(|registerPostHog\(|getServerPostHog\(` when
 it is connected.
 
 | Check id                        | Condition                                                                                                 | Finding                                                                                                                                                                                                                                                                                                                        |

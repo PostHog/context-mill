@@ -42,7 +42,7 @@ Emit, in order:
 Run a single `Grep` for the standard PostHog call shapes. Use `-A 3` so multi-line capture calls are visible without opening the file. Narrow `--include` to the languages step 1 detected — don't scan `*.kt` if the project is Python.
 
 ```
-Grep -rn -B 0 -A 3 -E 'posthog\??\.(capture|identify|alias|group|setPersonProperties|setPersonPropertiesForFlags|reset)|usePostHog\(\)\??\.(capture|identify)|client\??\.capture|PostHog\??\.(shared|capture)|Posthog\(\)\??\.capture'
+Grep -rn -B 0 -A 3 -E 'posthog\??\.(capture|identify|alias|group|setPersonProperties|setPersonPropertiesForFlags|reset)|usePostHog\(\)\??\.(capture|identify)|getClientPostHog\(\)\??\.(capture|identify|alias|group|reset)|client\??\.capture|PostHog\??\.(shared|capture)|Posthog\(\)\??\.capture'
 ```
 
 The `\??\.` matches both `posthog.capture(...)` and `posthog?.capture(...)` (optional chaining). JS/TS codebases routinely guard SDK calls with `?.` when the SDK may be uninitialised — missing this pattern undercounts the inventory by half or more.
@@ -67,8 +67,8 @@ Canonical reference for what a PostHog capture call looks like in each SDK. The 
 
 | SDK | Capture pattern | Event-name position | Properties position |
 |-----|-----------------|---------------------|---------------------|
-| @posthog/next (client) | `usePostHog().capture("event", { props })` | positional 1 | positional 2 (object literal) |
-| @posthog/next (server) | `posthog.capture({ distinctId?, event, properties })` or `posthog.captureImmediate(...)` | object key `event` | object key `properties` |
+| @posthog/next (client) | `usePostHog().capture("event", { props })` or `getClientPostHog()?.capture("event", { props })` | positional 1 | positional 2 (object literal) |
+| @posthog/next (server) | `posthog.capture({ distinctId?, event, properties })` or `posthog.captureImmediate(...)` (from `getPostHog()` or `@posthog/next/server`'s `getServerPostHog()`) | object key `event` | object key `properties` |
 | posthog-js | `posthog.capture("event", { props })` | positional 1 | positional 2 (object literal) |
 | posthog-js (hook) | `usePostHog().capture("event", { props })` | positional 1 | positional 2 |
 | posthog-node | `client.capture({ distinctId, event, properties })` | object key `event` | object key `properties` |
@@ -94,7 +94,7 @@ Run a single `Grep -rn -l` for SDK init patterns, scoped to the languages step 1
 
 | SDK | Init pattern |
 |---|---|
-| @posthog/next | `<PostHogProvider`, `<ClientPostHogProvider`, `createPostHog\(`, `usePostHog\s*\(\s*\)` |
+| @posthog/next | `<PostHogProvider`, `<ClientPostHogProvider`, `createPostHog\(`, `getServerPostHog\(`, `createRegister\(`, `registerPostHog\(`, `usePostHog\s*\(\s*\)`, `getClientPostHog\s*\(\s*\)` |
 | posthog-js | `posthog\.init\(`, `<PostHogProvider`, `usePostHog\s*\(\s*\)` |
 | posthog-node | `new PostHog\(`, `PostHog\.client\(`, `posthog\.PostHog\(` |
 | posthog-python | `Posthog\s*\(`, `posthog\.api_key\s*=`, `posthog\.project_api_key\s*=` |

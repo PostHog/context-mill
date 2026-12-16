@@ -112,7 +112,7 @@ never wrap them in an environment check, since components that read PostHog
 break without them. Never match a substring such as `dev` or `vercel.app`, and
 never opt out the production host.
 
-**Node (`posthog-node`, or `@posthog/next` server via `createPostHog({ options: { ... } })` or `createRegister({ serverOptions: { ... } })` in `instrumentation.ts`)**:
+**Node (`posthog-node`, or `@posthog/next` server via `createPostHog({ options: { ... } })`, `@posthog/next/server`'s `getServerPostHog({ serverOptions: { ... } })`, or `@posthog/next/instrumentation`'s `createRegister({ serverOptions: { ... } })` / `registerPostHog({ serverOptions: { ... } })` in `instrumentation.ts`)**:
 
 ```js
 const client = new PostHog(process.env.POSTHOG_KEY, {
@@ -120,8 +120,8 @@ const client = new PostHog(process.env.POSTHOG_KEY, {
   personalApiKey: process.env.POSTHOG_PERSONAL_API_KEY, // flags-server-no-local-eval
   featureFlagsPollingInterval: 30000,                   // flags-polling-interval
 })
-// In @posthog/next: createPostHog({ options: { personalApiKey: process.env.POSTHOG_PERSONAL_API_KEY, featureFlagsPollingInterval: 30000 } })
-// When instrumentation.ts exports register / createRegister from @posthog/next, place shared posthog-node options in createRegister({ serverOptions: { ... } }) instead (and omit them from downstream Node createPostHog({ options })), since register() initializes the cached shared client first.
+// In @posthog/next: createPostHog({ options: { personalApiKey: process.env.POSTHOG_PERSONAL_API_KEY, featureFlagsPollingInterval: 30000 } }) (or getServerPostHog({ serverOptions: { ... } }) from @posthog/next/server outside HTTP requests)
+// When instrumentation.ts calls register / createRegister / registerPostHog from @posthog/next/instrumentation (or @posthog/next), place shared posthog-node options in serverOptions there instead (and omit them from downstream Node createPostHog({ options }) / getServerPostHog({ serverOptions })), since register() initializes the cached shared client first.
 client.capture({ distinctId, event, properties })      // flags-send-with-every-capture: no sendFeatureFlags: true
 ```
 

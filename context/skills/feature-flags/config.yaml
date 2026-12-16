@@ -18,7 +18,6 @@ variants:
     tags: [nextjs, nextjs-feature-flags, react, javascript]
     docs_urls:
       - https://posthog.com/docs/libraries/next-js.md
-      - https://posthog.com/docs/feature-flags/installation/react.md
 
   - id: react-native
     display_name: React Native

@@ -64,8 +64,8 @@ If the project uses React:
 
 If the project uses Next.js:
 
-- Prefer the single `@posthog/next` package (`next >= 13`, `react >= 18`) instead
-  of installing `posthog-js`, `@posthog/react`, and `posthog-node` separately.
+- Prefer the single `@posthog/next` package (`^1.2.0`, `next >= 13`, `react >= 18`)
+  instead of installing `posthog-js`, `@posthog/react`, and `posthog-node` separately.
 - Wrap the app in `<PostHogProvider>` with `<PostHogPageView />` in
   `app/layout.tsx` (from `@posthog/next` for App Router) or `pages/_app.tsx`
   (from `@posthog/next/pages` for Pages Router). `<PostHogProvider>` is
@@ -75,22 +75,42 @@ If the project uses Next.js:
   cross the RSC boundary, replace server `<PostHogProvider>` with
   `<ClientPostHogProvider clientOptions={{ ... }}>` from `@posthog/next` inside
   a `'use client'` wrapper (`app/providers.tsx`) — never nest both providers.
+  Static exports (`output: 'export'`) work cleanly with App Router
+  `<PostHogProvider>` without `bootstrapFlags` (or `<ClientPostHogProvider>`) or
+  Pages Router `<PostHogProvider>` — skip server-only middleware, server helpers,
+  and `bootstrapFlags`.
+- Inside React components, prefer `usePostHog()` from `@posthog/next`; for plain
+  `.ts` client modules outside React components, call `getClientPostHog()` from
+  `@posthog/next` or `@posthog/next/pages` (returns `ClientPostHog | undefined`).
 - Use `postHogMiddleware({ proxy: true })` in `proxy.ts` (Next.js 16+) or
   `middleware.ts` (Next.js 15 and earlier) with `skipTrailingSlashRedirect: true`
   in `next.config.*` and `clientOptions={{ api_host: '/ingest' }}` (`ui_host` is
   auto-derived) to seed identity cookies on first visit and proxy browser traffic
   through the app's own domain.
-- For server-side events, feature flags, and identity, create a shared server
-  module with `createPostHog()` (`@posthog/next` for App Router,
-  `@posthog/next/pages` for Pages Router) and call `await getPostHog()` per
-  request (in Pages Router, pass `ctx` in `getServerSideProps` or `(req, res)`
-  in API routes: `await getPostHog(req, res)`).
+- For per-request server-side events, feature flags, identity, and OTel-free
+  server spans (`getPostHog().startSpan` / `withSpan` with `traces.beforeSpanSend`),
+  create a shared server module with `createPostHog()` (`@posthog/next` for App
+  Router, `@posthog/next/pages` for Pages Router) and call `await getPostHog()`
+  per request (in Pages Router, pass `ctx` in `getServerSideProps` or `(req, res)`
+  in API routes: `await getPostHog(req, res)`). For server code outside an HTTP
+  request (`generateStaticParams`, `getStaticProps`, cron jobs, queue workers,
+  CLI scripts, `after()`, Edge handlers), use `getServerPostHog()` from
+  `@posthog/next/server` — call `flush()` / `captureImmediate()` in routes and
+  build steps, and call `shutdownPostHog()` only on process exit.
+- For OpenTelemetry span identity/session propagation in Node.js, use
+  `createPostHogSpanContext()` from `@posthog/next/otel` (App Router) or
+  `@posthog/next/pages/otel` (Pages Router: `withPostHogContext(ctx, work)` /
+  `withPostHogContext(req, res, work)`).
 - For server-side exception autocapture and request errors in
-  `instrumentation.ts`, `export { register, onRequestError } from '@posthog/next'`
-  (or `createRegister({ serverOptions })` + `createOnRequestError(...)` when
-  custom shared `posthog-node` options are needed) instead of installing
-  standalone `posthog-node`. For client-side React render errors, use
-  `<PostHogErrorBoundary>` from `@posthog/next` (App Router) or
+  `instrumentation.ts`, import from `@posthog/next/instrumentation` (required
+  for Pages Router-only Next.js 14 apps):
+  `export { register, onRequestError } from '@posthog/next/instrumentation'`
+  (use `createRegister({ serverOptions })` + `createOnRequestError(...)` for
+  custom shared `posthog-node` options, `registerPostHog()` /
+  `captureRequestError(...)` when composing with an existing `register()` /
+  `onRequestError`, and `withPostHogProxy` for middleware/proxy errors) instead
+  of installing standalone `posthog-node`. For client-side React render errors,
+  use `<PostHogErrorBoundary>` from `@posthog/next` (App Router) or
   `@posthog/next/pages` (Pages Router); in App Router `app/global-error.tsx`,
   call `captureGlobalError(error)` from `@posthog/next` (sharing `clientOptions`
   when customized) instead of installing standalone `posthog-js`.
