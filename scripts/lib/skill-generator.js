@@ -877,6 +877,20 @@ function writeDocCache(url, { content, title }) {
     }
 }
 
+/**
+ * posthog.com prepends an "AI agents" signpost blockquote to every `.md` page for agents that land on
+ * one page of the site. A skill bundles dozens of those pages, so the signpost repeats in every reference
+ * and tells the agent to install hog. Drop that leading blockquote and the blank lines after it.
+ */
+function stripAgentSignpost(content) {
+    if (!content.startsWith('> AI agents:')) return content;
+    const lines = content.split('\n');
+    let start = 0;
+    while (start < lines.length && lines[start].startsWith('>')) start++;
+    while (start < lines.length && lines[start].trim() === '') start++;
+    return lines.slice(start).join('\n');
+}
+
 async function fetchDocOnce(url) {
     const response = await fetch(url);
     if (!response.ok) {
@@ -885,7 +899,7 @@ async function fetchDocOnce(url) {
         error.retryable = response.status === 429 || response.status >= 500;
         throw error;
     }
-    const content = await response.text();
+    const content = stripAgentSignpost(await response.text());
     const title = extractTitle(content) || inferDescription(url);
     return { content, title };
 }
@@ -913,7 +927,7 @@ function extractMigrationChecklist(markdown) {
 async function fetchDoc(url) {
     const cached = readDocCache(url);
     if (cached?.fresh) {
-        return { content: cached.content, title: cached.title };
+        return { content: stripAgentSignpost(cached.content), title: cached.title };
     }
 
     console.log(`  Fetching doc: ${url}`);
@@ -937,7 +951,7 @@ async function fetchDoc(url) {
     if (cached) {
         const ageMinutes = Math.round((Date.now() - cached.fetchedAt) / 60_000);
         console.warn(`    WARN: using stale cached copy (${ageMinutes}m old) after fetch failure: ${url}`);
-        return { content: cached.content, title: cached.title };
+        return { content: stripAgentSignpost(cached.content), title: cached.title };
     }
     throw lastError;
 }
@@ -1475,6 +1489,7 @@ export {
     generateSkillsByIds,
     serializeSkill,
     fetchDoc,
+    stripAgentSignpost,
     extractMigrationChecklist,
     parseCliBlock,
     parseAudience,
