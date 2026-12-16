@@ -474,7 +474,8 @@ describe('migrate-email skill', () => {
             expect(putBack).toMatch(/Delete each `before cutover:` note of the site, its other notes under the sites table that describe the move, and its `changes` line\./);
             expect(putBack).toMatch(/When no moved site is left in a language, also undo everything that language's `changes` line names/);
             expect(putBack).toMatch(/each env variable name it added to the env example file that no moved site in another language still reads\./);
-            expect(putBack).toMatch(/Add each change you keep to the `changes` line of a site that stays moved and uses it, marked `\(shared\)`, so that site's put back or its language's undo still finds it\./);
+            expect(putBack).toMatch(/Keep each module this site's line names that a site that stays moved still uses, such as an email brought into the code that both sites send\./);
+            expect(putBack).toMatch(/Add each change and module you keep to the `changes` line of a site that stays moved and uses it, marked `\(shared\)`, so that site's put back or its language's undo still finds it\./);
             expect(putBack).toMatch(/Then run the build and the tests once, and record their results for the code as it now is\./);
             expect(read('9-report.md')).toMatch(/except a note that starts with `before cutover:` or `changes`/);
         });
@@ -485,7 +486,8 @@ describe('migrate-email skill', () => {
 
             expect(undo).toMatch(/In a file that another moving site's `changes` line also names, undo only the changes this site's line names there, and keep each change marked `\(shared\)` while a moving site still uses it\./);
             expect(undo).toMatch(/When no moving site is left in its language, also undo everything that language's `changes` line names: the SDK's install or upgrade, with each change its rewrite file's "Install" made, the code fixed for the upgrade, the email client's module, and each env variable name it added to the env example file that no moving site in another language still reads\. Delete each `before cutover:` note that line names, and the line\./);
-            expect(undo).toMatch(/Add each change you keep to the `changes` line of a moving site that uses it, marked `\(shared\)`, so that site's undo still finds it\./);
+            expect(undo).toMatch(/Keep each module this site's line names that a moving site still uses, such as an email brought into the code that both sites send\./);
+            expect(undo).toMatch(/Add each change and module you keep to the `changes` line of a moving site that uses it, marked `\(shared\)`, so that site's undo still finds it\./);
             expect(undo).not.toMatch(/Step 8/);
         });
 
