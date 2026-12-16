@@ -192,11 +192,11 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
             body: 'queue=propose_entrypoints',
         })
         assert.equal(validForm.status, 303)
-        assert.equal(validForm.headers.get('location'), '/jobs')
+        assert.equal(validForm.headers.get('location'), '/queue')
         await jobs.stop()
     })
 
-    it('escapes HTML in /jobs error and result cells', async () => {
+    it('escapes HTML in /queue error and result cells', async () => {
         const jobs = createInProcessScheduler(sql)
         jobs.register('propose_entrypoints', async () => {
             throw new Error('<img src=x onerror=alert(1)>')
@@ -215,7 +215,7 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
         assert.equal(res.status, 201)
         await jobs.stop()
 
-        const html = await (await app.request('/jobs', { headers })).text()
+        const html = await (await app.request('/queue?status=failed', { headers })).text()
         assert.ok(!html.includes('<img src=x'))
         assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'))
         assert.ok(html.includes('pill-failed'))
@@ -228,9 +228,10 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
             db: fromPglite(pglite),
             supervise: false,
             schedule: false,
+            retryDelayMs: 0,
         })
 
-        // Seed an orphaned 'running' row with no matching active pgboss.job row before start().
+        // Seed an orphaned 'running' row before start().
         await sql.query(
             `insert into job_runs (queue, status, payload, requested_by, boss_job_id)
              values ('daily_dump', 'running', '{}'::jsonb, 'schedule', '00000000-0000-0000-0000-000000000000')`
@@ -241,7 +242,8 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
             settledResolve = resolve
         })
 
-        jobs.register('discover_surfaces', async () => {
+        jobs.register('discover_surfaces', async (_payload, ctx) => {
+            await ctx.setStep('extract_1hop')
             attempts += 1
             if (attempts === 1) {
                 throw new Error('transient first-attempt failure')
@@ -256,8 +258,6 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
         assert.equal(orphans[0]?.status, 'failed')
         assert.match(orphans[0]?.error ?? '', /Interrupted/)
 
-        // Enqueue with fast retry (override retryBackoff via immediate retry on pg-boss queue).
-        await pglite.query(`update pgboss.queue set retry_delay = 0, retry_backoff = false where name = 'discover_surfaces'`)
         await jobs.enqueue('discover_surfaces', { repo: 'PostHog/posthog' }, 'vincent@posthog.com')
 
         await settled
@@ -271,9 +271,9 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
         assert.deepEqual(recent[0]?.result, { surfaces: 42 })
 
         const html = await (
-            await app.request('/jobs', { headers: { 'x-auth-request-email': 'vincent@posthog.com' } })
+            await app.request('/queue?status=completed', { headers: { 'x-auth-request-email': 'vincent@posthog.com' } })
         ).text()
         assert.ok(!html.includes('transient first-attempt failure'))
-        assert.ok(html.includes('{&quot;surfaces&quot;:42}'))
+        assert.ok(html.includes('surfaces: 42'))
     })
 })
