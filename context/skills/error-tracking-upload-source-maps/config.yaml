@@ -88,6 +88,13 @@ variants:
     docs_urls:
       - https://posthog.com/docs/error-tracking/upload-source-maps/rust.md
 
+  - id: java
+    display_name: Java
+    description: Upload Java and Kotlin sources to PostHog Error Tracking for JVM server apps
+    tags: [java, java-server]
+    docs_urls:
+      - https://posthog.com/docs/error-tracking/upload-source-maps/java.md
+
   - id: vite
     display_name: Vite
     tags: [vite, javascript]
