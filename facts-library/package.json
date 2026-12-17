@@ -5,11 +5,11 @@
   "type": "module",
   "packageManager": "pnpm@10.34.9",
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.json && cp src/schema.sql dist/schema.sql",
+    "build": "rm -rf dist && tsc -p tsconfig.json && cp src/schema.sql src/registry.py dist/",
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
-    "dev": "NODE_ENV=development node --watch --experimental-strip-types src/server.ts",
+    "dev": "pnpm run build && NODE_ENV=development node dist/server.js",
     "start": "node dist/server.js",
-    "test": "rm -rf dist-test && tsc -p tsconfig.test.json && cp src/schema.sql dist-test/schema.sql && node --test dist-test/*.test.js",
+    "test": "rm -rf dist-test && tsc -p tsconfig.test.json && cp src/schema.sql src/registry.py dist-test/ && node --test dist-test/*.test.js",
     "audit": "pnpm audit --audit-level=low"
   },
   "engines": {
@@ -20,12 +20,12 @@
     "hono": "4.13.23",
     "pg": "8.23.1",
     "pg-boss": "12.40.1",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "typescript": "5.9.3"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.1",
     "@types/node": "24.19.4",
-    "@types/pg": "8.23.1",
-    "typescript": "5.9.3"
+    "@types/pg": "8.23.1"
   }
 }

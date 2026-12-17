@@ -2,6 +2,7 @@ import { rootTools } from './lookout.js'
 import type { z } from 'zod'
 import type { Sql } from './db.js'
 import { decisionTools } from './decision-tools.js'
+import { discoveryTools } from './discovery.js'
 import { factTools } from './fact-tools.js'
 import { createGitReader, type GitReader } from './git.js'
 import type { JobScheduler } from './jobs.js'
@@ -33,5 +34,6 @@ export function createFactsTools({
         ...factTools(sql, git),
         ...queueTools(jobs),
         ...rootTools(git),
+        ...discoveryTools(sql, git),
     ]
 }
