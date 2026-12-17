@@ -1,0 +1,32 @@
+# The upload steps of error-tracking-upload-source-maps, the skill the wizard installs per platform, as one skill for
+# coding agents. It reads that skill's template and carries every platform's page, so the agent picks the page for its
+# project with references/pick-your-platform.md. Each page of a variant there belongs here too: a test checks it.
+type: skill
+template: ../../error-tracking-upload-source-maps/description.md
+category: error-tracking
+description: Set up source map and debug symbol upload so PostHog Error Tracking shows readable stack traces, the steps PostHog's wizard follows. Covers web bundlers (Vite, webpack, Rollup), Next.js, Nuxt, Angular, React, Node.js, React Native, iOS, Android, Flutter, Go and Rust. Use when stack traces stay minified or unsymbolicated, an issue reports missing symbols, the project has no symbol sets yet, or the user asks to upload source maps, dSYMs or ProGuard mappings.
+tags: [error-tracking, source-maps]
+audience: customer
+shared_docs:
+  - https://posthog.com/docs/error-tracking/upload-source-maps.md
+  - https://posthog.com/docs/error-tracking/upload-source-maps/cli.md
+variants:
+  - id: all
+    display_name: your platform
+    docs_urls:
+      - https://posthog.com/docs/error-tracking/upload-source-maps/web.md
+      - https://posthog.com/docs/error-tracking/upload-source-maps/nextjs.md
+      - https://posthog.com/docs/error-tracking/upload-source-maps/node.md
+      - https://posthog.com/docs/error-tracking/upload-source-maps/react.md
+      - https://posthog.com/docs/error-tracking/upload-source-maps/angular.md
+      - https://posthog.com/docs/error-tracking/installation/nuxt-3-7.md
+      - https://posthog.com/docs/error-tracking/upload-source-maps/nuxt.md
+      - https://posthog.com/docs/error-tracking/upload-source-maps/react-native.md
+      - https://posthog.com/docs/error-tracking/upload-mappings/android.md
+      - https://posthog.com/docs/error-tracking/upload-source-maps/flutter.md
+      - https://posthog.com/docs/error-tracking/upload-source-maps/ios.md
+      - https://posthog.com/docs/error-tracking/upload-source-maps/go.md
+      - https://posthog.com/docs/error-tracking/upload-source-maps/rust.md
+      - https://posthog.com/docs/error-tracking/upload-source-maps/vite.md
+      - https://posthog.com/docs/error-tracking/upload-source-maps/webpack.md
+      - https://posthog.com/docs/error-tracking/upload-source-maps/rollup.md
