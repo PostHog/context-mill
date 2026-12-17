@@ -20,15 +20,16 @@ import {
 } from './test/catalog-fixture.test.js'
 
 const ctx: JobHandlerContext = { runId: 1, signal: new AbortController().signal, setStep: async () => {} }
-const response = (n: number) => ({
-    text: JSON.stringify({
-        judgments: Array.from({ length: n }, (_, index) => ({
+const response = (input: string, n: number) => ({
+    judgments: JSON.parse(input)
+        .hits.slice(0, n)
+        .map(({ line }: { line: number }, index: number) => ({
             index,
+            start_line: line,
+            end_line: line,
             verdict: 'supports',
             rationale: 'This page now documents the argument range.',
         })),
-    }),
-    toolCalls: [],
 })
 
 async function changedGuide(t: TestContext, lines = 1) {
@@ -71,9 +72,9 @@ test('sync rechecks a changed docs claim by its saved alias without crawling its
     const requests: string[] = []
     const client: LlmClient = {
         provider: 'mock',
-        async complete({ messages }) {
-            requests.push(messages[1]!.content)
-            return response(1)
+        async complete({ input }) {
+            requests.push(input)
+            return response(input, 1)
         },
     }
     registerJobHandlers(jobs, { sql, git, tools, llmClient: client })
@@ -104,8 +105,8 @@ test('an incomplete second page preserves prior judgments and cannot auto-requeu
         tools,
         llmClient: {
             provider: 'mock',
-            async complete() {
-                return response(++requests === 1 ? 15 : 0)
+            async complete({ input }) {
+                return response(input, ++requests === 1 ? 15 : 0)
             },
         },
     })
@@ -129,10 +130,10 @@ test('a changed source, tampered parent pin or concurrent edits block rechecks',
     let calls = 0
     const client: LlmClient = {
         provider: 'mock',
-        async complete() {
+        async complete({ input }) {
             calls++
             await bindFixture(sql, fixture.sha2, fixture.sha2)
-            return response(1)
+            return response(input, 1)
         },
     }
     const check = (p = {}) => recheckClaim(sql, git, client, 'hogql', behavior.code, ctx, p)

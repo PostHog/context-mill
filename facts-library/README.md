@@ -4,7 +4,7 @@ HogRef connects a user action to the code that implements it, the passages that 
 
 ## Run locally
 
-Use Node 22.6 or newer, pnpm 10.34.9, Git, and Python 3.11 or newer. The Python reader uses the standard library. It parses the source without importing the application.
+Use Node 22.19 or newer, pnpm 10.34.9, Git, and Python 3.11 or newer. The Python reader uses the standard library. It parses the source without importing the application.
 
 ```sh
 cd facts-library
@@ -81,7 +81,19 @@ Treat conditional claims, free-form explanations and missing evidence requiremen
 
 An independent reviewer claims a request and returns the method and evidence under the same identity. A reproduction also needs setup, repeatable steps, expected and observed results. Store credentials outside prompts, screenshots, and reports. If evidence changes, the previous review stays in the history.
 
-For optional model work configure one of `LLM_GATEWAY_URL` with `LLM_MODEL` and `LLM_GATEWAY_API_KEY` or `ANTHROPIC_API_KEY` with `ANTHROPIC_MODEL`. Use a versioned Sonnet or Opus model. Every response must report the requested version. Missing or mismatched IDs leave work incomplete. The model receives selected source and docs excerpts. Only use an approved provider. Suggestions require a separate decision before they enter Catalog.
+### Model judgments
+
+The worker runs every judgment through the Pi Agent SDK. Choose an approved endpoint before sending source and documentation excerpts.
+
+| `FACTS_PI_PROVIDER` | Configuration |
+| --- | --- |
+| `anthropic` | `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` |
+| `gateway` | `LLM_GATEWAY_URL`, `LLM_MODEL` and `LLM_GATEWAY_API_KEY`. The gateway must stream chat completions with strict function arguments and a model ID. |
+
+With no explicit route, a configured gateway takes precedence over Anthropic. Choose a versioned Sonnet or Opus model in Pi's catalog. The worker never switches providers on error.
+
+Each request gives Pi one submission tool and no catalog permissions. A valid result needs the requested model ID, one complete tool call, the original typed arguments and coverage of every requested index. An interrupted stream, extra text, a repaired argument or an unsupported runtime leaves that judgment incomplete. Review suggestions separately before adding them to Catalog.
+
 
 ## Check the build
 

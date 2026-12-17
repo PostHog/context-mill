@@ -53,12 +53,9 @@ test('compile a reference and draft one local patch without exposing fact codes'
             provider: 'fixture',
             async complete() {
                 return {
-                    text: JSON.stringify({
-                        before: docsLine,
-                        after: 'arrayReverseSort accepts one or two arguments.',
-                        brief: 'Clarify the accepted arguments.',
-                    }),
-                    toolCalls: [],
+                    before: docsLine,
+                    after: 'arrayReverseSort accepts one or two arguments.',
+                    brief: 'Clarify the accepted arguments.',
                 }
             },
         },

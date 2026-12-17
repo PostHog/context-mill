@@ -1,150 +1,139 @@
-import { checkModel, selectModel } from './model-policy.js'
+import { runAgentLoop, type AgentTool, type AgentTurnContext, type StreamFn } from '@earendil-works/pi-agent-core'
+import { type Model, type TSchema } from '@earendil-works/pi-ai'
+import { anthropicProvider } from '@earendil-works/pi-ai/providers/anthropic'
+import { streamSimple as streamGateway } from '@earendil-works/pi-ai/api/openai-completions'
 import { z } from 'zod'
 import { IncompleteJob } from './job-types.js'
-import {
-    buildAnthropicMessages,
-    checkResponse,
-    requestJson,
-    type LlmClient,
-    type LlmTurnMessage,
-    type LlmToolCall,
-} from './model-client.js'
+import { AgentConfigError, SUBMIT, type Judgment, type LlmClient } from './model-client.js'
+import { selectModel } from './model-policy.js'
+import { SubmissionProof } from './model-stream.js'
 
-const content = z.record(z.string(), z.unknown())
-const anthropicBody = z.object({
-    stop_reason: z.string(),
-    content: z.array(
-        z.discriminatedUnion('type', [
-            z.object({ type: z.literal('text'), text: z.string() }),
-            z.object({ type: z.literal('tool_use'), id: z.string().min(1), name: z.string().min(1), input: content }),
-            z.object({ type: z.enum(['thinking', 'redacted_thinking']) }),
-        ])
-    ),
-})
-
-function readAnthropic(raw: unknown) {
-    const result = anthropicBody.safeParse(raw)
-    if (!result.success) throw new IncompleteJob('Incomplete Anthropic response')
-    const { stop_reason, content } = result.data
-    if (stop_reason !== 'end_turn' && stop_reason !== 'tool_use')
-        throw new IncompleteJob('Model stopped early: ' + stop_reason)
-    const text: string[] = []
-    const toolCalls: LlmToolCall[] = []
-    for (const part of content) {
-        if (part.type === 'text') text.push(part.text)
-        if (part.type === 'tool_use') toolCalls.push({ id: part.id, name: part.name, arguments: part.input })
-    }
-    return checkResponse({ text: text.join('\n'), toolCalls }, stop_reason === 'tool_use')
+type Route = {
+    model: Model<'anthropic-messages'> | Model<'openai-completions'>
+    apiKey: string
+    stream: StreamFn
 }
 
-function createAnthropicClient(apiKey: string, baseUrl: string, model: string): LlmClient {
-    const endpoint = baseUrl.replace(/\/$/, '') + '/v1/messages'
-    const headers = { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }
+function submission(request: Judgment): AgentTool {
     return {
-        provider: 'anthropic:' + model,
-        async complete({ messages, tools, signal }) {
-            const { system, anthropicMessages } = buildAnthropicMessages(messages)
-            const payload = {
+        name: SUBMIT,
+        label: 'Submit judgment',
+        description: 'Submit the complete judgment once. This ends the turn and cannot modify the catalog.',
+        parameters: request.parameters as TSchema,
+        constrainedSampling: { type: 'json_schema', strict: 'require' },
+        execute: async () => ({ content: [], details: undefined, terminate: true }),
+    }
+}
+
+const schemaTool = z.object({ name: z.literal(SUBMIT), strict: z.literal(true) })
+const toolList = z.tuple([schemaTool])
+const gatewayList = z.tuple([z.object({ type: z.literal('function'), function: schemaTool })])
+
+function singleTool(body: unknown, gateway: boolean) {
+    const packet = z.object({ stream: z.literal(true), tools: gateway ? gatewayList : toolList }).safeParse(body)
+    if (!packet.success) throw new IncompleteJob('Pi must send exactly one strict tool.')
+    return {
+        ...(body as object),
+        ...(gateway
+            ? { parallel_tool_calls: false }
+            : { tool_choice: { type: 'auto', disable_parallel_tool_use: true } }),
+    }
+}
+
+async function runJudgment({ model, apiKey, stream }: Route, request: Judgment) {
+    const gateway = model.api === 'openai-completions'
+    const proof = new SubmissionProof(model.id, gateway)
+    let turn: AgentTurnContext | undefined
+    const tool = submission(request)
+    const timestamp = Date.now()
+    try {
+        await runAgentLoop(
+            [{ role: 'user', content: request.input, timestamp }],
+            { messages: [{ role: 'system', content: request.system, toolsAdded: [tool], timestamp }], tools: [tool] },
+            {
                 model,
-                max_tokens: 8192,
-                system,
-                messages: anthropicMessages,
-                tools: tools.length
-                    ? tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }))
-                    : undefined,
-            }
-            return readAnthropic(checkModel(await requestJson(endpoint, headers, payload, signal, 3), model))
-        },
-    }
-}
-
-const gatewayChoice = z.object({
-    finish_reason: z.string(),
-    message: z.object({
-        content: z.string().nullish(),
-        refusal: z.string().nullish(),
-        tool_calls: z
-            .array(
-                z.object({
-                    id: z.string().min(1),
-                    function: z.object({ name: z.string().min(1), arguments: z.string() }),
-                })
-            )
-            .nullish(),
-    }),
-})
-
-function readGateway(raw: unknown) {
-    const result = z.object({ choices: z.array(gatewayChoice).length(1) }).safeParse(raw)
-    if (!result.success) throw new IncompleteJob('Incomplete gateway response')
-    const { finish_reason, message } = result.data.choices[0]!
-    if (finish_reason !== 'stop' && finish_reason !== 'tool_calls')
-        throw new IncompleteJob('Model stopped early: ' + finish_reason)
-    if (message.refusal) throw new IncompleteJob('Model declined the judgment')
-    const toolCalls = (message.tool_calls ?? []).map((call) => {
-        try {
-            return {
-                id: call.id,
-                name: call.function.name,
-                arguments: content.parse(JSON.parse(call.function.arguments)),
-            }
-        } catch {
-            throw new IncompleteJob('Model returned malformed tool arguments')
-        }
-    })
-    return checkResponse({ text: message.content ?? '', toolCalls }, finish_reason === 'tool_calls')
-}
-
-function gatewayMessage(m: LlmTurnMessage) {
-    if (m.role === 'tool') return { role: m.role, tool_call_id: m.toolCallId, content: m.content }
-    if (m.role !== 'assistant' || !m.toolCalls?.length) return { role: m.role, content: m.content }
-    return {
-        role: m.role,
-        content: m.content || null,
-        tool_calls: m.toolCalls.map((call) => ({
-            id: call.id,
-            type: 'function',
-            function: { name: call.name, arguments: JSON.stringify(call.arguments) },
-        })),
-    }
-}
-
-function createOpenAiCompatClient(url: string, apiKey: string | undefined, model: string, provider: string): LlmClient {
-    const base = url.replace(/\/$/, '')
-    const endpoint = base.endsWith('/chat/completions') ? base : base + '/chat/completions'
-    const headers: Record<string, string> = {}
-    if (apiKey) headers.authorization = 'Bearer ' + apiKey
-    return {
-        provider: provider + ':' + model,
-        async complete({ messages, tools, signal }) {
-            const payload = {
-                model,
-                messages: messages.map(gatewayMessage),
-                tools: tools.length
-                    ? tools.map((t) => ({
-                          type: 'function',
-                          function: { name: t.name, description: t.description, parameters: t.inputSchema },
-                      }))
-                    : undefined,
-            }
-            return readGateway(checkModel(await requestJson(endpoint, headers, payload, signal), model))
-        },
-    }
-}
-export function resolveEnvLlmClient(env: NodeJS.ProcessEnv = process.env): LlmClient | null {
-    if (env.LLM_GATEWAY_URL) {
-        const model = selectModel(env.LLM_MODEL)
-        return createOpenAiCompatClient(
-            env.LLM_GATEWAY_URL,
-            env.LLM_GATEWAY_API_KEY || env.OPENAI_API_KEY,
-            model,
-            'gateway'
+                apiKey,
+                maxTokens: 8192,
+                maxRetries: 0,
+                cacheRetention: 'none',
+                convertToLlm: (messages) => messages,
+                onProviderStreamEvent: proof.observe,
+                onPayload: (body) => singleTool(body, gateway),
+                // Pi otherwise asks for a correction after an invalid tool call.
+                finishTurn: (completed) => {
+                    turn = completed
+                    return { action: 'end' }
+                },
+            },
+            () => {},
+            request.signal,
+            stream
         )
+    } catch {
+        request.signal.throwIfAborted()
+        throw new IncompleteJob('The Pi agent could not finish its submission.')
     }
-    if (env.ANTHROPIC_API_KEY) {
-        const baseUrl = env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com'
-        const model = selectModel(env.ANTHROPIC_MODEL)
-        return createAnthropicClient(env.ANTHROPIC_API_KEY, baseUrl, model)
+    request.signal.throwIfAborted()
+    return proof.verify(turn)
+}
+
+function routeFor(env: NodeJS.ProcessEnv): Route | null {
+    const provider =
+        env.FACTS_PI_PROVIDER ?? (env.LLM_GATEWAY_URL ? 'gateway' : env.ANTHROPIC_API_KEY ? 'anthropic' : undefined)
+    if (provider === undefined) return null
+    if (provider !== 'gateway' && provider !== 'anthropic')
+        throw new AgentConfigError('This Pi route cannot verify a terminal tool submission.')
+    const gateway = provider === 'gateway'
+    const id = selectModel(gateway ? env.LLM_MODEL : env.ANTHROPIC_MODEL)
+    const anthropic = anthropicProvider()
+    const base = anthropic.getModels().find((m) => m.id === id.replace(/^anthropic\//, ''))
+    if (!base) throw new AgentConfigError('Select a versioned model in the Pi catalog.')
+    if (gateway) {
+        if (!env.LLM_GATEWAY_URL) throw new AgentConfigError('Missing Pi gateway URL.')
+        const model: Model<'openai-completions'> = {
+            ...base,
+            id,
+            provider: 'gateway',
+            api: 'openai-completions',
+            baseUrl: env.LLM_GATEWAY_URL.replace(/\/(chat\/completions\/?)?$/, ''),
+            compat: {
+                supportsStrictMode: true,
+                supportsFinishReason: true,
+                supportsDeveloperRole: false,
+                supportsReasoningEffort: false,
+            },
+        }
+        return {
+            model,
+            apiKey: env.LLM_GATEWAY_API_KEY || 'unused',
+            stream: (_, context, options) => streamGateway(model, context, options),
+        }
     }
-    return null
+    if (!env.ANTHROPIC_API_KEY) throw new AgentConfigError('Missing Pi Anthropic API key.')
+    // A single turn never needs Pi's deferred tool placeholder or a mid-turn system message.
+    const model = {
+        ...base,
+        baseUrl: env.ANTHROPIC_BASE_URL || base.baseUrl,
+        compat: {
+            ...base.compat,
+            supportsMidConvoEffort: false,
+            supportsMidConvoSystemMessages: false,
+            supportsMidConvoToolChanges: false,
+            supportsEagerToolInputStreaming: false,
+        },
+    }
+    return {
+        model,
+        apiKey: env.ANTHROPIC_API_KEY,
+        stream: (_, context, options) => anthropic.streamSimple(model, context, options),
+    }
+}
+
+export function resolveEnvLlmClient(env: NodeJS.ProcessEnv = process.env): LlmClient | null {
+    const route = routeFor(env)
+    if (!route) return null
+    return {
+        provider: `pi:${route.model.provider}:${route.model.id}`,
+        complete: (request) => runJudgment(route, request),
+    }
 }

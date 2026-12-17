@@ -22,7 +22,7 @@ export async function draftThroughQueue(
     const stub = {
         provider: 'fixture',
         async complete() {
-            return { text: JSON.stringify({ before, after, brief: 'Correct the example.' }), toolCalls: [] }
+            return { before, after, brief: 'Correct the example.' }
         },
     }
     jobs.register('draft_docs_fix', (p, ctx) => draft(sql, git, stub, p, ctx))

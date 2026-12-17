@@ -36,14 +36,14 @@ const behavior = z.strictObject({
     rationale: z.string().trim().min(8).max(1200),
     evidence: z.array(z.number().int().nonnegative()).min(1).max(12),
     requires_reproduction: z.boolean(),
-    basis: z.enum(['declaration_set', 'behavior']).optional(),
+    basis: z.enum(['declaration_set', 'behavior']),
 })
 const response = z.strictObject({ facts: z.array(behavior).min(1).max(20) })
 const extractPrompt = [
     'Explain one user-facing surface. Every observation must follow directly from a quoted code span.',
     'Use a stable lowercase attribute with hyphens, e.g. max-arguments, default, permission. One behavior per attribute. Do not infer it from spelling.',
     'Use zero-based indices of supporting spans. Mark runtime, conditional or ambiguous claims requires_reproduction.',
-    'Return {"facts":[{"attribute":"...","summary":"...","rationale":"...","evidence":[0],"requires_reproduction":false}]}.',
+    'Use basis="behavior" for ordinary observations. Start the evidence list with the primary registration, then include each other supporting span once.',
     'If related registrations are supplied, check for a distinction worth recording. To report a set of independently registered names, choose basis="declaration_set" and cite the primary and all relevant sibling spans by index. Include only the names actually declared. Report the set as a single claim. This certifies spelling, not runtime behavior.',
     'When the source is insufficient, return an empty facts array for independent investigation.',
 ].join(' ')
@@ -89,7 +89,9 @@ async function prepareClaim(
     const canonical_key = surface.code + ':' + claim.attribute
     const { rows } = await sql.query<{ code: string }>('select code from facts where canonical_key=$1', [canonical_key])
     const code = rows[0]?.code ?? (await allocateCode(sql, 'FCT'))
-    const pins = [...new Set(claim.evidence)].map((id) => {
+    if (new Set(claim.evidence).size !== claim.evidence.length)
+        throw new IncompleteJob('Duplicate source span in a claim.')
+    const pins = claim.evidence.map((id) => {
         if (!spans[id]) throw new IncompleteJob('Model referenced a missing source span')
         return spans[id]!
     })

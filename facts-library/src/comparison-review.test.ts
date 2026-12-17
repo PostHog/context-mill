@@ -13,28 +13,30 @@ const sentence = 'Use `sizeSmall`, `sizeLarge` for small, medium or large respec
 const form = { 'content-type': 'application/x-www-form-urlencoded' }
 
 function simulation(): LlmClient {
-    const reply = (data: unknown) => ({ text: JSON.stringify(data), toolCalls: [] })
     return {
         provider: 'fixture',
-        async complete({ messages, tools }) {
-            assert.deepEqual(tools, [])
-            const input = JSON.parse(messages[1]!.content)
+        async complete(request) {
+            assert.equal('tools' in request, false)
+            const input = JSON.parse(request.input)
             if (input.candidates)
-                return reply({
+                return {
                     decisions: input.candidates.map((c: { index: number; name: string }) => ({
                         index: c.index,
                         disposition: 'public',
                         public_name: c.name,
+                        feature_flags: [],
+                        is_plan_gated: false,
+                        is_cloud_only: false,
                         rationale: 'The size control exposes this option.',
                     })),
-                })
+                }
             if (input.choices) {
                 assert.deepEqual(input.choices, ['sizeMedium'])
-                return reply({ index: 0, reason: 'The middle value is missing its own named operation.' })
+                return { index: 0, reason: 'The middle value is missing its own named operation.' }
             }
             if (input.spans) {
                 assert.equal(input.spans.length, 3)
-                return reply({
+                return {
                     facts: [
                         {
                             attribute: 'declaration_set',
@@ -45,13 +47,13 @@ function simulation(): LlmClient {
                             requires_reproduction: false,
                         },
                     ],
-                })
+                }
             }
             if (input.hits) {
                 assert.equal(input.hits.length, 1)
                 assert.equal(input.hits[0].text, sentence)
                 assert.ok(!input.hits[0].text.includes('sizeMedium'))
-                return reply({
+                return {
                     judgments: [
                         {
                             index: 0,
@@ -61,14 +63,14 @@ function simulation(): LlmClient {
                             rationale: 'Only two names appear for three sizes.',
                         },
                     ],
-                })
+                }
             }
             if (input.file)
-                return reply({
+                return {
                     before: sentence,
                     after: 'Select `sizeMedium` for the medium size.',
                     brief: 'Correct the sizes.',
-                })
+                }
             throw new Error('Unexpected task')
         },
     }

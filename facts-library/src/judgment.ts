@@ -22,19 +22,17 @@ export const REACHABILITY = [
     'A gated launch site stays gated when an equivalent route exists elsewhere. Explicitly handle staff tools and private shortcuts.',
     'Do not promote hidden or private entries. A config allowlist is not a feature flag. Do not claim a flag without proof of its literal key and polarity.',
     'Use pending when access is uncertain. Include a brief rationale (under 35 words) for each decision.',
-    'Return {"decisions":[{"index":0,"disposition":"public","public_name":"...","rationale":"..."}]}. One row per input index, no omissions or other fields.',
-    'Give concrete evidence in the rationale. Add feature_flags:string[], is_cloud_only or is_plan_gated only where applicable.',
+    'Submit one decision per zero-based input index. For public or gated candidates copy name exactly into public_name. Use null for other labels.',
+    'Give concrete evidence in the rationale. Include feature_flags (empty if none), is_cloud_only and is_plan_gated. Use pending if these cannot be established.',
 ].join(' ')
 
-const row = Classifications.shape.decisions.element.omit({ key: true }).extend({
-    public_name: z
-        .string()
-        .trim()
-        .max(240)
-        .optional()
-        .transform((name) => name || undefined),
+const decision = Classifications.shape.decisions.element
+const row = decision.omit({ key: true }).extend({
     index: z.number().int().nonnegative(),
-    disposition: z.enum(['public', 'flag_gated', 'internal', 'staff_only', 'excluded', 'pending']),
+    public_name: decision.shape.public_name.unwrap().nullable(),
+    feature_flags: decision.shape.feature_flags.unwrap(),
+    is_cloud_only: z.boolean(),
+    is_plan_gated: z.boolean(),
 })
 
 export async function judgeAccess(
@@ -61,6 +59,11 @@ export async function judgeAccess(
             settled: 0,
         })
     }
+    for (const d of decisions) {
+        const visible = d.disposition === 'public' || d.disposition === 'flag_gated'
+        if ((visible || d.public_name !== null) && d.public_name !== items[d.index]!.name)
+            throw new IncompleteJob('Submitted identifier does not match its candidate.')
+    }
     const unresolved: string[] = []
     const accepted = decisions.flatMap(({ index, disposition, ...d }) => {
         const key = items[index]!.key
@@ -72,7 +75,7 @@ export async function judgeAccess(
             unresolved.push(key)
             return []
         }
-        return [{ key, disposition, ...d }]
+        return [{ key, disposition, ...d, public_name: d.public_name ?? undefined }]
     })
     return { decisions: accepted, unresolved }
 }

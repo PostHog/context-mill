@@ -58,15 +58,17 @@ function instrument(db: Sql, source: GitReader) {
 function model(observe: (hits: unknown[]) => Promise<void>): LlmClient {
     return {
         provider: 'test',
-        async complete({ messages }) {
-            const hits = JSON.parse(messages[1]!.content).hits as unknown[]
+        async complete({ input }) {
+            const hits = JSON.parse(input).hits as { line: number }[]
             await observe(hits)
-            const judgments = hits.map((_, index) => ({
+            const judgments = hits.map(({ line }, index) => ({
+                start_line: line,
+                end_line: line,
                 index,
                 verdict: 'supports',
                 rationale: 'The passage explains the behavior.',
             }))
-            return { text: JSON.stringify({ judgments }), toolCalls: [] }
+            return { judgments }
         },
     }
 }

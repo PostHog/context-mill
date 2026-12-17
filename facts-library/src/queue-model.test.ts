@@ -1,78 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AgentConfigError, type LlmClient, buildAnthropicMessages, runAgentToolLoop } from './agent.js'
+import { type LlmClient } from './agent.js'
 import { trackedFixture } from './test/catalog-fixture.test.js'
-
-test('a missing model fails, a configured model can use read-only tools', async (t) => {
-    const { tools } = await trackedFixture(t, ['test'])
-    await assert.rejects(
-        runAgentToolLoop({
-            client: null,
-            tools,
-            systemPrompt: 'sys',
-            userPrompt: 'usr',
-            actor: 'agent@example.org',
-        }),
-        AgentConfigError
-    )
-
-    let turn = 0
-    const mockClient: LlmClient = {
-        provider: 'mock',
-        async complete() {
-            turn += 1
-            if (turn === 1) {
-                return {
-                    text: '',
-                    toolCalls: [{ id: 'c1', name: 'list_decisions', arguments: { status: 'active' } }],
-                }
-            }
-            return { text: 'done', toolCalls: [] }
-        },
-    }
-    const loopResult = await runAgentToolLoop({
-        client: mockClient,
-        tools,
-        systemPrompt: 'sys',
-        userPrompt: 'usr',
-        actor: 'agent@example.org',
-    })
-    assert.equal(loopResult.turns, 2)
-    assert.equal(loopResult.toolCallsExecuted, 1)
-    assert.equal(loopResult.finalText, 'done')
-})
-
-test('Anthropic tool results from parallel calls share one user message', () => {
-    const built = buildAnthropicMessages([
-        { role: 'system', content: 'sys' },
-        { role: 'user', content: 'go' },
-        {
-            role: 'assistant',
-            content: '',
-            toolCalls: [
-                { id: 't1', name: 'list_decisions', arguments: {} },
-                { id: 't2', name: 'query_facts', arguments: {} },
-            ],
-        },
-        { role: 'tool', toolCallId: 't1', content: '{"count":0}' },
-        { role: 'tool', toolCallId: 't2', content: '{"count":0}' },
-    ])
-    assert.equal(built.system, 'sys')
-    assert.equal(built.anthropicMessages.length, 3)
-    assert.equal(built.anthropicMessages[2]!.role, 'user')
-    const toolBlocks = built.anthropicMessages[2]!.content as Array<{ type: string; tool_use_id: string }>
-    assert.equal(toolBlocks.length, 2)
-    assert.equal(toolBlocks[0]!.tool_use_id, 't1')
-    assert.equal(toolBlocks[1]!.tool_use_id, 't2')
-})
 
 test('a live model request cannot invoke privileged actions through the worker', async (t) => {
     const { sql, jobs, tools, git, fixture } = await trackedFixture(t, ['test'])
     const { registerJobHandlers } = await import('./agent.js')
     const client: LlmClient = {
         provider: 'test',
-        async complete({ tools }) {
-            assert.deepEqual(tools, [])
+        async complete(request) {
+            assert.equal('tools' in request, false)
             return { text: '', toolCalls: [{ id: '1', name: 'upsert_decision', arguments: { status: 'active' } }] }
         },
     }
@@ -107,17 +44,18 @@ test('valid access suggestions remain visible for review and cannot create a pub
     const { registerJobHandlers } = await import('./agent.js')
     const client: LlmClient = {
         provider: 'test',
-        async complete({ tools }) {
-            assert.equal(tools.length, 0)
+        async complete({ input }) {
+            const { candidates } = JSON.parse(input)
             return {
-                text: JSON.stringify({
-                    decisions: [0, 1].map((index) => ({
-                        index,
-                        disposition: 'public',
-                        rationale: 'Invoked through a query',
-                    })),
-                }),
-                toolCalls: [],
+                decisions: [0, 1].map((index) => ({
+                    index,
+                    public_name: candidates[index].name,
+                    feature_flags: [],
+                    is_plan_gated: false,
+                    is_cloud_only: false,
+                    disposition: 'public',
+                    rationale: 'Invoked through a query',
+                })),
             }
         },
     }

@@ -54,7 +54,7 @@ const prompt = [
     'Check whether a docs sentence pairs each named operation with a corresponding value in order.',
     'The candidates are registered operations not named in the sentence. Select one only if it fills a specific unmatched item in a one-to-one list.',
     'A non-exhaustive list, an optional example or an unclear correspondence is not evidence. Use null in these cases.',
-    'Return JSON {"index":null,"reason":"..."} or the zero-based index of the missing choice with your reason. This is a review lead only.',
+    'Give the zero-based index of the missing choice or null. Explain the reason. This is a review lead only.',
 ].join(' ')
 
 export async function discoverComparisons(

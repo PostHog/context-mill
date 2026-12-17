@@ -144,6 +144,15 @@ Apply this checklist to all work in `facts-library/`. Surface identification com
 - [ ] Trace user access through roles, plans, flags in both directions, rollout limits and alternate routes. Separate technical reachability from eligibility for public docs. Withhold uncertain and internal claims.
 - [ ] Measure false-public decisions, incorrect exclusions and abstentions on fresh inputs. Report retries separately from the first attempt.
 
+### Qualify discovery before a new acceptance run
+
+- [ ] **Protect public output first.** Record reachability and support for customer use separately. Require a current source for support, the applicable access conditions and an explicit review for each surface and dependency. A name, successful query, model score or group approval cannot establish support. Enforce this at approval, reference generation, draft creation and export. Withhold unknowns and invalidate affected outputs on change.
+- [ ] **Try to leak a restricted item.** Put a technically queryable internal table, a staff function, an uncertain peer and an inverted flag in an otherwise eligible group. Exercise individual and bulk decisions, direct tools, stale approvals and retries. Require zero restricted or unverified items in public copy, patches and briefs. Include a supported positive control.
+- [ ] **Measure what the model adds.** Apply deterministic checks first. Send only unresolved questions with caller, generator and access evidence. Compare production rules alone and the proposed workflow on identical inputs. Include all-public and hints-only baselines for scoring only. Split by hint availability and access class. Report wrong public decisions, withheld public items, incorrect gates, abstentions, failures, calls, cost and review time. Define acceptable safety, coverage and cost before the run. Never default to public.
+- [ ] **Test beyond the configured roots.** Derive the expected population independently before inspecting scan output. Include generated names, tables, alternate routes and UI controls in an unseen domain. Test moves, changed line ranges, stale hashes and new roots. Count missing and extra entries. Distinguish absent listings, untested cases and attempted queries that failed.
+- [ ] **Keep evaluation independent.** Have a separate reviewer define labels, access cases and scoring criteria before the run. Anchor their hashes outside the runner. Deny the worker access to grading files, prior audit artifacts, memory and privileged tools. Test denial. Send only allowlisted, verified public inputs. Use synthetic secrets to test rejection. Keep prior cases for regression and use fresh inputs to measure generalization.
+- [ ] **Make the run auditable.** Capture the empty state, UI action, build, returned model identity, raw responses and job lineage with independently checkable receipts. Preserve original failures and score before any intervention. Separate operator choices, retries and earlier probes. Verify the packaged hashes from a clean extraction and have another reviewer check correctness against product behavior. Record reviewer time and backlog for the whole population.
+
 ### Prove and maintain each claim
 
 - [ ] Bind each behavior to its parent and exact source quotes at a fixed commit.
@@ -158,6 +167,10 @@ Apply this checklist to all work in `facts-library/`. Surface identification com
 - [ ] Inspect all public text for internal details. Check each edit with `git apply --check` at the pinned docs commit. Keep fixes local until explicitly authorized to publish.
 - [ ] Run type checks, build and tests. Keep code small and changes reviewable. Describe the user problem, approach, evidence and limits in the PR body.
 - [ ] Report what passed, what remains open and the exact denominators. Never substitute a preloaded benchmark, a synthetic role or a unit test for the requested end-to-end run.
+
+### Run judgments through Pi
+
+Use the Pi Agent SDK for every model judgment, including acceptance. Expose one strict, read-only submission tool. End the turn on that submission. Check the provider's returned identity and original arguments before accepting any result. Reject missing, truncated, malformed, repaired, duplicate or unexpected calls, free text, mismatched identifiers and incomplete index coverage. Never fall back to a direct model call, a second turn or an unverified runtime. Keep retries separate from the frozen first pass.
 
 ### Release blockers for the product run
 

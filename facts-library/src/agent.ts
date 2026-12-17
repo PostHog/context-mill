@@ -15,7 +15,7 @@ import { replay } from './replay.js'
 import type { FactsTool } from './tools.js'
 import { refreshRepoBinding } from './catalog-repositories.js'
 
-export { AgentConfigError, buildAnthropicMessages, runAgentToolLoop, type LlmClient } from './model.js'
+export { AgentConfigError, type LlmClient } from './model.js'
 
 interface AgentDeps {
     sql: Sql

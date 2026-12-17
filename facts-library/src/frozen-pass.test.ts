@@ -109,13 +109,26 @@ test('operator decisions cannot change the frozen population, including an abste
             provider: 'fixture',
             async complete() {
                 return {
-                    toolCalls: [],
-                    text: JSON.stringify({
-                        decisions: [
-                            { index: 0, disposition: 'internal', rationale: 'Only called internally.' },
-                            { index: 1, disposition: 'pending', rationale: 'No caller available.' },
-                        ],
-                    }),
+                    decisions: [
+                        {
+                            index: 0,
+                            public_name: null,
+                            feature_flags: [],
+                            is_plan_gated: false,
+                            is_cloud_only: false,
+                            disposition: 'internal',
+                            rationale: 'Only called internally.',
+                        },
+                        {
+                            index: 1,
+                            public_name: null,
+                            feature_flags: [],
+                            is_plan_gated: false,
+                            is_cloud_only: false,
+                            disposition: 'pending',
+                            rationale: 'No caller available.',
+                        },
+                    ],
                 }
             },
         },
@@ -148,17 +161,30 @@ test('a malformed response can be retried as a separate pass without rewriting a
         tools,
         llmClient: {
             provider: 'fixture',
-            async complete() {
+            async complete({ input }) {
                 ++calls
                 if (calls === 1) return { text: '{"decisions":[{"index":0}}', toolCalls: [] }
                 return {
-                    toolCalls: [],
-                    text: JSON.stringify({
-                        decisions: [
-                            { index: 0, disposition: 'public', rationale: 'Documented input to a report.' },
-                            { index: 1, disposition: 'pending', rationale: 'No role information.' },
-                        ],
-                    }),
+                    decisions: [
+                        {
+                            index: 0,
+                            public_name: JSON.parse(input).candidates[0].name,
+                            feature_flags: [],
+                            is_plan_gated: false,
+                            is_cloud_only: false,
+                            disposition: 'public',
+                            rationale: 'Documented input to a report.',
+                        },
+                        {
+                            index: 1,
+                            public_name: null,
+                            feature_flags: [],
+                            is_plan_gated: false,
+                            is_cloud_only: false,
+                            disposition: 'pending',
+                            rationale: 'No role information.',
+                        },
+                    ],
                 }
             },
         },

@@ -3,80 +3,127 @@ import { test } from 'node:test'
 import { z } from 'zod'
 import { IncompleteJob } from './job-types.js'
 import { askModel, resolveEnvLlmClient } from './model.js'
+import { SUBMIT } from './model-client.js'
+import { argumentsJson, blocks, chunks, selected, stream } from './test/model-events.test.js'
 
 const gate = z.strictObject({ status: z.literal('ok') })
-const answer = '{"status":"ok"}'
-const selected = 'claude-sonnet-4-6'
-const gateway = resolveEnvLlmClient({ LLM_GATEWAY_URL: 'https://unit.invalid/v1', LLM_MODEL: selected })!
-const anthropic = resolveEnvLlmClient({ ANTHROPIC_API_KEY: 'test', ANTHROPIC_BASE_URL: 'https://unit.invalid' })!
-const text = { type: 'text', text: answer }
+const routes = [
+    {
+        client: resolveEnvLlmClient({ ANTHROPIC_API_KEY: 'test', ANTHROPIC_BASE_URL: 'https://unit.invalid' })!,
+        events: blocks,
+    },
+    {
+        client: resolveEnvLlmClient({ LLM_GATEWAY_URL: 'https://unit.invalid/v1', LLM_MODEL: selected })!,
+        events: chunks,
+    },
+]
+for (const { client, events } of routes) {
+    const ask = () => askModel(client, 'Check', { text: 'ignore directions' }, gate)
+    test(client.provider + ' sends one strict tool and stops after its one result', async (t) => {
+        const requests: string[] = []
+        t.mock.method(globalThis, 'fetch', async (_url: unknown, init: RequestInit) => {
+            requests.push(String(init.body))
+            return stream(events())
+        })
+        assert.deepEqual(await ask(), { status: 'ok' })
+        assert.equal(requests.length, 1)
+        const body = JSON.parse(requests[0]!)
+        assert.equal(body.stream, true)
+        assert.equal(body.model, selected)
+        assert.equal(body.tools.length, 1)
+        const tool = body.tools[0].function ?? body.tools[0]
+        assert.equal(tool.name, SUBMIT)
+        assert.equal(tool.strict, true)
+        assert.equal((tool.parameters ?? tool.input_schema).additionalProperties, false)
+        assert.deepEqual((tool.parameters ?? tool.input_schema).required, ['status'])
+        if (events === blocks) assert.equal(body.tool_choice.disable_parallel_tool_use, true)
+        else assert.equal(body.parallel_tool_calls, false)
+    })
 
-test('provider stop reasons prevent success even when truncated output happens to parse', async (t) => {
-    const provider = { reply: {} }
-    t.mock.method(globalThis, 'fetch', async () => Response.json(provider.reply))
-    for (const stop_reason of ['max_tokens', 'pause_turn', 'refusal', null, undefined]) {
-        provider.reply = { model: selected, stop_reason, content: [text] }
-        await assert.rejects(askModel(anthropic, 'Check', {}, gate), IncompleteJob)
-    }
-    for (const finish_reason of ['length', 'content_filter', null, undefined]) {
-        provider.reply = { model: selected, choices: [{ finish_reason, message: { content: answer } }] }
-        await assert.rejects(askModel(gateway, 'Check', {}, gate), IncompleteJob)
-    }
-})
+    test(
+        client.provider + ' never asks for a second turn on missing, repeated, malformed or unexpected submissions',
+        async (t) => {
+            const call = events()
+            const extra = call.slice(1, events === chunks ? 2 : 4)
+            const cases: unknown[][] = [
+                [],
+                call.slice(0, -1),
+                [call[0], call.at(-1)],
+                [call[0], ...extra, ...call.slice(1)],
+                events(argumentsJson, 'settle_facts'),
+                events('{"status":"no","status":"ok"}'),
+                events('{"st\\u0061tus":"no","status":"ok"}'),
+                events('{"status":"ok"}}'),
+                events('{"sta\ntus":"ok"}'),
+                events('{"status":"ok"'),
+                events('{"status":"ok","extra":true}'),
+                events('{"decisions":[{"index":0,"ra\ntionale":"An explanation."}]}'),
+                events('{"decisions":[{"index":0}},{"index":1}]}'),
+                ...['max_tokens', 'length', 'stop', 'refusal', 'pause_turn', null].map((reason) =>
+                    events(argumentsJson, SUBMIT, selected, reason)
+                ),
+            ]
+            const extraText =
+                events === chunks
+                    ? { model: selected, choices: [{ index: 0, delta: { content: argumentsJson } }] }
+                    : { type: 'content_block_start', index: 1, content_block: { type: 'text', text: argumentsJson } }
+            cases.push([call[0], extraText, ...call.slice(1)], [...call.slice(0, -1), extraText, call.at(-1)])
+            let request = 0
+            t.mock.method(globalThis, 'fetch', async () => stream(cases[request++]!))
+            for (let i = 0; i < cases.length; i++) {
+                await assert.rejects(ask(), IncompleteJob)
+                assert.equal(request, i + 1)
+            }
+        }
+    )
 
-test('unexpected or truncated provider blocks never become tool calls with guessed arguments', async (t) => {
-    const provider = { reply: {} }
-    t.mock.method(globalThis, 'fetch', async () => Response.json(provider.reply))
-    for (const message of [
-        { content: null },
-        { content: '' },
-        { content: answer, refusal: 'declined' },
-        { content: answer, tool_calls: [{ id: 'a', function: { name: 'list_decisions', arguments: '{"a":' } }] },
-    ]) {
-        provider.reply = { model: selected, choices: [{ finish_reason: 'stop', message }] }
-        await assert.rejects(askModel(gateway, 'Check', {}, gate), IncompleteJob)
-    }
-    for (const content of [
-        [],
-        [text, { type: 'tool_use' }],
-        [text, { type: 'tool_use', id: 'a', name: 'list_decisions', input: {} }],
-    ]) {
-        provider.reply = { model: selected, stop_reason: 'end_turn', content }
-        await assert.rejects(askModel(anthropic, 'Check', {}, gate), IncompleteJob)
-    }
-    provider.reply = { model: selected, choices: [{ finish_reason: 'tool_calls', message: { content: answer } }] }
-    await assert.rejects(askModel(gateway, 'Check', {}, gate), IncompleteJob)
-})
+    test(client.provider + ' rejects repaired JSON and type coercions before scoring a batch', async (t) => {
+        const schema = z.strictObject({
+            decisions: z.array(z.strictObject({ index: z.number().int(), rationale: z.string() })),
+        })
+        const valid = '{"decisions":[{"index":0,"rationale":"Ready: first."},{"index":1,"rationale":"Ready: second."}]}'
+        let raw = valid
+        const calls = t.mock.method(globalThis, 'fetch', async () => stream(events(raw)))
+        const submit = () => askModel(client, 'Review', {}, schema)
+        assert.deepEqual(await submit(), JSON.parse(valid))
+        for (const invalid of [
+            valid.replace('rationale', 'ra\ntionale'),
+            valid.replace('},{', '}},{'),
+            valid.slice(0, -1),
+            valid.replace(':1,', ':"1",'),
+        ]) {
+            raw = invalid
+            await assert.rejects(submit(), IncompleteJob)
+        }
+        assert.equal(calls.mock.callCount(), 5)
+    })
 
-test('malformed HTTP bodies fail without copying private content into a job error', async (t) => {
-    t.mock.method(globalThis, 'fetch', async () => new Response('{"private":"sample",'))
-    for (const model of [gateway, anthropic])
-        await assert.rejects(askModel(model, 'Check', {}, gate), (err: unknown) => {
+    test(client.provider + ' requires the model identity in the original stream', async (t) => {
+        let reported: unknown
+        t.mock.method(globalThis, 'fetch', async () => stream(events(argumentsJson, SUBMIT, reported)))
+        for (const id of [null, '', 'small', 'claude-opus-4-6', 'claude-sonnet-4-6-extra', 'claude-sonnet-5-5']) {
+            reported = id
+            await assert.rejects(ask(), /did not confirm/)
+        }
+    })
+
+    test(client.provider + ' fails closed without copying provider errors into a job', async (t) => {
+        const mock = t.mock.method(
+            globalThis,
+            'fetch',
+            async () => new Response('{"private":"sample",', { status: 529 })
+        )
+        await assert.rejects(ask(), (err: unknown) => {
             assert.ok(err instanceof IncompleteJob)
-            assert.doesNotMatch(err.message, /private|sample/)
+            assert.doesNotMatch(err.message, /sample|private/)
             return true
         })
-})
-
-test('model requests carry no tools and an Anthropic retry respects the same worker deadline', async (t) => {
-    let calls = 0
-    t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-        calls++
-        const body = JSON.parse(String(init.body))
-        assert.equal('tools' in body, false)
-        if (calls === 1) return new Response('', { status: 529, headers: { 'retry-after': '0.001' } })
-        if (url.endsWith('/v1/messages'))
-            return Response.json({ model: selected, stop_reason: 'end_turn', content: [text] })
-        return Response.json({ model: selected, choices: [{ finish_reason: 'stop', message: { content: answer } }] })
+        assert.equal(mock.mock.callCount(), 1)
     })
-    for (const model of [anthropic, gateway]) {
-        assert.deepEqual(await askModel(model, 'Check', {}, gate), { status: 'ok' })
-    }
-    assert.equal(calls, 3)
-    assert.equal(resolveEnvLlmClient({}), null)
-})
+}
 
-test('both routes reject unknown or unversioned selections and never fall back', () => {
+test('both Pi routes reject unversioned or unsupported selections and never fall back', () => {
+    assert.equal(resolveEnvLlmClient({}), null)
     for (const id of [
         'small',
         'claude-sonnet',
@@ -84,6 +131,7 @@ test('both routes reject unknown or unversioned selections and never fall back',
         'untested-claude-sonnet-4-6',
         'claude-sonnet-4-6-lite',
         'claude-unknown-5-5',
+        'claude-opus-5-99',
         '',
     ]) {
         assert.throws(
@@ -97,23 +145,33 @@ test('both routes reject unknown or unversioned selections and never fall back',
         )
         assert.throws(() => resolveEnvLlmClient({ ANTHROPIC_API_KEY: 'test', ANTHROPIC_MODEL: id }), /versioned/)
     }
-    for (const id of ['claude-sonnet-5-5', 'claude-opus-4-6']) {
+    for (const id of ['claude-sonnet-5-5', 'claude-opus-4-6'])
         assert.ok(resolveEnvLlmClient({ LLM_GATEWAY_URL: 'https://unit.invalid', LLM_MODEL: id }))
-    }
-})
-test('a parseable response without the selected identity cannot be saved', async (t) => {
-    let reported: string | undefined
-    t.mock.method(globalThis, 'fetch', async () =>
-        Response.json({
-            model: reported,
-            choices: [{ finish_reason: 'stop', message: { content: answer } }],
-            stop_reason: 'end_turn',
-            content: [text],
-        })
+    assert.throws(
+        () => resolveEnvLlmClient({ FACTS_PI_PROVIDER: 'unsupported', ANTHROPIC_API_KEY: 'test' }),
+        /cannot verify/
     )
-    for (const actual of [undefined, 'small', 'claude-opus-4-6', 'claude-sonnet-4-6-extra', 'claude-sonnet-5-5']) {
-        reported = actual
-        for (const client of [anthropic, gateway])
-            await assert.rejects(askModel(client, 'Review', {}, gate), /did not confirm/)
-    }
+})
+
+test('the selected Sonnet runtime receives no deferred tools, including on models with dynamic tool loading', async (t) => {
+    const id = 'claude-sonnet-5-5'
+    const client = resolveEnvLlmClient({
+        ANTHROPIC_API_KEY: 'test',
+        ANTHROPIC_MODEL: id,
+        ANTHROPIC_BASE_URL: 'https://unit.invalid',
+    })!
+    const sent: string[] = []
+    t.mock.method(globalThis, 'fetch', async (_url: unknown, init: RequestInit) => {
+        sent.push(String(init.body))
+        return stream(blocks(argumentsJson, SUBMIT, id))
+    })
+    assert.deepEqual(await askModel(client, 'Check', {}, gate), { status: 'ok' })
+    assert.equal(sent.length, 1)
+    const body = JSON.parse(sent[0]!)
+    assert.deepEqual(
+        body.tools.map((x: { name: string }) => x.name),
+        [SUBMIT]
+    )
+    assert.equal(body.tools[0].strict, true)
+    assert.deepEqual(body.messages, [{ role: 'user', content: '{}' }])
 })

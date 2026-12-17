@@ -24,7 +24,7 @@ const suggestion = z.strictObject({
 const prompt = [
     'Write the smallest supported fix. Only change one consecutive passage in this Markdown file.',
     'No private identifiers, implementation details or internal citations. Use only the supplied public facts.',
-    'Return {"before":"exact complete lines","after":"replacement lines","brief":"why this helps the reader"}.',
+    'Include the exact complete lines before, their replacement after, and a brief explanation of how it helps the reader.',
 ].join(' ')
 
 // Construct the hunk here. The model cannot choose files, paths, offsets or extra operations.
