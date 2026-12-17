@@ -48,7 +48,7 @@ const QueryFactsInputSchema = z.strictObject({
 })
 
 const EnqueueJobInputSchema = z.strictObject({
-    queue: z.enum(JOB_QUEUES),
+    queue: z.enum(JOB_QUEUES).exclude(['draft_docs_fix', 'daily_dump']),
     payload: z.record(z.string(), z.unknown()).optional().default({}),
 })
 
@@ -249,7 +249,7 @@ export function createFactsTools(deps: { sql: Sql; jobs: JobScheduler }): FactsT
         name: 'enqueue_job',
         title: 'Enqueue a background crawl or replay job',
         description:
-            'Enqueue a single-flight background job (`propose_entrypoints`, `discover_surfaces`, `crawl_behavior`, `replay_diffs`, `daily_dump`). Each queue runs stately single-flight so duplicate clicks or calls return the active queued run instead of racing concurrent workers.',
+            'Enqueue a single-flight background job (`propose_entrypoints`, `discover_surfaces`, `crawl_behavior`, `replay_diffs`). Each queue runs stately single-flight so duplicate clicks or calls return the active queued run instead of racing concurrent workers.',
         inputSchema: EnqueueJobInputSchema,
         async execute(input, ctx) {
             const job = await jobs.enqueue(input.queue, input.payload, ctx.actor)

@@ -9,7 +9,7 @@ async function openRuntime(): Promise<{ sql: Sql; jobs: JobScheduler }> {
     if (databaseUrl) {
         const sql = connectPostgres(databaseUrl)
         await migrate(sql)
-        return { sql, jobs: createPgBossScheduler(sql) }
+        return { sql, jobs: createPgBossScheduler(sql, { schedule: false }) }
     }
     if (process.env.NODE_ENV !== 'development') {
         throw new Error('DATABASE_URL is required outside NODE_ENV=development')
@@ -20,7 +20,7 @@ async function openRuntime(): Promise<{ sql: Sql; jobs: JobScheduler }> {
     await migrate(sql)
     return {
         sql,
-        jobs: createPgBossScheduler(sql, { backend: 'pglite', db: fromPglite(pglite) }),
+        jobs: createPgBossScheduler(sql, { backend: 'pglite', schedule: false, db: fromPglite(pglite) }),
     }
 }
 

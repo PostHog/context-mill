@@ -100,7 +100,7 @@ pre.md { margin: 6px 0 0; padding: 8px 10px; background: var(--header-bg); borde
 }
 
 export function renderJobsPage(jobs: JobRunRow[]): string {
-    const options = JOB_QUEUES.map((q) => `<option value="${q}">${q}</option>`).join('')
+    const options = JOB_QUEUES.filter(q=>q!=='daily_dump' && q!=='draft_docs_fix').map((q) => `<option value="${q}">${q}</option>`).join('')
     const rowsHtml =
         jobs.length === 0
             ? `<tr><td colspan="6" class="empty">No jobs recorded yet.</td></tr>`

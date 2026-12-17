@@ -17,7 +17,7 @@ import { renderDecisionsPage, renderJobsPage, renderPlaceholderPage } from './re
 import { createFactsTools } from './tools.js'
 
 const EnqueueJobSchema = z.object({
-    queue: z.enum(JOB_QUEUES),
+    queue: z.enum(JOB_QUEUES).exclude(['draft_docs_fix', 'daily_dump']),
     payload: z.record(z.string(), z.unknown()).optional().default({}),
 })
 
