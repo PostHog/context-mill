@@ -93,3 +93,9 @@ pnpm audit --audit-level=low
 ```
 
 The tests run against temporary Git repositories and PGlite. They cover missing registrations, incorrect evidence, more than one docs match, restricted content, competing reviewers, interrupted work, upgrades, and changed or removed surfaces.
+
+### Check the shape of a source
+
+You can follow a Python registry into a child mapping with `"members": ["table", "fields"]`. Each candidate keeps its parent name and the registration or input that supplied it. A separate root with `"writes": {"lookup": "get_table", "member": "fields"}` finds assignments after construction. Use `"implementations": {"nameFrom": "external_name", "member": "fields"}` for classes whose method returns their registered name. A reviewed generator can select a local mapping with `membersFrom` and the exact source digest.
+
+For a JSON Schema or OpenAPI document, set `contract` to `schema` and list the models in `symbols`. For an ANTLR parser file, set `contract` to `grammar` and list the entry rules. These readers identify declarations. Confirm visibility, access and runtime support separately.

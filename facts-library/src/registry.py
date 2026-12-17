@@ -1,7 +1,6 @@
 """Enumerate registration sites from pinned Python syntax. Never import the tree being audited."""
 
 import ast
-import hashlib
 import json
 import re
 import subprocess
@@ -11,6 +10,11 @@ from pathlib import Path
 # In isolated mode the selected product repository is never on the import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from registry_source import Entry, Sources, keyword, literal, name_of, snippet, target  # noqa: E402
+from registry_derived import derive  # noqa: E402
+from registry_builders import Argument, forwarded_map  # noqa: E402
+from registry_comprehensions import comprehension  # noqa: E402
+from registry_lookups import collect_writes  # noqa: E402
+from registry_members import implementations, project, select  # noqa: E402
 from registry_routes import registration_calls, viewset  # noqa: E402
 from registry_writes import expand, mutations, references, factory_statements, member_statements  # noqa: E402
 
@@ -36,7 +40,9 @@ def emit(entry, name):
         hints.append("Private spelling")
     if isinstance(entry.value, ast.Call):
         for item in entry.value.keywords:
-            if item.arg and re.search("flag|scope|hidden|access|staff|plan|internal|permission", item.arg, re.I):
+            if item.arg and re.search(
+                "flag|scope|hidden|access|staff|plan|internal|permission", item.arg, re.I
+            ):
                 hints.append(snippet(item))
     row = dict(name=name, path=entry.path, line=entry.node.lineno, end=entry.end, hints=hints)
     if entry.origin:
@@ -45,77 +51,8 @@ def emit(entry, name):
     rows.append(row)
 
 
-def reachable_suffixes(path, graph, base_count):
-    """List every simple path in the declared variant graph, without running its code."""
-    variants = resolve(path, graph["symbol"])
-    edges = {}
-    for name, variant in variants.items():
-        value = variant.value
-        if not isinstance(value, ast.Dict):
-            raise ValueError("Invalid derived variant " + name)
-        successors = next((v for k, v in zip(value.keys, value.values) if literal(k) == graph["next"]), None)
-        if not isinstance(successors, (ast.List, ast.Tuple)) or not all(
-            literal(k) in variants for k in successors.elts
-        ):
-            raise ValueError("Invalid derived edges for " + name)
-        edges[name] = [literal(k) for k in successors.elts]
-    suffixes = []
-    pending = [(name,) for name in edges]
-    while pending:
-        seq = pending.pop()
-        suffixes.append("".join(seq))
-        if len(suffixes) * max(1, base_count) > 10_000:
-            raise ValueError("Too many derived keys")
-        pending.extend((*seq, nxt) for nxt in edges[seq[-1]] if nxt not in seq)
-    return suffixes
-
-
-# Expand finite key sets only on the reviewed version. The rule supplies naming
-# operations, never an executable expression or a list of expected answers.
 def derived(path, symbol, node):
-    recipe = next((r for r in root.get("derived", []) if r["path"] == path and r["symbol"] == symbol), None)
-    if not recipe:
-        return None
-    matched.add(("derived", path, symbol))
-    source = recipe.get("from", path)
-    sources.module(source)
-    digest = hashlib.sha256(sources.files[path].encode())
-    if source != path:
-        digest.update(b"\0" + sources.files[source].encode())
-    if recipe["sha256"] != digest.hexdigest():
-        issue(path, node, "Recheck naming rule for changed source " + symbol)
-        return {}
-    base = resolve(source, recipe["input"])
-    graph = recipe.get("suffixGraph")
-    suffixes = reachable_suffixes(path, graph, len(base)) if graph else [""]
-    result = {}
-    for stem, entry in base.items():
-        if "replace" in recipe:
-            stem = stem.replace(*recipe["replace"])
-        for suffix in suffixes:
-            name = recipe.get("prefix", "") + stem + suffix
-            if name in result:
-                issue(path, node, "Conflicting derived key " + name)
-            hints = (*entry.hints, f"Derived from {path}:{node.lineno} using {symbol}. Verify before publishing.")
-            result[name] = Entry(entry.path, entry.node, entry.end, entry.value, hints)
-    return result
-
-
-def comprehension(path, node, env):
-    # Only project keys from a finite, explicit source. A filtered or calculated key needs review.
-    if len(node.generators) == 1:
-        loop = node.generators[0]
-        key = name_of(node.key)
-        if not loop.ifs and key:
-            if isinstance(loop.iter, (ast.Tuple, ast.List)) and name_of(loop.target) == key:
-                if all(literal(v) for v in loop.iter.elts):
-                    return {literal(v): Entry(path, node, node.end_lineno, node.value) for v in loop.iter.elts}
-            if isinstance(loop.iter, ast.Call) and isinstance(loop.iter.func, ast.Attribute):
-                first = loop.target.elts[0] if isinstance(loop.target, ast.Tuple) else loop.target
-                if loop.iter.func.attr in ("keys", "items") and name_of(first) == key:
-                    return mapping(path, loop.iter.func.value, env)
-    issue(path, node, "Dynamic registry comprehension " + snippet(node))
-    return {}
+    return derive(path, symbol, node, root, sources, resolve, issue, matched)
 
 
 def rows_by_name(path, node):
@@ -136,9 +73,18 @@ def rows_by_name(path, node):
 
 def mapping(path, node, env, before=None):
     if isinstance(node, ast.Name):
+        if isinstance(arg := env.get(node.id), Argument):
+            return mapping(arg.path, arg.value, {})
         return env[node.id] if node.id in env else resolve(path, node.id, before)
     if isinstance(node, ast.DictComp):
-        return comprehension(path, node, env)
+        try:
+            return comprehension(sources, path, node, env, mapping)
+        except ValueError as exc:
+            issue(path, node, str(exc) + ": " + snippet(node))
+            return {}
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Call):
+        origin, member, symbol, bindings = select(sources, path, node.value, node.attr, [])
+        return resolve(origin, symbol) if symbol else mapping(origin, member, bindings)
     if isinstance(node, (ast.List, ast.Tuple)):
         return rows_by_name(path, node)
     if isinstance(node, ast.Dict):
@@ -166,6 +112,12 @@ def mapping(path, node, env, before=None):
         children = keyword(node, "children")
         if children:
             return mapping(path, children, env)
+        if root.get("members") and isinstance(node.func, ast.Name):
+            try:
+                return forwarded_map(sources, path, node, mapping, apply_updates, resolving)
+            except ValueError as exc:
+                issue(path, node, str(exc))
+                return {}
     issue(path, node, "Cannot enumerate " + snippet(node))
     return {}
 
@@ -254,6 +206,16 @@ def resolve(path, name, before=None):
         resolving.remove(key)
 
 
+def emit_leaf(entry, name):
+    if not root.get("members"):
+        return emit(entry, name)
+    try:
+        for child, identifier in project(sources, entry, name, root["members"], resolve, mapping):
+            emit(child, identifier)
+    except ValueError as exc:
+        issue(entry.path, entry.node, name + ": " + str(exc))
+
+
 def flatten(items, prefix="", stack=()):
     for name, entry in items.items():
         path, value = entry.path, entry.value
@@ -268,7 +230,7 @@ def flatten(items, prefix="", stack=()):
                 if isinstance(decl, ast.ClassDef) and not any(
                     name_of(target(a)) == "children" for a in decl.body
                 ):
-                    emit(entry, full)
+                    emit_leaf(entry, full)
                     continue
                 if isinstance(decl, (ast.ClassDef, ast.FunctionDef)):
                     if (mod, symbol) in stack:
@@ -276,11 +238,19 @@ def flatten(items, prefix="", stack=()):
                     else:
                         flatten(resolve(mod, symbol), full + ".", (*stack, (mod, symbol)))
                     continue
-        emit(entry, full)
+        emit_leaf(entry, full)
 
 
 def inspect(path):
     tree, names = sources.module(path)
+    if rule := root.get("implementations"):
+        for entry, label in implementations(path, tree, rule, resolve, issue):
+            emit(entry, label)
+        return
+    if rule := root.get("writes"):
+        for entry, label in collect_writes(path, tree, rule, issue):
+            emit(entry, label)
+        return
     for symbol in symbols:
         if symbol not in names:
             continue

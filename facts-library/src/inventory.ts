@@ -1,54 +1,14 @@
+import { languageRules } from './language.js'
+import { schemaEntries } from './schema-entries.js'
 import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { z } from 'zod'
-import { FACT_KINDS } from './decisions.js'
 import { assertSafeRepoPath, assertValidSha, type GitReader } from './git.js'
 import { collectScript } from './inventory-script.js'
 
-// Select structural anchors. Human or agent review still decides whether each is reachable.
-const selector = z.array(z.string().trim().min(1).max(200)).min(1).max(200).optional()
-// Factories are never executed. Where their outputs follow a finite naming rule, a
-// reviewer can describe that rule and bind it to the exact implementation they read.
-const DerivedKeys = z.strictObject({
-    path: z.string().max(400),
-    symbol: z.string().min(1).max(200),
-    input: z.string().min(1).max(200),
-    from: z.string().max(400).optional(),
-    prefix: z.string().max(120).optional(),
-    replace: z.tuple([z.string().min(1).max(80), z.string().max(80)]).optional(),
-    suffixGraph: z.strictObject({ symbol: z.string().min(1), next: z.string().min(1) }).optional(),
-    sha256: z.string().regex(/^[a-f0-9]{64}$/),
-})
+import { ScopeSchema, type Root, type Scope, type FactKind } from './scope.js'
+export { ScopeSchema, type Root, type Scope, type FactKind } from './scope.js'
 
-const RootSchema = z.strictObject({
-    path: z.string().trim().min(1).max(400),
-    kind: z.enum(FACT_KINDS).optional(),
-    namespace: z.string().trim().min(1).max(120).optional(),
-    symbols: selector,
-    factoryArgs: z.record(z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/), z.boolean()).optional(),
-    calls: selector,
-    events: selector,
-    fields: selector,
-    include: selector,
-    prefixes: selector,
-    derived: z.array(DerivedKeys).min(1).max(20).optional(),
-})
-const ContextSpan = z
-    .strictObject({
-        path: z.string().trim().min(1).max(400),
-        start_line: z.number().int().min(1),
-        end_line: z.number().int().min(1),
-    })
-    .refine((span) => span.end_line >= span.start_line, { message: 'Context ends before it starts' })
-
-export const ScopeSchema = z.strictObject({
-    roots: z.array(RootSchema).min(1).max(100),
-    context: z.array(ContextSpan).optional(),
-})
-export type Root = z.infer<typeof RootSchema>
-export type Scope = z.infer<typeof ScopeSchema>
-export type FactKind = (typeof FACT_KINDS)[number]
 type InputLocation = { path: string; line: number; end: number }
 export interface Candidate {
     key: string
@@ -195,22 +155,57 @@ export async function inventory(git: GitReader, sha: string, scope: Scope): Prom
                 assertSafeRepoPath(rule.path)
                 if (rule.from) assertSafeRepoPath(rule.from)
             }
-            const paths = (await git.listFilesAtSha(sha, path)).filter(
-                (f) => (f === path || f.startsWith(path + '/')) && supportedFile.test(f) && !nonProduction.test(f)
-            )
-            if (!paths.length) {
-                issue(path, 1, 'No supported production source found at this commit')
-                continue
+            if (root.contract) {
+                const kind = root.contract === 'grammar' ? 'g4' : 'json'
+                if (
+                    !path.endsWith('.' + kind) ||
+                    root.calls ||
+                    root.events ||
+                    root.members ||
+                    root.writes ||
+                    root.implementations ||
+                    root.derived ||
+                    root.fields ||
+                    root.factoryArgs
+                ) {
+                    issue(path, 1, 'Select a single ' + kind + ' contract with optional symbol names.')
+                    continue
+                }
+                const parse = root.contract === 'grammar' ? languageRules : schemaEntries
+                await parse(path, root, { read, issue, found })
+            } else {
+                const paths = (await git.listFilesAtSha(sha, path)).filter(
+                    (f) => (f === path || f.startsWith(path + '/')) && supportedFile.test(f) && !nonProduction.test(f)
+                )
+                if (!paths.length) {
+                    issue(path, 1, 'No supported production source found at this commit')
+                    continue
+                }
+                if (
+                    (root.writes || root.implementations) &&
+                    ((root.writes && root.implementations) ||
+                        root.symbols ||
+                        root.members ||
+                        root.calls ||
+                        paths.some((p) => !p.endsWith('.py')))
+                ) {
+                    issue(path, 1, 'Use a separate Python source for lookup writes or implementations.')
+                    continue
+                }
+                if (root.members && (!root.symbols || root.calls || paths.some((p) => !p.endsWith('.py')))) {
+                    issue(path, 1, 'Member paths require a named Python registry.')
+                    continue
+                }
+                const py = paths.filter((p) => p.endsWith('.py'))
+                if (py.length) {
+                    const result = await pythonRegistry(git.resolveRepoDir(), sha, root, py)
+                    for (const [file, content] of Object.entries(result.files)) source.set(file, content.split('\n'))
+                    for (const reason of result.issues) issues.add(reason)
+                    for (const row of result.rows) found(row.path, row.line, row.end, row.name, row.hints, row.input)
+                }
+                const scripts = paths.filter((p) => !p.endsWith('.py'))
+                if (scripts.length) await collectScript(scripts, root, { read, issue, found })
             }
-            const py = paths.filter((p) => p.endsWith('.py'))
-            if (py.length) {
-                const result = await pythonRegistry(git.resolveRepoDir(), sha, root, py)
-                for (const [file, content] of Object.entries(result.files)) source.set(file, content.split('\n'))
-                for (const reason of result.issues) issues.add(reason)
-                for (const row of result.rows) found(row.path, row.line, row.end, row.name, row.hints, row.input)
-            }
-            const scripts = paths.filter((p) => !p.endsWith('.py'))
-            if (scripts.length) await collectScript(scripts, root, { read, issue, found })
             if (!foundCount) issue(path, 1, 'No recognizable registrations. Check the scope and selectors.')
             for (const name of root.include ?? [])
                 if (!names.has(name)) issue(path, 1, 'Missing selected name: ' + name)

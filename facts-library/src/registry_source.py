@@ -40,6 +40,7 @@ class Entry:
     hints: tuple = ()
     nested: dict | None = None
     origin: tuple[str, ast.AST] | None = None
+    members_from: tuple[str, str] | None = None
 
 
 class Sources:
@@ -52,7 +53,9 @@ class Sources:
     def module(self, path):
         if not path.endswith(".py") or path.startswith("/") or ".." in path.split("/"):
             raise ValueError("Invalid Python module " + path)
-        proc = subprocess.run(["git", "cat-file", "blob", f"{self.sha}:{path}"], capture_output=True, timeout=10)
+        proc = subprocess.run(
+            ["git", "cat-file", "blob", f"{self.sha}:{path}"], capture_output=True, timeout=10
+        )
         if proc.returncode:
             raise ValueError("Cannot read Python module " + path)
         text = proc.stdout.decode("utf-8-sig").replace("\r\n", "\n")

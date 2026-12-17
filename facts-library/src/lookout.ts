@@ -30,7 +30,7 @@ interface SourceHit {
 }
 
 const extensions =
-    'py pyi tsx ts jsx js mjs cjs mts cts json yaml yml sql go rs toml graphql gql proto hcl html hog xml kt swift'.split(
+    'py pyi tsx ts jsx js mjs cjs mts cts json yaml yml sql go rs toml graphql gql proto hcl html hog xml kt swift g4'.split(
         ' '
     )
 const excluded =
@@ -59,6 +59,7 @@ function spellings(terms: string[]): string[] {
 
 function describe(path: string): Pick<SourceHit, 'area' | 'generated'> {
     const generated = /(?:^|[/.])(generated|gen|autogen)(?:[/.~-]|$)|\.d\.ts$/i.test(path)
+    if (path.endsWith('.g4')) return { area: 'schema', generated }
     if (/(^|\/)mcp\//i.test(path)) return { area: 'mcp', generated }
     if (/(?:^|\/)(?:routes?|rest_router|api|routing|routers?|urls)(?:[./]|$)/i.test(path))
         return { area: 'api', generated }
@@ -75,7 +76,7 @@ async function gitOutput(cwd: string, args: string[]): Promise<string> {
     try {
         const { stdout, stderr, code } = await runGit(cwd, args, {
             allowExitCodes: args[0] === 'grep' ? [1] : [],
-            timeoutMs: 45_000,
+            timeoutMs: 120_000,
             maxBuffer: 32 * 1024 * 1024,
             locale: 'C',
         })
