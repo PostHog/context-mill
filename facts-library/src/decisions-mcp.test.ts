@@ -255,7 +255,7 @@ describe('Facts Library Slice 2: Triggered Decisions engine, /mcp JSON-RPC, and 
         const listBody = (await listRes.json()) as {
             result: { tools: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }> }
         }
-        assert.equal(listBody.result.tools.length, 20)
+        assert.equal(listBody.result.tools.length, 23)
         assert.equal('$schema' in (listBody.result.tools[0]?.inputSchema ?? {}), false)
 
         // 2. Propose D-010 via MCP upsert_decision (defaults to status: 'proposed')

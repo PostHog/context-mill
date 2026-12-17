@@ -4,6 +4,7 @@ import { bindingTools } from './bindings.js'
 import type { Sql } from './db.js'
 import { decisionTools } from './decision-tools.js'
 import { discoveryTools } from './discovery.js'
+import { docsTools } from './docs-tools.js'
 import { evidenceTools } from './evidence.js'
 import { factTools } from './fact-tools.js'
 import { createGitReader, type GitReader } from './git.js'
@@ -34,6 +35,7 @@ export function createFactsTools({
     return [
         ...decisionTools(sql),
         ...factTools(sql, git),
+        ...docsTools(sql, jobs, git),
         ...queueTools(jobs),
         ...bindingTools(sql, git),
         ...evidenceTools(sql),
