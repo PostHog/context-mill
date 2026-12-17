@@ -8,11 +8,10 @@ This is a [Spring Boot](https://spring.io/projects/spring-boot) example demonstr
 - **User identification**: Associate events with a stable UUID via person properties, while signed-out visitors get a random session UUID and personless events
 - **Feature flags**: Control feature rollouts with PostHog feature flags
 - **Server-side tracking**: All tracking happens server-side with the `posthog-server` SDK
+- **Error tracking**: Exceptions that no code handles are captured once, in a controller advice, and uncaught exceptions on other threads through the SDK's handler
 - **Single client bean**: One PostHog client for the whole app when configured, flushed on shutdown
 
-> **Note on error tracking:** the PostHog Java server SDK does not have automatic
-> exception capture. This example reports failures as an explicit `error_occurred`
-> event instead. Do not expect session replay or surveys from the server SDK either.
+> **Note:** the server SDK has no session replay or surveys.
 
 ## Getting started
 
@@ -56,7 +55,8 @@ java-spring-boot/
         ├── config/
         │   └── PostHogConfiguration.java   # Optional singleton PostHog client bean
         └── controller/
-            └── BurritoController.java      # Events, identify, flags, errors
+            ├── BurritoController.java      # Events, identify, flags, errors
+            └── GlobalExceptionHandler.java # Captures unhandled exceptions
 ```
 
 ## Key integration points
@@ -90,7 +90,11 @@ public PostHogInterface posthog(Environment environment) {
             ? "https://us.i.posthog.com"
             : rawHost.trim();
 
-    PostHogConfig config = PostHogConfig.builder(projectToken).host(host).build();
+    PostHogConfig config = PostHogConfig
+            .builder(projectToken)
+            .host(host)
+            .captureUncaughtExceptions(true)
+            .build();
     return PostHog.with(config);
 }
 ```
@@ -162,21 +166,33 @@ if (posthog != null) {
 }
 ```
 
-### Error reporting (controller/BurritoController.java)
+### Error tracking (controller/GlobalExceptionHandler.java)
 
-There is no automatic exception capture in the Java server SDK, so report failures as an explicit event:
+`captureUncaughtExceptions(true)` on the config captures exceptions that end a thread. Spring catches every exception a controller throws, so those never reach that handler: capture them once, in the `Exception` handler of a `@ControllerAdvice` (`@RestControllerAdvice` for a JSON API). Rethrow the exceptions Spring maps to a 4xx response, so they keep their status and are not reported as errors:
+
+```java
+@ExceptionHandler(Exception.class)
+public ModelAndView handleUnexpected(Exception e, HttpServletRequest request) throws Exception {
+    if (e instanceof ErrorResponse errorResponse && errorResponse.getStatusCode().is4xxClientError()) {
+        throw e;
+    }
+    if (posthog != null) {
+        posthog.captureException(e, distinctId(request));
+    }
+    ModelAndView view = new ModelAndView("error");
+    view.setStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+    return view;
+}
+```
+
+An exception that the app handles itself, such as the one on the profile page, is captured where it is caught:
 
 ```java
 try {
     riskyOperation();
 } catch (RuntimeException e) {
     if (posthog != null) {
-        PostHogCaptureOptions.Builder options = PostHogCaptureOptions
-                .builder()
-                .property("error_type", e.getClass().getSimpleName())
-                .property("error_message", e.getMessage())
-                .property("source", "profile_view");
-        posthog.capture(userId, "error_occurred", withPersonProfile(options, visitor).build());
+        posthog.captureException(e, userId, properties);
     }
 }
 ```
@@ -194,5 +210,6 @@ posthog.close();
 
 - [PostHog Java integration](https://posthog.com/docs/libraries/java)
 - [PostHog feature flags](https://posthog.com/docs/feature-flags)
+- [PostHog error tracking for Java](https://posthog.com/docs/error-tracking/installation/java)
 - [PostHog documentation](https://posthog.com/docs)
 - [Spring Boot documentation](https://spring.io/projects/spring-boot)

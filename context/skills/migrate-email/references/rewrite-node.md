@@ -32,7 +32,7 @@ export const posthog = new PostHog(process.env.POSTHOG_PROJECT_TOKEN, {
 
 - Code send: `posthog.emails.send({ templateKey, to, subject, html, text, distinctId, idempotencyKey })`, with `from`, `replyTo`, `sensitive`, and `tracking` optional. `tracking` takes `true`, `false`, or `{ opens, clicks, engagement }`. Open tracking off is `tracking: { opens: false }`. `captureEngagement` is deprecated: use `tracking: { engagement: false }`. Sensitive is `sensitive: true`.
 - `replyTo` takes one address or a list of addresses.
-- Files: `attachments: [{ filename, content, contentType, contentId }]`, up to 10, with `contentType` and `contentId` optional. `content` is a Buffer, a `Uint8Array`, or a Base64 string: pass a file's text as `new TextEncoder().encode(text)`, and an `ArrayBuffer`, such as `await response.arrayBuffer()` gives, as `new Uint8Array(arrayBuffer)`: both work in every runtime the SDK runs in, and some edge runtimes have no global `Buffer`. The SDK refuses an `ArrayBuffer` itself. A release whose send has no attachments field doesn't take files yet: upgrade as Step 7 says, and when the latest release has none either, the site stays.
+- Files: `attachments: [{ filename, content, contentType, contentId }]`, with `contentType` and `contentId` optional. `content` is a Buffer, a `Uint8Array`, or a Base64 string: pass a file's text as `new TextEncoder().encode(text)`, and an `ArrayBuffer`, such as `await response.arrayBuffer()` gives, as `new Uint8Array(arrayBuffer)`: both work in every runtime the SDK runs in, and some edge runtimes have no global `Buffer`. The SDK refuses an `ArrayBuffer` itself. The first release that takes files is in `file-attachments.md` under "SDK releases that take files".
 - Template send: `posthog.emails.send({ to, templateId, templateData, distinctId, idempotencyKey })`.
 - Scheduled time: `scheduledAt`, a `Date` or an ISO 8601 string with a UTC offset, in either form. It comes with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for it.
 - A component the provider rendered, such as React Email, is rendered in the app with the `render` that "Install" names, and sent as `html`.
@@ -52,7 +52,7 @@ For a site whose request had its own deadline, as `7-rewrite.md` says under "Set
 - An error PostHog answered with a wait carries it as `error.retryAfterMs`, in milliseconds; it is unset when PostHog named none.
 - `error.code` is PostHog's error code, such as `recipient_suppressed`. `error.name` is one of the coarse names that `7-rewrite.md` lists under "What every SDK's send takes and answers". `error.message` and `error.statusCode` are there too.
 - Suppressed recipient: `if (error?.code === 'recipient_suppressed')`.
-- A send with files can fail with `invalid_attachment`, `too_many_attachments`, or `message_too_large` before any request, and with `attachment_upload_failed` when a file's upload failed, whose `statusCode` is the file storage's status. Each sends nothing. Check that code before any branch on a status or an error name, as `7-rewrite.md` says under "Rewrite each site".
+- A send with files can fail with `invalid_attachment`, `too_many_attachments`, or `message_too_large` before any request, and with `attachment_upload_failed` when a file's upload failed, whose `statusCode` is the file storage's status. Each sends nothing. Handle them as `file-attachments.md` says under "Errors".
 
 ## A test
 

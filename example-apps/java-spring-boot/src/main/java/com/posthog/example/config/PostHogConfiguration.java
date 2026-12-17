@@ -22,6 +22,8 @@ import org.springframework.lang.Nullable;
  *   <li><b>Flush on shutdown.</b> {@code destroyMethod = "close"} makes Spring call
  *       {@link PostHogInterface#close()} when the context shuts down so queued
  *       events are flushed before the JVM exits.</li>
+ *   <li><b>Error tracking.</b> {@code captureUncaughtExceptions(true)} captures exceptions
+ *       that end a thread; request exceptions are captured in the controller advice.</li>
  *   <li><b>Skip initialization when unconfigured.</b> A missing token logs a warning
  *       outside production and returns {@code null} instead of building a client with an empty key.</li>
  * </ul>
@@ -57,9 +59,13 @@ public class PostHogConfiguration {
                 ? "https://us.i.posthog.com"
                 : rawHost.trim();
 
+        // captureUncaughtExceptions reports exceptions that end a thread, such as a crash in a
+        // background thread. Request exceptions never get there: Spring catches them, so
+        // GlobalExceptionHandler captures those.
         PostHogConfig config = PostHogConfig
                 .builder(projectToken)
                 .host(host)
+                .captureUncaughtExceptions(true)
                 .build();
 
         return PostHog.with(config);
