@@ -474,6 +474,8 @@ describe('migrate-email skill', () => {
             expect(putBack).toMatch(/Delete each `before cutover:` note of the site, its other notes under the sites table that describe the move, and its `changes` line\./);
             expect(putBack).toMatch(/When no moved site is left in a language, also undo everything that language's `changes` line names/);
             expect(putBack).toMatch(/each env variable name it added to the env example file that no moved site in another language still reads\./);
+            expect(putBack).toMatch(/Revert each change its `changes` line names: the send's rewrite in each source file, each file fixed for it, and each added module\./);
+            expect(putBack).not.toMatch(/each module added only for it/);
             expect(putBack).toMatch(/Keep each module this site's line names that a site that stays moved still uses, such as an email brought into the code that both sites send\./);
             expect(putBack).toMatch(/Add each change and module you keep to the `changes` line of a site that stays moved and uses it, marked `\(shared\)`, so that site's put back or its language's undo still finds it\./);
             expect(putBack).toMatch(/Then run the build and the tests once, and record their results for the code as it now is\./);
