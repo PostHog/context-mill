@@ -411,15 +411,20 @@ describe('migrate-email skill', () => {
         });
 
         it('validates the 1 to 100 entry limit before sending and preserves permissive partial success, ordering, suppression, and option rules', async () => {
-            const { mapping, rewrite } = await packaged();
+            const { mapping, rewrite, read } = await packaged();
 
             expect(mapping).toMatch(/Before grouping entries or making any send, check the original batch length and preserve Resend's rejection when the list has fewer than 1 or more than 100 entries/);
             expect(mapping).toMatch(/gives its message ID in its entry's place, in the same order: a single send that succeeded, or a recipient result of a PostHog batch that is `queued`\. A result that is `failed` or `unconfirmed` gives no ID there/);
             expect(mapping).toMatch(/For a `permissive` batch[^.]*preserve partial success and the successful return value/);
-            expect(mapping).toMatch(/reserve the refused-batch handler for whole-request failures only/);
+            expect(mapping).toMatch(/Classify failures before adapting single-send errors: route client setup, authentication, quota, rate-limit, and server or request-level failures[^.]*through the old code's refused-batch handler/);
+            expect(mapping).toMatch(/batch SDK does not retry an `unconfirmed` recipient inside an HTTP 200 batch response/);
+            expect(rewrite).toMatch(/keep bounded retries for `unconfirmed` recipient results inside a PostHog batch answer/);
             expect(mapping).toMatch(/A suppressed recipient fails its email with the code `recipient_suppressed`, in a single send and in a PostHog batch's result alike\. Handle it per email/);
             expect(mapping).toMatch(/Record the original validation mode before removing the batch validation option, `batchValidation` in Node\.js or the `x-batch-validation` header/);
             expect(rewrite).toMatch(/When it lacks a batch, the batch's entries go as one send each, as `mapping\.md` says/);
+            expect(read('rewrite-elixir.md')).toMatch(/`\{:ok, %PostHog\.Emails\.BatchResult\{\}\}`/);
+            expect(read('rewrite-elixir.md')).toMatch(/`\{:error, %PostHog\.Emails\.BatchError\{\}\}`/);
+            expect(mapping).toMatch(/For `PostHog\.Emails\.batch\/2`, match `\{:ok, %PostHog\.Emails\.BatchResult\{\}\}` and `\{:error, %PostHog\.Emails\.BatchError\{results: \.\.\.\}\}`/);
         });
 
         it.each(SDKS)('has Step 7 check that the installed %s SDK takes a scheduled time and a batch', async (sdk) => {
