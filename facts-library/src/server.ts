@@ -5,7 +5,7 @@ import { fromPglite } from 'pg-boss'
 import { z } from 'zod'
 import { registerJobHandlers } from './agent.js'
 import { createApp } from './app.js'
-import { refreshRepoBinding } from './catalog-repositories.js'
+import { refreshRepoBinding } from './catalog.js'
 import { type Sql, connectPostgres, migrate, wrapPglite } from './db.js'
 import { DEFAULT_DOCS_REPO, DEFAULT_MAIN_REPO, createGitReader } from './git.js'
 import { ScopeSchema } from './inventory.js'
@@ -71,7 +71,7 @@ async function main(): Promise<void> {
     await jobs.start()
 
     const app = createApp({
-
+        examples,
         sql,
         jobs,
         git,

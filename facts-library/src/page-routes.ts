@@ -1,3 +1,4 @@
+import { getReviewSummary } from './inventory-routes.js'
 import { getProposalsPageData, getSyncPageData, getWorkQueuePageData } from './catalog-pages.js'
 import { getShellHeaderData } from './catalog-shell.js'
 import type { Sql } from './db.js'
@@ -19,11 +20,12 @@ export function registerPages(app: FactsApp, sql: Sql, jobs: JobScheduler, gitRe
     app.get('/jobs', (c) => c.redirect('/queue', 302))
 
     app.get('/proposals', async (c) => {
-        const [header, data] = await Promise.all([
+        const [header, reviews, data] = await Promise.all([
             getShellHeaderData(sql, jobs, gitReader),
+            getReviewSummary(sql),
             getProposalsPageData(sql, c.req.query('status')),
         ])
-        return c.html(renderProposalsPage(data, header))
+        return c.html(renderProposalsPage(data, header, reviews))
     })
 
     app.get('/sync', async (c) => {

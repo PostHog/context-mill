@@ -6,11 +6,14 @@ import type { Sql } from './db.js'
 import { registerDecisionRoutes } from './decision-routes.js'
 import { registerDomainRoutes } from './domain-routes.js'
 import { type GitReader, createGitReader } from './git.js'
+import type { Scope } from './inventory.js'
+import { registerInventoryRoutes } from './inventory-routes.js'
 import type { JobScheduler } from './jobs.js'
 import { WORKER } from './judgment.js'
 import { resolveEnvLlmClient } from './model.js'
 import { handleMcpJsonRpc } from './mcp.js'
 import { registerPages } from './page-routes.js'
+import { registerProofRoutes } from './proof-routes.js'
 import { registerQueueRoutes } from './queue-routes.js'
 import { registerRepositoryRoutes } from './repository-routes.js'
 import { contentType, type FactsApp } from './route-input.js'
@@ -18,6 +21,7 @@ import { createFactsTools } from './tools.js'
 
 export interface AppDeps {
     modelAvailable?: boolean
+    examples?: Record<string, Scope>
     sql: Sql
     jobs: JobScheduler
     git?: GitReader
@@ -80,6 +84,8 @@ export function createApp(deps: AppDeps) {
     app.use('/api/*', bodyLimit({ maxSize: 64 * 1024 }))
     app.use('/mcp', bodyLimit({ maxSize: 256 * 1024 }))
 
+    registerInventoryRoutes(app, sql, jobs, gitReader, deps.examples ?? {})
+    registerProofRoutes(app, sql, jobs, gitReader)
     registerPages(app, sql, jobs, gitReader)
     registerQueueRoutes(app, jobs)
     registerDecisionRoutes(app, sql, jobs)

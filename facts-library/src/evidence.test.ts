@@ -13,6 +13,7 @@ import {
     claimVerification,
     submitVerification,
 } from './evidence.js'
+import { renderProof, renderReviews } from './proof-view.js'
 import { handleMcpJsonRpc } from './mcp.js'
 
 const code = 'SRF-UI-0001'
@@ -166,6 +167,10 @@ describe('Evidence and independent verification', () => {
         const { lease, snapshot } = await claimVerification(sql, { id }, reviewer)
         assert.equal(snapshot.bindings.length, 1)
         await sql.query("update doc_bindings set verdict='contradicts'")
+        const pageHtml = await renderProof(sql, code)
+        assert.match(pageHtml, /1 conflicting/)
+        assert.match(pageHtml, /Describes the shortcut/)
+        assert.match(pageHtml, /1 of 1 hits checked/)
         await assert.rejects(submitVerification(sql, { id, lease, ...review }, reviewer), /Evidence changed/)
         assert.equal((await listVerifications(sql, { status: 'superseded' })).jobs.length, 1)
         const second = await requestVerification(sql, { code }, author)
@@ -218,4 +223,73 @@ describe('Evidence and independent verification', () => {
         )
     })
 
+    it('keeps leases out of UI, escapes submitted feedback, and preserves the historical input', async () => {
+        const tools = evidenceTools(sql)
+        const call = async (name: string, args: Record<string, unknown>, actor: string) => {
+            const { body } = await handleMcpJsonRpc(
+                tools,
+                { id: 1, jsonrpc: '2.0', method: 'tools/call', params: { name, arguments: args } },
+                actor
+            )
+            const result = body?.result as { isError?: boolean; structuredContent: Record<string, unknown> }
+            assert.ok(!result.isError)
+            return result.structuredContent
+        }
+        const malicious = '<img src=x onerror=alert(0)>'
+        const first = await renderProof(sql, code)
+        assert.ok(first.includes('/api/verify/' + code))
+        assert.match(first, /Code-supported/)
+        const { id } = await call('request_verification', { code, reason: malicious, target: 'reproduced' }, author)
+        const queue = await renderReviews(sql)
+        assert.match(queue, /Copy MCP claim/)
+        assert.ok(!queue.includes(malicious))
+        const { lease } = await call('claim_verification', { id }, reviewer)
+        await call('submit_verification', { id, lease, ...reproduction, evidence: malicious }, reviewer)
+        const proof = await renderProof(sql, code)
+        assert.ok(proof.includes('Reproduced'))
+        assert.ok(proof.includes('Press Command K'))
+        assert.ok(proof.includes('&lt;img'))
+        assert.ok(!proof.includes(malicious))
+        assert.ok(!proof.includes(String(lease)))
+        await sql.query("update facts set summary='A different claim'")
+        const snapshot = await call('inspect_evidence', { code, job_id: id }, other)
+        assert.match(JSON.stringify(snapshot), /Open search/)
+        assert.doesNotMatch(JSON.stringify(snapshot), /A different claim/)
+        assert.equal((await getEvidence(sql, code)).level, 'code_supported')
+    })
+
+    it('guards proof pages and accepts only attributed, same-origin review requests', async () => {
+        const git = createGitReader({
+            posthogRepoPath: '',
+            posthogDocsRepoPath: '',
+            mirrorsDir: './no-fixture',
+        })
+        const app = createApp({ sql, jobs: createInProcessScheduler(sql), git, auth: { nodeEnv: 'production' } })
+        const headers = { 'x-auth-request-email': author }
+        const path = '/api/verify/' + code
+        const post = (body: string, type: string, origin = 'http://localhost') =>
+            app.request(path, { method: 'POST', headers: { ...headers, 'content-type': type, origin }, body })
+        const form = 'application/x-www-form-urlencoded'
+        assert.equal((await app.request('/proof/' + code)).status, 401)
+        assert.equal((await app.request('/proof/invalid', { headers })).status, 400)
+        assert.equal((await app.request('/proof/SRF-UI-0022', { headers })).status, 404)
+        assert.equal((await app.request('/reviews?after=-1', { headers })).status, 400)
+        assert.equal((await post('reason=no', form, 'https://remote.example')).status, 403)
+        assert.equal((await post('bad', 'application/json')).status, 400)
+        assert.equal((await post('{"requested_by":"spoof"}', 'application/json')).status, 400)
+        assert.equal((await post('target=anything', form)).status, 400)
+        const ok = await post('reason=Keyboard+shortcuts&target=reproduced', form)
+        assert.equal(ok.status, 303)
+        assert.equal(ok.headers.get('location'), '/proof/' + code)
+        const page = await app.request('/proof/' + code, { headers })
+        assert.equal(page.status, 200)
+        assert.match(page.headers.get('cache-control') ?? '', /no-store/)
+        assert.match(await page.text(), /Keyboard shortcuts/)
+        const queue = await app.request('/reviews', { headers })
+        assert.equal(queue.status, 200)
+        assert.match(await queue.text(), /claim_verification/)
+        assert.equal((await listVerifications(sql)).jobs.length, 1)
+        await sql.query('update facts set needs_recheck=true')
+        assert.equal((await post('{}', 'application/json')).status, 422)
+    })
 })

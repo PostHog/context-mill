@@ -2,8 +2,24 @@ import { ruleSummary } from './rule-summary.js'
 import type { DecisionRow, DecisionStatus } from './decisions.js'
 import { decisionRevision } from './access-policy.js'
 import type { ProposalsPageData, ShellHeaderData } from './catalog-types.js'
+import type { DomainSummary } from './inventory-view.js'
 import { formatDomainName } from './catalog-shell.js'
 import { escapeHtml, renderLayout } from './layout.js'
+
+function proposalGroups(reviews: DomainSummary[]) {
+    if (!reviews.length) return ''
+    const rows = reviews.map(
+        (
+            d
+        ) => `<a class="scope-row" href="/proposals/surfaces/${escapeHtml(d.domain_slug)}${d.pending ? '?filter=pending' : ''}">
+     <strong>${escapeHtml(formatDomainName(d.domain_slug))}</strong>
+     <span class="muted">${d.total.toLocaleString('en-US')} candidates</span>
+     <span class="pill ${d.pending || d.issues.length ? 'pill-warn' : 'pill-active'}">${d.issues.length ? d.issues.length + ' scan issues' : d.pending ? d.pending + ' to review' : 'Reviewed'} →</span>
+    </a>`
+    )
+    return `<section class="card"><div class="toolbar"><strong>Surface proposals</strong>
+    <span class="muted">Decide which registrations users can reach</span></div>${rows.join('')}</section>`
+}
 
 function decisionActions(d: DecisionRow) {
     const prompt =
@@ -57,6 +73,7 @@ function decisionCard({ decision: d, matchingFactCount, conflictCount }: Proposa
 export function renderProposalsPage(
     data: ProposalsPageData,
     header: ShellHeaderData,
+    reviews: DomainSummary[] = []
 ): string {
     const chips: Array<{ key: ProposalsPageData['statusFilter']; label: string; href: string }> = [
         { key: 'proposed', label: `Pending (${data.counts.proposed})`, href: '/proposals?status=proposed' },
@@ -89,7 +106,7 @@ export function renderProposalsPage(
       ${data.contestedFacts
           .map(
               (cf) => `<tr>
-        <td class="mono">${escapeHtml(cf.code)}</td>
+        <td class="mono"><a class="btn btn-sm" href="/proof/${escapeHtml(cf.code)}">${escapeHtml(cf.code)} →</a></td>
         <td class="mono">${escapeHtml(cf.public_name)}</td>
         <td class="detail">${escapeHtml(cf.summary)}</td>
         <td class="mono muted">${escapeHtml(cf.updated_by)}</td>
@@ -108,7 +125,9 @@ export function renderProposalsPage(
         `<div class="page-wrap">
   <div class="domain-head">
     <h1 class="domain-title">Proposals (${escapeHtml(header.pendingProposals)})</h1>
+    <div class="actions"><a class="btn" href="/reviews">Verification requests</a><a class="btn btn-primary" href="/proposals/surfaces">Map a domain</a></div>
   </div>
+  ${proposalGroups(reviews)}
   <div class="domain-head">
     <h2 class="sec-title">Rules</h2>
     <div class="chips">${chipsHtml}</div>
