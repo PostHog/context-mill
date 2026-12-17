@@ -22,6 +22,7 @@ const EnqueueJobSchema = z.object({
 })
 
 const DecisionStatusBodySchema = z.object({
+    revision: z.string().length(64),
     status: z.enum(DECISION_STATUSES),
 })
 
@@ -176,7 +177,7 @@ export function createApp({ sql, jobs, auth }: AppDeps) {
         let rawBody: unknown
         if (isForm) {
             const form = await c.req.parseBody()
-            rawBody = { status: form.status }
+            rawBody = { status: form.status, revision: form.revision }
         } else {
             try {
                 rawBody = await c.req.json()
@@ -191,7 +192,7 @@ export function createApp({ sql, jobs, auth }: AppDeps) {
         }
 
         try {
-            const decision = await setDecisionStatus(sql, id, parsed.data.status, c.get('actor'))
+            const decision = await setDecisionStatus(sql, id, parsed.data.status, c.get('actor'), parsed.data.revision)
             if (isForm) {
                 return c.redirect('/decisions', 303)
             }

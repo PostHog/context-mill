@@ -1,3 +1,4 @@
+import { decisionRevision } from './access-policy.js'
 import type { DecisionRow, DecisionStatus } from './decisions.js'
 import { JOB_QUEUES, type JobRunRow } from './jobs.js'
 
@@ -195,16 +196,16 @@ export function renderDecisionsPage(decisions: DecisionRow[], activeFilter?: Dec
                       const actions: string[] = []
                       if (d.status !== 'active') {
                           actions.push(
-                              `<form class="inline-act" method="post" action="${actionUrl}"><input type="hidden" name="status" value="active" /><button class="btn-sm" type="submit">Activate</button></form>`
+                              `<form class="inline-act" method="post" action="${actionUrl}"><input type="hidden" name="revision" value="${decisionRevision(d)}" /><input type="hidden" name="status" value="active" /><button class="btn-sm" type="submit">Activate</button></form>`
                           )
                       }
                       if (d.status === 'proposed') {
                           actions.push(
-                              `<form class="inline-act" method="post" action="${actionUrl}"><input type="hidden" name="status" value="rejected" /><button class="btn-sm" type="submit">Reject</button></form>`
+                              `<form class="inline-act" method="post" action="${actionUrl}"><input type="hidden" name="revision" value="${decisionRevision(d)}" /><input type="hidden" name="status" value="rejected" /><button class="btn-sm" type="submit">Reject</button></form>`
                           )
                       } else if (d.status === 'active') {
                           actions.push(
-                              `<form class="inline-act" method="post" action="${actionUrl}"><input type="hidden" name="status" value="superseded" /><button class="btn-sm" type="submit">Supersede</button></form>`
+                              `<form class="inline-act" method="post" action="${actionUrl}"><input type="hidden" name="revision" value="${decisionRevision(d)}" /><input type="hidden" name="status" value="superseded" /><button class="btn-sm" type="submit">Supersede</button></form>`
                           )
                       }
                       return `<tr>

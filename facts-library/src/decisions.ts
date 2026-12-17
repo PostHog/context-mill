@@ -1,323 +1,22 @@
-import { z } from 'zod'
+import { decisionRevision, enforceRestrictions } from './access-policy.js'
 import type { Sql, SqlTx } from './db.js'
+import {
+    DecisionApplySchema,
+    DecisionTriggersSchema,
+    DecisionValidationError,
+    MAX_ACTIVE_ALWAYS_DECISIONS,
+    UpsertDecisionSchema,
+    type DecisionKind,
+    type DecisionRow,
+    type DecisionStatus,
+    type DecisionTriggers,
+    type UpsertDecisionInput,
+} from './decisions-schema.js'
+import { hasSelectiveTrigger } from './decisions-triggers.js'
 
-export const MAX_ACTIVE_ALWAYS_DECISIONS = 5
-
-export const FACT_KINDS = [
-    'api',
-    'ui',
-    'settings',
-    'mcp',
-    'hogql',
-    'ingest',
-    'toolbar',
-    'cdp',
-    'cli',
-    'rbac',
-    'doc',
-] as const
-
-export const EXPOSURE_LEVELS = ['public', 'flag_gated', 'staff_only', 'internal'] as const
-export const RELEASE_STAGES = ['alpha', 'beta', 'ga', 'deprecated'] as const
-export const LABEL_TIERS = ['platform', 'product', 'misc', 'category'] as const
-export const DECISION_KINDS = ['entrypoint', 'grouping', 'rule'] as const
-export const DECISION_STATUSES = ['proposed', 'active', 'rejected', 'superseded'] as const
-
-export type DecisionKind = (typeof DECISION_KINDS)[number]
-export type DecisionStatus = (typeof DECISION_STATUSES)[number]
-
-const GlobPatternSchema = z
-    .string()
-    .trim()
-    .min(1)
-    .max(200)
-    .refine((s) => (s.match(/\*/g)?.length ?? 0) <= 8, 'Pattern may contain at most 8 wildcard (*) characters')
-
-const LabelSlugSchema = z
-    .string()
-    .trim()
-    .regex(/^[a-z0-9][a-z0-9-]*$/, 'Label slug must match ^[a-z0-9][a-z0-9-]*$')
-
-export const DecisionTriggersSchema = z.strictObject({
-    match: z.enum(['any', 'all']).optional().default('any'),
-    always: z.boolean().optional().default(false),
-    id_patterns: z.array(GlobPatternSchema).max(32).optional(),
-    kinds: z.array(z.enum(FACT_KINDS)).max(16).optional(),
-    labels: z.array(LabelSlugSchema).max(32).optional(),
-    paths: z.array(GlobPatternSchema).max(64).optional(),
-    key_patterns: z.array(GlobPatternSchema).max(32).optional(),
-})
-
-export const DecisionApplySchema = z.strictObject({
-    add_labels: z.array(LabelSlugSchema).max(16).optional(),
-    label_tier: z.enum(LABEL_TIERS).optional(),
-    set_exposure: z.enum(EXPOSURE_LEVELS).optional(),
-    set_release_stage: z.enum(RELEASE_STAGES).optional(),
-})
-
-export const UpsertDecisionSchema = z.strictObject({
-    id: z.string().regex(/^D-[0-9]{3,}$/, 'Decision ID must match D-001 format (^D-[0-9]{3,}$)'),
-    title: z.string().trim().min(3).max(160),
-    kind: z.enum(DECISION_KINDS),
-    status: z.enum(DECISION_STATUSES).optional().default('proposed'),
-    priority: z.number().int().min(0).max(1000).optional().default(50),
-    scope_summary: z.string().trim().min(3).max(280),
-    triggers: DecisionTriggersSchema.optional().default({ match: 'any', always: false }),
-    apply: DecisionApplySchema.optional().default({}),
-    body_md: z.string().max(16_000).optional().default(''),
-})
-
-export const DecisionTargetSchema = z.strictObject({
-    code: z.string().trim().optional(),
-    kind: z.enum(FACT_KINDS).optional(),
-    canonical_key: z.string().trim().optional(),
-    labels: z.array(z.string().trim()).optional().default([]),
-    paths: z.array(z.string().trim()).optional().default([]),
-})
-
-export type DecisionTriggers = z.infer<typeof DecisionTriggersSchema>
-export type DecisionApply = z.infer<typeof DecisionApplySchema>
-export type UpsertDecisionInput = z.input<typeof UpsertDecisionSchema>
-export type DecisionTarget = z.infer<typeof DecisionTargetSchema>
-
-export interface DecisionRow {
-    id: string
-    title: string
-    kind: DecisionKind
-    status: DecisionStatus
-    priority: number
-    scope_summary: string
-    triggers: DecisionTriggers
-    apply: DecisionApply
-    body_md: string
-    updated_by: string
-    updated_at: string | Date
-}
-
-export interface DecisionConflict {
-    field: 'set_exposure' | 'set_release_stage'
-    priority: number
-    decisions: [string, string]
-    values: [string, string]
-}
-
-export interface AppliedLabel {
-    slug: string
-    tier: (typeof LABEL_TIERS)[number]
-    decision_id: string
-}
-
-export interface DecisionResolution {
-    tier: 'matched' | 'cold_start_index'
-    matched: Array<{
-        id: string
-        title: string
-        kind: DecisionKind
-        priority: number
-        scope_summary: string
-        apply: DecisionApply
-        body_md: string
-    }>
-    applied: {
-        labels: AppliedLabel[]
-        exposure?: (typeof EXPOSURE_LEVELS)[number]
-        release_stage?: (typeof RELEASE_STAGES)[number]
-    }
-    conflicts: DecisionConflict[]
-    catalog: Array<{
-        id: string
-        kind: DecisionKind
-        title: string
-        scope_summary: string
-    }>
-}
-
-export class DecisionValidationError extends Error {
-    constructor(message: string) {
-        super(message)
-        this.name = 'DecisionValidationError'
-    }
-}
-
-function tokenizeGlob(pattern: string): string[] {
-    const tokens: string[] = []
-    for (let i = 0; i < pattern.length; i += 1) {
-        if (pattern[i] === '*' && pattern[i + 1] === '*') {
-            if (pattern[i + 2] === '/') {
-                tokens.push('**/')
-                i += 2
-            } else {
-                if (tokens[tokens.length - 1] !== '**') tokens.push('**')
-                i += 1
-            }
-        } else if (pattern[i] === '*') {
-            if (tokens[tokens.length - 1] !== '*' && tokens[tokens.length - 1] !== '**') tokens.push('*')
-        } else {
-            tokens.push(pattern[i]!)
-        }
-    }
-    return tokens
-}
-
-export function matchGlob(pattern: string, value: string): boolean {
-    const tokens = tokenizeGlob(pattern)
-    const n = value.length
-    let dp = new Array<boolean>(n + 1).fill(false)
-    dp[0] = true
-
-    for (const tok of tokens) {
-        const next = new Array<boolean>(n + 1).fill(false)
-        if (tok === '**') {
-            let seen = false
-            for (let j = 0; j <= n; j += 1) {
-                seen = seen || Boolean(dp[j])
-                next[j] = seen
-            }
-        } else if (tok === '**/') {
-            let seen = false
-            for (let j = 0; j <= n; j += 1) {
-                if (dp[j]) {
-                    next[j] = true
-                    seen = true
-                }
-                if (j > 0 && seen && value[j - 1] === '/') {
-                    next[j] = true
-                }
-            }
-        } else if (tok === '*') {
-            let run = false
-            for (let j = 0; j <= n; j += 1) {
-                if (j > 0 && value[j - 1] === '/') run = false
-                run = run || Boolean(dp[j])
-                next[j] = run
-            }
-        } else {
-            for (let j = 1; j <= n; j += 1) {
-                next[j] = Boolean(dp[j - 1]) && value[j - 1] === tok
-            }
-        }
-        dp = next
-    }
-    return Boolean(dp[n])
-}
-
-function hasSelectiveTrigger(t: DecisionTriggers): boolean {
-    return Boolean(
-        t.always ||
-            t.id_patterns?.length ||
-            t.kinds?.length ||
-            t.labels?.length ||
-            t.paths?.length ||
-            t.key_patterns?.length
-    )
-}
-
-function matchesTriggers(t: DecisionTriggers, target: DecisionTarget): boolean {
-    if (t.always) return true
-    const checks: boolean[] = []
-    if (t.id_patterns?.length) {
-        checks.push(Boolean(target.code && t.id_patterns.some((p) => matchGlob(p, target.code!))))
-    }
-    if (t.kinds?.length) {
-        checks.push(Boolean(target.kind && t.kinds.includes(target.kind)))
-    }
-    if (t.labels?.length) {
-        const set = new Set(target.labels)
-        checks.push(t.labels.some((l) => set.has(l)))
-    }
-    if (t.paths?.length) {
-        checks.push(target.paths.some((path) => t.paths!.some((p) => matchGlob(p, path))))
-    }
-    if (t.key_patterns?.length) {
-        checks.push(Boolean(target.canonical_key && t.key_patterns.some((p) => matchGlob(p, target.canonical_key!))))
-    }
-    if (checks.length === 0) return false
-    return t.match === 'all' ? checks.every(Boolean) : checks.some(Boolean)
-}
-
-export function evaluateDecisions(target: DecisionTarget, activeDecisions: DecisionRow[]): DecisionResolution {
-    const sorted = [...activeDecisions]
-        .filter((d) => d.status === 'active')
-        .sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id))
-
-    const matchedRows = sorted.filter((d) => matchesTriggers(d.triggers, target))
-    const hasSpecificMatch = matchedRows.some((d) => !d.triggers.always)
-
-    const seenLabels = new Map<string, AppliedLabel>()
-    let exposureWinner: { value: (typeof EXPOSURE_LEVELS)[number]; priority: number; id: string } | undefined
-    let stageWinner: { value: (typeof RELEASE_STAGES)[number]; priority: number; id: string } | undefined
-    const conflicts: DecisionConflict[] = []
-
-    for (const d of matchedRows) {
-        const tier = d.apply.label_tier ?? 'product'
-        for (const slug of d.apply.add_labels ?? []) {
-            if (!seenLabels.has(slug)) {
-                seenLabels.set(slug, { slug, tier, decision_id: d.id })
-            }
-        }
-        if (d.apply.set_exposure) {
-            if (!exposureWinner) {
-                exposureWinner = { value: d.apply.set_exposure, priority: d.priority, id: d.id }
-            } else if (
-                exposureWinner.priority === d.priority &&
-                exposureWinner.value !== d.apply.set_exposure
-            ) {
-                conflicts.push({
-                    field: 'set_exposure',
-                    priority: d.priority,
-                    decisions: [exposureWinner.id, d.id],
-                    values: [exposureWinner.value, d.apply.set_exposure],
-                })
-            }
-        }
-        if (d.apply.set_release_stage) {
-            if (!stageWinner) {
-                stageWinner = { value: d.apply.set_release_stage, priority: d.priority, id: d.id }
-            } else if (
-                stageWinner.priority === d.priority &&
-                stageWinner.value !== d.apply.set_release_stage
-            ) {
-                conflicts.push({
-                    field: 'set_release_stage',
-                    priority: d.priority,
-                    decisions: [stageWinner.id, d.id],
-                    values: [stageWinner.value, d.apply.set_release_stage],
-                })
-            }
-        }
-    }
-
-    const catalog = hasSpecificMatch
-        ? []
-        : sorted
-              .filter((d) => !d.triggers.always)
-              .map((d) => ({
-                  id: d.id,
-                  kind: d.kind,
-                  title: d.title,
-                  scope_summary: d.scope_summary,
-              }))
-
-    return {
-        tier: hasSpecificMatch ? 'matched' : 'cold_start_index',
-        matched: matchedRows.map((d) => ({
-            id: d.id,
-            title: d.title,
-            kind: d.kind,
-            priority: d.priority,
-            scope_summary: d.scope_summary,
-            apply: d.apply,
-            body_md: d.body_md,
-        })),
-        applied: {
-            labels: [...seenLabels.values()],
-            ...(exposureWinner ? { exposure: exposureWinner.value } : {}),
-            ...(stageWinner ? { release_stage: stageWinner.value } : {}),
-        },
-        conflicts,
-        catalog,
-    }
-}
+export * from './decisions-schema.js'
+export { evaluateDecisions } from './decisions-evaluate.js'
+export { matchGlob } from './decisions-triggers.js'
 
 function assertActivatable(
     kind: DecisionKind,
@@ -338,7 +37,12 @@ function assertActivatable(
     }
 }
 
-async function assertAlwaysBudget(tx: SqlTx, id: string, status: DecisionStatus, triggers: DecisionTriggers): Promise<void> {
+async function assertAlwaysBudget(
+    tx: SqlTx,
+    id: string,
+    status: DecisionStatus,
+    triggers: DecisionTriggers
+): Promise<void> {
     if (status !== 'active' || !triggers.always) return
     const { rows } = await tx.query<{ id: string }>(
         `select id from decisions
@@ -385,25 +89,31 @@ export async function listDecisions(
     sql: Sql,
     filter: { status?: DecisionStatus; kind?: DecisionKind } = {}
 ): Promise<DecisionRow[]> {
-    const clauses: string[] = []
-    const params: unknown[] = []
-    if (filter.status) {
-        params.push(filter.status)
-        clauses.push(`status = $${params.length}`)
-    }
-    if (filter.kind) {
-        params.push(filter.kind)
-        clauses.push(`kind = $${params.length}`)
-    }
-    const where = clauses.length > 0 ? `where ${clauses.join(' and ')}` : ''
     const { rows } = await sql.query<DecisionRow>(
-        `select * from decisions ${where}
+        `select * from decisions
+         where ($1::text is null or status=$1) and ($2::text is null or kind=$2)
          order by case status when 'proposed' then 0 when 'active' then 1 when 'rejected' then 2 else 3 end,
-                  priority desc,
-                  id asc`,
-        params
+                  priority desc, id asc`,
+        [filter.status ?? null, filter.kind ?? null]
     )
     return rows.map(hydrateDecisionRow)
+}
+
+async function applyLabels(tx: SqlTx, decision: DecisionRow, actor: string) {
+    if (decision.status !== 'active') return
+    const { add_labels, label_tier } = decision.apply
+    for (const slug of add_labels ?? []) {
+        await tx.query(
+            label_tier
+                ? `insert into labels (slug, tier, updated_by)
+                   values ($1, $2, $3)
+                   on conflict (slug) do update set tier = excluded.tier, updated_by = excluded.updated_by, updated_at = now()`
+                : `insert into labels (slug, tier, updated_by)
+                   values ($1, $2, $3)
+                   on conflict (slug) do nothing`,
+            [slug, label_tier ?? 'product', actor]
+        )
+    }
 }
 
 export async function upsertDecision(sql: Sql, input: UpsertDecisionInput, actor: string): Promise<DecisionRow> {
@@ -411,24 +121,8 @@ export async function upsertDecision(sql: Sql, input: UpsertDecisionInput, actor
     assertActivatable(parsed.kind, parsed.status, parsed.triggers, parsed.body_md)
 
     return sql.withTransaction(async (tx) => {
+        if (parsed.status === 'active') await tx.query('lock table decisions in share row exclusive mode')
         await assertAlwaysBudget(tx, parsed.id, parsed.status, parsed.triggers)
-
-        if (parsed.apply.add_labels?.length) {
-            const explicitTier = parsed.apply.label_tier
-            const tier = explicitTier ?? 'product'
-            for (const slug of parsed.apply.add_labels) {
-                await tx.query(
-                    explicitTier
-                        ? `insert into labels (slug, tier, updated_by)
-                           values ($1, $2, $3)
-                           on conflict (slug) do update set tier = excluded.tier, updated_by = excluded.updated_by, updated_at = now()`
-                        : `insert into labels (slug, tier, updated_by)
-                           values ($1, $2, $3)
-                           on conflict (slug) do nothing`,
-                    [slug, tier, actor]
-                )
-            }
-        }
 
         const { rows } = await tx.query<DecisionRow>(
             `insert into decisions (id, title, kind, status, priority, scope_summary, triggers, apply, body_md, updated_by, updated_at)
@@ -444,6 +138,7 @@ export async function upsertDecision(sql: Sql, input: UpsertDecisionInput, actor
                  body_md = excluded.body_md,
                  updated_by = excluded.updated_by,
                  updated_at = now()
+             where excluded.status <> 'proposed' or decisions.status = 'proposed'
              returning *`,
             [
                 parsed.id,
@@ -459,8 +154,11 @@ export async function upsertDecision(sql: Sql, input: UpsertDecisionInput, actor
             ]
         )
         const saved = rows[0]
-        if (!saved) throw new Error(`Failed to upsert decision ${parsed.id}`)
+        if (!saved)
+            throw new DecisionValidationError(`Decision ${parsed.id} has already been reviewed. Propose a new ID.`)
         const hydrated = hydrateDecisionRow(saved)
+        if (parsed.status === 'active') await enforceRestrictions(tx, actor)
+        await applyLabels(tx, hydrated, actor)
         await recordDecisionRevision(tx, hydrated, actor)
         return hydrated
     })
@@ -470,18 +168,22 @@ export async function setDecisionStatus(
     sql: Sql,
     id: string,
     status: DecisionStatus,
-    actor: string
+    actor: string,
+    revision?: string
 ): Promise<DecisionRow> {
     return sql.withTransaction(async (tx) => {
-        const { rows: existingRows } = await tx.query<DecisionRow>(
-            `select * from decisions where id = $1 for update`,
-            [id]
-        )
+        await tx.query('lock table decisions in share row exclusive mode')
+        const { rows: existingRows } = await tx.query<DecisionRow>(`select * from decisions where id = $1 for update`, [
+            id,
+        ])
         const existing = existingRows[0]
         if (!existing) {
             throw new DecisionValidationError(`Decision ${id} does not exist`)
         }
         const hydratedExisting = hydrateDecisionRow(existing)
+        if (revision !== undefined && decisionRevision(hydratedExisting) !== revision) {
+            throw new DecisionValidationError('Proposal changed. Refresh Proposals before approving.')
+        }
         assertActivatable(hydratedExisting.kind, status, hydratedExisting.triggers, hydratedExisting.body_md)
         await assertAlwaysBudget(tx, id, status, hydratedExisting.triggers)
 
@@ -493,6 +195,8 @@ export async function setDecisionStatus(
             [id, status, actor]
         )
         const updated = hydrateDecisionRow(rows[0]!)
+        if (existing.status === 'active' || updated.status === 'active') await enforceRestrictions(tx, actor)
+        await applyLabels(tx, updated, actor)
         await recordDecisionRevision(tx, updated, actor)
         return updated
     })
