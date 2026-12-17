@@ -111,7 +111,7 @@ function inspector(row: CandidateRow, slug: string, sha: string) {
                 : `
             <div class="kv"><span class="muted">Access</span><strong>${h(label(row.disposition))}</strong></div>
             <div>${h(row.rationale)}</div>
-            ${row.code ? `<div class="actions"><a class="btn" href="/proof/${h(row.code)}">Inspect evidence</a></div>` : ''}`
+            ${row.code ? `<div class="actions"><a class="btn" href="/proof/${h(row.code)}">Inspect evidence</a><a class="btn btn-subtle" href="/catalog/${h(slug)}?${['internal', 'staff_only'].includes(row.disposition) ? 'filter=internal&amp;' : ''}fact=${h(row.code)}">View in catalog</a></div>` : ''}`
         }
         <a class="mobile-back" href="#results">Back to registrations ↑</a></aside>`
 }
@@ -177,7 +177,7 @@ export function renderInventory(
             <div class="domain-sub">Select a registration to check its access and source. Counts cover the configured sources.</div>
         </div><div class="actions">
         ${provider && page.pending ? `<form method="post" action="/api/inventory/${h(slug)}/suggest"><button class="btn">Suggest access</button></form>` : ''}
-        </div></div>
+        ${page.settled > page.excluded ? `<a href="/catalog/${h(slug)}" class="btn">View catalog ↗</a>` : ''}</div></div>
         <div class="subtabs"><a class="subtab active" href="/proposals/surfaces/${h(slug)}">Surface proposals</a>
 
             <details class="scope-editor"><summary>Sources (${scope.roots.length})</summary>

@@ -1,4 +1,6 @@
 export { escapeHtml, renderLayout } from './layout.js'
+export { renderCatalogPage } from './catalog-view.js'
+export { renderDocFixPage } from './fix-view.js'
 export { renderProposalsPage } from './proposal-view.js'
 export { renderSyncPage } from './sync-view.js'
 export { renderWorkQueuePage } from './queue-view.js'

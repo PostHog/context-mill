@@ -184,4 +184,5 @@ test('the visible approval covers one revision including every exposure change',
     assert.ok(latest && latest !== revision)
     assert.equal((await f.post(path, 'status=active&revision=' + latest, form)).status, 303)
     assert.equal((await f.sql.query("select id from facts where exposure='staff_only'")).rows.length, 2)
+    assert.doesNotMatch(await f.page('/catalog/hogql'), /arrayReverseSort/)
 })

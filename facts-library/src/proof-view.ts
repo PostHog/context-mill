@@ -205,7 +205,7 @@ export async function renderReviews(sql: Sql, after?: number): Promise<string> {
         </article>`
                 )
                 .join('') ||
-            '<div class="empty">No requests here. Inspect a claim to request verification.</div>'
+            '<div class="empty">No requests here. Open a fact in Catalog and request verification.</div>'
         }
       </section>
       <div class="domain-head">${after ? '<a class="btn" href="/reviews">First page</a>' : ''}${next_after ? `<a class="btn" href="/reviews?after=${next_after}">Next page</a>` : ''}</div>

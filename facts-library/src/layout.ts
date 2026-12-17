@@ -68,8 +68,9 @@ function renderTopbar(active: NavTab, header: ShellHeaderData): string {
 
     return `<header class="topbar">
   <div class="top-left">
-    <a class="brand" href="/proposals">HogRef</a>
+    <a class="brand" href="/catalog">HogRef</a>
     <nav class="nav">
+      <a href="/catalog" class="tab${active === 'catalog' ? ' active' : ''}">Catalog</a>
       <a href="/proposals" class="tab${active === 'proposals' ? ' active' : ''}">Proposals ${pBadge}</a>
       <a href="/sync" class="tab${active === 'sync' ? ' active' : ''}">Sync</a>
       <a href="/queue" class="tab${active === 'queue' ? ' active' : ''}">Queue ${qBadge}</a>

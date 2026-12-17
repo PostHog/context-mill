@@ -1,0 +1,79 @@
+# Facts Library
+
+HogRef connects a user action to the code that implements it, the passages that explain it, and any correction a writer wants to make. It runs separately from the context-mill release pipeline.
+
+## Run locally
+
+Use Node 22.6 or newer, pnpm 10.34.9, Git, and Python 3.11 or newer. The Python reader uses the standard library. It parses the source without importing the application.
+
+```sh
+cd facts-library
+pnpm install --frozen-lockfile
+export POSTHOG_REPO_PATH=/path/to/posthog
+export POSTHOG_DOCS_REPO_PATH=/path/to/posthog.com
+FACTS_OFFLINE=1 pnpm dev
+```
+
+Open [HogRef](http://127.0.0.1:4321). Development uses a private PGlite directory under `.repos`. Set `PGLITE_DATA_DIR` for an isolated run. `FACTS_OFFLINE=1` pins Git reads to the local checkouts and disables Git network access. Set `FACTS_SOURCE_REF` and `FACTS_DOCS_REF` to choose commits instead of the local heads. Leave provider credentials unset for a fully local run.
+
+In production use `DATABASE_URL` and the HostHog authentication proxy. The proxy must set the actor email and strip caller-supplied identity headers. Provide local Git directories or a writable `FACTS_REPOS_DIR` for the two public mirrors. Production reads require authentication except for `/healthz`.
+
+## Review a domain
+
+1. In **Proposals**, choose **Map a domain**. Start with a saved scope or enter a file or directory. Inspect the selected sources. Use the advanced form to add more paths or select specific registries.
+2. Open a registration. Trace how a user reaches it, including permissions, rollout flags, and alternative entry points. Use **Keep pending** to save the missing evidence as a review note. The count stays open. Review internal and duplicate entries too.
+3. In **Catalog**, select a surface to see its facts. **Track** compiles existing facts. With a model configured it also queues a behavior check for each outward-facing surface. **Unchecked** shows surfaces with no docs check on the surface or its facts. Select a claim to compare the source with the docs or request an independent check.
+4. Use **Fixes** to inspect local drafts. Each draft needs current public evidence, one confirmed gap or conflict, and an applicable single-file patch. A passing patch check establishes applicability. A reviewer still checks the wording. The service has no PR publishing action.
+5. In **Sync**, refresh the two snapshots and reconcile changes. **Queue** shows pending, active, incomplete, failed, and completed work. Pausing the queue leaves the current item running.
+
+A completed scan accounts for the configured sources only. Compare the results with an independent inventory. An unlisted entry point, ambiguous access condition, or unresolved dynamic registration needs investigation. A name match in docs does not establish that a behavior is documented.
+
+## Configure discovery
+
+[scopes.json](./scopes.json) contains starting points for the command palette, SQL, notebooks, and managed reverse proxy. `FACTS_SCOPES_PATH` can point to another JSON file. The outer keys are domain slugs. Each domain has `roots` and optional `context` ranges for surrounding access checks.
+
+```json
+{
+  "example": {
+    "roots": [
+      { "path": "frontend/src/actions.ts", "symbols": ["ACTIONS"], "fields": ["key"], "namespace": "action" }
+    ]
+  }
+}
+```
+
+Select an object or array with `symbols`, registration calls or JSX controls with `calls`, and preferred label fields with `fields`. Use a distinct namespace for different entry points that share a name. For finite generated names, a `derived` rule pins the implementation with a digest. A changed generator requires a fresh check. Never add a bespoke scraper to onboard a feature.
+
+## Connect agents
+
+Send stateless JSON-RPC to `POST /mcp`. Use `tools/list` to read the input contracts. Each tool enforces the same evidence rules as the UI.
+
+```sh
+curl -s http://127.0.0.1:4321/mcp -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+```
+
+| Goal | Tools |
+| --- | --- |
+| Find and account for candidates | `find_sources`, `scan_scope`, `list_candidates`, `classify_candidates` |
+| Apply policy | `list_decisions`, `resolve_decisions`, `upsert_decision`. Approve proposals in the browser. |
+| Check evidence | `query_facts`, `settle_facts`, `contest_fact`, `inspect_evidence` |
+| Compare docs | `search_docs`, `settle_bindings`, `get_bindings` |
+| Get another opinion | `request_verification`, `list_verifications`, `claim_verification`, `submit_verification` |
+| Prepare a local change | `settle_doc_section`, `queue_targeted_doc_fix`, `settle_doc_change` |
+| Manage work | `enqueue_job`, `control_work_queue` |
+
+An independent reviewer claims a request and returns the method and evidence under the same identity. A reproduction also needs setup, repeatable steps, expected and observed results. Store credentials outside prompts, screenshots, and reports. If evidence changes, the previous review stays in the history.
+
+For optional model work configure one of `LLM_GATEWAY_URL` with `LLM_MODEL` and `LLM_GATEWAY_API_KEY`, `ANTHROPIC_API_KEY` with `ANTHROPIC_MODEL`, or `GEMINI_API_KEY` with `GEMINI_MODEL`. The model receives selected source and docs excerpts. Only use an approved provider. Suggestions require a separate decision before they enter Catalog.
+
+## Check the build
+
+```sh
+pnpm typecheck
+pnpm build
+pnpm test
+pnpm audit --audit-level=low
+```
+
+The tests run against temporary Git repositories and PGlite. They cover missing registrations, incorrect evidence, more than one docs match, restricted content, competing reviewers, interrupted work, upgrades, and changed or removed surfaces.
