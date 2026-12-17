@@ -65,6 +65,11 @@ class Sources:
                 names[dest.id] = stmt.value
             if isinstance(stmt, (ast.FunctionDef, ast.ClassDef)):
                 names[stmt.name] = stmt
+            if isinstance(stmt, ast.ClassDef):
+                for attr in stmt.body:
+                    field = target(attr)
+                    if isinstance(field, ast.Name):
+                        names[stmt.name + "." + field.id] = attr.value
             if isinstance(stmt, ast.ImportFrom):
                 parts = list(PurePosixPath(path).parts[: -stmt.level]) if stmt.level else []
                 if stmt.module:

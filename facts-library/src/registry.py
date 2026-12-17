@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from registry_source import Entry, Sources, keyword, literal, name_of, snippet, target  # noqa: E402
 from registry_routes import registration_calls, viewset  # noqa: E402
-from registry_writes import expand, mutations, references, factory_statements  # noqa: E402
+from registry_writes import expand, mutations, references, factory_statements, member_statements  # noqa: E402
 
 request = json.load(sys.stdin)
 root, sha = request["root"], request["sha"]
@@ -242,6 +242,10 @@ def resolve(path, name, before=None):
                 return {}
             return mapping(path, children, {})
         items = mapping(path, node, {})
+        if "." in name:
+            owner, member = name.split(".", 1)
+            cls = sources.module(path)[1][owner]
+            apply_updates(items, path, member, node.lineno, member_statements(cls, member))
         for location, label, start in sites:
             stop = before if requested_path == location else None
             apply_updates(items, location, label, start, sources.module(location)[0].body, stop)

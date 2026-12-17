@@ -13,12 +13,16 @@ class Write:
 
 
 def references(node, name):
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+        return name == node.value.id + "." + node.attr
     return isinstance(node, ast.Name) and node.id == name
 
 
 def writes_to(stmt, name):
     """Diagnose unsupported mutations while preserving ordinary dictionary reads."""
     for n in ast.walk(stmt):
+        if isinstance(n, ast.Attribute) and references(n, name) and not isinstance(n.ctx, ast.Load):
+            return True
         if isinstance(n, ast.Subscript) and references(n.value, name) and not isinstance(n.ctx, ast.Load):
             return True
         if isinstance(n, ast.AugAssign) and references(n.target, name):
@@ -131,3 +135,15 @@ def factory_statements(node, values, used):
             yield from select(stmt.body if values[test.id] != negate else stmt.orelse)
 
     yield from select(node.body)
+
+
+def member_statements(cls, name):
+    for stmt in cls.body:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            # A local variable named like the member is unrelated. A write via
+            # the instance could change the mapping after construction.
+            args = stmt.args.posonlyargs + stmt.args.args
+            if args and writes_to(stmt, args[0].arg + "." + name):
+                raise ValueError("Method modifies registry member " + name)
+        else:
+            yield stmt
