@@ -63,16 +63,23 @@ function emptyCatalog(domains: SidebarDomain[], filters: ReturnType<typeof domai
 
 async function changeHistory(sql: Sql, id: number) {
     const { rows } = await sql.query<DomainChangelogRow>(
-        `select fc.id, fc.job_run_id, f.code as fact_code, f.public_name as fact_public_name,
-                fc.change_kind, fc.before_state, fc.after_state, fc.changed_by, fc.created_at,
-                fp.path as pin_path, fp.start_line as pin_line
-         from fact_changes fc
-         join facts f on f.id = fc.fact_id
-         join fact_labels fl on fl.fact_id = f.id and fl.label_id = $1
-         left join lateral (
-             select path, start_line from fact_pins where fact_id = f.id order by id asc limit 1
-         ) fp on true
-         order by fc.id desc limit 60`,
+        `with recent as materialized (
+            select fc.id, fc.fact_id, fc.job_run_id, f.code as fact_code, f.public_name as fact_public_name,
+                   fc.change_kind, fc.before_state, fc.after_state, fc.changed_by, fc.created_at
+            from fact_changes fc
+            join facts f on f.id = fc.fact_id
+            join fact_labels fl on fl.fact_id=f.id and fl.label_id=$1
+            left join facts parent on parent.id=f.parent_surface_id
+            where f.exposure in ('public','flag_gated')
+              and (parent.id is null or parent.exposure in ('public','flag_gated'))
+              and coalesce(fc.before_state->>'exposure','public') in ('public','flag_gated')
+              and coalesce(fc.after_state->>'exposure','public') in ('public','flag_gated')
+            order by fc.id desc limit 60
+        )
+        select recent.*, fp.path as pin_path, fp.start_line as pin_line from recent
+        left join lateral (
+            select path, start_line from fact_pins where fact_id=recent.fact_id order by id limit 1
+        ) fp on true order by recent.id desc`,
         [id]
     )
     return rows.map((c) => ({
@@ -150,7 +157,7 @@ export async function getDomainCatalogData(sql: Sql, opts: Options = {}, git?: G
     const [{ allFacts, kindCounts }, reference, changelog, rules, docChanges, domainJobs] = await Promise.all([
         loadDomainFacts(sql, activeDomain, filters.searchQuery, filters.kindFilter, git),
         references(sql, activeDomain, opts, git),
-        changeHistory(sql, id),
+        filters.tab === 'changelog' ? changeHistory(sql, id) : [],
         domainRules(sql, slug),
         drafts(sql, slug, git),
         jobCounts(sql, slug),

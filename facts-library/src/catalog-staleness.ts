@@ -6,7 +6,7 @@ import { DEFAULT_DOCS_REPO, type GitReader } from './git.js'
 import type { DocChangeRow } from './verify.js'
 
 type Check = ReturnType<typeof gitLookups>
-type PinRow = { fact_id: string; symbol: string } & Pin
+type PinRow = { fact_id: string; symbol: string; bound_sha: string | null } & Pin
 
 async function boundVersions(sql: Sql) {
     const { rows } = await sql.query<{ slug: string; bound_sha: string }>(
@@ -63,8 +63,15 @@ export async function loadFactEvidence(sql: Sql, facts: CatalogFactItem[], git?:
     const [versions, { rows }] = await Promise.all([
         boundVersions(sql),
         sql.query<PinRow>(
-            `select fact_id,repo,path,symbol,quote,start_line,end_line,commit_sha
-                         from fact_pins where fact_id=any($1::bigint[]) order by fact_id,id`,
+            `with locations as (
+                select p.id, p.fact_id, p.repo, p.path, p.symbol, p.quote, p.start_line, p.end_line, p.commit_sha,
+                       min(p.id) over (partition by p.fact_id) as first_id
+                from fact_pins p where p.fact_id=any($1::bigint[])
+            )
+            select p.fact_id,p.repo,p.path,p.symbol,p.quote,p.start_line,p.end_line,p.commit_sha,r.bound_sha
+            from locations p left join repositories r on r.slug=p.repo
+            where p.id=p.first_id or p.commit_sha is distinct from r.bound_sha
+            order by p.fact_id,p.id`,
             [facts.map((f) => f.id)]
         ),
     ])
@@ -74,11 +81,10 @@ export async function loadFactEvidence(sql: Sql, facts: CatalogFactItem[], git?:
         if (f.needs_recheck) f.stale_reasons.push('Source evidence needs review')
         if (f.docs_stale) f.stale_reasons.push('The relevant documentation changed')
     }
-    // The drawer previews one location. Every co-pin still participates in freshness.
-    for (const { fact_id, ...pin } of rows) {
+    // Only the preview and pins from an older revision need to leave the database.
+    for (const { fact_id, bound_sha: sha, ...pin } of rows) {
         const fact = byId.get(Number(fact_id))!
         fact.pin ??= pin
-        const sha = versions.get(pin.repo)
         if (!lookup || !sha || fact.needs_recheck) continue
         const reason = await sourceReason(pin, sha, lookup)
         if (reason && !fact.stale_reasons.includes(reason)) fact.stale_reasons.push(reason)

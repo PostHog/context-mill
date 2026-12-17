@@ -111,3 +111,37 @@ test('stored review flags survive without Git and failed comparisons never appea
         'The relevant documentation changed',
     ])
 })
+
+test('only the changelog reads change records, and restricted history stays out of the ordinary view', async (t) => {
+    const { sql, git, view } = await fixture(t)
+    await sql.query(`insert into fact_changes (fact_id,change_kind,after_state,changed_by)
+        select id,'updated',jsonb_build_object('summary','Entry '||n),'checker'
+        from facts cross join generate_series(1,65) n order by n`)
+    const catalog = await view()
+    assert.deepEqual(catalog.changelog, [])
+    const history = async () =>
+        (await getDomainCatalogData(sql, { domainSlug: 'example', tab: 'changelog' }, git)).changelog
+    const recent = await history()
+    assert.equal(recent.length, 60)
+    assert.equal(recent[0]?.after_state?.summary, 'Entry 65')
+    assert.equal(recent.at(-1)?.after_state?.summary, 'Entry 6')
+    assert.equal(recent[0]?.pin_path, 'first.ts')
+    await sql.query("update facts set exposure='staff_only'")
+    assert.deepEqual(await history(), [])
+})
+
+test('a second source at its bound version stays on the evidence page, but drift still reopens the group', async (t) => {
+    const { sql, view, commit, docs } = await fixture(t)
+    const query = sql.query.bind(sql)
+    let returned = 0
+    sql.query = async <R>(statement: string, params?: unknown[]) => {
+        const result = await query<R>(statement, params)
+        returned += result.rows.filter((row) => row && typeof row === 'object' && 'quote' in row).length
+        return result
+    }
+    const current = await view()
+    assert.equal(current.selectedFact?.pin?.path, 'first.ts')
+    assert.equal(returned, 1)
+    await commit('if (editor) show()', docs)
+    assert.match((await view()).selectedFact!.stale_reasons.join(' '), /second\.ts/)
+})
