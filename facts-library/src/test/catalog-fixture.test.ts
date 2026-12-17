@@ -1,3 +1,4 @@
+import { startTracking } from '../tracking.js'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -95,6 +96,12 @@ export async function setup(t: TestContext, docsDir?: string, modelAvailable = t
     return { fixture, sql, jobs, git, tools, app, page, post, settle }
 }
 
+export async function trackedFixture(t: TestContext, domains = ['hogql'], modelAvailable = true) {
+    const fixture = await setup(t, undefined, modelAvailable)
+    for (const domain of domains) await startTracking(fixture.sql, domain, actor)
+    return fixture
+}
+
 export type Fixture = Awaited<ReturnType<typeof setup>>
 
 export async function recordGap({ sql, git, fixture }: Fixture, code: string) {
@@ -122,6 +129,7 @@ export async function recordGap({ sql, git, fixture }: Fixture, code: string) {
 }
 
 export const reverse = {
+    labels: ['hogql'],
     code: 'SRF-HQL-0151',
     canonical_key: 'hogql:fn:arrayReverseSort',
     fact_type: 'surface',

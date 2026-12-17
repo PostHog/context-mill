@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AgentConfigError, type LlmClient, buildAnthropicMessages, runAgentToolLoop } from './agent.js'
-import { setup } from './test/catalog-fixture.test.js'
+import { trackedFixture } from './test/catalog-fixture.test.js'
 
 test('a missing model fails, a configured model can use read-only tools', async (t) => {
-    const { tools } = await setup(t)
+    const { tools } = await trackedFixture(t, ['test'])
     await assert.rejects(
         runAgentToolLoop({
             client: null,
@@ -67,7 +67,7 @@ test('Anthropic tool results from parallel calls share one user message', () => 
 })
 
 test('a live model request cannot invoke privileged actions through the worker', async (t) => {
-    const { sql, jobs, tools, git, fixture } = await setup(t)
+    const { sql, jobs, tools, git, fixture } = await trackedFixture(t, ['test'])
     const { registerJobHandlers } = await import('./agent.js')
     const client: LlmClient = {
         provider: 'test',
@@ -103,7 +103,7 @@ test('a live model request cannot invoke privileged actions through the worker',
 })
 
 test('valid access suggestions remain visible for review and cannot create a public fact', async (t) => {
-    const { sql, jobs, tools, git } = await setup(t)
+    const { sql, jobs, tools, git } = await trackedFixture(t, ['test'])
     const { registerJobHandlers } = await import('./agent.js')
     const client: LlmClient = {
         provider: 'test',

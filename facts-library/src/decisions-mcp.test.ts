@@ -1,3 +1,4 @@
+import { startTracking } from './tracking.js'
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
@@ -326,16 +327,20 @@ describe('Facts Library Slice 2: Triggered Decisions engine, /mcp JSON-RPC, and 
         // 4. Seed a HogQL surface fact and query it via MCP query_facts + resolve_decisions
         await sql.query(`insert into repositories (slug) values ('PostHog/posthog')`)
         const { rows: labelRows } = await sql.query<{ id: number }>(`select id from labels where slug = 'hogql'`)
-        const { rows: factRows } = await sql.query<{ id: number }>(
-            `insert into facts (code, canonical_key, fact_type, kind, internal_name, public_name, summary, exposure, first_seen_sha, last_seen_sha, updated_by)
-             values ('SRF-HQL-0001', 'hogql:fn:arrayReverseSort', 'surface', 'hogql', 'arrayReverseSort', 'arrayReverseSort', 'Sorts array elements in reverse order', 'public', $1, $1, 'editor@example.org')
-             returning id`,
-            [VALID_SHA]
-        )
-        await sql.query(
-            `insert into fact_labels (fact_id, label_id, assigned_by, decision_id) values ($1, $2, 'deterministic', 'D-010')`,
-            [factRows[0]!.id, labelRows[0]!.id]
-        )
+        await startTracking(sql, 'hogql', 'test')
+        const factRows = await sql.withTransaction(async (tx) => {
+            const { rows: factRows } = await tx.query<{ id: number }>(
+                `insert into facts (code, canonical_key, fact_type, kind, internal_name, public_name, summary, exposure, first_seen_sha, last_seen_sha, updated_by)
+                 values ('SRF-HQL-0001', 'hogql:fn:arrayReverseSort', 'surface', 'hogql', 'arrayReverseSort', 'arrayReverseSort', 'Sorts array elements in reverse order', 'public', $1, $1, 'editor@example.org')
+                 returning id`,
+                [VALID_SHA]
+            )
+            await tx.query(
+                `insert into fact_labels (fact_id, label_id, assigned_by, decision_id) values ($1, $2, 'deterministic', 'D-010')`,
+                [factRows[0]!.id, labelRows[0]!.id]
+            )
+            return factRows
+        })
         await sql.query(
             `insert into fact_pins (fact_id, repo, path, symbol, quote, start_line, end_line, commit_sha)
              values ($1, 'PostHog/posthog', 'posthog/hogql/functions/clickhouse/arrays.py', 'HOGQL_ARRAY_FUNCTIONS', '\"arrayReverseSort\": HogQLFunctionMeta(\"arrayReverseSort\", 1, 2)', 151, 151, $2)`,

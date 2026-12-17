@@ -10,12 +10,12 @@ import {
     patch,
     recordGap,
     reverse,
-    setup,
+    trackedFixture,
 } from './test/catalog-fixture.test.js'
 import { verifyAndSettleDocChange, verifyAndSettleDocSection } from './verify.js'
 
 async function draftFixture(t: TestContext) {
-    const f = await setup(t)
+    const f = await trackedFixture(t)
     await f.settle({ ...reverse, labels: ['hogql'] }, { ...behavior, labels: ['hogql'] })
     const request = { domain_slug: 'hogql', fact_codes: [behavior.code], target_path: docsPath }
     const save = (replacement: string, brief = '', end = '\n') =>

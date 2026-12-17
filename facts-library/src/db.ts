@@ -82,4 +82,5 @@ const SCHEMA_SQL = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'
 
 export async function migrate(sql: Sql): Promise<void> {
     await sql.exec(SCHEMA_SQL)
+    await sql.exec(readFileSync(new URL('./tracking.sql', import.meta.url), 'utf8'))
 }

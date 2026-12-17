@@ -94,7 +94,7 @@ export function renderInventoryIndex(domains: DomainSummary[], examples: Record<
         </div></main></div>`
 }
 
-function inspector(row: CandidateRow, slug: string, sha: string) {
+function inspector(row: CandidateRow, slug: string, sha: string, tracked: boolean) {
     const c = row.details
     const code = c.quote
         .split('\n')
@@ -108,7 +108,9 @@ function inspector(row: CandidateRow, slug: string, sha: string) {
         ${c.hints.length ? `<div class="muted">${h(c.hints.join(' · '))}</div>` : ''}
         ${
             row.disposition === 'pending'
-                ? decisionForm(row, slug, sha)
+                ? tracked
+                    ? decisionForm(row, slug, sha)
+                    : '<p>Track this domain before saving access decisions.</p>'
                 : `
             <div class="kv"><span class="muted">Access</span><strong>${h(label(row.disposition))}</strong></div>
             <div>${h(row.rationale)}</div>
@@ -159,7 +161,7 @@ function table(page: Page, slug: string, v: View) {
           <a href="${href({ after: '' })}">First page</a>${page.next_after ? `<a class="btn btn-sm" href="${href({ after: page.next_after })}">Next page →</a>` : ''}</div>`
                 : ''
         }
-        </section>${selected ? inspector(selected, slug, page.source_sha) : ''}</div>`
+        </section>${selected ? inspector(selected, slug, page.source_sha, page.tracked) : ''}</div>`
 }
 
 export function renderInventory(
@@ -177,7 +179,7 @@ export function renderInventory(
             ${page.pending ? `<span class="muted">${count(page.pending)} pending</span>` : ''}</div>
             <div class="domain-sub">Select a registration to check its access and source. Counts cover the configured sources.</div>
         </div><div class="actions">
-        ${provider && page.pending ? `<form method="post" action="/api/inventory/${h(slug)}/suggest"><button class="btn">Suggest access</button></form>` : ''}
+        ${!page.tracked ? `<form method="post" action="/api/domains/${h(slug)}/track"><button class="btn btn-primary">Track ${display(slug)}</button></form>` : provider && page.pending ? `<form method="post" action="/api/inventory/${h(slug)}/suggest"><button class="btn">Suggest access</button></form>` : ''}
         ${page.settled > page.excluded ? `<a href="/catalog/${h(slug)}" class="btn">View catalog ↗</a>` : ''}</div></div>
         <div class="subtabs"><a class="subtab active" href="/proposals/surfaces/${h(slug)}">Surface proposals</a>
 

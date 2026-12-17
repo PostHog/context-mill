@@ -20,6 +20,7 @@ test('upgrade quarantines unchecked docs once without losing historical work or 
         select code,code,'surface','ui','item','Item','public',repeat('a',40),repeat('a',40),
             state,'contents/docs/editor.mdx',1,'Legacy quotation'
         from (values ('SRF-REG-000001','covered'),('SRF-REG-000044','miss')) f(code,state);
+        insert into fact_labels(fact_id,label_id,assigned_by) select f.id,l.id,'human' from facts f cross join labels l where l.slug='editor';
         insert into job_runs(queue,payload,requested_by,priority)
             values ('replay_diffs','{"q":1}','one',10),('replay_diffs','{"q":1}','two',50),
                    ('replay_diffs','{"q":2}','three',10);

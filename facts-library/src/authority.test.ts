@@ -1,3 +1,4 @@
+import { trackedFixture } from './test/catalog-fixture.test.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { settleBindings } from './bindings.js'
@@ -79,7 +80,7 @@ test('no tool permits worker invocation and raw queue routes reject document dra
 const input = { domain_slug: 'hogql', fact_codes: [behavior.code], target_path: docsPath }
 
 test('queued drafts require a checked public gap, existing file and current pinned versions', async (t) => {
-    const f = await setup(t)
+    const f = await trackedFixture(t)
     await f.jobs.pausePool(true)
     await f.settle({ ...reverse, labels: ['hogql'] }, { ...behavior, labels: ['hogql'] })
     const request = (args: unknown) => mcp(f, 'queue_targeted_doc_fix', args)
@@ -117,7 +118,7 @@ test('queued drafts require a checked public gap, existing file and current pinn
 })
 
 test('a contradiction must target the disputed passage, with no unresolved search hits', async (t) => {
-    const f = await setup(t)
+    const f = await trackedFixture(t)
     await f.jobs.pausePool(true)
     await f.settle({ ...reverse, labels: ['hogql'] }, { ...behavior, labels: ['hogql'] })
     await settleBindings(
@@ -151,7 +152,7 @@ test('a contradiction must target the disputed passage, with no unresolved searc
 })
 
 test('exact-path fact queries retain all pins and page without duplication', async (t) => {
-    const f = await setup(t)
+    const f = await trackedFixture(t)
     await f.settle({ ...reverse, labels: ['hogql'] }, { ...behavior, labels: ['hogql'] })
     const input = { path: arraysPath, label: 'hogql', limit: 1 }
     const first = (await mcp(f, 'query_facts', input)).result?.structuredContent
@@ -164,7 +165,7 @@ test('exact-path fact queries retain all pins and page without duplication', asy
 })
 
 test('the visible approval covers one revision including every exposure change', async (t) => {
-    const f = await setup(t)
+    const f = await trackedFixture(t)
     const trigger = {
         ...proposal,
         triggers: { paths: [arraysPath], match: 'all', kinds: ['hogql'], key_patterns: ['hogql:*'] },

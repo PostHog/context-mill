@@ -1,3 +1,4 @@
+import { startTracking } from './tracking.js'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
@@ -8,7 +9,7 @@ import type { Sql } from './db.js'
 import { DEFAULT_MAIN_REPO, type GitReader } from './git.js'
 import type { LlmClient } from './model.js'
 import { checkClaim } from './recheck-docs.js'
-import { actor, bindFixture, docsPath, reverse, run, setup } from './test/catalog-fixture.test.js'
+import { actor, bindFixture, docsPath, reverse, run, trackedFixture } from './test/catalog-fixture.test.js'
 
 function commit(dir: string, path: string, text: string) {
     writeFileSync(join(dir, path), text)
@@ -71,7 +72,7 @@ function model(observe: (hits: unknown[]) => Promise<void>): LlmClient {
 }
 
 test('short aliases count overlapping matches once and distinguish zero hits from a failed scan', async (t) => {
-    const { fixture, git } = await setup(t)
+    const { fixture, git } = await trackedFixture(t)
     const docs_sha = commit(fixture.dir, docsPath, 'E() is valid.\nSort() works.\nSort(e()) works.\nNothing.\n')
     const scope = { docs_sha, query: 'e', aliases: ['sort()', 'SORT()'] }
     const page = await searchDocs(git, { ...scope, limit: 1, offset: 2 })
@@ -82,7 +83,7 @@ test('short aliases count overlapping matches once and distinguish zero hits fro
 })
 
 test('200 hits share one search, one file window and one atomic write', async (t) => {
-    const f = await setup(t)
+    const f = await trackedFixture(t)
     await f.settle(reverse)
     const docs = commit(f.fixture.dir, docsPath, lines.join('\n'))
     await bindFixture(f.sql, f.fixture.sha2, docs)
@@ -106,7 +107,7 @@ test('200 hits share one search, one file window and one atomic write', async (t
 })
 
 test('200 checks skip untouched docs and share one search when docs change', async (t) => {
-    const f = await setup(t)
+    const f = await trackedFixture(t)
     const old = commit(f.fixture.dir, docsPath, lines.join('\n'))
     const unrelated = commit(f.fixture.dir, 'news.md', 'Site changes only.')
     const next = commit(f.fixture.dir, docsPath, lines.slice(1).join('\n'))
@@ -117,8 +118,10 @@ test('200 checks skip untouched docs and share one search when docs change', asy
             .update(JSON.stringify([docsPath, line]))
             .digest('hex'),
     }))
-    await f.sql.query(
-        `with seed as (
+    await f.sql.withTransaction(async (tx) => {
+        const tracked = await startTracking(tx, 'hogql', 'test')
+        await tx.query(
+            `with seed as (
             select * from jsonb_to_recordset($1::jsonb) as r(code text,query text,digest text)
          ), created as (
             insert into facts (code,canonical_key,fact_type,kind,internal_name,public_name,
@@ -126,8 +129,12 @@ test('200 checks skip untouched docs and share one search when docs change', asy
             select code,code,'surface','ui',code,code,$2,$2,$3,'public' from seed returning id,code
          ) insert into doc_checks (fact_id,source_sha,docs_sha,query,hit_count,hit_digest,judged_count,checked_by)
            select id,$2,$3,query,1,digest,1,'test' from created join seed using(code)`,
-        [JSON.stringify(inputs), f.fixture.sha2, old]
-    )
+            [JSON.stringify(inputs), f.fixture.sha2, old]
+        )
+        await tx.query("insert into fact_labels(fact_id,label_id,assigned_by) select id,$1,'human' from facts", [
+            tracked.id,
+        ])
+    })
     const { counts, sql, git } = instrument(f.sql, f.git)
     assert.deepEqual(await changedDocsChecks(sql, git, unrelated), [])
     assert.equal(counts.scans, 0)
@@ -137,7 +144,7 @@ test('200 checks skip untouched docs and share one search when docs change', asy
 })
 
 test('changing only the source binding or a pin during judgment prevents every write', async (t) => {
-    const { sql, git, settle, fixture } = await setup(t)
+    const { sql, git, settle, fixture } = await trackedFixture(t)
     await settle(reverse)
     const input = { ...claim, query: 'arrayReverseSort' }
     const check = (edit: () => Promise<unknown>) =>
@@ -163,7 +170,7 @@ test('changing only the source binding or a pin during judgment prevents every w
 })
 
 test('a second reviewer cannot turn the original author into an independent confirmer', async (t) => {
-    const { sql, git, settle, fixture } = await setup(t)
+    const { sql, git, settle, fixture } = await trackedFixture(t)
     await settle(reverse)
     const input = {
         code: reverse.code,
@@ -181,7 +188,7 @@ test('a second reviewer cannot turn the original author into an independent conf
 })
 
 test('changing searches never hides unfinished or conflicting evidence without explicit restart', async (t) => {
-    const { sql, git, fixture, settle } = await setup(t)
+    const { sql, git, fixture, settle } = await trackedFixture(t)
     await settle(reverse)
     const docs_sha = commit(fixture.dir, docsPath, 'Search allows filtering.\nSearch disallows filtering.\n')
     await bindFixture(sql, fixture.sha2, docs_sha)

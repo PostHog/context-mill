@@ -60,12 +60,18 @@ function catalogBody(data: DomainCatalogData, header: ShellHeaderData) {
     }
 }
 
-export function renderCatalogPage(data: DomainCatalogData, header: ShellHeaderData) {
+export function renderCatalogPage(data: DomainCatalogData, header: ShellHeaderData, examples: string[] = []) {
     const domain = data.activeDomain
     const body = domain
         ? catalogHeader(data, header) + catalogBody(data, header)
         : `<div class="card card-pad"><h1 class="domain-title">No mapped domains yet</h1>
-        <p>Approve the first surface in Proposals to see it here.</p>
+        <p>Track a domain to start discovery. Review candidates in Proposals.</p>
+        <div class="actions">${examples
+            .map(
+                (slug) => `<form method="post" action="/api/domains/${encodeURIComponent(slug)}/track">
+            <button class="btn" type="submit">Track ${escapeHtml(formatDomainName(slug))}</button></form>`
+            )
+            .join('')}</div>
         <div><a href="/proposals" class="btn btn-primary">Open Proposals</a></div></div>`
     return renderLayout(
         'Catalog',

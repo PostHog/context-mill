@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { GitValidationError, createGitReader } from './git.js'
 import { upsertDecision } from './decisions.js'
-import { setup, headers, reverse, extract, behavior, initFixtureRepo } from './test/catalog-fixture.test.js'
+import { trackedFixture, headers, reverse, extract, behavior, initFixtureRepo } from './test/catalog-fixture.test.js'
 
 test('read and validate pinned file slices, searches and commit history', async (t) => {
     const fixture = initFixtureRepo(t)
@@ -38,7 +38,7 @@ test('read and validate pinned file slices, searches and commit history', async 
 })
 
 test('MCP settles a related pair with one decision and rejects conflicting rules', async (t) => {
-    const { app, fixture, sql, settle } = await setup(t)
+    const { app, fixture, sql, settle } = await trackedFixture(t)
     await upsertDecision(
         sql,
         {
@@ -97,7 +97,7 @@ test('MCP settles a related pair with one decision and rejects conflicting rules
 })
 
 test('invalid evidence, missing gates, path traversal and code collisions never settle', async (t) => {
-    const { settle } = await setup(t)
+    const { settle } = await trackedFixture(t)
     await assert.rejects(
         settle({ ...reverse, pins: [{ ...reverse.pins[0]!, quote: 'THIS LINE DOES NOT EXIST' }] }),
         /Verbatim quote mismatch/

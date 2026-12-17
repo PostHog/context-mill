@@ -1,3 +1,4 @@
+import { startTracking } from './tracking.js'
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
@@ -51,12 +52,20 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
         )
 
         await sql.query(`insert into repositories (slug) values ('PostHog/posthog')`)
-        const { rows: factRows } = await sql.query<{ id: number }>(
-            `insert into facts (code, canonical_key, fact_type, kind, internal_name, public_name, summary, exposure, release_stage, status, first_seen_sha, last_seen_sha, updated_by)
-             values ('SRF-OAUTH2-0001', 'api:oauth2:authorize', 'surface', 'api', 'oauth2_authorize', 'OAuth2 Authorize', 'Validates PKCE challenge parameters', 'public', 'beta', 'proposed', $1, $1, 'editor@example.org')
-             returning id`,
-            [VALID_SHA]
-        )
+        const domain = await startTracking(sql, 'oauth', 'test')
+        const factRows = await sql.withTransaction(async (tx) => {
+            const { rows: factRows } = await tx.query<{ id: number }>(
+                `insert into facts (code, canonical_key, fact_type, kind, internal_name, public_name, summary, exposure, release_stage, status, first_seen_sha, last_seen_sha, updated_by)
+                 values ('SRF-OAUTH2-0001', 'api:oauth2:authorize', 'surface', 'api', 'oauth2_authorize', 'OAuth2 Authorize', 'Validates PKCE challenge parameters', 'public', 'beta', 'proposed', $1, $1, 'editor@example.org')
+                 returning id`,
+                [VALID_SHA]
+            )
+            await tx.query("insert into fact_labels(fact_id,label_id,assigned_by) values ($1,$2,'human')", [
+                factRows[0]!.id,
+                domain.id,
+            ])
+            return factRows
+        })
         const factId = factRows[0]?.id
         assert.ok(factId)
 
@@ -258,7 +267,8 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
         assert.equal(orphans[0]?.status, 'failed')
         assert.match(orphans[0]?.error ?? '', /Interrupted/)
 
-        await jobs.enqueue('discover_surfaces', { repo: 'PostHog/posthog' }, 'editor@example.org')
+        await startTracking(sql, 'test', 'operator')
+        await jobs.enqueue('discover_surfaces', { domain_slug: 'test', repo: 'PostHog/posthog' }, 'editor@example.org')
 
         await settled
         await jobs.stop()

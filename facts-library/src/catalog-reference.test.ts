@@ -3,10 +3,19 @@ import { test } from 'node:test'
 import { type TestContext } from 'node:test'
 import { settleBindings } from './bindings.js'
 import { upsertDecision } from './decisions.js'
-import { setup, headers, docsPath, docsLine, recordGap, patch, reverse, behavior } from './test/catalog-fixture.test.js'
+import {
+    trackedFixture,
+    headers,
+    docsPath,
+    docsLine,
+    recordGap,
+    patch,
+    reverse,
+    behavior,
+} from './test/catalog-fixture.test.js'
 
 async function trackedDomain(t: TestContext) {
-    const f = await setup(t)
+    const f = await trackedFixture(t)
     const { sql, git, fixture } = f
     await f.settle({ ...reverse, labels: ['hogql'] }, { ...behavior, labels: ['hogql'] })
     await settleBindings(
@@ -30,7 +39,6 @@ async function trackedDomain(t: TestContext) {
         'reviewer@example.org'
     )
     await recordGap(f, behavior.code)
-    await sql.query(`update labels set tracked=true where slug='hogql'`)
     return f
 }
 

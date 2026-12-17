@@ -1,3 +1,4 @@
+import { startTracking } from './tracking.js'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -78,8 +79,8 @@ test('manual and worker refresh recover a stale fetch refspec without moving HEA
 
 async function legacyFix({ fixture, sql, git, settle }: Fixture, sha: string) {
     await bindFixture(sql, fixture.sha2, sha)
+    await startTracking(sql, 'hogql', actor)
     await settle({ ...reverse, labels: ['hogql'] }, { ...behavior, labels: ['hogql'] })
-    await sql.query("update labels set tracked=true where slug='hogql'")
     // A legacy covered surface and a current verified gap share the same docs commit.
     await sql.query(
         `update facts set docs_status='covered',docs_path=$1,docs_line=1,

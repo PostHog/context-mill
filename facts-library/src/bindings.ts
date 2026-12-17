@@ -1,3 +1,4 @@
+import { requireTrackedFact } from './tracking.js'
 import { z } from 'zod'
 import {
     code,
@@ -131,6 +132,7 @@ export async function settleBindings(
         const { id: factId, revision, author } = await currentFact(tx, input, true)
         if (original.revision !== revision || original.id !== factId)
             throw new IncompleteJob('Source evidence changed during review. Retry the docs check.')
+        await requireTrackedFact(tx, input.code)
         const before = await prepareReview(tx, factId, input, search, verified, actor, author)
         await savePassages(tx, factId, input, search, verified, actor)
         const after = await getBindings(tx, input.code)

@@ -16,7 +16,13 @@ import {
 import type { FactsApp } from './route-input.js'
 import { SLUG_RE } from './settlement-schema.js'
 
-export function registerPages(app: FactsApp, sql: Sql, jobs: JobScheduler, gitReader: GitReader) {
+export function registerPages(
+    app: FactsApp,
+    sql: Sql,
+    jobs: JobScheduler,
+    gitReader: GitReader,
+    examples: string[] = []
+) {
     app.get('/', (c) => c.redirect('/catalog', 302))
     app.get('/decisions', (c) => {
         const status = c.req.query('status')
@@ -46,7 +52,7 @@ export function registerPages(app: FactsApp, sql: Sql, jobs: JobScheduler, gitRe
                 gitReader
             ),
         ])
-        return c.html(renderCatalogPage(data, header))
+        return c.html(renderCatalogPage(data, header, examples))
     })
 
     app.get('/catalog/:domain/fixes/:id', async (c) => {

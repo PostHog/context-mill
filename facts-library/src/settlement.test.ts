@@ -1,3 +1,4 @@
+import { startTracking } from './tracking.js'
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, it } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
@@ -37,6 +38,7 @@ describe('Transactional fact settlement', () => {
     before(async () => {
         sql = wrapPglite(new PGlite())
         await migrate(sql)
+        for (const domain of ['commands']) await startTracking(sql, domain, 'test')
         await sql.query('insert into repositories(slug,bound_sha,last_processed_sha) values($1,$2,$3)', [
             DEFAULT_MAIN_REPO,
             sha,

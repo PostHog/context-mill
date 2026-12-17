@@ -1,3 +1,4 @@
+import type { Scope } from './inventory.js'
 import { z } from 'zod'
 import {
     UnknownDomain,
@@ -21,10 +22,19 @@ export function registerDomainRoutes(
     sql: Sql,
     jobs: JobScheduler,
     git: GitReader,
-    modelAvailable: boolean
+    modelAvailable: boolean,
+    examples: Record<string, Scope> = {}
 ) {
     const actions = {
-        track: (slug: string, actor: string) => trackDomainAndFanOut(sql, jobs, slug, actor, modelAvailable),
+        track: (slug: string, actor: string) =>
+            trackDomainAndFanOut(
+                sql,
+                jobs,
+                slug,
+                actor,
+                modelAvailable,
+                Object.hasOwn(examples, slug) ? examples[slug] : undefined
+            ),
         rescan: (slug: string, actor: string) => rescanDomainAndFanOut(sql, jobs, slug, actor, modelAvailable),
         'recheck-stale': (slug: string, actor: string) => recheckStaleDomainFacts(sql, jobs, git, slug, actor),
     }

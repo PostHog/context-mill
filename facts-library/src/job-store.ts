@@ -1,3 +1,4 @@
+import { checkScheduledDomains, TrackRequired } from './tracking.js'
 import type { Sql } from './db.js'
 import {
     JOB_STEPS,
@@ -30,9 +31,11 @@ export async function insertJobs(sql: Sql, items: WorkItem[], actor: string): Pr
     const payloads = items.map(({ queue, payload, options }, ord) => {
         const domain_slug =
             options?.domainSlug ?? (typeof payload.domain_slug === 'string' ? payload.domain_slug : null)
+        if (options?.domainSlug && payload.domain_slug !== undefined && payload.domain_slug !== options.domainSlug)
+            throw new TrackRequired()
         return {
             queue,
-            payload,
+            payload: domain_slug ? { ...payload, domain_slug } : payload,
             domain_slug,
             ord,
             priority: options?.priority ?? 50,
@@ -40,6 +43,7 @@ export async function insertJobs(sql: Sql, items: WorkItem[], actor: string): Pr
         }
     })
     return sql.withTransaction(async (tx) => {
+        await checkScheduledDomains(tx, payloads)
         await tx.query('select id from worker_pool where id=1 for update')
         const { rows } = await tx.query<JobRunRow>(
             `with incoming as (

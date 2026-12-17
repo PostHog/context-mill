@@ -1,0 +1,82 @@
+-- Facts and their label links are written together. A deferred check sees the
+-- finished transaction and also protects direct SQL and old jobs in the queue.
+create or replace function assert_catalog_owner(fid bigint) returns void language plpgsql as $$
+declare
+    owner record;
+    seen boolean := false;
+begin
+    if not exists (select 1 from facts where id=fid) then return; end if;
+    for owner in
+        select l.slug,l.tracked from labels l join fact_labels fl on fl.label_id=l.id
+        where fl.fact_id=fid order by l.slug for share of l
+    loop
+        seen := true;
+        if not owner.tracked then
+            raise exception 'Track % before writing to its catalog.', owner.slug;
+        end if;
+    end loop;
+    if not seen then raise exception 'Track a domain and assign the fact before saving.'; end if;
+end $$;
+
+create or replace function check_catalog_owner() returns trigger language plpgsql as $$
+declare
+    fid bigint;
+    parent bigint;
+begin
+    if tg_table_name='facts' then
+        fid := new.id;
+    elsif tg_op='DELETE' then
+        fid := old.fact_id;
+    else
+        fid := new.fact_id;
+        if tg_op='UPDATE' and old.fact_id is distinct from new.fact_id then
+            perform assert_catalog_owner(old.fact_id);
+        end if;
+    end if;
+    perform assert_catalog_owner(fid);
+    select parent_surface_id into parent from facts where id=fid;
+    if parent is not null then perform assert_catalog_owner(parent); end if;
+    return null;
+end $$;
+
+do $$
+declare
+    relation text;
+begin
+    foreach relation in array array['facts','fact_labels','fact_pins','fact_changes','doc_checks','doc_bindings','verification_jobs']
+    loop
+        if not exists(select from pg_trigger where tgrelid=relation::regclass and tgname='tracked_owner') then
+            execute format('create constraint trigger tracked_owner after insert or update %s on %I
+                            deferrable initially deferred for each row execute function check_catalog_owner()',
+                           case when relation='facts' then '' else 'or delete' end,relation);
+        end if;
+    end loop;
+end $$;
+
+create or replace function check_document_owner() returns trigger language plpgsql as $$
+declare
+    domain_id bigint;
+    fact_code text;
+    fid bigint;
+    data record;
+begin
+    if tg_op='DELETE' then data:=old; else data:=new; end if;
+    if tg_table_name='doc_changes' then
+        select id into domain_id from labels where slug=data.domain_slug and tracked for share;
+    else
+        select id into domain_id from labels where id=data.label_id and tracked for share;
+    end if;
+    if domain_id is null then raise exception 'Track the domain before editing docs.'; end if;
+    if tg_op='DELETE' then return old; end if;
+    foreach fact_code in array data.fact_codes loop
+        select f.id into fid from facts f join fact_labels fl on fl.fact_id=f.id
+            where fl.label_id=domain_id and f.code=fact_code;
+        if fid is null then raise exception 'Track the cited fact in this domain first.'; end if;
+        perform assert_catalog_owner(fid);
+    end loop;
+    return new;
+end $$;
+create or replace trigger tracked_document before insert or update or delete on doc_changes
+    for each row execute function check_document_owner();
+create or replace trigger tracked_document before insert or update or delete on doc_sections
+    for each row execute function check_document_owner();

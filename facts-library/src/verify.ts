@@ -1,3 +1,4 @@
+import { requireTracked } from './tracking.js'
 import { assertPublicText, checkPatch, draftTarget, publicDocsPath, publicFacts } from './publication.js'
 import { z } from 'zod'
 import type { Sql, SqlTx } from './db.js'
@@ -106,6 +107,7 @@ async function assertAllActiveFactCodes(sql: Sql, codes: string[], contextLabel:
 
 export async function verifyAndSettleDocSection(sql: Sql, rawInput: SettleDocSectionInput): Promise<DocSectionRow> {
     const input = SettleDocSectionInputSchema.parse(rawInput)
+    await requireTracked(sql, [input.domain_slug])
     const commentCodes = extractFactCitations(input.body_md)
     const combinedCodes = [...new Set([...commentCodes, ...input.fact_codes])]
 
@@ -188,6 +190,7 @@ export async function verifyAndSettleDocChange(
     git?: GitReader
 ): Promise<DocChangeRow> {
     const input = SettleDocChangeInputSchema.parse(rawInput)
+    await requireTracked(sql, [input.domain_slug])
     const safeTargetPath = publicDocsPath(input.target_path)
     const targetRepo = input.target_repo
     const declaredCodes = await assertAllActiveFactCodes(sql, input.fact_codes, `doc_change (${safeTargetPath})`)

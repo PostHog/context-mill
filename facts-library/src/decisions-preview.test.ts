@@ -1,3 +1,4 @@
+import { startTracking } from './tracking.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { getProposalsPageData } from './catalog-pages.js'
@@ -8,7 +9,15 @@ import {
     upsertDecision,
     type UpsertDecisionInput,
 } from './decisions.js'
-import { actor, behavior, extract, reverse, setup, stringsPath, type Fixture } from './test/catalog-fixture.test.js'
+import {
+    actor,
+    behavior,
+    extract,
+    reverse,
+    trackedFixture,
+    stringsPath,
+    type Fixture,
+} from './test/catalog-fixture.test.js'
 
 function rule(f: Fixture, id: string, fields: Partial<UpsertDecisionInput>) {
     return upsertDecision(
@@ -31,7 +40,7 @@ async function preview(f: Fixture, filter = 'proposed') {
 }
 
 test('all trigger types use the fact itself, including secondary pins, and never count proposed output labels', async (t) => {
-    const f = await setup(t)
+    const f = await trackedFixture(t, ['hogql', 'alt', 'source', 'destination', 'past', 'specific'])
     await f.settle(
         { ...reverse, labels: ['source', 'alt'], pins: [...reverse.pins, ...extract.pins] },
         { ...extract, labels: ['destination'] },
@@ -62,7 +71,7 @@ test('all trigger types use the fact itself, including secondary pins, and never
 })
 
 test('only competing winners on the same fact count, once per active rule across fields and facts', async (t) => {
-    const f = await setup(t)
+    const f = await trackedFixture(t, ['hogql', 'alt', 'source', 'destination', 'past', 'specific'])
     await f.settle(reverse, extract)
     await rule(f, 'D-010', { status: 'active', apply: { set_exposure: 'public', set_release_stage: 'ga' } })
     await rule(f, 'D-011', { status: 'active', triggers: { kinds: ['mcp'] }, apply: { set_exposure: 'public' } })
@@ -86,7 +95,7 @@ test('only competing winners on the same fact count, once per active rule across
 })
 
 test('a pending decision cannot inherit a stale label or conflict with an unrelated active dispute', async (t) => {
-    const f = await setup(t)
+    const f = await trackedFixture(t, ['hogql', 'alt', 'source', 'destination', 'past', 'specific'])
     await rule(f, 'D-020', { status: 'active', apply: { add_labels: ['past'] } })
     await f.settle(reverse, extract)
     await rule(f, 'D-021', { triggers: { labels: ['past'] }, apply: { set_exposure: 'public' } })
@@ -102,24 +111,30 @@ test('a pending decision cannot inherit a stale label or conflict with an unrela
 })
 
 test('an uncapped preview excludes pending, stale, removed and contested source facts', async (t) => {
-    const f = await setup(t)
+    const f = await trackedFixture(t, ['hogql', 'alt', 'source', 'destination', 'past', 'specific'])
     await rule(f, 'D-030', { triggers: { always: true } })
-    await f.sql.query(
-        `insert into facts(code,canonical_key,fact_type,kind,internal_name,public_name,exposure,
+    await f.sql.withTransaction(async (tx) => {
+        const tracked = await startTracking(tx, 'hogql', 'test')
+        await tx.query(
+            `insert into facts(code,canonical_key,fact_type,kind,internal_name,public_name,exposure,
                             first_seen_sha,last_seen_sha,status,needs_recheck,removed_at)
          select 'SRF-HQL-'||n::text,'key'||n,'surface','hogql','item','name','public',
                 $1,case when n=1000 then $2 else $1 end,
                 case n when 1001 then 'proposed' when 1002 then 'removed' when 1003 then 'contested' else 'active' end,
                 n=1004, case when n=1002 then now() end from generate_series(1000,2005) n`,
-        [f.fixture.sha2, f.fixture.sha1]
-    )
+            [f.fixture.sha2, f.fixture.sha1]
+        )
+        await tx.query("insert into fact_labels(fact_id,label_id,assigned_by) select id,$1,'human' from facts", [
+            tracked.id,
+        ])
+    })
     assert.deepEqual((await preview(f))['D-030'], [1001, 0])
     await f.sql.query("update facts set status='contested' where status='active' and code>='SRF-HQL-1975'")
     assert.equal((await getProposalsPageData(f.sql)).contestedFacts.length, 32)
 })
 
 test('a lower-priority rule cannot hide a public family, but removing the winner applies the remaining restriction', async (t) => {
-    const f = await setup(t)
+    const f = await trackedFixture(t, ['hogql', 'alt', 'source', 'destination', 'past', 'specific'])
     await f.settle(reverse, behavior)
     await rule(f, 'D-080', { status: 'active', priority: 90, apply: { set_exposure: 'public' } })
     await rule(f, 'D-081', { status: 'active', priority: 10, apply: { set_exposure: 'internal' } })

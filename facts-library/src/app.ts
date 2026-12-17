@@ -1,3 +1,5 @@
+import { HTTPException } from 'hono/http-exception'
+import { TrackRequired } from './tracking.js'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { csrf } from 'hono/csrf'
@@ -67,6 +69,12 @@ export function createApp(deps: AppDeps) {
     const gitReader = git ?? createGitReader()
     const tools = createFactsTools({ sql, jobs, git: gitReader })
 
+    app.onError((err, c) => {
+        if (err instanceof TrackRequired) return c.json({ error: err.message }, 409)
+        if (err instanceof HTTPException) return err.getResponse()
+        console.error(err)
+        return c.text('Internal Server Error', 500)
+    })
     app.get('/healthz', async (c) => {
         try {
             await sql.query('select 1')
@@ -86,10 +94,17 @@ export function createApp(deps: AppDeps) {
 
     registerInventoryRoutes(app, sql, jobs, gitReader, deps.examples ?? {})
     registerProofRoutes(app, sql, jobs, gitReader)
-    registerPages(app, sql, jobs, gitReader)
+    registerPages(app, sql, jobs, gitReader, Object.keys(deps.examples ?? {}))
     registerQueueRoutes(app, jobs)
     registerDecisionRoutes(app, sql, jobs)
-    registerDomainRoutes(app, sql, jobs, gitReader, deps.modelAvailable ?? Boolean(resolveEnvLlmClient()))
+    registerDomainRoutes(
+        app,
+        sql,
+        jobs,
+        gitReader,
+        deps.modelAvailable ?? Boolean(resolveEnvLlmClient()),
+        deps.examples ?? {}
+    )
     registerRepositoryRoutes(app, sql, gitReader)
 
     registerMcp(app, tools)

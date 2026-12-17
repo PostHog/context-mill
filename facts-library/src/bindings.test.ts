@@ -1,3 +1,4 @@
+import { startTracking } from './tracking.js'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -86,11 +87,17 @@ describe('Pinned docs search and binding judgments', () => {
             DEFAULT_DOCS_REPO,
             docs_sha,
         ])
-        await sql.query(
-            `insert into facts (code,canonical_key,fact_type,kind,internal_name,public_name,exposure,first_seen_sha,last_seen_sha)
+        await sql.withTransaction(async (tx) => {
+            const tracked = await startTracking(tx, 'hogql', 'test')
+            await tx.query(
+                `insert into facts (code,canonical_key,fact_type,kind,internal_name,public_name,exposure,first_seen_sha,last_seen_sha)
              select c,c,'surface','hogql',c,c,'public',$2,$2 from unnest($1::text[]) c`,
-            [[code, 'SRF-SQL-0002', 'SRF-SQL-0003'], source_sha]
-        )
+                [[code, 'SRF-SQL-0002', 'SRF-SQL-0003'], source_sha]
+            )
+            await tx.query("insert into fact_labels(fact_id,label_id,assigned_by) select id,$1,'human' from facts", [
+                tracked.id,
+            ])
+        })
     })
     after(async () => {
         await sql?.close()

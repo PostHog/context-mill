@@ -1,3 +1,4 @@
+import { startTracking } from './tracking.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type TestContext } from 'node:test'
@@ -13,6 +14,7 @@ async function pool(t: TestContext, maxRetries = 0) {
         await sql.close()
     })
     await migrate(sql)
+    for (const domain of ['sql']) await startTracking(sql, domain, 'test')
     return { sql, jobs }
 }
 
@@ -41,9 +43,15 @@ test('one worker obeys pause, priority and cancellation and records live steps',
     const pausedState = await jobs.pausePool(true)
     assert.equal(pausedState.paused, true)
 
-    const j1 = await jobs.enqueue('crawl_behavior', { tag: 'first' }, 'editor@example.org', { scopeLabel: 'first' })
-    const j2 = await jobs.enqueue('crawl_behavior', { tag: 'second' }, 'editor@example.org', { scopeLabel: 'second' })
-    const j3 = await jobs.enqueue('crawl_behavior', { tag: 'third' }, 'editor@example.org', { scopeLabel: 'third' })
+    const j1 = await jobs.enqueue('crawl_behavior', { domain_slug: 'sql', tag: 'first' }, 'editor@example.org', {
+        scopeLabel: 'first',
+    })
+    const j2 = await jobs.enqueue('crawl_behavior', { domain_slug: 'sql', tag: 'second' }, 'editor@example.org', {
+        scopeLabel: 'second',
+    })
+    const j3 = await jobs.enqueue('crawl_behavior', { domain_slug: 'sql', tag: 'third' }, 'editor@example.org', {
+        scopeLabel: 'third',
+    })
 
     // Wait briefly and confirm nothing ran while paused.
     await new Promise((r) => setTimeout(r, 40))
@@ -98,7 +106,8 @@ test('simultaneous identical submissions and a transient retry keep a single job
     const { jobs } = await pool(t, 1)
     await jobs.pausePool(true)
     const attempts: number[] = []
-    const enqueue = () => jobs.enqueue('crawl_behavior', { surface_code: 'SRF-APP-0001' }, 'operator')
+    const enqueue = () =>
+        jobs.enqueue('crawl_behavior', { domain_slug: 'sql', surface_code: 'SRF-APP-0001' }, 'operator')
     jobs.register('crawl_behavior', async (_, ctx) => {
         attempts.push(ctx.runId)
         if (attempts.length === 1) {
@@ -128,7 +137,7 @@ test('explicitly rejected results and a missing worker cannot claim completion',
         rejected: 1,
         reason: 'One invalid binding',
     }))
-    await jobs.enqueue('crawl_behavior', {}, 'operator')
+    await jobs.enqueue('crawl_behavior', { domain_slug: 'sql' }, 'operator')
     await jobs.enqueue('replay_diffs', {}, 'operator')
     await jobs.stop()
     const [unhandled, rejected] = await jobs.listRecent()

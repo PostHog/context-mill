@@ -1,3 +1,4 @@
+import { startTracking } from './tracking.js'
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -71,6 +72,7 @@ test('sync moves input pins, retires removed generated keys and keeps the cursor
     const { fixture, git, sql } = await setup(t)
     const first = commit(fixture.dir, generated)
     await bindFixture(sql, first, fixture.sha2)
+    await startTracking(sql, domain_slug, actor)
     const begin = await scanScope(sql, git, domain_slug, scope, actor)
     assert.equal(begin.pending, 5)
     const { items } = await listCandidates(sql, domain_slug)
@@ -130,6 +132,7 @@ test('a scan with an unsupported write cannot retire a previously reviewed colum
     const { fixture, sql, git } = await setup(t)
     const first = commit(fixture.dir, generated)
     await bindFixture(sql, first, fixture.sha2)
+    await startTracking(sql, domain_slug, actor)
     await scanScope(sql, git, domain_slug, scope, actor)
     const { items } = await listCandidates(sql, domain_slug)
     await classifyCandidates(
@@ -281,6 +284,7 @@ test('a previously implicit factory branch can be pinned only if the selected so
     const { fixture, git, sql } = await setup(t)
     const first = commit(fixture.dir, initial)
     await bindFixture(sql, first, fixture.sha2)
+    await startTracking(sql, domain_slug, actor)
     await scanScope(sql, git, domain_slug, scope, actor)
     const modified = commit(
         fixture.dir,

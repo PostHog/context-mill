@@ -1,7 +1,7 @@
 import { possibleAliases } from './aliases.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { setup } from './test/catalog-fixture.test.js'
+import { trackedFixture } from './test/catalog-fixture.test.js'
 import { z } from 'zod'
 import type { Candidate } from './inventory.js'
 import { IncompleteJob } from './job-types.js'
@@ -133,7 +133,7 @@ test('a legacy read cannot run a write, suppress an error or silently discard an
 })
 
 test('an interrupted judgment is incomplete in the database and the next job still runs', async (t) => {
-    const { jobs } = await setup(t)
+    const { jobs } = await trackedFixture(t)
     const results: string[] = []
     const frozen = client(async () => new Promise<never>(() => {}))
     const models = [frozen, respond('{'), respond(answer)]
@@ -143,7 +143,8 @@ test('an interrupted judgment is incomplete in the database and the next job sti
         return row
     })
     await jobs.pausePool(true)
-    for (const index of [0, 1, 2]) await jobs.enqueue('crawl_behavior', { index }, 'reviewer@example.org')
+    for (const index of [0, 1, 2])
+        await jobs.enqueue('crawl_behavior', { domain_slug: 'hogql', index }, 'reviewer@example.org')
     await jobs.pausePool(false)
     await jobs.stop()
     const ordered = (await jobs.listRecent()).sort((a, b) => Number(a.payload.index) - Number(b.payload.index))

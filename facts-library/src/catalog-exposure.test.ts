@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { setup, headers, extract, arraysPath } from './test/catalog-fixture.test.js'
+import { trackedFixture, headers, extract, arraysPath } from './test/catalog-fixture.test.js'
 
 test('internal topics stay opt-in and never enter the public reference or tracked jobs', async (t) => {
-    const { sql, app, jobs, settle } = await setup(t)
+    const { sql, app, jobs, settle } = await trackedFixture(t)
     await settle(
         {
             code: 'SRF-HQL-0980',
@@ -36,23 +36,23 @@ test('internal topics stay opt-in and never enter the public reference or tracke
     )
     // Preserve a legacy internal miss to verify it stays out of visible counts.
     await sql.query(`update facts set docs_status='miss' where code='SRF-HQL-0981'`)
-    // Untracked Catalog hides internal surfaces by default and shows opt-in Internal (1).
-    const untrackedHtml = await (await app.request('/catalog/hogql', { headers })).text()
-    assert.ok(untrackedHtml.includes('arraySort(arr)'))
-    assert.ok(!untrackedHtml.includes('Internal String Resolver Dict'))
-    assert.ok(untrackedHtml.includes('Internal (1)'))
-    assert.ok(untrackedHtml.includes('All 1'))
-    assert.ok(untrackedHtml.includes('Unchecked (1)'))
+    // Catalog hides internal surfaces by default and shows opt-in Internal (1).
+    const catalogHtml = await (await app.request('/catalog/hogql', { headers })).text()
+    assert.ok(catalogHtml.includes('arraySort(arr)'))
+    assert.ok(!catalogHtml.includes('Internal String Resolver Dict'))
+    assert.ok(catalogHtml.includes('Internal (1)'))
+    assert.ok(catalogHtml.includes('All 1'))
+    assert.ok(catalogHtml.includes('Unchecked (1)'))
     // Copy /mcp ref includes endpoint URL, exposure, and curl fallback.
-    assert.ok(untrackedHtml.includes('http://127.0.0.1:4321/mcp'))
-    assert.ok(untrackedHtml.includes('exposure: public'))
-    assert.ok(untrackedHtml.includes('curl -s http://127.0.0.1:4321/mcp'))
+    assert.ok(catalogHtml.includes('http://127.0.0.1:4321/mcp'))
+    assert.ok(catalogHtml.includes('exposure: public'))
+    assert.ok(catalogHtml.includes('curl -s http://127.0.0.1:4321/mcp'))
 
     // Opt-in ?filter=internal displays internal rows without a Fix this miss button.
-    const untrackedInternalHtml = await (await app.request('/catalog/hogql?filter=internal', { headers })).text()
-    assert.ok(untrackedInternalHtml.includes('Internal String Resolver Dict'))
-    assert.ok(untrackedInternalHtml.includes('internal · hidden from docs'))
-    assert.ok(!untrackedInternalHtml.includes('Fix this miss (SRF-HQL-0981)'))
+    const internalHtml = await (await app.request('/catalog/hogql?filter=internal', { headers })).text()
+    assert.ok(internalHtml.includes('Internal String Resolver Dict'))
+    assert.ok(internalHtml.includes('internal · hidden from docs'))
+    assert.ok(!internalHtml.includes('Fix this miss (SRF-HQL-0981)'))
 
     // Track fan-out queues crawl_behavior only for arrays.py, skipping internal-only strings.py.
     await jobs.pausePool(true)

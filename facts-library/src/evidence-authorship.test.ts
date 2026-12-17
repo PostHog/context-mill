@@ -16,7 +16,7 @@ import {
     recordGap,
     reverse,
     run,
-    setup,
+    trackedFixture,
 } from './test/catalog-fixture.test.js'
 import { verifyAndSettleFacts } from './verify.js'
 
@@ -32,7 +32,7 @@ const report = {
 const code = behavior.code
 
 test('an unchanged save cannot turn a source author or a challenger into an independent reviewer', async (t) => {
-    const { sql, git, fixture, settle } = await setup(t)
+    const { sql, git, fixture, settle } = await trackedFixture(t)
     await settle(reverse, behavior)
     const reason = 'Please check the second argument.'
     await contestFact(sql, { code, reason }, challenger)
@@ -64,7 +64,7 @@ test('an unchanged save cannot turn a source author or a challenger into an inde
 })
 
 test('a pending reviewer who re-saves the same claim cannot submit a review under the old lease', async (t) => {
-    const { sql, git, fixture, settle } = await setup(t)
+    const { sql, git, fixture, settle } = await trackedFixture(t)
     await settle(reverse, behavior)
     const { id } = await requestVerification(sql, { code }, actor)
     const { lease } = await claimVerification(sql, { id }, reviewer)
@@ -76,7 +76,7 @@ test('a pending reviewer who re-saves the same claim cannot submit a review unde
 })
 
 test('correcting a disputed claim permits fresh independent review without restoring obsolete docs judgments', async (t) => {
-    const f = await setup(t)
+    const f = await trackedFixture(t)
     const { sql, git, fixture } = f
     await f.settle(reverse, behavior)
     await recordGap(f, code)
@@ -107,7 +107,7 @@ test('correcting a disputed claim permits fresh independent review without resto
 })
 
 test('parent source freshness gates both detailed and bulk reads, claims, and submissions', async (t) => {
-    const { sql, fixture, settle } = await setup(t)
+    const { sql, fixture, settle } = await trackedFixture(t)
     await settle(reverse, behavior)
     const { id } = await requestVerification(sql, { code }, actor)
     const { lease } = await claimVerification(sql, { id }, reviewer)
@@ -140,7 +140,7 @@ test('parent source freshness gates both detailed and bulk reads, claims, and su
 })
 
 test('a deferred dispute cannot reinstate removed source after replay advances a sibling', async (t) => {
-    const { sql, git, fixture, settle } = await setup(t)
+    const { sql, git, fixture, settle } = await trackedFixture(t)
     await settle(reverse, extract)
     const code = reverse.code
     await contestFact(sql, { code, reason: 'Recheck the registered function.' }, challenger)

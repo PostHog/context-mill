@@ -16,7 +16,7 @@ import {
     extract,
     reverse,
     run,
-    setup,
+    trackedFixture,
 } from './test/catalog-fixture.test.js'
 
 const ctx: JobHandlerContext = { runId: 1, signal: new AbortController().signal, setStep: async () => {} }
@@ -32,11 +32,10 @@ const response = (n: number) => ({
 })
 
 async function changedGuide(t: TestContext, lines = 1) {
-    const f = await setup(t)
+    const f = await trackedFixture(t)
     const { fixture, sql, git } = f
     const labels = ['hogql']
     await f.settle({ ...reverse, labels }, { ...behavior, labels }, { ...extract, labels })
-    await sql.query("update labels set tracked=true where slug='hogql'")
     await settleBindings(
         sql,
         git,

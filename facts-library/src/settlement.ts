@@ -1,3 +1,4 @@
+import { requireTracked, TrackRequired } from './tracking.js'
 import { stricter } from './access-policy.js'
 import type { Sql, SqlTx } from './db.js'
 import { evaluateDecisions, listDecisions, type DecisionRow } from './decisions.js'
@@ -170,9 +171,16 @@ export async function verifyAndSettleFacts(
         const decisions = await listDecisions({ ...sql, query: tx.query.bind(tx) }, { status: 'active' })
         const used = new Set<string>()
         const counts = { added: 0, updated: 0, removed: 0 }
-        const context = { tx, actor, jobRunId, sha: batch.commit_sha, labels: new Map<string, string | number>() }
-        for (const fact of checked) {
-            const change = await writeFact(context, applyRules(fact, decisions, used))
+        const resolved = checked.map((fact) => applyRules(fact, decisions, used))
+        const targets = resolved.flatMap((fact) => {
+            const slugs = [...fact.labels, ...fact.appliedLabels.map((rule) => rule.slug)]
+            if (!slugs.length) throw new TrackRequired()
+            return slugs
+        })
+        const labels = await requireTracked(tx, targets)
+        const context = { tx, actor, jobRunId, sha: batch.commit_sha, labels }
+        for (const fact of resolved) {
+            const change = await writeFact(context, fact)
             counts[change]++
         }
         return {

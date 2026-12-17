@@ -20,9 +20,9 @@ In production use `DATABASE_URL` and the HostHog authentication proxy. The proxy
 
 ## Review a domain
 
-1. In **Proposals**, choose **Map a domain**. Start with a saved scope or enter a file or directory. Inspect the selected sources. Use the advanced form to add more paths or select specific registries.
-2. Open a registration. Trace how a user reaches it, including permissions, rollout flags, and alternative entry points. Use **Keep pending** to save the missing evidence as a review note. The count stays open. Review internal and duplicate entries too.
-3. In **Catalog**, select a surface to see its facts. **Track** compiles existing facts. With a model configured it also queues a behavior check for each outward-facing surface. **Unchecked** shows surfaces with no docs check on the surface or its facts. Select a claim to compare the source with the docs or request an independent check.
+1. In **Catalog**, click **Track** for a saved domain to start discovery. For a new domain, use **Map a domain** under **Proposals**, inspect the sources and click **Track**. Previewing registrations alone gives no permission to write to the catalog.
+2. Review the source for each proposal. Check permissions, flags, rollout rules and alternative routes. Save unresolved questions as **Keep pending**. Account for internal entries and duplicates. The scan remains incomplete until every candidate and extraction issue is resolved.
+3. In **Catalog**, open a surface to see its facts. **Unchecked** shows surfaces without a docs check. Select a claim to compare the source with the docs or request an independent check.
 4. Use **Fixes** to inspect local drafts. Each draft needs current public evidence, one confirmed gap or conflict, and an applicable single-file patch. A passing patch check establishes applicability. A reviewer still checks the wording. The service has no PR publishing action.
 5. In **Sync**, refresh the two snapshots and reconcile changes. **Queue** shows pending, active, incomplete, failed, and completed work. Pausing the queue leaves the current item running.
 

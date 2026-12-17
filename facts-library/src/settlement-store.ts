@@ -1,3 +1,4 @@
+import { TrackRequired } from './tracking.js'
 import { restrictFamily } from './access-policy.js'
 import { isDeepStrictEqual } from 'node:util'
 import type { SqlTx } from './db.js'
@@ -213,18 +214,8 @@ async function replacePins(tx: SqlTx, id: Id, pins: Pin[]) {
 }
 
 async function assign(c: Settlement, id: Id, slug: string, rule?: AppliedLabel) {
-    const key = slug + '|' + (rule?.tier ?? '')
-    let label = c.labels.get(key)
-    if (!label) {
-        const { rows } = await c.tx.query<{ id: Id }>(
-            `insert into labels(slug,tier,updated_by) values($1,$2,$3)
-             on conflict(slug) do update set ${rule ? 'tier=excluded.tier,updated_by=excluded.updated_by,updated_at=now()' : 'updated_at=labels.updated_at'}
-             returning id`,
-            [slug, rule?.tier ?? 'misc', c.actor]
-        )
-        label = rows[0]!.id
-        c.labels.set(key, label)
-    }
+    const label = c.labels.get(slug)
+    if (!label) throw new TrackRequired(slug)
     const assigned = rule ? 'deterministic' : c.jobRunId !== null ? 'agent' : 'human'
     await c.tx.query(
         `insert into fact_labels(fact_id,label_id,assigned_by,decision_id,job_run_id)

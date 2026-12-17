@@ -1,3 +1,4 @@
+import { checkScheduledDomains, TrackRequired } from './tracking.js'
 import type { Sql } from './db.js'
 import { claimNextQueuedJob, listRecentJobs, readPoolState, updatePrioritizeJob } from './job-store.js'
 import { IncompleteJob, type JobHandler, type JobQueueName, type JobRunRow, type JobStatus } from './job-types.js'
@@ -47,7 +48,11 @@ export class JobWorker {
 
     private async onError(id: number, err: unknown) {
         const message = (err instanceof Error ? err.message : String(err)).slice(0, 4000)
-        if (err instanceof IncompleteJob || (err instanceof Error && err.name === 'TimeoutError')) {
+        if (
+            err instanceof TrackRequired ||
+            err instanceof IncompleteJob ||
+            (err instanceof Error && err.name === 'TimeoutError')
+        ) {
             return this.finish(id, 'incomplete', err instanceof IncompleteJob ? err.counts : {}, message)
         }
         const prior = this.attempts.get(id) ?? 0
@@ -79,6 +84,7 @@ export class JobWorker {
             ])
         }
         try {
+            await checkScheduledDomains(this.sql, [job])
             const handler = this.handlers.get(job.queue)
             if (!handler) throw new IncompleteJob('No handler registered for ' + job.queue)
             const result = await handler(job.payload ?? {}, { runId, setStep, signal: controller.signal })

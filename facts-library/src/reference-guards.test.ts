@@ -11,16 +11,15 @@ import {
     headers,
     recordGap,
     reverse,
-    setup,
+    trackedFixture,
 } from './test/catalog-fixture.test.js'
 import { verifyAndSettleDocSection } from './verify.js'
 
 async function reference(t: TestContext) {
-    const f = await setup(t)
+    const f = await trackedFixture(t)
     const { sql, app, page, fixture } = f
     await f.settle({ ...reverse, labels: ['hogql'] }, { ...behavior, labels: ['hogql'] })
     await recordGap(f, behavior.code)
-    await sql.query("update labels set tracked=true where slug='hogql'")
     const section = {
         domain_slug: 'hogql',
         section_key: 'arity',

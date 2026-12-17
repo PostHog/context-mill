@@ -1,3 +1,4 @@
+import { startTracking } from './tracking.js'
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, it } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
@@ -49,13 +50,19 @@ describe('Evidence and independent verification', () => {
     beforeEach(async () => {
         await sql.exec('truncate facts restart identity cascade')
         await sql.query('update repositories set bound_sha=$1', [source])
-        await sql.query(
-            `insert into facts (code,canonical_key,fact_type,kind,internal_name,public_name,summary,exposure,
+        await sql.withTransaction(async (tx) => {
+            const tracked = await startTracking(tx, 'commands', 'test')
+            await tx.query(
+                `insert into facts (code,canonical_key,fact_type,kind,internal_name,public_name,summary,exposure,
                                first_seen_sha,last_seen_sha,updated_by,evidence_note)
              values ($1, 'ui:search', 'surface', 'ui', 'search', 'Search', 'Open search', 'public',
                      $2, $2, $3, 'Both handlers dispatch openSearch.')`,
-            [code, source, author]
-        )
+                [code, source, author]
+            )
+            await tx.query("insert into fact_labels(fact_id,label_id,assigned_by) select id,$1,'human' from facts", [
+                tracked.id,
+            ])
+        })
         await sql.query(
             `insert into fact_pins (fact_id,repo,path,start_line,end_line,quote,commit_sha)
              values (1,'PostHog/posthog','panel.ts',1,1,'openSearch()', $1),

@@ -1,3 +1,4 @@
+import { startTracking } from './tracking.js'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -21,6 +22,7 @@ async function setup(t: TestContext) {
         rmSync(root, { recursive: true, force: true })
     })
     await migrate(sql)
+    for (const slug of ['a', 'b', 'app']) await startTracking(sql, slug, 'test')
     const repos = { [DEFAULT_MAIN_REPO]: join(root, 'src'), [DEFAULT_DOCS_REPO]: join(root, 'docs') }
     const git = createGitReader({ repos })
     function repository(dir: string) {

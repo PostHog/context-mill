@@ -4,7 +4,7 @@ import { type TestContext } from 'node:test'
 import { upsertDecision } from './decisions.js'
 import { verifyAndSettleDocChange } from './verify.js'
 import {
-    setup,
+    trackedFixture,
     extract,
     reverse,
     docsLine,
@@ -15,7 +15,7 @@ import {
 } from './test/catalog-fixture.test.js'
 
 async function approvedDomain(t: TestContext) {
-    const f = await setup(t)
+    const f = await trackedFixture(t)
     const { sql, app, jobs } = f
     await jobs.pausePool(true)
     await upsertDecision(
@@ -62,15 +62,14 @@ async function approvedDomain(t: TestContext) {
 
 test('approve schedules the two files, track schedules each surface and one reference', async (t) => {
     const { app, post } = await approvedDomain(t)
-    // Check Untracked Catalog view before tracking.
     const rootRedirect = await app.request('/', { headers: actorHeaders })
     assert.equal(rootRedirect.status, 302)
     assert.equal(rootRedirect.headers.get('location'), '/catalog')
 
-    const untrackedHtml = await (await app.request('/catalog/hogql', { headers: actorHeaders })).text()
-    assert.ok(untrackedHtml.includes('Untracked'))
-    assert.ok(untrackedHtml.includes('Track HogQL'))
-    assert.ok(untrackedHtml.includes('SRF-HQL-0151'))
+    const catalogHtml = await (await app.request('/catalog/hogql', { headers: actorHeaders })).text()
+    assert.ok(catalogHtml.includes('Tracked'))
+    assert.ok(catalogHtml.includes('Rescan HogQL'))
+    assert.ok(catalogHtml.includes('SRF-HQL-0151'))
 
     const track = '/api/domains/hogql/track'
     assert.equal((await post(track, '{}', { origin: 'https://evil.example' })).status, 403)
@@ -147,7 +146,7 @@ test('queue, sync and proposals expose only authorized controls', async (t) => {
 })
 
 test('tracking without a model compiles existing facts and avoids a failed job per surface', async (t) => {
-    const f = await setup(t, undefined, false)
+    const f = await trackedFixture(t, ['hogql'], false)
     await f.jobs.pausePool(true)
     await f.settle({ ...reverse, labels: ['hogql'] }, { ...extract, labels: ['hogql'] })
     const result = await f.post('/api/domains/hogql/track')

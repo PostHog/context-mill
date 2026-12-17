@@ -60,6 +60,12 @@ test('discover, explain every exclusion and replay a removal without moving anot
     const domain_slug = 'actions'
     const scan = await call('scan_scope', { domain_slug, scope })
     assert.equal(scan.pending, 3)
+    const tracked = await app.request('/api/domains/actions/track', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+    })
+    assert.equal(tracked.status, 200)
     const page = await call('list_candidates', { domain_slug, limit: 2 })
     assert.equal(page.items.length, 2)
     assert.equal(page.total, 3)

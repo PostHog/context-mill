@@ -4,7 +4,7 @@ import { setup, headers, arraysPath } from './test/catalog-fixture.test.js'
 import { DEFAULT_MAIN_REPO } from './git.js'
 
 test('Proposals owns pending decisions, and Catalog groups confirmed facts before tracking', async (t) => {
-    const { sql, git, app, post } = await setup(t)
+    const { sql, git, app, post } = await setup(t, undefined, false)
     const sha = await git.resolveHeadSha()
     await sql.query('insert into repositories(slug,bound_sha) values($1,$2) on conflict do nothing', [
         DEFAULT_MAIN_REPO,
@@ -20,6 +20,10 @@ test('Proposals owns pending decisions, and Catalog groups confirmed facts befor
     assert.equal(scan.status, 303)
     assert.equal(scan.headers.get('location'), '/proposals/surfaces/sql')
     const html = async (path: string) => (await app.request(path, { headers })).text()
+    const preview = await html('/proposals/surfaces/sql')
+    assert.match(preview, /Track Sql/)
+    assert.doesNotMatch(preview, /Save decision/)
+    assert.equal((await post('/api/domains/sql/track')).status, 200)
     const detail = await html('/proposals/surfaces/sql')
     assert.match(detail, /Copy discovery prompt/)
     assert.match(detail, /action="\/api\/inventory\/sql\/decision"/)

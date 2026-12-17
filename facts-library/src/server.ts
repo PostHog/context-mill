@@ -30,7 +30,11 @@ async function openRuntime(): Promise<{ sql: Sql; jobs: JobScheduler }> {
     await migrate(sql)
     return {
         sql,
-        jobs: createPgBossScheduler(sql, { backend: 'pglite', db: fromPglite(pglite) }),
+        jobs: createPgBossScheduler(sql, {
+            backend: 'pglite',
+            db: fromPglite(pglite),
+            schedule: process.env.FACTS_OFFLINE !== '1',
+        }),
     }
 }
 

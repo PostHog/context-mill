@@ -1,3 +1,4 @@
+import { requireTracked } from './tracking.js'
 import { retire, storeInventory } from './inventory-store.js'
 import { isDeepStrictEqual } from 'node:util'
 import { createHash } from 'node:crypto'
@@ -49,14 +50,15 @@ export async function progress(sql: SqlTx, slug: string) {
         source_sha: string
         issues: string[]
         total: number
+        tracked: boolean
         pending: number
         excluded: number
     }>(
         `
-        select i.source_sha, i.issues, count(c.identity)::int as total,
+        select i.source_sha, i.issues, bool_and(l.tracked) as tracked, count(c.identity)::int as total,
             count(*) filter(where c.disposition='pending')::int as pending,
             count(*) filter(where c.disposition in ('excluded','internal','staff_only'))::int as excluded
-        from inventories i left join candidates c on c.domain_slug=i.domain_slug and c.disposition<>'removed'
+        from inventories i join labels l on l.slug=i.domain_slug left join candidates c on c.domain_slug=i.domain_slug and c.disposition<>'removed'
         where i.domain_slug=$1 group by i.domain_slug`,
         [slug]
     )
@@ -185,6 +187,7 @@ export async function classifyCandidates(
         throw new Error('Choose Feature flag for a restricted registration, or clear the flag names.')
     if (new Set(decisions.map((d) => d.key)).size !== decisions.length) throw new Error('Duplicate candidate')
     return sql.withTransaction(async (tx) => {
+        await requireTracked(tx, [slug])
         const before = await progress(tx, slug)
         if (sha !== before.source_sha || sha !== (await boundVersion(tx)))
             throw new Error('Inventory changed. Scan again.')

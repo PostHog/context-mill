@@ -76,7 +76,7 @@ export async function listDomainsSidebar(sql: Sql): Promise<SidebarDomain[]> {
          left join fact_labels fl on fl.label_id = l.id
          left join facts f on f.id = fl.fact_id
          group by l.id
-         having l.tracked = true or count(f.id) filter (where f.status in ('active', 'contested')) > 0
+         having l.tracked = true or l.tier in ('platform','product') or exists(select 1 from inventories i where i.domain_slug=l.slug) or count(f.id) filter (where f.status in ('active', 'contested')) > 0
          order by l.tracked desc,
                   case l.tier when 'platform' then 0 when 'product' then 1 when 'misc' then 2 else 3 end,
                   surface_count desc,

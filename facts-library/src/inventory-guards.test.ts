@@ -1,3 +1,4 @@
+import { startTracking } from './tracking.js'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -40,6 +41,7 @@ test('a controller permission change reopens its actions and blocks sync before 
     const scope = { roots: [{ path: 'views.py', symbols: ['ItemViewSet', 'Unchanged'] }] }
     const first = commit(fixture.dir, { 'views.py': controller('AllowAny', 'IsAuthenticated') })
     await bindFixture(sql, first, fixture.sha2)
+    await startTracking(sql, domain_slug, actor)
     await scanScope(sql, git, domain_slug, scope, actor)
     const approve = async (source_sha: string) => {
         const { items } = await listCandidates(sql, domain_slug, '', 25, true)
@@ -107,6 +109,7 @@ test('selected JSX events reopen on sibling access changes and ignore presentati
         return sha
     }
     const source_sha = await render('button', 'readOnly')
+    await startTracking(sql, domain_slug, actor)
     await scanScope(sql, git, domain_slug, scope, actor)
     const { items } = await listCandidates(sql, domain_slug, '', 25, true)
     const decisions = items.map((r) => ({

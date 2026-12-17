@@ -1,3 +1,4 @@
+import { startTracking } from './tracking.js'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -18,6 +19,7 @@ async function fixture(t: TestContext) {
         rmSync(dir, { recursive: true, force: true })
     })
     await migrate(sql)
+    for (const domain of ['example']) await startTracking(sql, domain, 'test')
     const run = (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim()
     run('init', '-q', '-b', 'main')
     mkdirSync(join(dir, 'contents/docs'), { recursive: true })

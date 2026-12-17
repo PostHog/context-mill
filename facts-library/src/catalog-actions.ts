@@ -1,3 +1,5 @@
+import { startTracking, requireTracked } from './tracking.js'
+import type { Scope } from './inventory.js'
 import { basename } from 'node:path'
 import { getDomainCatalogData } from './catalog-domain.js'
 import { queueRechecks } from './recheck.js'
@@ -29,6 +31,7 @@ export async function recheckStaleDomainFacts(
     domainSlug: string,
     actor: string
 ): Promise<{ domain: string; staleFacts: number; enqueued: JobRunRow[] }> {
+    await requireTracked(sql, [domainSlug])
     const data = await getDomainCatalogData(sql, { domainSlug, filter: 'stale' }, git)
     if (data.activeDomain?.slug !== domainSlug) throw new UnknownDomain(`Domain "${domainSlug}" does not exist`)
     const stale = data.facts.filter((f) => f.is_stale)
@@ -49,6 +52,7 @@ export async function rescanDomainAndFanOut(
         rows: [domain],
     } = await sql.query<Work['domain']>('select slug,tracked from labels where slug=$1', [domainSlug])
     if (!domain) throw new UnknownDomain(`Domain "${domainSlug}" does not exist`)
+    await requireTracked(sql, [domainSlug])
     const decisions = await listDecisions(sql, { status: 'active', kind: 'entrypoint' })
     const enqueued: JobRunRow[] = []
     for (const decision of decisions) {
@@ -56,18 +60,8 @@ export async function rescanDomainAndFanOut(
             enqueued.push(...(await discover(jobs, decision, domainSlug, actor)))
         }
     }
-    if (domain.tracked) {
+    if (!enqueued.length)
         enqueued.push(...(await trackDomainAndFanOut(sql, jobs, domainSlug, actor, modelAvailable)).enqueued)
-    } else if (!enqueued.length) {
-        const scopeLabel = `${formatDomainName(domainSlug)}: Discover surfaces`
-        enqueued.push(
-            await jobs.enqueue('discover_surfaces', { domain_slug: domainSlug }, actor, {
-                priority: 60,
-                domainSlug,
-                scopeLabel,
-            })
-        )
-    }
     return { domain, enqueued }
 }
 
@@ -76,15 +70,27 @@ export async function trackDomainAndFanOut(
     jobs: JobScheduler,
     domainSlug: string,
     actor: string,
-    modelAvailable: boolean
+    modelAvailable: boolean,
+    preset?: Scope
 ): Promise<Work> {
     const {
-        rows: [domain],
-    } = await sql.query<{ id: string | number; slug: string; tracked: boolean }>(
-        'update labels set tracked=true,updated_by=$2,updated_at=now() where slug=$1 returning id,slug,tracked',
-        [domainSlug, actor]
+        rows: [existing],
+    } = await sql.query<{ scope: Scope | null }>(
+        'select i.scope from labels l left join inventories i on i.domain_slug=l.slug where l.slug=$1',
+        [domainSlug]
     )
-    if (!domain) throw new UnknownDomain(`Domain "${domainSlug}" does not exist`)
+    if (!existing && !preset) throw new UnknownDomain(`Domain "${domainSlug}" does not exist`)
+    const scope = existing?.scope ?? preset
+    const domain = await startTracking(sql, domainSlug, actor)
+    if (scope) {
+        const job = await jobs.enqueue(
+            'discover_surfaces',
+            { domain_slug: domainSlug, ...(!existing?.scope ? { scope } : {}), classify: modelAvailable },
+            actor,
+            { priority: 60, domainSlug, scopeLabel: formatDomainName(domainSlug) + ' · Discover surfaces' }
+        )
+        return { domain: { slug: domain.slug, tracked: true }, enqueued: [job] }
+    }
 
     const { rows: surfaces } = await sql.query<{ code: string; public_name: string; path: string }>(
         `
@@ -122,8 +128,10 @@ export async function approveDecisionAndQueue(
     revision?: string
 ): Promise<{ decision: DecisionRow; enqueued: JobRunRow[] }> {
     const decision = await setDecisionStatus(sql, decisionId, status, actor, revision)
+    const slug = decision.apply.add_labels?.[0]
+    const active = slug && (await sql.query('select id from labels where slug=$1 and tracked', [slug])).rows.length
     const enqueued =
-        shouldEnqueue && status === 'active' && decision.kind === 'entrypoint'
+        active && shouldEnqueue && status === 'active' && decision.kind === 'entrypoint'
             ? await discover(jobs, decision, decision.apply.add_labels?.[0] ?? null, actor)
             : []
     return { decision, enqueued }
