@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'fs';
 import { join } from 'path';
 
 import { expandSkillGroups, loadSkillsConfig } from '../skill-generator.js';
@@ -125,8 +126,9 @@ describe('mcp-analytics instructions', () => {
         ['@posthog/mcp', /@posthog\/mcp[^\d\n]{0,12}(\d+\.\d+\.\d+)/g, '0.18.0'],
         ['posthog (Python)', /(?<![\w/@-])posthog(?![\w/-])[^\d\n]{0,12}(\d+\.\d+\.\d+)/g, '7.62.0'],
         ['posthogmcpsdk', /posthogmcpsdk[^\d\n]{0,12}(\d+\.\d+\.\d+)/g, '1.34.0'],
-        ['posthog-ruby', /posthog-ruby[^\d\n]{0,12}(\d+\.\d+\.\d+)/g, '3.29.0'],
-        ['posthog-rs', /posthog-rs[^\d\n]{0,12}(\d+\.\d+\.\d+)/g, '0.29.0'],
+        ['posthog-ruby', /posthog-ruby[^\d\n]{0,12}(\d+\.\d+\.\d+)/g, '3.38.0'],
+        ['posthog (Rust)', /`posthog` crate[^\d\n]{0,12}(\d+\.\d+\.\d+)/g, '1.0.0'],
+        ['posthog-rs', /posthog-rs[^\d\n]{0,12}(\d+\.\d+\.\d+)/g, '1.0.0'],
     ])('states one floor for %s', (_sdk, pattern, floor) => {
         expect([...new Set([...text.matchAll(pattern)].map(([, version]) => version))]).toEqual([floor]);
     });
@@ -139,10 +141,7 @@ describe('mcp-analytics instructions', () => {
     });
 
     it.each([
-        ['Ruby is reported as experimental', 'experimental and not officially supported'],
-        ['the notice goes in the wizard report', REPORT_FILE],
-        ['Ruby is never called production-ready', 'never describe the Ruby setup as production-ready'],
-        ['the Ruby warning stays on', "Never suppress the gem's experimental warning"],
+        ['the Ruby stderr notice stays on', "Never silence the gem's stderr output"],
         ['Ruby reads the token without raising', 'ENV["POSTHOG_PROJECT_TOKEN"]'],
         ['Python P2 prepares each call', 'posthog.prepare_tool_call(name, arguments)'],
         ['Python P2 delivers the conversation handle', 'posthog.prepare_tool_result(result, prepared)'],
@@ -156,11 +155,28 @@ describe('mcp-analytics instructions', () => {
         ['TypeScript takes versions from the install doc', 'keeping the `@` version it puts on each name'],
         ['Python raises a declared posthog pin', 'raise that declaration to `posthog>=7.62.0`'],
         ['Rust reports an rmcp bump from cargo add', 'say in the report that `cargo add` raised `rmcp`'],
-        ['Rust is reported as experimental', 'The Rust SDK is experimental'],
         ['Rust reads the token without exiting', 'std::env::var("POSTHOG_PROJECT_TOKEN").unwrap_or_default()'],
         ['Rust drains events on shutdown', 'posthog.shutdown().await'],
         ['Ruby 3.4+ gets the gems posthog-ruby requires but does not declare', 'bundle add logger base64'],
     ])('%s', (_claim, needle) => {
         expect(text).toContain(needle);
     });
+});
+
+// MCP Analytics is GA and every SDK is supported, so nothing the wizard agent reads may say otherwise.
+describe('mcp-analytics GA wording', () => {
+    const anySdkStatus = [/\bbeta\b/i, /\bexperimental\b/i, /not officially supported/i];
+    // The report skill is shared with other products, so it bans only the MCP SDK wording.
+    const files = {
+        'skills/instrument-mcp-analytics/description.md': anySdkStatus,
+        'skills/instrument-mcp-analytics/config.yaml': anySdkStatus,
+        'skills/integration/report/description.md': [/SDK is\s+experimental/i, /not\s+officially\s+supported/i],
+    };
+
+    it.each(Object.entries(files).flatMap(([file, labels]) => labels.map((label) => [file, label])))(
+        '%s never calls an SDK %s',
+        (file, label) => {
+            expect(readFileSync(join(CONFIG_DIR, file), 'utf8')).not.toMatch(label);
+        },
+    );
 });
