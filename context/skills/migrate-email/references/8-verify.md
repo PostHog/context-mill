@@ -59,12 +59,12 @@ Put a site back from the plan's `changes` lines, which Step 7 and this step wrot
 
 For each site you put back, even when other moved sites in its language remain:
 
-- Revert each change its `changes` line names: the send's rewrite in each source file, each file fixed for it, and each module added only for it. Keep each change that the `changes` line of a moved site that stays moved also names, such as an import of the email client in a file both sites send from.
+- Revert each change its `changes` line names: the send's rewrite in each source file, each file fixed for it, and each added module. In a file that the `changes` line of a moved site that stays moved also names, revert only the changes this site's line names there, and keep each change that line marks `(shared)` while a site that stays moved still uses it, such as an import of the email client in a file both sites send from. Keep each module this site's line names that a site that stays moved still uses, such as an email brought into the code that both sites send. Add each change and module you keep to the `changes` line of a site that stays moved and uses it, marked `(shared)`, so that site's put back or its language's undo still finds it.
 - In each test file its line names, restore the tests of this site only to the assertions they had before, with the provider mock or interception they had, such as `jest.mock('resend')`, a `mock.patch` of `resend.Emails.send`, or an interception of the provider's HTTP requests, so they check the old call and never send through the real provider. Leave the tests of each other moved site in the file, and the setup they share, as they are. Remove the PostHog email fake from a test file once no moved site that the file still tests uses it.
 - Delete each `before cutover:` note of the site, its other notes under the sites table that describe the move, and its `changes` line.
 - Set its row's `moves` to `no` with the reason that put it back, such as one `file-attachments.md` gives under "Check the files".
 
-When no moved site is left in a language, also undo everything that language's `changes` line names: the SDK's install or upgrade, with each change its rewrite file's "Install" made, the code fixed for the upgrade, the email client's module, and each env variable name added to the env example file. Delete each `before cutover:` note that line names, and the line.
+When no moved site is left in a language, also undo everything that language's `changes` line names: the SDK's install or upgrade, with each change its rewrite file's "Install" made, the code fixed for the upgrade, the email client's module, and each env variable name it added to the env example file that no moved site in another language still reads. Delete each `before cutover:` note that line names, and the line.
 
 Then run the build and the tests once, and record their results for the code as it now is.
 
