@@ -66,8 +66,12 @@ curl -s http://127.0.0.1:4321/mcp -H 'Content-Type: application/json' \
 | Check evidence | `query_facts`, `settle_facts`, `contest_fact`, `inspect_evidence` |
 | Compare docs | `search_docs`, `settle_bindings`, `get_bindings` |
 | Get another opinion | `request_verification`, `list_verifications`, `claim_verification`, `submit_verification` |
-| Prepare a local change | `settle_doc_section`, `queue_targeted_doc_fix`, `settle_doc_change` |
+| Prepare a local change | `settle_doc_section`, `queue_targeted_doc_fix` |
 | Manage work | `enqueue_job`, `control_work_queue` |
+
+Only a running draft worker can create a local edit. It chooses the replacement and brief, then checks the result against the approved source, docs and permission state. An edit with a missing or mismatched job receipt stays unavailable.
+
+Treat conditional claims, free-form explanations and missing evidence requirements as needing reproduction. A narrow declaration can qualify on source alone only if a checked rule can reconstruct the statement from the pins.
 
 An independent reviewer claims a request and returns the method and evidence under the same identity. A reproduction also needs setup, repeatable steps, expected and observed results. Store credentials outside prompts, screenshots, and reports. If evidence changes, the previous review stays in the history.
 

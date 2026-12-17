@@ -1,3 +1,4 @@
+import { declaredName, registeredNames } from './evidence-policy.js'
 import { requireFrozenReview, surfaceKey } from './lineage.js'
 import { requireTracked } from './tracking.js'
 import { retire, storeInventory } from './inventory-store.js'
@@ -158,9 +159,14 @@ async function prepareSurface(tx: SqlTx, slug: string, d: Verdict, row: Candidat
         kind: c.kind,
         internal_name: c.name,
         public_name: d.public_name ?? c.name,
-        summary: '',
+        summary: declaredName(c.quote) === c.name ? registeredNames([c.name]) : '',
         exposure: d.disposition,
         evidence_note: d.rationale,
+        requires_reproduction:
+            d.disposition !== 'public' ||
+            c.hints.some((h) =>
+                /scope|hidden|gated|permission|access|role|staff|feature.?flag|entitle|requires|condition/i.test(h)
+            ),
         feature_flags: d.feature_flags,
         is_cloud_only: d.is_cloud_only,
         is_plan_gated: d.is_plan_gated,

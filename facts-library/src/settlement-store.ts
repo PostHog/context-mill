@@ -1,3 +1,4 @@
+import { needsReproduction } from './evidence-policy.js'
 import { TrackRequired } from './tracking.js'
 import { restrictFamily } from './access-policy.js'
 import { isDeepStrictEqual } from 'node:util'
@@ -144,7 +145,8 @@ async function saveFact(c: Settlement, fact: ResolvedFact, parent: Id | null, ol
             throw new VerificationError('A background job cannot relax access or reproduction requirements')
         }
     }
-    const invalidate = !!old && changed(old, fact)
+    const reproduce = old?.requires_reproduction || needsReproduction(fact)
+    const invalidate = !!old && (old.requires_reproduction !== reproduce || changed(old, fact))
     const note = fact.evidence_note ?? (invalidate ? '' : (old?.evidence_note ?? ''))
     const { rows } = await c.tx.query<{ id: Id }>(
         `insert into facts as f (
@@ -178,7 +180,7 @@ async function saveFact(c: Settlement, fact: ResolvedFact, parent: Id | null, ol
             c.sha,
             c.actor,
             note,
-            fact.requires_reproduction ?? old?.requires_reproduction ?? false,
+            reproduce,
             old?.id ?? null,
         ]
     )

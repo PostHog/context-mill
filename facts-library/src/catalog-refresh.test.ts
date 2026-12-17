@@ -1,3 +1,4 @@
+import { draftThroughQueue } from './test/draft-worker.test.js'
 import { startTracking } from './tracking.js'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -6,7 +7,6 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { settleBindings } from './bindings.js'
 import { DEFAULT_DOCS_REPO } from './git.js'
-import { verifyAndSettleDocChange } from './verify.js'
 import {
     actor,
     setup,
@@ -110,19 +110,7 @@ async function legacyFix({ fixture, sql, git, settle }: Fixture, sha: string) {
     )
     // Older installations also tracked a target page for misses.
     await sql.query('update facts set docs_path=$1,docs_line=1 where code=$2', [docsPath, behavior.code])
-    return verifyAndSettleDocChange(
-        sql,
-        {
-            domain_slug: 'hogql',
-            target_path: docsPath,
-            target_sha: sha,
-            fact_codes: [behavior.code],
-            patch_diff: patch('# Old path', '# Updated path'),
-        },
-        actor,
-        null,
-        git
-    )
+    return draftThroughQueue(sql, git, [behavior.code], '# Old path', '# Updated path')
 }
 
 test('removing a target invalidates only its fact and draft and queues one targeted recheck', async (t) => {

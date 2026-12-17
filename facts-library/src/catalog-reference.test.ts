@@ -1,3 +1,4 @@
+import { registerJobHandlers } from './agent.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type TestContext } from 'node:test'
@@ -43,7 +44,25 @@ async function trackedDomain(t: TestContext) {
 }
 
 test('compile a reference and draft one local patch without exposing fact codes', async (t) => {
-    const { sql, app, fixture, jobs } = await trackedDomain(t)
+    const { sql, app, fixture, jobs, git, tools } = await trackedDomain(t)
+    registerJobHandlers(jobs, {
+        sql,
+        git,
+        tools,
+        llmClient: {
+            provider: 'fixture',
+            async complete() {
+                return {
+                    text: JSON.stringify({
+                        before: docsLine,
+                        after: 'arrayReverseSort accepts one or two arguments.',
+                        brief: 'Clarify the accepted arguments.',
+                    }),
+                    toolCalls: [],
+                }
+            },
+        },
+    })
     await jobs.enqueue('compile_reference', { domain_slug: 'hogql', deterministic: true }, 'editor@example.org')
     await jobs.enqueue(
         'draft_docs_fix',
@@ -52,7 +71,6 @@ test('compile a reference and draft one local patch without exposing fact codes'
             fact_codes: ['FCT-HQL-0151'],
             target_path: 'contents/docs/sql/clickhouse-functions.mdx',
             target_sha: fixture.sha2,
-            patch_diff: patch(docsLine, 'arrayReverseSort accepts one or two arguments.'),
         },
         'editor@example.org'
     )

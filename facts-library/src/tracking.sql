@@ -63,6 +63,14 @@ begin
     if tg_op='DELETE' then data:=old; else data:=new; end if;
     if tg_table_name='doc_changes' then
         select id into domain_id from labels where slug=data.domain_slug and tracked for share;
+        if tg_op<>'DELETE' and data.status='ready' and (
+            data.created_by is distinct from 'worker@hogref.local' or not exists(
+             select 1 from job_runs j where j.id=data.job_run_id and j.queue='draft_docs_fix' and j.status='running'
+             and j.domain_slug=data.domain_slug and j.payload->>'target_path'=data.target_path
+             and j.payload->>'target_sha'=data.target_sha and j.payload->'fact_codes'=to_jsonb(data.fact_codes)
+             and not j.payload ?| array['patch_diff','pr_brief_md','before','after']
+          )
+        ) then raise exception 'A ready patch requires a matching draft worker.'; end if;
     else
         select id into domain_id from labels where id=data.label_id and tracked for share;
     end if;
@@ -80,6 +88,7 @@ create or replace trigger tracked_document before insert or update or delete on 
     for each row execute function check_document_owner();
 create or replace trigger tracked_document before insert or update or delete on doc_sections
     for each row execute function check_document_owner();
+
 
 alter table labels add column if not exists worker_managed boolean not null default false;
 

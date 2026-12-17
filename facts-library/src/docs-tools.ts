@@ -5,13 +5,7 @@ import type { JobScheduler } from './jobs.js'
 import { assertPublicText, draftTarget } from './publication.js'
 import { FACT_CODE_RE, SLUG_RE } from './settlement-schema.js'
 import type { FactsTool } from './tools.js'
-import {
-    SettleDocChangeInputSchema,
-    SettleDocSectionInputSchema,
-    VerificationError,
-    verifyAndSettleDocChange,
-    verifyAndSettleDocSection,
-} from './verify.js'
+import { SettleDocSectionInputSchema, VerificationError, verifyAndSettleDocSection } from './verify.js'
 
 export const DraftRequest = z.strictObject({
     domain_slug: z.string().regex(SLUG_RE),
@@ -53,16 +47,6 @@ export function docsTools(sql: Sql, jobs: JobScheduler, git: GitReader): FactsTo
             inputSchema: SettleDocSectionInputSchema,
             async execute(input) {
                 return { section: await verifyAndSettleDocSection(sql, input) }
-            },
-        },
-        {
-            name: 'settle_doc_change',
-            title: 'Check and save a local docs patch',
-            description:
-                'Supply a one-file diff at the bound posthog.com commit. Keep citations in fact_codes. Verify public eligibility and git apply before saving. No PR is opened.',
-            inputSchema: SettleDocChangeInputSchema,
-            async execute(input, ctx) {
-                return { doc_change: await verifyAndSettleDocChange(sql, input, ctx.actor, null, git) }
             },
         },
         {

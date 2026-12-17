@@ -1,3 +1,4 @@
+import { draftThroughQueue } from './test/draft-worker.test.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type TestContext } from 'node:test'
@@ -107,9 +108,18 @@ test('a draft must apply at the bound commit, cite eligible facts and keep IDs p
     await assert.rejects(save({ target_sha: fixture.sha1 }), /bound docs commit/)
     await assert.rejects(save({ patch_diff: patch(docsLine, '<!-- facts: SRF-HQL-0151 -->') }), /private identifiers/)
     await assert.rejects(save({ pr_brief_md: 'Correct SRF-HQL-0151' }), /private identifiers/)
-    const docFix = await save({})
+    await assert.rejects(save({}), /running draft worker/)
+    await f.jobs.pausePool(false)
+    await f.jobs.stop()
+    const docFix = await draftThroughQueue(
+        sql,
+        git,
+        draft.fact_codes,
+        docsLine,
+        'arrayReverseSort accepts one or two arguments.'
+    )
     assert.deepEqual(docFix.fact_codes, draft.fact_codes)
-    assert.equal(docFix.patch_diff, draft.patch_diff)
+    assert.equal(docFix.patch_diff.trimEnd(), draft.patch_diff.replace('@@ -1 +1 @@', '@@ -1,1 +1,1 @@').trimEnd())
     assert.equal(docFix.pr_url, null)
     assert.equal((await sql.query('select * from doc_changes')).rows.length, 1)
 

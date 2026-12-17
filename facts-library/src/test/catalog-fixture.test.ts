@@ -130,13 +130,14 @@ export async function recordGap({ sql, git, fixture }: Fixture, code: string) {
 
 export const reverse = {
     labels: ['hogql'],
+    requires_reproduction: false,
     code: 'SRF-HQL-0151',
     canonical_key: 'hogql:fn:arrayReverseSort',
     fact_type: 'surface',
     kind: 'hogql',
     internal_name: 'HOGQL_ARRAY_FUNCTIONS',
     public_name: 'arrayReverseSort(arr[, fn])',
-    summary: 'Reverse sort array function',
+    summary: 'The registry declares arrayReverseSort.',
     evidence_note: 'The cited function registration declares the accepted parameters.',
     pins: [{ path: arraysPath, symbol: 'HOGQL_ARRAY_FUNCTIONS', quote: reverseRow, start_line: 3, end_line: 3 }],
 } satisfies SettleFactsInput['facts'][number]
@@ -147,7 +148,7 @@ export const extract = {
     canonical_key: 'hogql:fn:extractUrlParameter',
     internal_name: 'HOGQL_STRING_FUNCTIONS',
     public_name: 'extractUrlParameter(url, name)',
-    summary: 'Extracts a named query parameter from URL',
+    summary: 'The registry declares extractUrlParameter.',
     pins: [{ path: stringsPath, quote: queryRow, start_line: 2, end_line: 2 }],
 } satisfies SettleFactsInput['facts'][number]
 

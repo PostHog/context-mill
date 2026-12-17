@@ -12,7 +12,8 @@ test('internal topics stay opt-in and never enter the public reference or tracke
             kind: 'hogql',
             internal_name: 'arraySort',
             public_name: 'arraySort(arr)',
-            summary: 'Sorts an array',
+            summary: 'The registry declares arraySort.',
+            requires_reproduction: false,
             labels: ['hogql'],
             evidence_note: 'The registered argument range matches the public signature.',
             pins: [

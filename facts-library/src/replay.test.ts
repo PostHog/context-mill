@@ -1,3 +1,5 @@
+import { draftThroughQueue } from './test/draft-worker.test.js'
+import { requestVerification, claimVerification, submitVerification } from './evidence.js'
 import { startTracking } from './tracking.js'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -22,7 +24,7 @@ async function setup(t: TestContext) {
         rmSync(root, { recursive: true, force: true })
     })
     await migrate(sql)
-    for (const slug of ['a', 'b', 'app']) await startTracking(sql, slug, 'test')
+    for (const domain of ['a', 'b', 'app']) await startTracking(sql, domain, 'test')
     const repos = { [DEFAULT_MAIN_REPO]: join(root, 'src'), [DEFAULT_DOCS_REPO]: join(root, 'docs') }
     const git = createGitReader({ repos })
     function repository(dir: string) {
@@ -199,10 +201,33 @@ test('moves every pin of a legacy fact, rejects shortened evidence and invalidat
         select id,'one','facts',0,'Open','Current description',array[$1::text],$2 from labels where slug='app'`,
         [code, first]
     )
-    await sql.query(
-        `insert into doc_changes(domain_slug,target_path,target_sha,fact_codes,patch_diff,created_by)
-        values ('app','contents/docs/index.mdx',$1,array[$2::text],'draft','editor')`,
-        [doc, code]
+    const request = await requestVerification(sql, { code }, 'owner')
+    const verifier = 'fixture-reviewer@example.org'
+    const { lease } = await claimVerification(sql, { id: request.id }, verifier)
+    await submitVerification(
+        sql,
+        {
+            id: request.id,
+            lease,
+            verdict: 'confirmed',
+            verifier: 'human',
+            method: 'Exercise the synthetic UI fixture',
+            evidence: 'The test action showed the expected panel.',
+            setup: 'Synthetic view',
+            steps: ['Invoke the open action'],
+            expected: 'Panel appears',
+            observed: 'Panel appears',
+        },
+        verifier
+    )
+    await draftThroughQueue(
+        sql,
+        git,
+        [code],
+        'This page describes open.',
+        'Choose Open to display the panel.',
+        'app',
+        'contents/docs/index.mdx'
     )
     const moved = commit({ 'b.ts': '// spacer\n'.repeat(510) + 'return original\n' })
     const unrelated = docs({ 'contents/docs/unrelated.mdx': 'Other text.' })

@@ -54,9 +54,9 @@ describe('Evidence and independent verification', () => {
             const tracked = await startTracking(tx, 'commands', 'test')
             await tx.query(
                 `insert into facts (code,canonical_key,fact_type,kind,internal_name,public_name,summary,exposure,
-                               first_seen_sha,last_seen_sha,updated_by,evidence_note)
+                               first_seen_sha,last_seen_sha,updated_by,evidence_note,requires_reproduction)
              values ($1, 'ui:search', 'surface', 'ui', 'search', 'Search', 'Open search', 'public',
-                     $2, $2, $3, 'Both handlers dispatch openSearch.')`,
+                     $2, $2, $3, 'Both handlers dispatch openSearch.',false)`,
                 [code, source, author]
             )
             await tx.query("insert into fact_labels(fact_id,label_id,assigned_by) select id,$1,'human' from facts", [

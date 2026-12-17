@@ -1,3 +1,4 @@
+import { verifiedDraftIds } from './draft-origin.js'
 import { basename } from 'node:path'
 import { gitLookups, reanchor, type Pin } from './catalog-anchors.js'
 import type { CatalogFactItem, DocChangeItem } from './catalog-types.js'
@@ -106,11 +107,14 @@ export async function annotateDocChangesStaleness(
     changes: DocChangeRow[]
 ): Promise<DocChangeItem[]> {
     if (!changes.length) return []
-    const target = (await boundVersions(sql)).get(DEFAULT_DOCS_REPO)
+    const [versions, verified] = await Promise.all([boundVersions(sql), verifiedDraftIds(sql, changes)])
+    const target = versions.get(DEFAULT_DOCS_REPO)
     const lookup = git && gitLookups(git)
     const results: DocChangeItem[] = []
     for (const d of changes) {
         const reasons: string[] = []
+        if (d.status === 'ready' && !verified.has(String(d.id)))
+            reasons.push('The originating worker output could not be verified.')
         if (d.status === 'archived') reasons.push('The draft was archived')
         if (git && lookup && target && d.target_repo === DEFAULT_DOCS_REPO && d.target_sha !== target) {
             try {

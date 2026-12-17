@@ -9,14 +9,11 @@ const EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/
 
 function resolveActor(c: Context, config: AuthConfig = {}): string | null {
     const headerEmail = c.req.header('x-auth-request-email')?.trim().toLowerCase()
-    if (headerEmail && EMAIL_RE.test(headerEmail)) {
-        return headerEmail
-    }
     if (config.nodeEnv === 'development' && config.devEmail) {
         const dev = config.devEmail.trim().toLowerCase()
-        if (EMAIL_RE.test(dev)) return dev
+        return EMAIL_RE.test(dev) && (!headerEmail || headerEmail === dev) ? dev : null
     }
-    return null
+    return headerEmail && EMAIL_RE.test(headerEmail) ? headerEmail : null
 }
 
 export function requireActor(config: AuthConfig = {}): MiddlewareHandler<{ Variables: { actor: string } }> {

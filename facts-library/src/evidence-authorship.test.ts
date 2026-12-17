@@ -99,11 +99,28 @@ test('correcting a disputed claim permits fresh independent review without resto
     assert.notEqual(id, previous.id)
     await assert.rejects(claimVerification(sql, { id }, actor), /different reviewer/)
     const { lease } = await claimVerification(sql, { id }, reviewer)
-    await submitVerification(sql, { ...report, id, lease, resolution_note }, reviewer)
+    await assert.rejects(
+        submitVerification(sql, { ...report, id, lease, resolution_note }, reviewer),
+        /reproduction requires/
+    )
+    await submitVerification(
+        sql,
+        {
+            ...report,
+            id,
+            lease,
+            resolution_note,
+            setup: 'Synthetic test client',
+            steps: ['Provide one argument', 'Provide two arguments'],
+            expected: 'Both forms parse',
+            observed: 'Both forms parse',
+        },
+        reviewer
+    )
     const resolved = await getEvidence(sql, code)
     assert.equal(resolved.status, 'active')
     assert.equal(resolved.claim.docs_status, 'unknown')
-    assert.equal(resolved.level, 'independently_reviewed')
+    assert.equal(resolved.level, 'reproduced')
 })
 
 test('parent source freshness gates both detailed and bulk reads, claims, and submissions', async (t) => {

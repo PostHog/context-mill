@@ -1,3 +1,4 @@
+import { draftDigest } from './draft-origin.js'
 import { z } from 'zod'
 import type { Sql } from './db.js'
 import type { JobHandlerContext } from './jobs.js'
@@ -7,14 +8,13 @@ import { ask, WORKER } from './judgment.js'
 import { assertPublicText, draftTarget } from './publication.js'
 import { verifyAndSettleDocChange } from './verify.js'
 
-const input = z.object({
+const input = z.strictObject({
     domain_slug: z.string().min(1),
     fact_codes: z.array(z.string()).min(1).max(2),
     target_repo: z.literal(DEFAULT_DOCS_REPO).default(DEFAULT_DOCS_REPO),
     target_path: z.string().optional(),
     target_sha: z.string().optional(),
     note: z.string().max(1000).optional(),
-    patch_diff: z.string().optional(),
 })
 const suggestion = z.strictObject({
     before: z.string().min(1),
@@ -59,23 +59,34 @@ export async function draft(sql: Sql, git: GitReader, client: LlmClient | null, 
     const { target_sha, target_path, facts } = await draftTarget(sql, job.domain_slug, job.fact_codes, job.target_path)
     if (job.target_sha && job.target_sha !== target_sha) throw new Error('Docs moved. Refresh before drafting.')
     if (job.note) await assertPublicText(sql, job.note)
-    let patch_diff = job.patch_diff
-    let pr_brief_md = ''
-    if (!patch_diff) {
-        await ctx.setStep('read_target')
-        const parts: string[] = []
-        let start = 1
-        while (true) {
-            const page = await git.readLinesAtSha(target_sha, target_path, start, start + 499, DEFAULT_DOCS_REPO)
-            parts.push(page.text)
-            if (page.endLine >= page.totalLines) break
-            start = page.endLine + 1
-        }
-        const file = parts.join('\n')
-        const claims = facts.map(({ public_name, summary }) => ({ public_name, summary }))
-        const proposal = await ask(client, prompt, { file, claims, note: job.note }, suggestion, ctx.signal)
-        patch_diff = patchFor(target_path, file, proposal.before, proposal.after)
-        pr_brief_md = proposal.brief
+    await ctx.setStep('read_target')
+    const parts: string[] = []
+    let start = 1
+    while (true) {
+        const page = await git.readLinesAtSha(target_sha, target_path, start, start + 499, DEFAULT_DOCS_REPO)
+        parts.push(page.text)
+        if (page.endLine >= page.totalLines) break
+        start = page.endLine + 1
+    }
+    const file = parts.join('\n')
+    const claims = facts.map(({ public_name, summary }) => ({ public_name, summary }))
+    const { rows: conflicts } = await sql.query<{ line: number; end_line: number; excerpt: string }>(
+        `select b.line,b.end_line,b.excerpt from doc_bindings b join facts f on f.id=b.fact_id
+             where f.code=any($1::text[]) and b.path=$2 and b.verdict='contradicts' order by b.line`,
+        [job.fact_codes, target_path]
+    )
+    const proposal = await ask(client, prompt, { file, claims, conflicts }, suggestion, ctx.signal)
+    const patch_diff = patchFor(target_path, file, proposal.before, proposal.after)
+    const pr_brief_md = proposal.brief
+    if (conflicts.length) {
+        const offset = ('\n' + file).indexOf('\n' + proposal.before + '\n')
+        const from =
+            offset < 0
+                ? file.split('\n').length - proposal.before.split('\n').length + 1
+                : file.slice(0, offset).split('\n').length
+        const to = from + proposal.before.split('\n').length - 1
+        if (!conflicts.some((c) => c.line <= to && c.end_line >= from))
+            throw new Error('Edit the verified conflict, not another passage.')
     }
     ctx.signal.throwIfAborted()
     await ctx.setStep('check_patch')
@@ -86,5 +97,5 @@ export async function draft(sql: Sql, git: GitReader, client: LlmClient | null, 
         ctx.runId,
         git
     )
-    return { doc_change_id: result.id, target_path, expected: 1, settled: 1 }
+    return { doc_change_id: result.id, digest: draftDigest(result), target_path, expected: 1, settled: 1 }
 }

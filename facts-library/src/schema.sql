@@ -229,7 +229,20 @@ create index if not exists fact_changes_fact_id_idx on fact_changes (fact_id);
 alter table facts add column if not exists needs_recheck boolean not null default false;
 alter table facts add column if not exists docs_stale boolean not null default false;
 alter table facts add column if not exists evidence_note text not null default '';
-alter table facts add column if not exists requires_reproduction boolean not null default false;
+alter table facts add column if not exists requires_reproduction boolean not null default true;
+
+-- Legacy false mixed unassessed claims with explicit decisions. Only a fresh
+-- review can establish which were structural, so quarantine the old drafts once.
+do $$
+begin
+    if exists (select 1 from information_schema.columns
+               where table_schema=current_schema() and table_name='facts'
+               and column_name='requires_reproduction' and column_default='false') then
+        alter table facts alter column requires_reproduction set default true;
+        update facts set requires_reproduction=true where not requires_reproduction;
+        update doc_changes set status='archived' where status='ready';
+    end if;
+end $$;
 
 -- Only the registry scope is authored. Entries and their dispositions follow the bound commit.
 create table if not exists inventories (

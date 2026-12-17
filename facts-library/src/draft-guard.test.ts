@@ -1,3 +1,5 @@
+import { migrate } from './db.js'
+import { draftThroughQueue } from './test/draft-worker.test.js'
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { settleBindings } from './bindings.js'
@@ -65,10 +67,14 @@ test('simultaneous retries and equivalent line endings keep one local draft and 
     const f = await draftFixture(t)
     await recordGap(f, behavior.code)
     const body = 'arrayReverseSort accepts one or two arguments.'
-    const [a, b] = await Promise.all([f.save(body), f.save(body)])
+    const run = () => draftThroughQueue(f.sql, f.git, [behavior.code], docsLine, body)
+    await assert.rejects(f.save(body), /running draft worker/)
+    const [a, b] = await Promise.all([run(), run()])
     assert.equal(a.id, b.id)
-    assert.equal((await f.save(body, '', '\r\n')).id, a.id)
-    assert.equal((await f.sql.query('select id from doc_changes')).rows.length, 1)
+    await assert.rejects(f.save(body, '', '\r\n'), /running draft worker/)
+    assert.equal((await run()).id, a.id)
+    await migrate(f.sql)
+    assert.equal((await f.sql.query("select id from doc_changes where status='ready'")).rows.length, 1)
     assert.equal(a.pr_url, null)
     assert.deepEqual(a.fact_codes, [behavior.code])
 })
@@ -97,5 +103,9 @@ test('a draft may fix only the page that contains the verified contradiction', a
     )
     const wrong = { ...f.request, target_path: 'contents/docs/sql/different.mdx' }
     assert.equal((await f.post('/api/doc-fixes', JSON.stringify(wrong))).status, 422)
-    assert.equal((await f.save('Correct the function arguments.')).target_path, docsPath)
+    assert.equal(
+        (await draftThroughQueue(f.sql, f.git, [behavior.code], docsLine, 'Correct the function arguments.'))
+            .target_path,
+        docsPath
+    )
 })

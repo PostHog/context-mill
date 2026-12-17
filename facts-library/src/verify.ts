@@ -1,3 +1,5 @@
+import { verifiedDraftIds } from './draft-origin.js'
+import { verifyWorker } from './lineage.js'
 import { requireTracked } from './tracking.js'
 import { assertPublicText, checkPatch, draftTarget, publicDocsPath, publicFacts } from './publication.js'
 import { z } from 'zod'
@@ -170,6 +172,8 @@ async function existingDraft(tx: SqlTx, input: z.output<typeof SettleDocChangeIn
         ]
     )
     if (!prior) return null
+    if (!(await verifiedDraftIds(tx, [prior])).has(String(prior.id)))
+        throw new VerificationError('The prior patch has no matching completed worker job.')
     if (
         prior.status !== 'ready' ||
         prior.domain_slug !== input.domain_slug ||
@@ -210,6 +214,15 @@ export async function verifyAndSettleDocChange(
         await tx.query('select id from facts where code=any($1::text[]) order by id for share', [declaredCodes])
         await draftTarget(tx, input.domain_slug, declaredCodes, safeTargetPath)
         await assertPublicText(tx, input.patch_diff + '\n' + input.pr_brief_md)
+        if (jobRunId === null) throw new VerificationError('A running draft worker must generate the patch.')
+        const job = await verifyWorker(tx, actor, jobRunId, 'draft_docs_fix')
+        if (
+            job.domain_slug !== input.domain_slug ||
+            job.payload.target_path !== safeTargetPath ||
+            job.payload.target_sha !== targetSha ||
+            JSON.stringify(job.payload.fact_codes) !== JSON.stringify(declaredCodes)
+        )
+            throw new VerificationError('Draft does not match the scheduled target and evidence.')
         const prior = await existingDraft(tx, input, declaredCodes)
         if (prior) return prior
         const { rows } = await tx.query<DocChangeRow>(

@@ -68,7 +68,7 @@ with subjects as (
                      order by id desc limit 1), f.updated_by) author,
            array(select distinct writer from fact_changes fc
                  cross join lateral unnest(array[fc.changed_by,fc.after_state->>'source_author']) writer
-                 where fc.fact_id=f.id and writer is not null
+                 where fc.fact_id in (f.id,parent.id) and writer is not null
                    and (fc.change_kind='added' or fc.after_state ?| array['summary','source_author','check']
                         or fc.after_state->>'status'='contested')) authors,
            (select jsonb_build_object('id', id, 'actor', changed_by, 'reason', after_state->>'reason')

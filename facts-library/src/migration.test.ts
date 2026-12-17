@@ -11,6 +11,7 @@ test('upgrade quarantines unchecked docs once without losing historical work or 
     await migrate(sql)
     // Emulate the pre-binding release in this transient database. CI need not have Git history.
     await sql.exec(`
+        drop trigger tracked_document on doc_changes;
         drop table doc_bindings,doc_checks;
         drop sequence fact_code_seq;
         insert into repositories(slug,last_processed_sha) values('PostHog/posthog',repeat('a',40));
@@ -52,9 +53,12 @@ test('upgrade quarantines unchecked docs once without losing historical work or 
             values (1,'contents/docs/editor.mdx',1,1,'Editor view','supports','Names the editor',
                     repeat('a',40),repeat('b',40),'reviewer');
         update facts set docs_stale=false,docs_status='covered',docs_checked_sha=repeat('b',40) where id=1;
-        insert into doc_changes(domain_slug,target_path,fact_codes,patch_diff,created_by)
-            values ('editor','contents/docs/editor.mdx',array['SRF-REG-000044'],'+ Checked text','reviewer');
     `)
+    await assert.rejects(
+        sql.query(`insert into doc_changes(domain_slug,target_path,fact_codes,patch_diff,created_by)
+            values ('editor','contents/docs/editor.mdx',array['SRF-REG-000044'],'+ Checked text','reviewer')`),
+        /matching draft worker/
+    )
     await migrate(sql)
     assert.equal(await allocateCode(sql, 'SRF'), 'SRF-REG-000046')
     const {
@@ -62,5 +66,5 @@ test('upgrade quarantines unchecked docs once without losing historical work or 
     } = await sql.query('select docs_status,docs_stale from facts where id=1')
     assert.deepEqual(current, { docs_status: 'covered', docs_stale: false })
     assert.equal((await sql.query('select excerpt from doc_bindings')).rows[0]?.excerpt, 'Editor view')
-    assert.equal((await sql.query('select status from doc_changes where id=2')).rows[0]?.status, 'ready')
+    assert.equal((await sql.query('select status from doc_changes where id=2')).rows.length, 0)
 })

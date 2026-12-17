@@ -49,7 +49,11 @@ export async function requestVerification(sql: Sql, raw: z.input<typeof request>
 function checkReviewer(s: Subject, actor: string) {
     checkAvailable(s)
     // A no-op save must not grant the original author review rights.
-    const excluded = [s.snapshot.author, ...s.authors]
+    const excluded = [
+        s.snapshot.author,
+        ...s.authors,
+        ...s.history.filter((j) => j.revision === s.revision).map((j) => j.requested_by),
+    ]
     if (s.snapshot.search) excluded.push(s.snapshot.search.checked_by)
     for (const b of s.snapshot.bindings) excluded.push(b.checked_by)
     if (s.status === 'contested' && s.snapshot.dispute) excluded.push(s.snapshot.dispute.actor)
