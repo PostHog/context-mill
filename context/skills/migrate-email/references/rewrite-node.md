@@ -34,7 +34,8 @@ export const posthog = new PostHog(process.env.POSTHOG_PROJECT_TOKEN, {
 - `replyTo` takes one address or a list of addresses.
 - Files: `attachments: [{ filename, content, contentType, contentId }]`, with `contentType` and `contentId` optional. `content` is a Buffer, a `Uint8Array`, or a Base64 string: pass a file's text as `new TextEncoder().encode(text)`, and an `ArrayBuffer`, such as `await response.arrayBuffer()` gives, as `new Uint8Array(arrayBuffer)`: both work in every runtime the SDK runs in, and some edge runtimes have no global `Buffer`. The SDK refuses an `ArrayBuffer` itself. The first release that takes files is in `file-attachments.md` under "SDK releases that take files".
 - Template send: `posthog.emails.send({ to, templateId, templateData, distinctId, idempotencyKey })`.
-- Scheduled time: `scheduledAt`, a `Date` or an ISO 8601 string with a UTC offset, in either form. It comes with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for it.
+- Scheduled time: `scheduledAt`, a `Date` or an ISO 8601 string with a UTC offset, in either form.
+- Batch: `posthog.emails.batch(email, recipients)`, with the code form's fields, or `templateId` and `templateData`, in `email`, and `[{ to, distinctId, templateData, idempotencyKey }]` in `recipients`, where `templateData` is only for a template batch. It answers `{ data, error }`, with a result per recipient in `data.results`, or in `error.results` when PostHog refused or didn't answer the whole request. Both come with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for them, and read their exact arguments and answer there.
 - A component the provider rendered, such as React Email, is rendered in the app with the `render` that "Install" names, and sent as `html`.
 
 ## A deadline

@@ -40,7 +40,8 @@ $posthog = new Client(
 - `'reply_to'` takes one address or a list of addresses.
 - Files: `'attachments' => [['filename' => ..., 'content' => ..., 'content_type' => ..., 'content_id' => ...]]`, with `'content_type'` and `'content_id'` optional. `'content'` is the file's raw bytes as a string, such as `file_get_contents()` gives. A Base64 string is sent as its text, so decode it first with `base64_decode()`. The first release that takes files is in `file-attachments.md` under "SDK releases that take files".
 - Template send: `$posthog->emails()->send(['to' => ..., 'template_id' => ..., 'template_data' => [...], 'distinct_id' => ..., 'idempotency_key' => ...])`.
-- Scheduled time: `'scheduled_at'`, a `DateTimeInterface` or an ISO 8601 string with a UTC offset, in either form. It comes with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for it.
+- Scheduled time: `'scheduled_at'`, a `DateTimeInterface` or an ISO 8601 string with a UTC offset, in either form.
+- Batch: `$posthog->emails()->batch([...])`, with the code form's keys, or `'template_id'` and `'template_data'`, and `'recipients'`, each with `'to'` and optional `'distinct_id'`, `'template_data'`, and `'idempotency_key'`. It answers a `SendBatchResult` with a result per recipient. Both come with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for them, and read their exact arguments and answer there.
 
 ## A deadline
 

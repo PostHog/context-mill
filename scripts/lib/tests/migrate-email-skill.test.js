@@ -306,7 +306,7 @@ describe('migrate-email skill', () => {
         });
     });
 
-    describe('the packaged Resend scheduled-send and key retention rules', () => {
+    describe('the packaged Resend batch, scheduled-send, and key retention rules', () => {
         async function packaged(provider = 'resend') {
             outputDir = mkdtempSync(join(tmpdir(), 'migrate-skill-'));
             const skillDir = await buildSkill(`migrate-email-${provider}`, outputDir);
@@ -328,6 +328,19 @@ describe('migrate-email skill', () => {
             ['a keyed literal relative time worked out on each run', /A literal relative time next to an idempotency key stays too, and the reason is `works out its send time again on each run`[^.]*PostHog refuses with `idempotency_key_reused`/],
             ['a site whose emails the code cancels, moves, or lists', /the reason is `cancels, moves, or lists its scheduled emails`/],
             ['a key sent again after Resend forgets it', /PostHog keeps it for at least 7 days from the first request[^|]*the reason is `sends the same key again after 24 hours`/],
+            ['an unkeyed batch whose code can send any entry again', /no idempotency key and the code can send it, or any of its entries, again[^.]*, the reason is `sends a failed batch again without an idempotency key`/],
+            ['a keyed replay outside 7 days or with a changed email', /safe replay window holds for the unchanged email within 7 days of the first request/],
+            ['a batch with one deadline', /`has one deadline for the whole batch`/],
+            ['a batch whose sequential single sends can exceed a platform or job time limit', /`single sends can exceed the handler's time limit`/],
+            ['a keyed batch rebuilt differently on retry', /`rebuilds a keyed batch differently on retry`/],
+            ['a batch key that breaks Fields idempotencyKey rules or leaves no room for the prefix', /follows every rule of `idempotencyKey` in "Fields"[^.]*with a 239-character limit instead of 255/],
+            ['another key, unverified project prefix, or non-unique batch keys across source accounts', /exclusivity of the `resend-batch-` prefix across every service in the destination PostHog project cannot be established, or when uniqueness of the original batch keys across all services and source Resend accounts sharing that PostHog project cannot be established, the reason is `another key can take a batch email's key`/],
+            ['a batch where any entry sets or can carry attachments', /any entry sets or can carry `attachments`, the whole batch stays on Resend with the reason `batch entries cannot carry attachments`/],
+            ['a batch where any entry sets or can carry scheduledAt', /any entry sets or can carry `scheduledAt`, the whole batch stays with the reason `batch entries cannot be scheduled`/],
+            [
+                'a Resend file with a content ID under any key, or HTML that uses cid: anywhere',
+                /\| A content ID, under any key, such as `contentId` in Node\.js, `content_id`, or `inline_content_id` in Python \| None\. A file that sets a content ID under any key keeps the site, and so does HTML that uses `cid:` anywhere, such as `<img src="cid:logo">` or `background="cid:logo"`\. The reason is `an inline file with a content ID stays on Resend` \|/,
+            ],
         ])('keeps %s on Resend', async (_name, rule) => {
             const { mapping } = await packaged();
 
@@ -362,6 +375,16 @@ describe('migrate-email skill', () => {
             expect(after).toMatch(/Before they remove the app's sending key, they check[^.]*holds no email for later[^.]*\. This wait is for the sending key only/);
         });
 
+        it('derives each batch email key under a prefix that fits within PostHog key limits for position 99', async () => {
+            const { mapping } = await packaged();
+            const example = mapping.match(/such as `(resend-batch-\d+-[!-~]+?)` for the fourth entry of `([!-~]+?)`/);
+            const limitMatch = mapping.match(/with a (\d+)-character limit instead of 255/);
+            const maxBatchKeyLen = Number(limitMatch?.[1]);
+
+            expect(example?.[1]).toBe(`resend-batch-3-${example?.[2]}`);
+            expect(`resend-batch-99-${'k'.repeat(maxBatchKeyLen)}`.length).toBe(255);
+        });
+
         it('describes 7 days from first request as the safe replay window without guaranteeing a send after it', async () => {
             const { mapping } = await packaged();
 
@@ -370,29 +393,53 @@ describe('migrate-email skill', () => {
             expect(mapping).not.toMatch(/PostHog keeps it for 24 hours as Resend does/);
         });
 
-        it('treats a 2xx answer without a message ID as an unknown outcome, never a refused send', async () => {
-            const { rewrite } = await packaged();
+        it('treats a 2xx answer without a message ID as an unknown outcome, never a refused send or entry', async () => {
+            const { mapping, rewrite } = await packaged();
 
             expect(rewrite).toMatch(/or an error with a status code from 200 to 299, nobody knows whether PostHog took the send/);
             expect(rewrite).toMatch(/Keep the email and its idempotency key unchanged for a send again, and never treat it as refused/);
+            expect(mapping).toMatch(/or an error whose status code is from 200 to 299[^.]*may still go out/);
+            expect(mapping).toMatch(/Never take the refused-entry path for it, and never send it under another key/);
         });
 
-        it.each(SDKS)('has Step 7 check that the installed %s SDK takes a scheduled time', async (sdk) => {
-            const { read, rewrite } = await packaged();
-
-            expect(rewrite).toMatch(/a site with a send time: the send takes a scheduled time\./);
-            expect(read(`rewrite-${sdk}.md`)).toMatch(/- Scheduled time: [^\n]*It comes with newer releases, as `7-rewrite\.md` says under "Set up the SDK": check the installed package for it\./);
-        });
-
-        it.each([
-            [
-                'a Resend file with a content ID under any key, or HTML that uses cid: anywhere',
-                /\| A content ID, under any key, such as `contentId` in Node\.js, `content_id`, or `inline_content_id` in Python \| None\. A file that sets a content ID under any key keeps the site, and so does HTML that uses `cid:` anywhere, such as `<img src="cid:logo">` or `background="cid:logo"`\. The reason is `an inline file with a content ID stays on Resend` \|/,
-            ],
-        ])('keeps %s on Resend', async (_name, rule) => {
+        it('sends each email of a batch PostHog refused with batch_unavailable or content_too_large safely', async () => {
             const { mapping } = await packaged();
 
-            expect(mapping).toMatch(rule);
+            expect(mapping).toMatch(/shared content \(or template data\) stays within 256 KiB and the whole batch request within 5 MiB/);
+            expect(mapping).toMatch(/fails as a whole with the code `batch_unavailable`[^.]*PostHog sent none of its emails: send each of them on its own, with its own idempotency key/);
+            expect(mapping).toMatch(/fails as a whole with the code `content_too_large`[^.]*every recipient result is `failed`, PostHog sent none of its emails/);
+        });
+
+        it('validates the 1 to 100 entry limit before sending and preserves ordered batch outcome handling, compact IDs, suppression, and Elixir batch errors', async () => {
+            const { mapping, rewrite, read } = await packaged();
+
+            expect(mapping).toMatch(/Before grouping entries or making any send, check the original batch length and preserve Resend's rejection when the list has fewer than 1 or more than 100 entries/);
+            expect(mapping).toMatch(/Record the original validation mode before removing the batch validation option, `batchValidation` in Node\.js or the `x-batch-validation` header/);
+            expect(mapping).toMatch(/Build any returned Resend ID list \(such as `data\.data` in Node\.js\) as a compact array containing only the `queued` entries' message IDs, in their original relative order, with no empty slots for `failed` or `unconfirmed` entries/);
+            expect(mapping).toMatch(/Preserve each entry's original 0-based index separately for `permissive` `errors` and for any internal result mapping/);
+            expect(mapping).toMatch(/1\. \*\*Whole-batch fallbacks \(nothing sent\)\.\*\*[\s\S]*2\. \*\*Unknown outcomes\.\*\*[\s\S]*3\. \*\*Suppressed recipients\.\*\*[\s\S]*4\. \*\*Confirmed refusals \(`strict` and `permissive`\)\.\*\*/);
+            const confirmedRefusals = mapping.match(/4\. \*\*Confirmed refusals \(`strict` and `permissive`\)\.\*\*([\s\S]*?)- \*\*Message IDs and entry indices\.\*\*/)?.[1] ?? '';
+            expect(confirmedRefusals).toMatch(/Request-level refusals \(both modes\)/);
+            expect(confirmedRefusals).toMatch(/through the old code's refused-batch handler/);
+            expect(confirmedRefusals).toMatch(/For a `permissive` batch|for a `permissive` batch/);
+            expect(confirmedRefusals).toMatch(/preserve partial success and the successful return value/);
+            expect(confirmedRefusals).not.toContain('`service_unavailable`');
+            expect(mapping).toMatch(/batch SDK does not retry an `unconfirmed` recipient inside an HTTP 200 batch response/);
+            expect(rewrite).toMatch(/keep bounded retries for `unconfirmed` recipient results inside a PostHog batch answer \(with unchanged content and the same per-entry keys, or keep an unkeyed batch that retries on the provider, as `mapping\.md` says\)/);
+            expect(mapping).toMatch(/A suppressed recipient fails its email with the code `recipient_suppressed`, in a single send and in a PostHog batch's `failed` result alike\. Handle it per email/);
+            expect(rewrite).toMatch(/When it lacks a batch, the batch's entries go as one send each, as `mapping\.md` says/);
+            expect(read('rewrite-elixir.md')).toMatch(/`\{:ok, %PostHog\.Emails\.BatchResult\{\}\}`/);
+            expect(read('rewrite-elixir.md')).toMatch(/`\{:error, %PostHog\.Emails\.BatchError\{\}\}`/);
+            expect(read('rewrite-elixir.md')).toMatch(/exhausted network retries \(whose `results` entries are `unconfirmed`, not `failed`\)/);
+            expect(mapping).toMatch(/For `PostHog\.Emails\.batch\/2`, match `\{:ok, %PostHog\.Emails\.BatchResult\{\}\}` and `\{:error, %PostHog\.Emails\.BatchError\{results: \.\.\.\}\}` \(inspecting its `results` for fallbacks and `unconfirmed` recipients\) alongside `\{:error, %PostHog\.Emails\.Error\{\}\}` for local preparation failures; individual recipient failures inside `results` carry `%PostHog\.Emails\.Error\{\}` values\./);
+        });
+
+        it.each(SDKS)('has Step 7 check that the installed %s SDK takes a scheduled time and a batch', async (sdk) => {
+            const { read, rewrite } = await packaged();
+
+            expect(rewrite).toMatch(/a site with a send time: the send takes a scheduled time;/);
+            expect(rewrite).toMatch(/entries of a provider batch that `mapping\.md` sends as one PostHog batch: the client takes a batch\./);
+            expect(read(`rewrite-${sdk}.md`)).toMatch(/- Scheduled time: [^\n]*- Batch: [^\n]*Both come with newer releases, as `7-rewrite\.md` says under "Set up the SDK": check the installed package for them, and read their exact arguments and answer there\./);
         });
 
         it('bounds html and text at 5 MiB UTF-8 and forbids tabs or non-ASCII in MIME content types', async () => {
@@ -508,17 +555,6 @@ describe('migrate-email skill', () => {
             expect(mapping).toMatch(
                 /\| `content`, a Buffer, a Base64 string, or a list of byte values \| The content, as the same bytes\. A Base64 string stays a Base64 string only where the rewrite file says the SDK reads one, as in Node\.js, Python, and Ruby: decode it first everywhere else, or the file goes out as its Base64 text\./
             );
-        });
-
-        it('keeps every Resend batch on Resend', async () => {
-            const { read, mapping, rewrite } = await packaged();
-
-            expect(mapping).toMatch(/\| A batch: `batch\.send`[^|]*\| Always \|/);
-            expect(mapping).not.toMatch(/## Batches/);
-            expect(rewrite).not.toMatch(/the client takes a batch/);
-            for (const sdk of SDKS) {
-                expect(read(`rewrite-${sdk}.md`)).not.toMatch(/- Batch: /);
-            }
         });
 
         it('has the person delete a temporary full-access key before cutover, and holds only the sending key for held emails', async () => {
