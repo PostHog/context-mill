@@ -1,3 +1,5 @@
+import { rootTools } from './lookout.js'
+import { createGitReader } from './git.js'
 import { z } from 'zod'
 import type { Sql } from './db.js'
 import {
@@ -258,6 +260,7 @@ export function createFactsTools(deps: { sql: Sql; jobs: JobScheduler }): FactsT
     }
 
     return [
+        ...rootTools(createGitReader()),
         listDecisionsTool,
         resolveDecisionsTool,
         upsertDecisionTool,
