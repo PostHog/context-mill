@@ -1,3 +1,5 @@
+import {createGitReader,type GitReader} from './git.js'
+import { WORKER } from './judgment.js'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { csrf } from 'hono/csrf'
@@ -35,6 +37,7 @@ export interface AppDeps {
     sql: Sql
     jobs: JobScheduler
     auth?: AuthConfig
+    git?: GitReader
 }
 
 function allowedOrigins(c: Context): Set<string> {
@@ -70,9 +73,9 @@ function browserOriginGuard(): MiddlewareHandler {
     }
 }
 
-export function createApp({ sql, jobs, auth }: AppDeps) {
+export function createApp({ sql, jobs, auth, git=createGitReader() }: AppDeps) {
     const app = new Hono<{ Variables: { actor: string } }>()
-    const tools = createFactsTools({ sql, jobs })
+    const tools = createFactsTools({ sql, jobs, git })
 
     app.get('/healthz', async (c) => {
         try {
@@ -84,6 +87,7 @@ export function createApp({ sql, jobs, auth }: AppDeps) {
     })
 
     app.use('*', requireActor(auth))
+    app.use('*',async (c,next)=>c.get('actor')===WORKER?c.json({error:'Operator authentication required'},403):next())
     app.use('*', browserOriginGuard())
     app.use('/api/*', bodyLimit({ maxSize: 64 * 1024 }))
     app.use('/mcp', bodyLimit({ maxSize: 256 * 1024 }))

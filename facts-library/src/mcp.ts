@@ -5,7 +5,7 @@ const SUPPORTED_MCP_VERSIONS = new Set(['2025-03-26', '2024-11-05'])
 const DEFAULT_MCP_VERSION = '2025-03-26'
 
 const SERVER_INSTRUCTIONS =
-    'HogRef Facts Library MCP server. Always call `resolve_decisions` or `list_decisions` before proposing or modifying entrypoints, groupings, or facts. Leave agent-created decisions in `status: "proposed"` unless explicitly asked to activate.'
+    'HogRef Facts Library MCP server. Always call `resolve_decisions` or `list_decisions` before proposing or modifying entrypoints, groupings, or facts. MCP can propose changes. An operator must approve them in Proposals. Request a local docs draft only on explicit instruction, via `queue_targeted_doc_fix`.'
 
 interface JsonRpcRequest {
     jsonrpc?: unknown
@@ -123,9 +123,7 @@ export async function handleMcpJsonRpc(
 
         const parsed = tool.inputSchema.safeParse(rawArgs)
         if (!parsed.success) {
-            const detail = parsed.error.issues
-                .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
-                .join('; ')
+            const detail = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ')
             return {
                 status: 200,
                 body: {
