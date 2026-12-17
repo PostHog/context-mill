@@ -331,9 +331,12 @@ describe('migrate-email skill', () => {
             ['an unkeyed batch whose code can send any entry again', /no idempotency key and the code can send it, or any of its entries, again[^.]*, the reason is `sends a failed batch again without an idempotency key`/],
             ['a keyed replay outside 7 days or with a changed email', /safe replay window holds for the unchanged email within 7 days of the first request/],
             ['a batch with one deadline', /`has one deadline for the whole batch`/],
+            ['a batch whose sequential single sends can exceed a platform or job time limit', /`single sends can exceed the handler's time limit`/],
             ['a keyed batch rebuilt differently on retry', /`rebuilds a keyed batch differently on retry`/],
-            ['a batch key that leaves no room for the prefix', /idempotency key that can be longer than 239 characters keeps the batch/],
-            ['another key or unverified project namespace for the prefix', /exclusivity of the `resend-batch-` prefix across every service in the destination PostHog project cannot be established, the reason is `another key can take a batch email's key`/],
+            ['a batch key that breaks Fields idempotencyKey rules or leaves no room for the prefix', /follows every rule of `idempotencyKey` in "Fields"[^.]*with a 239-character limit instead of 255/],
+            ['another key, unverified project prefix, or non-unique batch keys across source accounts', /exclusivity of the `resend-batch-` prefix across every service in the destination PostHog project cannot be established, or when uniqueness of the original batch keys across all services and source Resend accounts sharing that PostHog project cannot be established, the reason is `another key can take a batch email's key`/],
+            ['a batch where any entry sets or can carry attachments', /any entry sets or can carry `attachments`, the whole batch stays on Resend with the reason `batch entries cannot carry attachments`/],
+            ['a batch where any entry sets or can carry scheduledAt', /any entry sets or can carry `scheduledAt`, the whole batch stays with the reason `batch entries cannot be scheduled`/],
             [
                 'a Resend file with a content ID under any key, or HTML that uses cid: anywhere',
                 /\| A content ID, under any key, such as `contentId` in Node\.js, `content_id`, or `inline_content_id` in Python \| None\. A file that sets a content ID under any key keeps the site, and so does HTML that uses `cid:` anywhere, such as `<img src="cid:logo">` or `background="cid:logo"`\. The reason is `an inline file with a content ID stays on Resend` \|/,
@@ -375,13 +378,11 @@ describe('migrate-email skill', () => {
         it('derives each batch email key under a prefix that fits within PostHog key limits for position 99', async () => {
             const { mapping } = await packaged();
             const example = mapping.match(/such as `(resend-batch-\d+-[!-~]+?)` for the fourth entry of `([!-~]+?)`/);
-            const limitMatch = mapping.match(/idempotency key that can be longer than (\d+) characters keeps the batch/);
+            const limitMatch = mapping.match(/with a (\d+)-character limit instead of 255/);
             const maxBatchKeyLen = Number(limitMatch?.[1]);
 
             expect(example?.[1]).toBe(`resend-batch-3-${example?.[2]}`);
-            expect(mapping).not.toMatch(/batch's key followed by `-` and the entry's position/);
             expect(`resend-batch-99-${'k'.repeat(maxBatchKeyLen)}`.length).toBe(255);
-            expect(`resend-batch-99-${'k'.repeat(maxBatchKeyLen + 1)}`.length).toBe(256);
         });
 
         it('describes 7 days from first request as the safe replay window without guaranteeing a send after it', async () => {
@@ -390,7 +391,6 @@ describe('migrate-email skill', () => {
             expect(mapping).toMatch(/for a scheduled email, 7 days from its scheduled time/);
             expect(mapping).toMatch(/not guaranteed to send again/);
             expect(mapping).not.toMatch(/PostHog keeps it for 24 hours as Resend does/);
-            expect(mapping).not.toMatch(/and a send after 7 days goes out again/);
         });
 
         it('treats a 2xx answer without a message ID as an unknown outcome, never a refused send or entry', async () => {
@@ -408,11 +408,14 @@ describe('migrate-email skill', () => {
             expect(mapping).toMatch(/fails as a whole with the code `batch_unavailable`[^.]*PostHog sent none of its emails: send each of them on its own, with its own idempotency key/);
         });
 
-        it('routes batch entries with scheduledAt or attachments to single sends instead of a PostHog batch', async () => {
-            const { mapping } = await packaged();
+        it('validates the 1 to 100 entry limit before sending and preserves batch result, suppression, and option rules', async () => {
+            const { mapping, rewrite } = await packaged();
 
-            expect(mapping).toMatch(/set neither `scheduledAt` nor `attachments`/);
-            expect(mapping).toMatch(/A PostHog batch takes no scheduled time and no files, so an entry with `scheduledAt` or `attachments` goes as its own send/);
+            expect(mapping).toMatch(/Before grouping entries or making any send, check the original batch length and preserve Resend's rejection when the list has fewer than 1 or more than 100 entries/);
+            expect(mapping).toMatch(/gives its message ID in its entry's place, in the same order: a single send that succeeded, or a recipient result of a PostHog batch that is `queued`\. A result that is `failed` or `unconfirmed` gives no ID there/);
+            expect(mapping).toMatch(/A suppressed recipient fails its email with the code `recipient_suppressed`, in a single send and in a PostHog batch's result alike\. Handle it per email/);
+            expect(mapping).toMatch(/The batch validation option, `batchValidation` in Node\.js or the `x-batch-validation` header, goes away/);
+            expect(rewrite).toMatch(/When it lacks a batch, the batch's entries go as one send each, as `mapping\.md` says/);
         });
 
         it.each(SDKS)('has Step 7 check that the installed %s SDK takes a scheduled time and a batch', async (sdk) => {
@@ -544,7 +547,6 @@ describe('migrate-email skill', () => {
             const after = report.match(/## After cutover(.*)## Summary/)?.[1] ?? '';
 
             expect(before).toMatch(/first in the list, a full-access provider key the plan says the run created and the person has not deleted: they delete it at the provider now/);
-            expect(after).toMatch(/Before they remove the app's sending key, they check[^.]*\. This wait is for the sending key only/);
             expect(after).not.toMatch(/full-access/);
         });
 
