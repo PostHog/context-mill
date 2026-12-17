@@ -82,7 +82,7 @@ export async function setup(t: TestContext, docsDir?: string, modelAvailable = t
     })
     const tools = createFactsTools({ sql, jobs, git })
     registerJobHandlers(jobs, { sql, git, tools, llmClient: null })
-    const app = createApp({ sql, jobs, git, auth: { nodeEnv: 'production' } })
+    const app = createApp({ sql, jobs, git, modelAvailable, auth: { nodeEnv: 'production' } })
     const page = async (path: string) => (await app.request(path, { headers })).text()
     const post = (path: string, body = '{}', extra: Record<string, string> = {}) =>
         app.request('http://localhost' + path, {

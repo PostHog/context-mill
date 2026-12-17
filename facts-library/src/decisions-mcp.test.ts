@@ -53,7 +53,7 @@ describe('Facts Library Slice 2: Triggered Decisions engine, /mcp JSON-RPC, and 
                 apply: {},
                 body_md: 'Cite exact file lines.',
             },
-            'vincent@posthog.com'
+            'editor@example.org'
         )
         await upsertDecision(
             sql,
@@ -74,7 +74,7 @@ describe('Facts Library Slice 2: Triggered Decisions engine, /mcp JSON-RPC, and 
                 apply: { add_labels: ['hogql'], label_tier: 'platform', set_exposure: 'public' },
                 body_md: 'Exclude commented-out ClickHouse functions.',
             },
-            'vincent@posthog.com'
+            'editor@example.org'
         )
         await upsertDecision(
             sql,
@@ -94,7 +94,7 @@ describe('Facts Library Slice 2: Triggered Decisions engine, /mcp JSON-RPC, and 
                 apply: { set_exposure: 'internal' },
                 body_md: 'System tables are internal.',
             },
-            'vincent@posthog.com'
+            'editor@example.org'
         )
 
         const active = await listDecisions(sql, { status: 'active' })
@@ -134,12 +134,9 @@ describe('Facts Library Slice 2: Triggered Decisions engine, /mcp JSON-RPC, and 
                 priority: 50,
                 scope_summary: 'Incomplete draft',
             },
-            'agent@posthog.com'
+            'agent@example.org'
         )
-        await assert.rejects(
-            setDecisionStatus(sql, 'D-099', 'active', 'vincent@posthog.com'),
-            DecisionValidationError
-        )
+        await assert.rejects(setDecisionStatus(sql, 'D-099', 'active', 'editor@example.org'), DecisionValidationError)
 
         // Seed 5 active always:true decisions -> 6th activation is deterministically rejected.
         for (let i = 1; i <= 5; i += 1) {
@@ -154,7 +151,7 @@ describe('Facts Library Slice 2: Triggered Decisions engine, /mcp JSON-RPC, and 
                     scope_summary: `Global rule ${i}`,
                     triggers: { always: true, match: 'any' },
                 },
-                'vincent@posthog.com'
+                'editor@example.org'
             )
         }
 
@@ -169,23 +166,23 @@ describe('Facts Library Slice 2: Triggered Decisions engine, /mcp JSON-RPC, and 
                 scope_summary: 'Exceeds always budget',
                 triggers: { always: true, match: 'any' },
             },
-            'agent@posthog.com'
+            'agent@example.org'
         )
         await assert.rejects(
-            setDecisionStatus(sql, 'D-106', 'active', 'vincent@posthog.com'),
+            setDecisionStatus(sql, 'D-106', 'active', 'editor@example.org'),
             /Active always:true decision cap \(5\) reached/
         )
 
         // Superseding D-101 frees a slot so D-106 can activate, recording every revision.
-        await setDecisionStatus(sql, 'D-101', 'superseded', 'vincent@posthog.com')
-        await setDecisionStatus(sql, 'D-106', 'active', 'vincent@posthog.com')
+        await setDecisionStatus(sql, 'D-101', 'superseded', 'editor@example.org')
+        await setDecisionStatus(sql, 'D-106', 'active', 'editor@example.org')
 
         const { rows: revs } = await sql.query<{ status: string; changed_by: string }>(
             `select status, changed_by from decision_revisions where decision_id = 'D-106' order by id asc`
         )
         assert.deepEqual(revs, [
-            { status: 'proposed', changed_by: 'agent@posthog.com' },
-            { status: 'active', changed_by: 'vincent@posthog.com' },
+            { status: 'proposed', changed_by: 'agent@example.org' },
+            { status: 'active', changed_by: 'editor@example.org' },
         ])
     })
 
@@ -193,7 +190,7 @@ describe('Facts Library Slice 2: Triggered Decisions engine, /mcp JSON-RPC, and 
         const jobs = createInProcessScheduler(sql)
         const app = createApp({ sql, jobs, auth: { nodeEnv: 'production' } })
         const headers = {
-            'x-auth-request-email': 'vincent@posthog.com',
+            'x-auth-request-email': 'editor@example.org',
             'content-type': 'application/json',
         }
 
@@ -208,13 +205,16 @@ describe('Facts Library Slice 2: Triggered Decisions engine, /mcp JSON-RPC, and 
             ).status,
             401
         )
-        assert.equal((await app.request('/mcp', { headers: { 'x-auth-request-email': 'vincent@posthog.com' } })).status, 405)
+        assert.equal(
+            (await app.request('/mcp', { headers: { 'x-auth-request-email': 'editor@example.org' } })).status,
+            405
+        )
         assert.equal(
             (
                 await app.request('http://localhost/mcp', {
                     method: 'POST',
                     headers: {
-                        'x-auth-request-email': 'vincent@posthog.com',
+                        'x-auth-request-email': 'editor@example.org',
                         'content-type': 'text/plain',
                         origin: 'http://localhost',
                     },
@@ -255,7 +255,22 @@ describe('Facts Library Slice 2: Triggered Decisions engine, /mcp JSON-RPC, and 
         const listBody = (await listRes.json()) as {
             result: { tools: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }> }
         }
-        assert.equal(listBody.result.tools.length, 23)
+        const registered = listBody.result.tools.map((t) => t.name)
+        assert.equal(new Set(registered).size, registered.length)
+        for (const name of [
+            'scan_scope',
+            'classify_candidates',
+            'list_candidates',
+            'inspect_evidence',
+            'submit_verification',
+            'search_docs',
+            'get_bindings',
+            'settle_bindings',
+            'settle_facts',
+            'list_decisions',
+            'control_work_queue',
+        ])
+            assert.ok(registered.includes(name), name)
         assert.equal('$schema' in (listBody.result.tools[0]?.inputSchema ?? {}), false)
 
         // 2. Propose D-010 via MCP upsert_decision (defaults to status: 'proposed')
@@ -286,19 +301,25 @@ describe('Facts Library Slice 2: Triggered Decisions engine, /mcp JSON-RPC, and 
         assert.equal(proposeBody.result.isError, undefined)
         assert.equal(proposeBody.result.structuredContent.decision.status, 'proposed')
 
-        // 3. Render /decisions HTML -> escaped title + Activate form -> 1-click Activate (303)
-        const htmlBefore = await (await app.request('/decisions', { headers })).text()
+        // 3. Render /proposals HTML -> escaped title + Approve & queue form -> 1-click Activate (303)
+        const legacyRedirect = await app.request('/decisions', { headers })
+        assert.equal(legacyRedirect.status, 302)
+        assert.equal(legacyRedirect.headers.get('location'), '/proposals')
+
+        const htmlBefore = await (await app.request('/proposals?status=proposed', { headers })).text()
         assert.ok(htmlBefore.includes('HogQL Entrypoints &lt;script&gt;'))
         assert.ok(htmlBefore.includes('pill-proposed'))
 
+        const revision = htmlBefore.match(/name="revision" value="([a-f0-9]+)"/)?.[1]
+        assert.ok(revision)
         const activateForm = await app.request('http://localhost/api/decisions/D-010/status', {
             method: 'POST',
             headers: {
-                'x-auth-request-email': 'vincent@posthog.com',
+                'x-auth-request-email': 'editor@example.org',
                 'content-type': 'application/x-www-form-urlencoded',
                 origin: 'http://localhost',
             },
-            body: 'status=active&revision=' + htmlBefore.match(/name="revision" value="([a-f0-9]+)"/)?.[1],
+            body: 'status=active&revision=' + revision,
         })
         assert.equal(activateForm.status, 303)
 
@@ -307,7 +328,7 @@ describe('Facts Library Slice 2: Triggered Decisions engine, /mcp JSON-RPC, and 
         const { rows: labelRows } = await sql.query<{ id: number }>(`select id from labels where slug = 'hogql'`)
         const { rows: factRows } = await sql.query<{ id: number }>(
             `insert into facts (code, canonical_key, fact_type, kind, internal_name, public_name, summary, exposure, first_seen_sha, last_seen_sha, updated_by)
-             values ('SRF-HQL-0001', 'hogql:fn:arrayReverseSort', 'surface', 'hogql', 'arrayReverseSort', 'arrayReverseSort', 'Sorts array elements in reverse order', 'public', $1, $1, 'vincent@posthog.com')
+             values ('SRF-HQL-0001', 'hogql:fn:arrayReverseSort', 'surface', 'hogql', 'arrayReverseSort', 'arrayReverseSort', 'Sorts array elements in reverse order', 'public', $1, $1, 'editor@example.org')
              returning id`,
             [VALID_SHA]
         )

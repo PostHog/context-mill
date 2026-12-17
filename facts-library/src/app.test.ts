@@ -53,7 +53,7 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
         await sql.query(`insert into repositories (slug) values ('PostHog/posthog')`)
         const { rows: factRows } = await sql.query<{ id: number }>(
             `insert into facts (code, canonical_key, fact_type, kind, internal_name, public_name, summary, exposure, release_stage, status, first_seen_sha, last_seen_sha, updated_by)
-             values ('SRF-OAUTH2-0001', 'api:oauth2:authorize', 'surface', 'api', 'oauth2_authorize', 'OAuth2 Authorize', 'Validates PKCE challenge parameters', 'public', 'beta', 'proposed', $1, $1, 'vincent@posthog.com')
+             values ('SRF-OAUTH2-0001', 'api:oauth2:authorize', 'surface', 'api', 'oauth2_authorize', 'OAuth2 Authorize', 'Validates PKCE challenge parameters', 'public', 'beta', 'proposed', $1, $1, 'editor@example.org')
              returning id`,
             [VALID_SHA]
         )
@@ -84,7 +84,7 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
         // Synchronous /mcp mutations can audit-log without a job_run_id.
         await sql.query(
             `insert into fact_changes (job_run_id, fact_id, change_kind, after_state, changed_by)
-             values (null, $1, 'added', '{"status":"proposed"}'::jsonb, 'vincent@posthog.com')`,
+             values (null, $1, 'added', '{"status":"proposed"}'::jsonb, 'editor@example.org')`,
             [factId]
         )
     })
@@ -93,9 +93,9 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
         assert.equal(normalizeDatabaseUrl('postgres://u:p@localhost:5432/db'), 'postgres://u:p@localhost:5432/db')
         assert.equal(normalizeDatabaseUrl('postgres://u:p@127.0.0.1:5432/db'), 'postgres://u:p@127.0.0.1:5432/db')
         assert.equal(normalizeDatabaseUrl('postgres://u:p@[::1]:5432/db'), 'postgres://u:p@[::1]:5432/db')
-        assert.match(normalizeDatabaseUrl('postgres://u:p@pg.hosthog.internal:5432/db'), /sslmode=no-verify/)
+        assert.match(normalizeDatabaseUrl('postgres://u:p@pg.example.org:5432/db'), /sslmode=no-verify/)
         assert.match(
-            normalizeDatabaseUrl('postgres://u:p@pg.hosthog.internal:5432/db?sslmode=verify-full'),
+            normalizeDatabaseUrl('postgres://u:p@pg.example.org:5432/db?sslmode=verify-full'),
             /sslmode=verify-full/
         )
     })
@@ -109,7 +109,7 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
         assert.equal(
             (
                 await app.request('/jobs', {
-                    headers: { 'x-auth-request-email': '<script>alert(1)</script>@posthog.com' },
+                    headers: { 'x-auth-request-email': '<script>alert(1)</script>@example.org' },
                 })
             ).status,
             401
@@ -130,7 +130,7 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
     it('blocks cross-origin CSRF, blocks text/plain smuggling (415), rejects bad payloads (400), and allows same-origin proxy form 303', async () => {
         const jobs = createInProcessScheduler(sql)
         const app = createApp({ sql, jobs, auth: { nodeEnv: 'production' } })
-        const actorHeaders = { 'x-auth-request-email': 'vincent@posthog.com' }
+        const actorHeaders = { 'x-auth-request-email': 'editor@example.org' }
 
         // Cross-origin form POST -> 403
         const crossOriginForm = await app.request('http://localhost/api/jobs', {
@@ -192,18 +192,18 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
             body: 'queue=propose_entrypoints',
         })
         assert.equal(validForm.status, 303)
-        assert.equal(validForm.headers.get('location'), '/jobs')
+        assert.equal(validForm.headers.get('location'), '/queue')
         await jobs.stop()
     })
 
-    it('escapes HTML in /jobs error and result cells', async () => {
+    it('escapes HTML in /queue error and result cells', async () => {
         const jobs = createInProcessScheduler(sql)
         jobs.register('propose_entrypoints', async () => {
             throw new Error('<img src=x onerror=alert(1)>')
         })
         const app = createApp({ sql, jobs, auth: { nodeEnv: 'production' } })
         const headers = {
-            'x-auth-request-email': 'vincent@posthog.com',
+            'x-auth-request-email': 'editor@example.org',
             'content-type': 'application/json',
         }
 
@@ -215,7 +215,7 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
         assert.equal(res.status, 201)
         await jobs.stop()
 
-        const html = await (await app.request('/jobs', { headers })).text()
+        const html = await (await app.request('/queue?status=failed', { headers })).text()
         assert.ok(!html.includes('<img src=x'))
         assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'))
         assert.ok(html.includes('pill-failed'))
@@ -228,9 +228,10 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
             db: fromPglite(pglite),
             supervise: false,
             schedule: false,
+            retryDelayMs: 0,
         })
 
-        // Seed an orphaned 'running' row with no matching active pgboss.job row before start().
+        // Seed an orphaned 'running' row before start().
         await sql.query(
             `insert into job_runs (queue, status, payload, requested_by, boss_job_id)
              values ('daily_dump', 'running', '{}'::jsonb, 'schedule', '00000000-0000-0000-0000-000000000000')`
@@ -241,7 +242,8 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
             settledResolve = resolve
         })
 
-        jobs.register('discover_surfaces', async () => {
+        jobs.register('discover_surfaces', async (_payload, ctx) => {
+            await ctx.setStep('extract_1hop')
             attempts += 1
             if (attempts === 1) {
                 throw new Error('transient first-attempt failure')
@@ -256,9 +258,7 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
         assert.equal(orphans[0]?.status, 'failed')
         assert.match(orphans[0]?.error ?? '', /Interrupted/)
 
-        // Enqueue with fast retry (override retryBackoff via immediate retry on pg-boss queue).
-        await pglite.query(`update pgboss.queue set retry_delay = 0, retry_backoff = false where name = 'discover_surfaces'`)
-        await jobs.enqueue('discover_surfaces', { repo: 'PostHog/posthog' }, 'vincent@posthog.com')
+        await jobs.enqueue('discover_surfaces', { repo: 'PostHog/posthog' }, 'editor@example.org')
 
         await settled
         await jobs.stop()
@@ -271,9 +271,9 @@ describe('Facts Library Slice 1: DB invariants, fail-closed auth, CSRF, and pg-b
         assert.deepEqual(recent[0]?.result, { surfaces: 42 })
 
         const html = await (
-            await app.request('/jobs', { headers: { 'x-auth-request-email': 'vincent@posthog.com' } })
+            await app.request('/queue?status=completed', { headers: { 'x-auth-request-email': 'editor@example.org' } })
         ).text()
         assert.ok(!html.includes('transient first-attempt failure'))
-        assert.ok(html.includes('{&quot;surfaces&quot;:42}'))
+        assert.ok(html.includes('surfaces: 42'))
     })
 })
