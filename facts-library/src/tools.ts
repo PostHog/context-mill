@@ -1,5 +1,6 @@
 import { rootTools } from './lookout.js'
 import type { z } from 'zod'
+import { bindingTools } from './bindings.js'
 import type { Sql } from './db.js'
 import { decisionTools } from './decision-tools.js'
 import { discoveryTools } from './discovery.js'
@@ -33,6 +34,7 @@ export function createFactsTools({
         ...decisionTools(sql),
         ...factTools(sql, git),
         ...queueTools(jobs),
+        ...bindingTools(sql, git),
         ...rootTools(git),
         ...discoveryTools(sql, git),
     ]
