@@ -402,19 +402,23 @@ describe('migrate-email skill', () => {
             expect(mapping).toMatch(/Never take the refused-entry path for it, and never send it under another key/);
         });
 
-        it('sends each email of a batch PostHog refused with batch_unavailable on its own', async () => {
+        it('sends each email of a batch PostHog refused with batch_unavailable or content_too_large safely', async () => {
             const { mapping } = await packaged();
 
+            expect(mapping).toMatch(/shared content \(or template data\) stays within 256 KiB and the whole batch request within 5 MiB/);
             expect(mapping).toMatch(/fails as a whole with the code `batch_unavailable`[^.]*PostHog sent none of its emails: send each of them on its own, with its own idempotency key/);
+            expect(mapping).toMatch(/fails as a whole with the code `content_too_large`[^.]*every recipient result is `failed`, PostHog sent none of its emails/);
         });
 
-        it('validates the 1 to 100 entry limit before sending and preserves batch result, suppression, and option rules', async () => {
+        it('validates the 1 to 100 entry limit before sending and preserves permissive partial success, ordering, suppression, and option rules', async () => {
             const { mapping, rewrite } = await packaged();
 
             expect(mapping).toMatch(/Before grouping entries or making any send, check the original batch length and preserve Resend's rejection when the list has fewer than 1 or more than 100 entries/);
             expect(mapping).toMatch(/gives its message ID in its entry's place, in the same order: a single send that succeeded, or a recipient result of a PostHog batch that is `queued`\. A result that is `failed` or `unconfirmed` gives no ID there/);
+            expect(mapping).toMatch(/For a `permissive` batch[^.]*preserve partial success and the successful return value/);
+            expect(mapping).toMatch(/reserve the refused-batch handler for whole-request failures only/);
             expect(mapping).toMatch(/A suppressed recipient fails its email with the code `recipient_suppressed`, in a single send and in a PostHog batch's result alike\. Handle it per email/);
-            expect(mapping).toMatch(/The batch validation option, `batchValidation` in Node\.js or the `x-batch-validation` header, goes away/);
+            expect(mapping).toMatch(/Record the original validation mode before removing the batch validation option, `batchValidation` in Node\.js or the `x-batch-validation` header/);
             expect(rewrite).toMatch(/When it lacks a batch, the batch's entries go as one send each, as `mapping\.md` says/);
         });
 
