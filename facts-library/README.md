@@ -42,7 +42,7 @@ A completed scan accounts for the configured sources only. Compare the results w
 }
 ```
 
-Select an object or array with `symbols`, registration calls or JSX controls with `calls`, and preferred label fields with `fields`. Use a distinct namespace for different entry points that share a name. For finite generated names, a `derived` rule pins the implementation with a digest. A changed generator requires a fresh check. Never add a bespoke scraper to onboard a feature.
+Select an object or array with `symbols`, registration calls or JSX controls with `calls`, and preferred label fields with `fields`. Use a distinct namespace for different entry points that share a name. For finite generated names, a `derived` rule pins the implementation with a digest. A changed generator requires a fresh check. For a Python dictionary populated from a literal list or tuple, the review shows the assignment and the input that supplied each key. For a factory with alternative branches, supply the boolean argument in `factoryArgs`. Updating a previous scope this way must preserve every existing registration. A computed list, unselected branch or other unsupported mutation keeps discovery open.
 
 ## Connect agents
 

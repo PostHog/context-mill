@@ -1,5 +1,6 @@
 import { posix } from 'node:path'
 import ts from 'typescript'
+import { registryWrites } from './inventory-mutations.js'
 import type { Collector, Root } from './inventory.js'
 import {
     controls,
@@ -24,6 +25,7 @@ class Registries {
     private constants = new Map<string, ts.Expression>()
     private imports = new Map<string, Dependency>()
     private resolving = new Set<string>()
+    private checkedWrites = new Set<string>()
     readonly dependencies: (Dependency & { row: boolean })[] = []
 
     constructor(
@@ -53,9 +55,21 @@ class Registries {
         }
     }
 
+    private writes(source: ts.SourceFile, name: string, before = Infinity) {
+        const key = name + '@' + before
+        if (this.checkedWrites.has(key)) return
+        this.checkedWrites.add(key)
+        registryWrites(source, name, this.out, (item, row) => this.registry(item, row), before)
+    }
+
     private reference(node: ts.Identifier, row: boolean): void {
         const name = node.text
         if (this.resolving.has(name)) return this.out.issue(node, 'Cyclic registry reference ' + name)
+        this.writes(
+            node.getSourceFile(),
+            name,
+            ts.isSpreadAssignment(node.parent) || ts.isSpreadElement(node.parent) ? node.getStart() : Infinity
+        )
         const ref = this.constants.get(name)
         if (ref) {
             this.resolving.add(name)
@@ -121,7 +135,10 @@ class Registries {
                 this.out.matched('symbol:' + s)
                 if (!row && (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr))) {
                     this.out.emit(expr.parent, s, ['Function declaration. Check callers for reachability.'])
-                } else this.registry(expr, row)
+                } else {
+                    this.registry(expr, row)
+                    this.writes(source, s)
+                }
             }
         }
         for (const stmt of source.statements) {

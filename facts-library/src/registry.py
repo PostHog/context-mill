@@ -6,55 +6,26 @@ import json
 import re
 import subprocess
 import sys
-from dataclasses import dataclass
-from functools import cache
-from pathlib import PurePosixPath
+from pathlib import Path
+
+# In isolated mode the selected product repository is never on the import path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from registry_source import Entry, Sources, keyword, literal, name_of, snippet, target  # noqa: E402
+from registry_routes import registration_calls, viewset  # noqa: E402
+from registry_writes import expand, mutations, references, factory_statements  # noqa: E402
 
 request = json.load(sys.stdin)
 root, sha = request["root"], request["sha"]
 if not re.fullmatch("[0-9a-f]{40}", sha):
     raise ValueError("Expected a full commit SHA")
-files, issues, rows = {}, set(), []
+sources = Sources(sha)
+issues, rows = set(), []
 symbols, calls = root.get("symbols", []), root.get("calls", [])
 matched = set()
 
 
 def issue(path, node, reason):
     issues.add(f"{path}:{getattr(node, 'lineno', 1)}: {reason[:240]}")
-
-
-def snippet(node):
-    return ast.unparse(node)[:160]
-
-
-def literal(node):
-    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
-
-
-def keyword(call, key):
-    return next((item.value for item in call.keywords if item.arg == key), None)
-
-
-def name_of(node):
-    return node.id if isinstance(node, ast.Name) else getattr(node, "attr", "")
-
-
-def target(stmt):
-    if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
-        return stmt.targets[0]
-    if isinstance(stmt, ast.AnnAssign):
-        return stmt.target
-    return None
-
-
-@dataclass
-class Entry:
-    path: str
-    node: ast.AST
-    end: int
-    value: ast.AST
-    hints: tuple = ()
-    nested: dict | None = None
 
 
 def emit(entry, name):
@@ -67,50 +38,11 @@ def emit(entry, name):
         for item in entry.value.keywords:
             if item.arg and re.search("flag|scope|hidden|access|staff|plan|internal|permission", item.arg, re.I):
                 hints.append(snippet(item))
-    rows.append(dict(name=name, path=entry.path, line=entry.node.lineno, end=entry.end, hints=hints))
-
-
-# Resolve only imports actually used by a registry. The SHA, never HEAD, supplies every blob.
-@cache
-def module(path):
-    if not path.endswith(".py") or path.startswith("/") or ".." in path.split("/"):
-        raise ValueError("Invalid Python module " + path)
-    proc = subprocess.run(["git", "cat-file", "blob", f"{sha}:{path}"], capture_output=True, timeout=10)
-    if proc.returncode:
-        raise ValueError("Cannot read Python module " + path)
-    text = proc.stdout.decode("utf-8-sig").replace("\r\n", "\n")
-    files[path] = text
-    tree = ast.parse(text, path)
-    names = {}
-    for stmt in tree.body:
-        dest = target(stmt)
-        if isinstance(dest, ast.Name):
-            names[dest.id] = stmt.value
-        if isinstance(stmt, (ast.FunctionDef, ast.ClassDef)):
-            names[stmt.name] = stmt
-        if isinstance(stmt, ast.ImportFrom):
-            parts = list(PurePosixPath(path).parts[: -stmt.level]) if stmt.level else []
-            if stmt.module:
-                parts.extend(stmt.module.split("."))
-            for a in stmt.names:
-                names[a.asname or a.name] = ("/".join(parts), a.name)
-    return tree, names
-
-
-def definition(path, name):
-    seen = set()
-    while (path, name) not in seen:
-        seen.add((path, name))
-        node = module(path)[1].get(name)
-        if not isinstance(node, tuple):
-            return path, name, node
-        prefix, name = node
-        try:
-            module(prefix + ".py")
-            path = prefix + ".py"
-        except ValueError:
-            path = prefix + "/__init__.py"
-    raise ValueError("Cyclic registry import " + name)
+    row = dict(name=name, path=entry.path, line=entry.node.lineno, end=entry.end, hints=hints)
+    if entry.origin:
+        path, value = entry.origin
+        row["input"] = dict(path=path, line=value.lineno, end=value.end_lineno)
+    rows.append(row)
 
 
 def reachable_suffixes(path, graph, base_count):
@@ -146,10 +78,10 @@ def derived(path, symbol, node):
         return None
     matched.add(("derived", path, symbol))
     source = recipe.get("from", path)
-    module(source)
-    digest = hashlib.sha256(files[path].encode())
+    sources.module(source)
+    digest = hashlib.sha256(sources.files[path].encode())
     if source != path:
-        digest.update(b"\0" + files[source].encode())
+        digest.update(b"\0" + sources.files[source].encode())
     if recipe["sha256"] != digest.hexdigest():
         issue(path, node, "Recheck naming rule for changed source " + symbol)
         return {}
@@ -202,9 +134,9 @@ def rows_by_name(path, node):
     return items
 
 
-def mapping(path, node, env):
+def mapping(path, node, env, before=None):
     if isinstance(node, ast.Name):
-        return env[node.id] if node.id in env else resolve(path, node.id)
+        return env[node.id] if node.id in env else resolve(path, node.id, before)
     if isinstance(node, ast.DictComp):
         return comprehension(path, node, env)
     if isinstance(node, (ast.List, ast.Tuple)):
@@ -214,7 +146,7 @@ def mapping(path, node, env):
         seen = set()
         for k, v in zip(node.keys, node.values):
             if k is None:
-                items.update(mapping(path, v, env))
+                items.update(mapping(path, v, env, node.lineno if not env else None))
             elif literal(k):
                 if k.value in seen:
                     issue(path, k, "Duplicate literal key " + k.value)
@@ -241,13 +173,18 @@ def mapping(path, node, env):
 def factory(path, node):
     """Follow local dictionary construction inside a named registration factory."""
     env = {}
-    for stmt in node.body:
+    for stmt in factory_statements(node, root.get("factoryArgs", {}), matched):
         if isinstance(stmt, ast.Return):
             return mapping(path, stmt.value, env)
-        for assign in [stmt] if not isinstance(stmt, ast.If) else stmt.body + stmt.orelse:
-            label = target(assign)
-            if isinstance(label, ast.Name) and isinstance(assign.value, (ast.Dict, ast.DictComp)):
-                env[label.id] = mapping(path, assign.value, env)
+        label = target(stmt)
+        if isinstance(label, ast.Name) and (
+            isinstance(stmt.value, (ast.Dict, ast.DictComp))
+            or (isinstance(stmt.value, ast.Call) and keyword(stmt.value, "children"))
+        ):
+            env[label.id] = mapping(path, stmt.value, env)
+        else:
+            for symbol, items in env.items():
+                apply_updates(items, path, symbol, 0, [stmt], env=env)
     issue(path, node, "Cannot resolve registry factory " + node.name)
     return {}
 
@@ -256,8 +193,34 @@ def factory(path, node):
 resolving = set()
 
 
-def resolve(path, name):
-    path, name, node = definition(path, name)
+def apply_updates(items, path, name, start, body, before=None, env=None):
+    for stmt in mutations(body, name, start):
+        if before is not None and stmt.lineno >= before:
+            continue
+        call = stmt.value if isinstance(stmt, ast.Expr) else None
+        if (
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Attribute)
+            and references(call.func.value, name)
+            and call.func.attr == "update"
+            and len(call.args) == 1
+            and not call.keywords
+        ):
+            items.update(mapping(path, call.args[0], env or {}, stmt.lineno))
+            continue
+        try:
+            for write in expand(path, stmt, name, sources):
+                entry = Entry(path, stmt, write.statement.end_lineno, write.value, origin=write.origin)
+                if isinstance(write.value, ast.Call) and (children := keyword(write.value, "children")):
+                    entry.nested = mapping(path, children, env or {})
+                items[write.key] = entry
+        except ValueError as e:
+            issue(path, stmt, str(e) + ": " + snippet(stmt))
+
+
+def resolve(path, name, before=None):
+    requested_path = path
+    path, name, node, sites = sources.origins(path, name)
     if node is None:
         issue(path, None, "Missing registry " + name)
         return {}
@@ -279,15 +242,9 @@ def resolve(path, name):
                 return {}
             return mapping(path, children, {})
         items = mapping(path, node, {})
-        for stmt in module(path)[0].body:
-            if stmt.lineno < node.lineno or not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Call):
-                continue
-            call = stmt.value
-            if isinstance(call.func, ast.Attribute) and name_of(call.func.value) == name:
-                if call.func.attr == "update" and len(call.args) == 1 and not call.keywords:
-                    items.update(mapping(path, call.args[0], {}))
-                else:
-                    issue(path, call, "Unknown registry mutation " + snippet(call))
+        for location, label, start in sites:
+            stop = before if requested_path == location else None
+            apply_updates(items, location, label, start, sources.module(location)[0].body, stop)
         return items
     finally:
         resolving.remove(key)
@@ -303,8 +260,10 @@ def flatten(items, prefix="", stack=()):
                 flatten(entry.nested, full + ".", stack)
                 continue
             if not value.args and not value.keywords and ref:
-                mod, symbol, decl = definition(path, ref)
-                if isinstance(decl, ast.ClassDef) and not any(name_of(target(a)) == "children" for a in decl.body):
+                mod, symbol, decl, _ = sources.origins(path, ref)
+                if isinstance(decl, ast.ClassDef) and not any(
+                    name_of(target(a)) == "children" for a in decl.body
+                ):
                     emit(entry, full)
                     continue
                 if isinstance(decl, (ast.ClassDef, ast.FunctionDef)):
@@ -316,102 +275,22 @@ def flatten(items, prefix="", stack=()):
         emit(entry, full)
 
 
-ACTIONS = {
-    "list": "GET",
-    "retrieve": "GET",
-    "create": "POST",
-    "update": "PUT",
-    "partial_update": "PATCH",
-    "destroy": "DELETE",
-    "get": "GET",
-    "post": "POST",
-    "put": "PUT",
-    "patch": "PATCH",
-    "delete": "DELETE",
-}
-
-
-def action(method):
-    return next(
-        (d for d in method.decorator_list if isinstance(d, ast.Call) and name_of(d.func) == "action"),
-        None,
-    )
-
-
-# Access policy belongs to the controller, even when an action's own signature never changes.
-POLICY_NAME = re.compile(
-    r"(?:^|_)(?:permissions?|scopes?|authenticators?|authentication|access|roles?|staff|admin|http_method_names)(?:_|$)"
-)
-
-
-def controller_policy(cls):
-    guards = [
-        *cls.bases,
-        *(d for d in cls.decorator_list if POLICY_NAME.search(name_of(d.func if isinstance(d, ast.Call) else d))),
-    ]
-    labels = []
-    for stmt in cls.body:
-        method = isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef))
-        key = stmt.name if method else name_of(target(stmt))
-        if not POLICY_NAME.search(key) or (method and action(stmt)):
-            continue
-        guards.append(stmt)
-        labels.append(key + "()" if method else snippet(stmt))
-    if not guards:
-        return []
-    # AST fingerprints include full method bodies and decorators, excluding line moves and comments.
-    digest = hashlib.sha256()
-    for guard in guards:
-        digest.update(ast.dump(guard).encode())
-    return [*labels, "Controller policy SHA-256: " + digest.hexdigest()]
-
-
-def viewset(path, cls):
-    methods = [n for n in cls.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
-    registered = [m for m in methods if m.name in ACTIONS or action(m)]
-    policy = controller_policy(cls)
-    for method in registered:
-        decorator = action(method)
-        hints = ["controller: " + cls.name, "Inspect inherited routes and access policy", *policy]
-        if not decorator:
-            hints.append("method: " + ACTIONS[method.name])
-        for guard in ast.walk(method):
-            if isinstance(guard, ast.If) and re.search(
-                "enabled|flag|access|scope|staff|permission|admin", snippet(guard.test), re.I
-            ):
-                hints.append("if " + snippet(guard.test))
-        emit(Entry(path, decorator or method, method.lineno, method, hints), cls.name + "." + method.name)
-    return bool(registered)
-
-
-def registration_calls(path, node, targets, guards=()):
-    if isinstance(node, ast.If):
-        test = snippet(node.test)
-        for child in node.body:
-            registration_calls(path, child, targets, (*guards, "if " + test))
-        for child in node.orelse:
-            registration_calls(path, child, targets, (*guards, "unless " + test))
-        return
-    if isinstance(node, ast.Call) and name_of(node.func) in targets:
-        matched.add(name_of(node.func))
-        arg = node.args[0] if node.args else keyword(node, "prefix")
-        emit(Entry(path, node, node.end_lineno, node, (snippet(node.func), *guards)), literal(arg))
-    for child in ast.iter_child_nodes(node):
-        registration_calls(path, child, targets, guards)
-
-
 def inspect(path):
-    tree, names = module(path)
+    tree, names = sources.module(path)
     for symbol in symbols:
         if symbol not in names:
             continue
         matched.add(symbol)
         decl = names[symbol]
-        if isinstance(decl, ast.ClassDef) and viewset(path, decl):
+        if isinstance(decl, ast.ClassDef) and (actions := list(viewset(path, decl))):
+            for entry, label in actions:
+                emit(entry, label)
             continue
         flatten(resolve(path, symbol))
     if calls or not symbols:
-        registration_calls(path, tree, calls or ["register", "path", "re_path"])
+        for entry, label in registration_calls(path, tree, calls or ["register", "path", "re_path"]):
+            matched.add(name_of(entry.node.func))
+            emit(entry, label)
 
 
 for path in request["paths"]:
@@ -426,4 +305,7 @@ for s in [*symbols, *calls]:
 for rule in root.get("derived", []):
     if ("derived", rule["path"], rule["symbol"]) not in matched:
         issue(rule["path"], None, "Unused naming rule " + rule["symbol"])
-print(json.dumps(dict(rows=rows, files=files, issues=sorted(issues))))
+for argument in root.get("factoryArgs", {}):
+    if ("argument", argument) not in matched:
+        issue(root["path"], None, "Unused factory argument " + argument)
+print(json.dumps(dict(rows=rows, files=sources.files, issues=sorted(issues))))

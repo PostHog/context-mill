@@ -68,8 +68,8 @@ export async function storeInventory(
         on conflict(domain_slug,identity) do update set details=excluded.details,
         suggestion=case when $3 or old.details<>excluded.details then null else old.suggestion end,
         disposition=
-            case when $3 or old.disposition='removed' or (old.details - 'start_line' - 'end_line') <>
-                (excluded.details - 'start_line' - 'end_line') then 'pending' else old.disposition end
+            case when $3 or old.disposition='removed' or (old.details - 'start_line' - 'end_line' #- '{input,start_line}' #- '{input,end_line}') <>
+                (excluded.details - 'start_line' - 'end_line' #- '{input,start_line}' #- '{input,end_line}') then 'pending' else old.disposition end
         returning fact_id,disposition
     ) update facts set needs_recheck=true where id in
         (select fact_id from refreshed where disposition='pending')`,

@@ -155,7 +155,7 @@
   "hogql": {
     "roots": [
       {"path": "posthog/hogql/functions/mapping.py", "symbols": ["HOGQL_CLICKHOUSE_FUNCTIONS", "HOGQL_AGGREGATIONS", "HOGQL_POSTHOG_FUNCTIONS"], "kind": "hogql", "namespace": "function", "derived": [{"path": "posthog/hogql/functions/aggregations.py", "symbol": "generate_combinator_suffix_combinations", "input": "COMBINATOR_AGGREGATIONS", "suffixGraph": {"symbol": "COMBINATORS", "next": "allowedSuffixes"}, "sha256": "c86a0a0c686fb562a007bf3fdb4b28841dc50cc94a9c82fae540fda46436ef43"}]},
-      {"path": "posthog/hogql/database/database.py", "symbols": ["_construct_database_root_node"], "kind": "hogql", "namespace": "table", "derived": [{"path": "posthog/hogql/database/schema/document_embeddings.py", "symbol": "HOGQL_MODEL_TABLES", "input": "EMBEDDING_MODELS_1", "prefix": "document_embeddings_", "replace": ["-", "_"], "sha256": "c638680c81d7d3f073e159f485f2ce0cb904c889eca06f3a8a1aa4df119ec97c", "from": "products/error_tracking/backend/indexed_embedding.py"}]}
+      {"path": "posthog/hogql/database/database.py", "symbols": ["_construct_database_root_node"], "factoryArgs": {"include_posthog_tables": true}, "kind": "hogql", "namespace": "table", "derived": [{"path": "posthog/hogql/database/schema/document_embeddings.py", "symbol": "HOGQL_MODEL_TABLES", "input": "EMBEDDING_MODELS_1", "prefix": "document_embeddings_", "replace": ["-", "_"], "sha256": "c638680c81d7d3f073e159f485f2ce0cb904c889eca06f3a8a1aa4df119ec97c", "from": "products/error_tracking/backend/indexed_embedding.py"}]}
     ],
     "context": [
       {"path": "posthog/hogql/functions/mapping.py", "start_line": 275, "end_line": 324},

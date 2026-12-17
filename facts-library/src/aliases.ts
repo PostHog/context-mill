@@ -3,7 +3,7 @@ import type { Candidate } from './inventory.js'
 // Namespaces sometimes expose the very same declaration a second time. A shorter
 // spelling alone is not evidence. Require identical source and access conditions.
 function origin(c: Candidate, name = c.name) {
-    return JSON.stringify([c.kind, c.path, c.start_line, c.end_line, c.quote, c.hints, name])
+    return JSON.stringify([c.kind, c.path, c.start_line, c.end_line, c.quote, c.input, c.hints, name])
 }
 
 export function possibleAliases(items: Candidate[]) {

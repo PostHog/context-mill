@@ -26,6 +26,7 @@ const RootSchema = z.strictObject({
     kind: z.enum(FACT_KINDS).optional(),
     namespace: z.string().trim().min(1).max(120).optional(),
     symbols: selector,
+    factoryArgs: z.record(z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/), z.boolean()).optional(),
     calls: selector,
     events: selector,
     fields: selector,
@@ -48,8 +49,10 @@ export const ScopeSchema = z.strictObject({
 export type Root = z.infer<typeof RootSchema>
 export type Scope = z.infer<typeof ScopeSchema>
 export type FactKind = (typeof FACT_KINDS)[number]
+type InputLocation = { path: string; line: number; end: number }
 export interface Candidate {
     key: string
+    input?: { path: string; start_line: number; end_line: number; quote: string }
     kind: FactKind
     name: string
     path: string
@@ -69,11 +72,11 @@ export interface Inventory {
 export interface Collector {
     read(path: string): Promise<string>
     issue(path: string, line: number, reason: string): void
-    found(path: string, line: number, end: number, name: string, hints?: string[]): void
+    found(path: string, line: number, end: number, name: string, hints?: string[], input?: InputLocation): void
 }
 
 interface PythonResult {
-    rows: Array<{ path: string; line: number; end: number; name: string; hints: string[] }>
+    rows: Array<{ path: string; line: number; end: number; name: string; hints: string[]; input?: InputLocation }>
     files: Record<string, string>
     issues: string[]
 }
@@ -137,7 +140,7 @@ export async function inventory(git: GitReader, sha: string, scope: Scope): Prom
         const { path } = root
         let foundCount = 0
         const names = new Set<string>()
-        const found: Collector['found'] = (file, start, end, name, hints = []) => {
+        const found: Collector['found'] = (file, start, end, name, hints = [], input) => {
             // Exact names and open families are additive. Never freeze a growing family at yesterday's membership.
             if (
                 (root.include || root.prefixes) &&
@@ -160,6 +163,7 @@ export async function inventory(git: GitReader, sha: string, scope: Scope): Prom
                 .join('\n')
                 .trim()
             if (quote.length > 4000 || end - start > 500) {
+                if (input) return issue(file, start, 'Generated declaration too large to verify: ' + name)
                 hints = [...hints, 'Declaration only. Inspect through line ' + end + ' for full behavior.']
                 end = start
                 quote = lines[start - 1]!.trim()
@@ -172,7 +176,17 @@ export async function inventory(git: GitReader, sha: string, scope: Scope): Prom
                 }
                 return
             }
-            candidates.set(key, { key, kind, name, path: file, start_line: start, end_line: end, quote, hints })
+            const entry: Candidate = { key, kind, name, path: file, start_line: start, end_line: end, quote, hints }
+            if (input && (input.path !== file || input.line < start || input.end > end)) {
+                const literal = source
+                    .get(input.path)
+                    ?.slice(input.line - 1, input.end)
+                    .join('\n')
+                    .trim()
+                if (!literal || literal.length > 4000) return issue(file, start, 'Invalid input for ' + name)
+                entry.input = { path: input.path, start_line: input.line, end_line: input.end, quote: literal }
+            }
+            candidates.set(key, entry)
         }
 
         try {
@@ -193,7 +207,7 @@ export async function inventory(git: GitReader, sha: string, scope: Scope): Prom
                 const result = await pythonRegistry(git.resolveRepoDir(), sha, root, py)
                 for (const [file, content] of Object.entries(result.files)) source.set(file, content.split('\n'))
                 for (const reason of result.issues) issues.add(reason)
-                for (const row of result.rows) found(row.path, row.line, row.end, row.name, row.hints)
+                for (const row of result.rows) found(row.path, row.line, row.end, row.name, row.hints, row.input)
             }
             const scripts = paths.filter((p) => !p.endsWith('.py'))
             if (scripts.length) await collectScript(scripts, root, { read, issue, found })

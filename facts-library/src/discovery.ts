@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { Sql, SqlTx } from './db.js'
 import { DEFAULT_MAIN_REPO, type GitReader } from './git.js'
-import { inventory, ScopeSchema, type Candidate, type Scope } from './inventory.js'
+import { inventory, ScopeSchema, type Candidate, type Scope, type Inventory } from './inventory.js'
 import type { FactsTool } from './tools.js'
 import { verifyAndSettleFacts } from './settlement.js'
 import type { SettleFactsInput } from './settlement-schema.js'
@@ -82,6 +82,23 @@ export function includesRoot(next: Scope['roots'][number], old: Scope['roots'][n
     )
 }
 
+// Older configurations did not select a factory branch. Pinning one cannot
+// count as a product removal, even if the first named branch looks valid.
+async function keepsScope(tx: SqlTx, slug: string, previous: Scope, next: Scope, scan: Inventory) {
+    const changed = previous.roots.filter((old) => !next.roots.some((root) => includesRoot(root, old)))
+    if (!changed.length) return true
+    const explicit = changed.every(
+        (old) =>
+            !old.factoryArgs && next.roots.some(({ factoryArgs, ...rest }) => factoryArgs && includesRoot(rest, old))
+    )
+    if (!explicit || scan.issues.length) return false
+    const { rows } = await tx.query(
+        "select identity from candidates where domain_slug=$1 and disposition<>'removed' and not(identity=any($2::text[])) limit 1",
+        [slug, scan.candidates.map((item) => item.key)]
+    )
+    return !rows.length
+}
+
 export async function scanScope(sql: Sql, git: GitReader, slug: string, scope: Scope, actor: string) {
     const sha = await boundVersion(sql)
     const scan = await inventory(git, sha, scope)
@@ -91,7 +108,7 @@ export async function scanScope(sql: Sql, git: GitReader, slug: string, scope: S
             'select scope from inventories where domain_slug=$1 for update',
             [domain.parse(slug)]
         )
-        if (rows[0]?.scope.roots.some((old) => !scope.roots.some((root) => includesRoot(root, old)))) {
+        if (rows[0] && !(await keepsScope(tx, slug, rows[0].scope, scope, scan))) {
             throw new Error('Keep all existing roots or use a new domain for a different scope')
         }
         await storeInventory(tx, slug, scope, sha, scan, actor)
@@ -144,7 +161,10 @@ async function prepareSurface(tx: SqlTx, slug: string, d: Verdict, row: Candidat
         is_cloud_only: d.is_cloud_only,
         is_plan_gated: d.is_plan_gated,
         labels: [slug],
-        pins: [{ path: c.path, start_line: c.start_line, end_line: c.end_line, quote: c.quote }],
+        pins: [
+            { path: c.path, start_line: c.start_line, end_line: c.end_line, quote: c.quote },
+            ...(c.input ? [c.input] : []),
+        ],
     }
     return fact
 }

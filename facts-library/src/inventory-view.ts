@@ -104,6 +104,7 @@ function inspector(row: CandidateRow, slug: string, sha: string) {
         <div class="domain-title-row"><strong>${h(row.public_name ?? c.name)}</strong><span class="pill pill-unknown">${h(c.kind)}</span></div>
         <div class="muted mono">${h(c.path)}#${c.start_line}</div>
         <div class="meta-box"><div class="meta-title">Source · ${h(sha.slice(0, 8))}</div><pre class="codebox">${code}</pre></div>
+        ${c.input ? `<div class="meta-box"><div class="meta-title">Generated from ${h(c.input.path)}#${c.input.start_line}</div><pre class="codebox">${h(c.input.quote)}</pre></div>` : ''}
         ${c.hints.length ? `<div class="muted">${h(c.hints.join(' · '))}</div>` : ''}
         ${
             row.disposition === 'pending'
