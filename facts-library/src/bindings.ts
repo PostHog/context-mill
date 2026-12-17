@@ -1,3 +1,4 @@
+import { verifyWorker, forbidReplacement } from './lineage.js'
 import { requireTrackedFact } from './tracking.js'
 import { z } from 'zod'
 import {
@@ -74,6 +75,7 @@ function classify(
 }
 
 interface Worker {
+    jobId?: number
     signal: AbortSignal
     judge: (hits: GitSearchMatch[]) => Promise<BindingInput['bindings']>
     check: (tx: SqlTx) => Promise<void>
@@ -133,8 +135,19 @@ export async function settleBindings(
         if (original.revision !== revision || original.id !== factId)
             throw new IncompleteJob('Source evidence changed during review. Retry the docs check.')
         await requireTrackedFact(tx, input.code)
+        if (worker?.jobId) {
+            const job = await verifyWorker(tx, actor, worker.jobId, 'crawl_behavior')
+            const { rows } = await tx.query(
+                `select 1 from facts f join facts s on s.id=coalesce(f.parent_surface_id,f.id)
+              join fact_labels fl on fl.fact_id=f.id join labels l on l.id=fl.label_id
+              where f.id=$1 and l.slug=$2 and (s.code=$3 or f.code=$4)`,
+                [factId, job.domain_slug, job.payload.surface_code ?? null, job.payload.recheck_code ?? null]
+            )
+            if (!rows.length) throw new IncompleteJob('The job did not request this claim.')
+        } else await forbidReplacement(tx, [], [input.code])
         const before = await prepareReview(tx, factId, input, search, verified, actor, author)
         await savePassages(tx, factId, input, search, verified, actor)
+        await tx.query('update doc_checks set job_run_id=$2 where fact_id=$1', [factId, worker?.jobId ?? null])
         const after = await getBindings(tx, input.code)
         const result = classify(input, search.total, reviewed && !!actor.trim(), after.bindings, search.hits)
         const primary = after.bindings.find((b) => b.verdict === (result.conflicts ? 'contradicts' : 'supports'))

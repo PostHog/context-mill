@@ -1,3 +1,4 @@
+import { registerLineage } from './lineage.js'
 import { HTTPException } from 'hono/http-exception'
 import { TrackRequired } from './tracking.js'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
@@ -93,6 +94,7 @@ export function createApp(deps: AppDeps) {
     app.use('/mcp', bodyLimit({ maxSize: 256 * 1024 }))
 
     registerInventoryRoutes(app, sql, jobs, gitReader, deps.examples ?? {})
+    registerLineage(app, sql)
     registerProofRoutes(app, sql, jobs, gitReader)
     registerPages(app, sql, jobs, gitReader, Object.keys(deps.examples ?? {}))
     registerQueueRoutes(app, jobs)

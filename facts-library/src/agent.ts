@@ -1,12 +1,12 @@
-import { possibleAliases } from './aliases.js'
+import { discoveryPass } from './discovery-pass.js'
 import { enqueueRechecks, recheckClaim } from './recheck.js'
 import type { Sql } from './db.js'
-import { boundVersion, suggestAccess, listCandidates, progress, scanScope } from './discovery.js'
+import { boundVersion, progress, scanScope } from './discovery.js'
 import { ScopeSchema, type Scope, type Candidate } from './inventory.js'
 import { DEFAULT_DOCS_REPO, DEFAULT_MAIN_REPO, type GitReader } from './git.js'
 import { IncompleteJob, type JobHandlerContext, type JobScheduler } from './jobs.js'
 import { type LlmClient, resolveEnvLlmClient } from './model.js'
-import { suggestPage, WORKER } from './judgment.js'
+import { WORKER } from './judgment.js'
 import { compileReference } from './reference.js'
 import { extractSurface } from './behavior.js'
 import { draft } from './draft.js'
@@ -63,33 +63,10 @@ async function scan(deps: AgentDeps, client: LlmClient | null, p: Payload, ctx: 
     await ctx.setStep('read_registrations')
     const result = await scanScope(sql, git, slug, scope, WORKER)
     const sha = result.source_sha
-    let suggested = 0
-    let rejected = 0
-    const errors: string[] = []
-    if (client && p.classify === true && result.pending) {
-        const context = await contextualize(git, sha, scope)
-        const { rows } = await sql.query<{ details: Candidate }>(
-            "select details from candidates where domain_slug=$1 and disposition<>'removed'",
-            [slug]
-        )
-        const aliases = possibleAliases(rows.map((r) => r.details))
-        let processed = 0
-        let after = ''
-        do {
-            ctx.signal.throwIfAborted()
-            const page = await listCandidates(sql, slug, after, 14, true)
-            await ctx.setStep(`classifying ${processed}/${page.total}`)
-            const items = page.items.map((r) => r.details)
-            const { suggestions, skipped, error } = await suggestPage(client, items, aliases, ctx.signal, context)
-            rejected += skipped
-            if (error) errors.push(error)
-            ctx.signal.throwIfAborted()
-            if (suggestions.length) await suggestAccess(sql, slug, sha, suggestions)
-            suggested += suggestions.length
-            processed += page.items.length
-            after = page.next_after ?? ''
-        } while (after)
-    }
+    const { suggested, rejected, errors } =
+        client && p.classify === true && result.pending
+            ? await discoveryPass(sql, slug, sha, client, await contextualize(git, sha, scope), ctx)
+            : { suggested: 0, rejected: 0, errors: [] }
     const now = await progress(sql, slug)
     return {
         ...now,

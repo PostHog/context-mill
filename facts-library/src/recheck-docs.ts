@@ -46,7 +46,8 @@ export async function checkClaim(
     git: GitReader,
     client: LlmClient | null,
     claim: Claim,
-    signal: AbortSignal
+    signal: AbortSignal,
+    jobId?: number
 ) {
     const [source_sha, docs_sha] = await Promise.all([boundVersion(sql), boundVersion(sql, DEFAULT_DOCS_REPO)])
     if ((claim.source_sha && source_sha !== claim.source_sha) || (claim.docs_sha && docs_sha !== claim.docs_sha)) {
@@ -55,6 +56,7 @@ export async function checkClaim(
     const scope = { code: claim.code, source_sha, docs_sha, query: claim.query, aliases: claim.aliases }
     return settleBindings(sql, git, { ...scope, bindings: [] }, WORKER, false, {
         signal,
+        jobId,
         judge: (hits) => judgePage(client, claim.summary, hits, signal),
         check: (tx) => requireCurrentClaim(tx, claim, source_sha, docs_sha),
     })

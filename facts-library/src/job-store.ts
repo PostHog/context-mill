@@ -43,6 +43,11 @@ export async function insertJobs(sql: Sql, items: WorkItem[], actor: string): Pr
         }
     })
     return sql.withTransaction(async (tx) => {
+        const started = payloads.flatMap((p) =>
+            p.domain_slug && p.queue === 'discover_surfaces' && p.payload.classify === true ? [p.domain_slug] : []
+        )
+        if (started.length)
+            await tx.query('update labels set worker_managed=true where tracked and slug=any($1::text[])', [started])
         await checkScheduledDomains(tx, payloads)
         await tx.query('select id from worker_pool where id=1 for update')
         const { rows } = await tx.query<JobRunRow>(

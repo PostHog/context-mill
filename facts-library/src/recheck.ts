@@ -124,7 +124,7 @@ export async function recheckClaim(
     await checkedPins(sql, git, target.id, target.code)
     if (target.code !== target.parent_code) await checkedPins(sql, git, target.parent_id, target.parent_code)
     await ctx.setStep('check_docs')
-    const result = await checkClaim(sql, git, client, target, ctx.signal)
+    const result = await checkClaim(sql, git, client, target, ctx.signal, ctx.runId)
     const incomplete = result.status === 'unknown'
     return {
         code,

@@ -81,7 +81,7 @@ export async function trackDomainAndFanOut(
     )
     if (!existing && !preset) throw new UnknownDomain(`Domain "${domainSlug}" does not exist`)
     const scope = existing?.scope ?? preset
-    const domain = await startTracking(sql, domainSlug, actor)
+    const domain = await startTracking(sql, domainSlug, actor, Boolean(scope && modelAvailable))
     if (scope) {
         const job = await jobs.enqueue(
             'discover_surfaces',

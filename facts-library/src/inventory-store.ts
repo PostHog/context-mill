@@ -66,6 +66,7 @@ export async function storeInventory(
         insert into candidates as old(domain_slug,identity,details)
         select $1, c->>'key', c from jsonb_array_elements($2::jsonb) c
         on conflict(domain_slug,identity) do update set details=excluded.details,
+        suggestion_job_id=case when $3 or old.details<>excluded.details then null else old.suggestion_job_id end,
         suggestion=case when $3 or old.details<>excluded.details then null else old.suggestion end,
         disposition=
             case when $3 or old.disposition='removed' or (old.details - 'start_line' - 'end_line' #- '{input,start_line}' #- '{input,end_line}') <>

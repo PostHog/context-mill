@@ -1,3 +1,4 @@
+import { verifyWorker, forbidReplacement, verifyProjection } from './lineage.js'
 import { requireTracked, TrackRequired } from './tracking.js'
 import { stricter } from './access-policy.js'
 import type { Sql, SqlTx } from './db.js'
@@ -155,7 +156,8 @@ export async function verifyAndSettleFacts(
     git: GitReader,
     rawInput: SettleFactsInput,
     actor: string,
-    jobRunId: number | null = null
+    jobRunId: number | null = null,
+    review?: { slug: string; keys: string[] }
 ): Promise<SettleFactsResult> {
     const batch = SettleFactsInputSchema.parse(rawInput)
     validateBatch(batch)
@@ -178,6 +180,24 @@ export async function verifyAndSettleFacts(
             return slugs
         })
         const labels = await requireTracked(tx, targets)
+        if (jobRunId !== null) {
+            const job = await verifyWorker(tx, actor, jobRunId, 'crawl_behavior')
+            if (
+                resolved.some(
+                    (f) =>
+                        f.fact_type !== 'behavior' ||
+                        f.parent_surface_code !== job.payload.surface_code ||
+                        !f.labels.includes(job.domain_slug)
+                )
+            )
+                throw new VerificationError('Only the scheduled surface can receive behavior facts.')
+        } else if (!review) {
+            await forbidReplacement(
+                tx,
+                targets,
+                resolved.flatMap((f) => [f.code, ...(f.parent_surface_code ? [f.parent_surface_code] : [])])
+            )
+        } else await verifyProjection(tx, review, batch.commit_sha, resolved)
         const context = { tx, actor, jobRunId, sha: batch.commit_sha, labels }
         for (const fact of resolved) {
             const change = await writeFact(context, fact)

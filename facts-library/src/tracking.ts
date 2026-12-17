@@ -37,12 +37,12 @@ export async function requireTrackedFact(tx: SqlTx, code: string) {
     )
 }
 
-export async function startTracking(tx: SqlTx, slug: string, actor: string) {
+export async function startTracking(tx: SqlTx, slug: string, actor: string, workerManaged = false) {
     const { rows } = await tx.query<{ id: string | number; slug: string; tracked: boolean }>(
-        `insert into labels(slug,tier,tracked,updated_by) values($1,'platform',true,$2)
-        on conflict(slug) do update set tracked=true,updated_by=excluded.updated_by,updated_at=now()
+        `insert into labels(slug,tier,tracked,updated_by,worker_managed) values($1,'platform',true,$2,$3)
+        on conflict(slug) do update set tracked=true,worker_managed=labels.worker_managed or excluded.worker_managed,updated_by=excluded.updated_by,updated_at=now()
         returning id,slug,tracked`,
-        [slug, actor]
+        [slug, actor, workerManaged]
     )
     return rows[0]!
 }

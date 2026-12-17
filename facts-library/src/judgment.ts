@@ -4,7 +4,7 @@ import { Classifications, type Verdict } from './discovery.js'
 import { IncompleteJob } from './jobs.js'
 import { askModel as ask, type LlmClient } from './model.js'
 
-export const WORKER = 'worker@hogref.local'
+export { WORKER } from './lineage.js'
 
 export { ask }
 
@@ -13,6 +13,7 @@ export const REACHABILITY = [
     'A UI search source, filter, action or keyboard control reachable in this domain is a capability. Internal storage or a helper alone is not.',
     'Check who can invoke it. Account for staff checks, feature flags, plan restrictions and alternate paths. Do not propagate unrelated flags.',
     'Use public for ordinary users, flag_gated with the literal feature_flags value for gated items, staff_only, internal, excluded for aliases/duplicates, or pending for uncertainty.',
+    'Preserve the exact source spelling and case for an identifier. For named registry keys return that same key as public_name.',
     'Trace from the user action. A plan entitlement, paid organization or organization admin can still be a customer. Distinguish these from employee-only or debug tools.',
     'Exclude presentation-only states such as disabled progress labels, enclosing menu headers and placeholders. A component rendering behind a flag is gated even when its action exists elsewhere.',
     'Treat concrete CLI, API, UI and MCP actions as distinct entry points even if they call the same code.',

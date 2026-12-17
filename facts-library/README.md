@@ -28,6 +28,12 @@ In production use `DATABASE_URL` and the HostHog authentication proxy. The proxy
 
 A completed scan accounts for the configured sources only. Compare the results with an independent inventory. An unlisted entry point, ambiguous access condition, or unresolved dynamic registration needs investigation. A name match in docs does not establish that a behavior is documented.
 
+## Inspect a discovery pass
+
+The first model-backed pass freezes its candidate set, suggestions, abstentions and failed judgments before review. Approving a displayed suggestion queues its behavior check. A different operator decision remains a separate record. A pending or failed initial pass cannot be replaced with manual catalog writes.
+
+Use the authenticated `GET /api/domains/{slug}/lineage` endpoint to follow jobs, approvals, claims, docs checks and drafts. Read the original answers at `GET /api/domains/{slug}/passes/{job_id}`. Keep both responses private.
+
 ## Configure discovery
 
 [scopes.json](./scopes.json) contains starting points for the command palette, SQL, notebooks, and managed reverse proxy. `FACTS_SCOPES_PATH` can point to another JSON file. The outer keys are domain slugs. Each domain has `roots` and optional `context` ranges for surrounding access checks.

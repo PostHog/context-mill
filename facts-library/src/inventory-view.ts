@@ -1,3 +1,4 @@
+import { decisionDigest } from './discovery.js'
 import type { CandidateRow, listCandidates } from './discovery.js'
 import { formatDomainName } from './catalog.js'
 import { escapeHtml as h } from './render.js'
@@ -17,7 +18,13 @@ function decisionForm(row: CandidateRow, slug: string, sha: string) {
     return `${row.rationale ? `<div class="meta-box"><strong>Previous review note</strong><div>${h(row.rationale)}</div></div>` : ''}${
         proposed
             ? `<div class="suggestion"><strong>Suggestion · ${h(proposed.disposition)}</strong>
-        <div>${h(proposed.rationale)}</div>${proposed.feature_flags?.length ? 'Flags · ' + h(proposed.feature_flags.join(', ')) : ''}</div>`
+        <div>${h(proposed.rationale)}</div>${proposed.feature_flags?.length ? 'Flags · ' + h(proposed.feature_flags.join(', ')) : ''}
+            <form method="post" action="/api/inventory/${h(slug)}/accept">
+            <input type="hidden" name="key" value="${h(row.identity)}">
+            <input type="hidden" name="sha" value="${h(sha)}">
+            <input type="hidden" name="review" value="${decisionDigest(row)}">
+            <button class="btn btn-primary" type="submit">${['public', 'flag_gated'].includes(proposed.disposition) ? 'Approve and check docs' : 'Approve suggestion'}</button>
+            </form></div>`
             : ''
     }
         <form method="post" action="/api/inventory/${h(slug)}/decision">

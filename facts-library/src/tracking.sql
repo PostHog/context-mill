@@ -80,3 +80,32 @@ create or replace trigger tracked_document before insert or update or delete on 
     for each row execute function check_document_owner();
 create or replace trigger tracked_document before insert or update or delete on doc_sections
     for each row execute function check_document_owner();
+
+alter table labels add column if not exists worker_managed boolean not null default false;
+
+-- A suggestion can be superseded or accepted. Its original pass is immutable.
+create table if not exists discovery_passes (
+    job_run_id bigint primary key references job_runs(id),
+    domain_slug text not null references labels(slug),
+    source_sha text not null,
+    model text not null,
+    manifest_sha256 text not null,
+    answers jsonb not null check (jsonb_typeof(answers)='array'),
+    frozen_at timestamptz not null default now()
+);
+create or replace function freeze_discovery_pass() returns trigger language plpgsql as $$
+begin
+    raise exception 'Discovery passes are immutable. Run discovery again.';
+end $$;
+create or replace trigger discovery_history before update or delete on discovery_passes
+    for each row execute function freeze_discovery_pass();
+
+alter table candidates add column if not exists suggestion_job_id bigint references discovery_passes(job_run_id);
+alter table candidates add column if not exists approved_job_id bigint references discovery_passes(job_run_id);
+alter table doc_checks add column if not exists job_run_id bigint references job_runs(id);
+
+
+update labels l set worker_managed=true where not worker_managed and exists(
+    select 1 from job_runs j where j.domain_slug=l.slug and j.queue='discover_surfaces'
+        and j.payload->'classify'='true'::jsonb
+);

@@ -1,3 +1,4 @@
+import { requireFrozenReview, surfaceKey } from './lineage.js'
 import { requireTracked } from './tracking.js'
 import { retire, storeInventory } from './inventory-store.js'
 import { isDeepStrictEqual } from 'node:util'
@@ -33,6 +34,7 @@ export interface CandidateRow {
     disposition: string
     rationale: string
     code: string | null
+    suggestion_job_id?: number | string | null
     suggestion: Verdict | null
     public_name?: string
     decided_by?: string
@@ -129,7 +131,7 @@ export async function listCandidates(
 ) {
     const page = await progress(sql, slug)
     const { rows } = await sql.query<CandidateRow>(
-        `select identity,details,disposition,rationale,suggestion,f.code,f.public_name,decided_by
+        `select identity,details,disposition,rationale,suggestion,suggestion_job_id,f.code,f.public_name,decided_by
         from candidates c left join facts f on f.id=c.fact_id
         where domain_slug=$1 and identity>$2 and disposition<>'removed' and (not $4::boolean or disposition='pending')
         and ($5='' or position(lower($5) in lower(concat_ws(' ',identity,details->>'path',f.public_name)))>0)
@@ -170,9 +172,10 @@ async function prepareSurface(tx: SqlTx, slug: string, d: Verdict, row: Candidat
     }
     return fact
 }
-function surfaceKey(slug: string, key: string) {
-    const full = slug + ':' + key
-    return full.length <= 240 ? full : slug + ':' + createHash('sha256').update(key).digest('hex')
+export function decisionDigest(row: Pick<CandidateRow, 'details' | 'suggestion' | 'suggestion_job_id'>) {
+    return createHash('sha256')
+        .update(JSON.stringify([row.details, row.suggestion, row.suggestion_job_id]))
+        .digest('hex')
 }
 
 export async function classifyCandidates(
@@ -180,7 +183,8 @@ export async function classifyCandidates(
     git: GitReader,
     raw: z.input<typeof Classifications>,
     actor: string,
-    jobId: number | null = null
+    jobId: number | null = null,
+    review?: Map<string, string>
 ) {
     const { domain_slug: slug, source_sha: sha, decisions } = Classifications.parse(raw)
     if (decisions.some((d) => d.disposition === 'public' && d.feature_flags?.length))
@@ -192,15 +196,29 @@ export async function classifyCandidates(
         if (sha !== before.source_sha || sha !== (await boundVersion(tx)))
             throw new Error('Inventory changed. Scan again.')
         const { rows } = await tx.query<CandidateRow>(
-            `select identity,details,disposition,rationale,suggestion,f.code,f.public_name,decided_by
+            `select identity,details,disposition,rationale,suggestion,suggestion_job_id,f.code,f.public_name,decided_by
             from candidates c left join facts f on f.id=c.fact_id
             where domain_slug=$1 and identity=any($2) for update of c`,
             [slug, decisions.map((d) => d.key)]
+        )
+        await requireFrozenReview(
+            tx,
+            slug,
+            sha,
+            decisions.map((d) => d.key)
         )
         const byId = new Map(rows.map((r) => [r.identity, r]))
         for (const d of decisions) {
             const row = byId.get(d.key)
             if (!row || row.disposition !== 'pending') throw new Error('Unknown or already decided candidate ' + d.key)
+            if (
+                review &&
+                (!row.suggestion_job_id ||
+                    !row.suggestion ||
+                    decisionDigest(row) !== review.get(d.key) ||
+                    !isDeepStrictEqual(row.suggestion, d))
+            )
+                throw new Error('The suggestion changed. Review the new proposal before approving.')
         }
         const facts: SettleFactsInput['facts'] = []
         for (const d of decisions) {
@@ -208,29 +226,25 @@ export async function classifyCandidates(
             if (fact) facts.push(fact)
         }
         const local: Sql = { ...sql, query: tx.query.bind(tx), withTransaction: (fn) => fn(tx) }
-        if (facts.length) await verifyAndSettleFacts(local, git, { commit_sha: sha, facts }, actor, jobId)
+        if (facts.length)
+            await verifyAndSettleFacts(local, git, { commit_sha: sha, facts }, actor, jobId, {
+                slug,
+                keys: decisions
+                    .filter((d) => d.disposition !== 'excluded' && d.disposition !== 'pending')
+                    .map((d) => d.key),
+            })
         for (const d of decisions) {
             const { rows: changed } = await tx.query<{ fact_id: string | null }>(
                 `update candidates set disposition=$3,
-                rationale=$4,decided_by=$5,suggestion=null,fact_id=coalesce((select id from facts where canonical_key=$6),fact_id)
+                rationale=$4,decided_by=$5,approved_job_id=case when $7::boolean then suggestion_job_id else null end,suggestion_job_id=null,suggestion=null,fact_id=coalesce((select id from facts where canonical_key=$6),fact_id)
                 where domain_slug=$1 and identity=$2 returning fact_id`,
-                [slug, d.key, d.disposition, d.rationale, actor, surfaceKey(slug, d.key)]
+                [slug, d.key, d.disposition, d.rationale, actor, surfaceKey(slug, d.key), Boolean(review)]
             )
             const id = changed[0]?.fact_id
             if (id && d.disposition === 'excluded') await retire(tx, [id], actor)
         }
         return progress(tx, slug)
     })
-}
-
-// A model suggestion is never an approval. Stale proposals cannot supersede a later scan.
-export async function suggestAccess(sql: Sql, slug: string, sha: string, decisions: Verdict[]) {
-    await sql.query(
-        `update candidates c set suggestion=d.item from jsonb_array_elements($1::jsonb) d(item)
-        where c.identity=d.item->>'key' and c.domain_slug=$2 and c.disposition='pending'
-        and exists(select 1 from inventories where domain_slug=$2 and source_sha=$3)`,
-        [JSON.stringify(decisions), slug, sha]
-    )
 }
 
 export function discoveryTools(sql: Sql, git: GitReader): FactsTool<any, any>[] {

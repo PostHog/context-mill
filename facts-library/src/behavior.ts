@@ -119,7 +119,8 @@ export async function extractSurface(
             git,
             client,
             { code: fact.code, query: surface.public_name, summary: fact.summary!, source_sha: surface.last_seen_sha },
-            ctx.signal
+            ctx.signal,
+            ctx.runId
         )
         if (result.status === 'unknown') outstanding.push(fact.code)
     }

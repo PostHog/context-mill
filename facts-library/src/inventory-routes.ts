@@ -1,3 +1,4 @@
+import { decisionDigest, type CandidateRow } from './discovery.js'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { getShellHeaderData } from './catalog.js'
@@ -99,6 +100,43 @@ export function registerInventoryRoutes(
         const name = slug.parse(c.req.param('slug'))
         await jobs.enqueue('discover_surfaces', { domain_slug: name, classify: true }, c.get('actor'))
         return c.redirect('/queue?domain=' + name, 303)
+    })
+    app.post('/api/inventory/:slug/accept', async (c) => {
+        const domain = slug.parse(c.req.param('slug'))
+        const form = await c.req.parseBody()
+        const { key, sha, review } = form
+        if (typeof key !== 'string' || typeof sha !== 'string')
+            return c.json({ error: 'Review the current suggestion first.' }, 400)
+        try {
+            const args = [domain, key]
+            const {
+                rows: [row],
+            } = await sql.query<CandidateRow>('select * from candidates where domain_slug=$1 and identity=$2', args)
+            if (!row?.suggestion || row.suggestion.key !== key || review !== decisionDigest(row))
+                throw new Error('Review the current proposal first.')
+            const input = Classifications.parse({ domain_slug: domain, source_sha: sha, decisions: [row.suggestion] })
+            await classifyCandidates(sql, git, input, c.get('actor'), null, new Map([[key, review]]))
+            const {
+                rows: [surface],
+            } = await sql.query<{ code: string }>(
+                `select f.code from candidates c join facts f on f.id=c.fact_id
+                 where c.domain_slug=$1 and c.identity=$2 and f.status='active'
+                   and f.exposure in ('public','flag_gated') and c.disposition in ('public','flag_gated')`,
+                args
+            )
+            if (surface) {
+                await jobs.enqueue(
+                    'crawl_behavior',
+                    { domain_slug: domain, surface_code: surface.code, source_sha: sha },
+                    c.get('actor'),
+                    { priority: 70 }
+                )
+                return c.redirect('/catalog/' + domain + '?fact=' + encodeURIComponent(surface.code), 303)
+            }
+            return c.redirect('/proposals/surfaces/' + domain, 303)
+        } catch (err) {
+            return c.html(problem(err), 409)
+        }
     })
     app.post('/api/inventory/:slug/decision', async (c) => {
         try {
