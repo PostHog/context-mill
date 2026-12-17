@@ -1,3 +1,4 @@
+import { groupPage, groupForReview } from './review-group.js'
 import { decisionDigest, type CandidateRow } from './discovery.js'
 import type { Hono } from 'hono'
 import { z } from 'zod'
@@ -96,10 +97,32 @@ export function registerInventoryRoutes(
             return c.html(problem(e), 400)
         }
     })
+    app.post('/api/inventory/:slug/retry', async (c) => {
+        const name = slug.parse(c.req.param('slug'))
+        await jobs.enqueue(
+            'discover_surfaces',
+            { domain_slug: name, classify: true, retryRejected: true },
+            c.get('actor')
+        )
+        return c.redirect('/queue?domain=' + name, 303)
+    })
     app.post('/api/inventory/:slug/suggest', async (c) => {
         const name = slug.parse(c.req.param('slug'))
         await jobs.enqueue('discover_surfaces', { domain_slug: name, classify: true }, c.get('actor'))
         return c.redirect('/queue?domain=' + name, 303)
+    })
+    app.get('/proposals/surfaces/:slug/comparison', async (c) => {
+        try {
+            const domain = slug.parse(c.req.param('slug'))
+            const key = c.req.query('key') ?? ''
+            const [items, header] = await Promise.all([
+                groupForReview(sql, domain, key),
+                getShellHeaderData(sql, jobs, git),
+            ])
+            return c.html(renderLayout('Review a comparison', 'proposals', header, groupPage(domain, key, items)))
+        } catch (error) {
+            return c.html(problem(error), 409)
+        }
     })
     app.post('/api/inventory/:slug/accept', async (c) => {
         const domain = slug.parse(c.req.param('slug'))
@@ -109,13 +132,26 @@ export function registerInventoryRoutes(
             return c.json({ error: 'Review the current suggestion first.' }, 400)
         try {
             const args = [domain, key]
-            const {
-                rows: [row],
-            } = await sql.query<CandidateRow>('select * from candidates where domain_slug=$1 and identity=$2', args)
-            if (!row?.suggestion || row.suggestion.key !== key || review !== decisionDigest(row))
-                throw new Error('Review the current proposal first.')
-            const input = Classifications.parse({ domain_slug: domain, source_sha: sha, decisions: [row.suggestion] })
-            await classifyCandidates(sql, git, input, c.get('actor'), null, new Map([[key, review]]))
+            const group = form.group === 'yes'
+            const items = group
+                ? await groupForReview(sql, domain, key)
+                : (await sql.query<CandidateRow>('select * from candidates where domain_slug=$1 and identity=$2', args))
+                      .rows
+            const tokens = new Map<string, string>()
+            for (const item of items) {
+                const expected = decisionDigest(item)
+                if (group ? form['approve-' + expected] !== 'yes' : review !== expected)
+                    throw new Error('Review each current suggestion before approving.')
+                if (!item.suggestion || item.suggestion.key !== item.identity)
+                    throw new Error('No matching suggestion.')
+                tokens.set(item.identity, expected)
+            }
+            const input = Classifications.parse({
+                domain_slug: domain,
+                source_sha: sha,
+                decisions: items.map((r) => r.suggestion),
+            })
+            await classifyCandidates(sql, git, input, c.get('actor'), null, tokens)
             const {
                 rows: [surface],
             } = await sql.query<{ code: string }>(

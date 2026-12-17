@@ -120,14 +120,21 @@ export type DocsIndex = Awaited<ReturnType<typeof indexDocs>>
 
 export function docReader(git: GitReader, docsSha: string) {
     let page: Awaited<ReturnType<GitReader['readLinesAtSha']>> | undefined
-    return async (raw: string, start: number, end: number) => {
+    return async (raw: string, start: number, end: number, clamp = false) => {
         const path = assertSafeRepoPath(raw)
         if (!path.startsWith('contents/docs/') || path !== raw) throw new Error('Expected a path under contents/docs/')
         if (end < start || end - start > 500) throw new Error('Invalid docs line range')
-        if (!page || page.path !== path || page.startLine > start || page.endLine < end) {
+        if (
+            !page ||
+            page.path !== path ||
+            page.startLine > start ||
+            page.endLine < (clamp ? Math.min(page.totalLines, end) : end)
+        ) {
             page = await git.readLinesAtSha(docsSha, path, start, Math.max(end, start + 499), DEFAULT_DOCS_REPO)
         }
+        if (clamp) end = Math.min(end, page.totalLines)
         if (
+            end < start ||
             page.sha !== docsSha ||
             page.repo !== DEFAULT_DOCS_REPO ||
             page.path !== path ||
@@ -158,16 +165,28 @@ export async function verifyDocExcerpt(
     return { excerpt, end_line: end }
 }
 
+export type HitWindow = GitSearchMatch & { first: number; lines: string[] }
+
 export async function* hitPages(git: GitReader, docsSha: string, index: DocsIndex, signal: AbortSignal) {
     const read = docReader(git, docsSha)
     const digest = createHash('sha256')
-    let page: GitSearchMatch[] = []
+    let page: HitWindow[] = []
     for (const [path, lines] of index.hits) {
         for (const line of lines) {
             signal.throwIfAborted()
-            const text = await read(path, line, line)
+            let first = Math.max(1, line - 4)
+            const context = await read(path, first, line + 4, true)
+            let lines = context.split('\n')
+            const text = lines[line - first]
+            if (!text || text.length > 2000) throw new Error('A docs hit exceeds a verifiable passage')
+            while (lines.join('\n').length > 2000) {
+                if (line - first > lines.length - 1 - (line - first)) {
+                    lines = lines.slice(1)
+                    first++
+                } else lines = lines.slice(0, -1)
+            }
             digest.update(JSON.stringify([path, text]))
-            page.push({ path, line, text })
+            page.push({ path, line, text, first, lines })
             if (page.length === 15) {
                 yield page
                 page = []

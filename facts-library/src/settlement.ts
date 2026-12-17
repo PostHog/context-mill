@@ -1,3 +1,4 @@
+import { saveDependencies } from './peer-approval.js'
 import { verifyWorker, forbidReplacement, verifyProjection } from './lineage.js'
 import { requireTracked, TrackRequired } from './tracking.js'
 import { stricter } from './access-policy.js'
@@ -157,7 +158,8 @@ export async function verifyAndSettleFacts(
     rawInput: SettleFactsInput,
     actor: string,
     jobRunId: number | null = null,
-    review?: { slug: string; keys: string[] }
+    review?: { slug: string; keys: string[] },
+    peers: string[] = []
 ): Promise<SettleFactsResult> {
     const batch = SettleFactsInputSchema.parse(rawInput)
     validateBatch(batch)
@@ -202,6 +204,16 @@ export async function verifyAndSettleFacts(
         for (const fact of resolved) {
             const change = await writeFact(context, fact)
             counts[change]++
+        }
+        if (jobRunId !== null) {
+            const primary = resolved[0]!
+            await saveDependencies(
+                tx,
+                primary.labels[0]!,
+                primary.parent_surface_code!,
+                resolved.map((f) => f.code),
+                peers
+            )
         }
         return {
             ...counts,

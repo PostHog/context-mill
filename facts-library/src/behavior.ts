@@ -1,3 +1,6 @@
+import { relatedCandidates } from './peer-approval.js'
+import { declaredName, registeredNames } from './evidence-policy.js'
+import { DEFAULT_MAIN_REPO } from './git.js'
 import { z } from 'zod'
 import type { Sql } from './db.js'
 import { checkClaim } from './recheck-docs.js'
@@ -25,18 +28,23 @@ type Surface = {
 }
 type Span = Awaited<ReturnType<typeof checkedPins>>[number]
 const behavior = z.strictObject({
-    attribute: z.string().regex(/^[a-z0-9][a-z0-9-]{0,65}$/),
+    attribute: z
+        .string()
+        .regex(/^[a-z0-9][a-z0-9_-]{0,65}$/)
+        .transform((key) => key.replaceAll('_', '-')),
     summary: z.string().trim().min(8).max(2000),
     rationale: z.string().trim().min(8).max(1200),
     evidence: z.array(z.number().int().nonnegative()).min(1).max(12),
     requires_reproduction: z.boolean(),
+    basis: z.enum(['declaration_set', 'behavior']).optional(),
 })
 const response = z.strictObject({ facts: z.array(behavior).min(1).max(20) })
 const extractPrompt = [
     'Explain one user-facing surface. Every observation must follow directly from a quoted code span.',
-    'Name the stable attribute, e.g. max-arguments, default, permission. One behavior per attribute. Do not infer it from spelling.',
+    'Use a stable lowercase attribute with hyphens, e.g. max-arguments, default, permission. One behavior per attribute. Do not infer it from spelling.',
     'Use zero-based indices of supporting spans. Mark runtime, conditional or ambiguous claims requires_reproduction.',
     'Return {"facts":[{"attribute":"...","summary":"...","rationale":"...","evidence":[0],"requires_reproduction":false}]}.',
+    'If related registrations are supplied, check for a distinction worth recording. To report a set of independently registered names, choose basis="declaration_set" and cite the primary and all relevant sibling spans by index. Include only the names actually declared. Report the set as a single claim. This certifies spelling, not runtime behavior.',
     'When the source is insufficient, return an empty facts array for independent investigation.',
 ].join(' ')
 
@@ -52,7 +60,23 @@ async function sourceInput(sql: Sql, git: GitReader, domain: string, code: strin
     if (!surface || surface.last_seen_sha !== (await boundVersion(sql)))
         throw new IncompleteJob('Track this domain and sync its surface first.')
     const spans = await checkedPins(sql, git, surface.id, code)
-    return { surface, spans }
+    const approvals = await relatedCandidates(sql, domain, code)
+    const others = approvals.map((a) => a.details)
+    const related = others.map((c) => ({
+        path: c.path,
+        start_line: c.start_line,
+        end_line: c.end_line,
+        quote: c.quote,
+        symbol: c.name,
+        repo: DEFAULT_MAIN_REPO,
+        commit_sha: surface.last_seen_sha,
+    }))
+    return {
+        surface,
+        spans: spans.concat(related),
+        peers: approvals.map((a) => a.code),
+        related: others.map((c) => c.name),
+    }
 }
 
 async function prepareClaim(
@@ -69,6 +93,15 @@ async function prepareClaim(
         if (!spans[id]) throw new IncompleteJob('Model referenced a missing source span')
         return spans[id]!
     })
+    if (!claim.evidence.includes(0)) throw new IncompleteJob('A claim must cite its own registration.')
+    let summary = claim.summary
+    if (claim.basis === 'declaration_set') {
+        const names = pins.map((p) => declaredName(p.quote))
+        const sentence = names.every((n) => n) ? registeredNames(names as string[]) : null
+        if (!sentence || names[0] !== surface.public_name || pins.length < 2)
+            throw new IncompleteJob('The declarations do not support this name set.')
+        summary = sentence
+    }
     return {
         code,
         canonical_key,
@@ -77,7 +110,7 @@ async function prepareClaim(
         kind: surface.kind,
         internal_name: claim.attribute,
         public_name: surface.public_name,
-        summary: claim.summary,
+        summary,
         evidence_note: claim.rationale,
         requires_reproduction: claim.requires_reproduction,
         exposure: surface.exposure,
@@ -98,14 +131,24 @@ export async function extractSurface(
     ctx: JobHandlerContext
 ) {
     await ctx.setStep('read_surface')
-    const { surface, spans } = await sourceInput(sql, git, domain, code)
+    const { surface, spans, related, peers } = await sourceInput(sql, git, domain, code)
     await ctx.setStep('extract_behavior')
-    const data = await ask(client, extractPrompt, { name: surface.public_name, spans }, response, ctx.signal)
+    const data = await ask(client, extractPrompt, { name: surface.public_name, spans, related }, response, ctx.signal)
+    if (new Set(data.facts.map((f) => f.attribute)).size !== data.facts.length)
+        throw new IncompleteJob('Two claims identify the same attribute. Review the duplicate before saving.')
     const facts: SettleFactsInput['facts'] = []
     for (const claim of data.facts) facts.push(await prepareClaim(sql, domain, surface, spans, claim))
     await ctx.setStep('verify_pins_and_rules')
     ctx.signal.throwIfAborted()
-    await verifyAndSettleFacts(sql, git, { commit_sha: surface.last_seen_sha, facts }, WORKER, ctx.runId)
+    await verifyAndSettleFacts(
+        sql,
+        git,
+        { commit_sha: surface.last_seen_sha, facts },
+        WORKER,
+        ctx.runId,
+        undefined,
+        peers
+    )
     await ctx.setStep('check_docs')
     const { rows: missing } = await sql.query<{ code: string }>(
         `select code from facts where parent_surface_id=$1 and status='active'
@@ -118,7 +161,13 @@ export async function extractSurface(
             sql,
             git,
             client,
-            { code: fact.code, query: surface.public_name, summary: fact.summary!, source_sha: surface.last_seen_sha },
+            {
+                code: fact.code,
+                query: surface.public_name,
+                aliases: related,
+                summary: fact.summary!,
+                source_sha: surface.last_seen_sha,
+            },
             ctx.signal,
             ctx.runId
         )

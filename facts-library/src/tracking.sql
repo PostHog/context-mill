@@ -118,3 +118,48 @@ update labels l set worker_managed=true where not worker_managed and exists(
     select 1 from job_runs j where j.domain_slug=l.slug and j.queue='discover_surfaces'
         and j.payload->'classify'='true'::jsonb
 );
+
+create table if not exists discovery_leads (
+    job_run_id bigint not null references discovery_passes(job_run_id),
+    identity text not null,
+    docs_sha text not null,
+    path text not null,
+    line integer not null,
+    related text[] not null,
+    reason text not null,
+    primary key(job_run_id,identity,path,line)
+);
+
+
+create table if not exists claim_dependencies (
+    fact_id bigint not null references facts(id) on delete cascade,
+    surface_id bigint not null references facts(id),
+    primary key (fact_id,surface_id),
+    check (fact_id<>surface_id)
+);
+create index if not exists claim_dependencies_surface on claim_dependencies(surface_id);
+
+-- A multi-registration claim cannot outlive the review of any member.
+create or replace function invalidate_claim_dependencies() returns trigger language plpgsql as $$
+declare
+    affected text[];
+begin
+    with stale as (
+      update facts set needs_recheck=true
+      where id in (select fact_id from claim_dependencies where surface_id=old.id)
+      returning code
+    ) select array_agg(code) into affected from stale;
+    if affected is not null then
+        update doc_changes set status='archived' where status='ready' and fact_codes && affected;
+        delete from doc_sections where fact_codes && affected;
+    end if;
+    return null;
+end $$;
+create or replace trigger related_approval_changed after update on facts
+    for each row when (old.fact_type='surface' and
+        (old.exposure, old.public_name, old.status, old.needs_recheck, old.feature_flags, old.is_cloud_only,
+         old.is_plan_gated, old.release_stage, old.requires_reproduction)
+        is distinct from
+        (new.exposure, new.public_name, new.status, new.needs_recheck, new.feature_flags, new.is_cloud_only,
+         new.is_plan_gated, new.release_stage, new.requires_reproduction))
+    execute function invalidate_claim_dependencies();

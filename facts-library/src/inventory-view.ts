@@ -112,6 +112,12 @@ function inspector(row: CandidateRow, slug: string, sha: string, tracked: boolea
         <div class="muted mono">${h(c.path)}#${c.start_line}</div>
         <div class="meta-box"><div class="meta-title">Source · ${h(sha.slice(0, 8))}</div><pre class="codebox">${code}</pre></div>
         ${c.input ? `<div class="meta-box"><div class="meta-title">Generated from ${h(c.input.path)}#${c.input.start_line}</div><pre class="codebox">${h(c.input.quote)}</pre></div>` : ''}
+        ${
+            row.comparison
+                ? `<div class="meta-box"><strong>Check this comparison</strong><p>${h(row.comparison)}</p>
+            <a class="btn" href="/proposals/surfaces/${h(slug)}/comparison?key=${encodeURIComponent(row.identity)}">Review related suggestions</a></div>`
+                : ''
+        }
         ${c.hints.length ? `<div class="muted">${h(c.hints.join(' · '))}</div>` : ''}
         ${
             row.disposition === 'pending'
@@ -133,6 +139,7 @@ function table(page: Page, slug: string, v: View) {
     const tabs = [
         ['', 'All ' + count(page.total)],
         ['pending', 'Pending ' + count(page.pending)],
+        ['comparisons', 'Docs comparisons'],
         ['public', 'Public'],
         ['flag_gated', 'Gated'],
         ['hidden', 'Hidden ' + count(page.excluded)],
@@ -187,6 +194,12 @@ export function renderInventory(
             <div class="domain-sub">Select a registration to check its access and source. Counts cover the configured sources.</div>
         </div><div class="actions">
         ${!page.tracked ? `<form method="post" action="/api/domains/${h(slug)}/track"><button class="btn btn-primary">Track ${display(slug)}</button></form>` : provider && page.pending ? `<form method="post" action="/api/inventory/${h(slug)}/suggest"><button class="btn">Suggest access</button></form>` : ''}
+        ${
+            page.tracked && provider && page.pending
+                ? `<form method="post" action="/api/inventory/${h(slug)}/retry">
+         <button class="btn btn-subtle">Retry rejected batches</button></form>`
+                : ''
+        }
         ${page.settled > page.excluded ? `<a href="/catalog/${h(slug)}" class="btn">View catalog ↗</a>` : ''}</div></div>
         <div class="subtabs"><a class="subtab active" href="/proposals/surfaces/${h(slug)}">Surface proposals</a>
 

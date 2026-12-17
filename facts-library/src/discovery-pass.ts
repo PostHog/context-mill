@@ -31,14 +31,19 @@ export async function discoveryPass(
     sha: string,
     client: LlmClient,
     context: unknown,
-    ctx: JobHandlerContext
+    ctx: JobHandlerContext,
+    retry = false
 ) {
     const initial = await manifest(sql, slug, sha)
-    const pending = initial.rows.filter((r) => r.disposition === 'pending').map((r) => r.details)
+    const eligible = retry ? await rejectedKeys(sql, slug, sha) : null
+    const pending = initial.rows
+        .filter((r) => r.disposition === 'pending' && (!eligible || eligible.has(r.details.key)))
+        .map((r) => r.details)
+    if (!pending.length) throw new IncompleteJob('No rejected decisions remain at this source version.')
     const aliases = possibleAliases(initial.rows.map((r) => r.details))
     const answers: Answer[] = []
     const errors: string[] = []
-    const size = 14
+    const size = retry ? 5 : 14
     for (let start = 0; start < pending.length; start += size) {
         ctx.signal.throwIfAborted()
         const items = pending.slice(start, start + size)
@@ -89,9 +94,22 @@ export async function discoveryPass(
             [ctx.runId, json, slug]
         )
     })
+    const publicKeys = new Set(answers.filter((a) => a.suggestion?.disposition === 'public').map((a) => a.key))
     return {
+        publicItems: pending.filter((c) => publicKeys.has(c.key)),
         suggested: answers.filter((a) => a.suggestion).length,
         rejected: answers.filter((a) => a.reason === 'rejected').length,
         errors,
     }
+}
+
+async function rejectedKeys(sql: SqlTx, slug: string, sha: string) {
+    const { rows } = await sql.query<{ identity: string }>(
+        `select c.identity from discovery_passes p
+         cross join lateral jsonb_to_recordset(p.answers) a(key text,reason text)
+         join candidates c on c.identity=a.key and c.suggestion_job_id=p.job_run_id and c.domain_slug=p.domain_slug
+         where p.domain_slug=$1 and p.source_sha=$2 and a.reason='rejected' and c.disposition='pending'`,
+        [slug, sha]
+    )
+    return new Set(rows.map((r) => r.identity))
 }

@@ -1,5 +1,5 @@
-import { declaredName, registeredNames } from './evidence-policy.js'
 import { requireFrozenReview, surfaceKey } from './lineage.js'
+import { declaredName, registeredNames } from './evidence-policy.js'
 import { requireTracked } from './tracking.js'
 import { retire, storeInventory } from './inventory-store.js'
 import { isDeepStrictEqual } from 'node:util'
@@ -38,6 +38,7 @@ export interface CandidateRow {
     suggestion_job_id?: number | string | null
     suggestion: Verdict | null
     public_name?: string
+    comparison?: string | null
     decided_by?: string
 }
 export async function boundVersion(sql: SqlTx, repo = DEFAULT_MAIN_REPO) {
@@ -132,11 +133,16 @@ export async function listCandidates(
 ) {
     const page = await progress(sql, slug)
     const { rows } = await sql.query<CandidateRow>(
-        `select identity,details,disposition,rationale,suggestion,suggestion_job_id,f.code,f.public_name,decided_by
+        `select identity,details,disposition,rationale,suggestion,suggestion_job_id,f.code,f.public_name,decided_by,
+            (select l.reason from discovery_leads l join repositories doc on doc.bound_sha=l.docs_sha
+             where l.job_run_id=c.suggestion_job_id and l.identity=c.identity and doc.slug='PostHog/posthog.com'
+             order by l.path,l.line limit 1) as comparison
         from candidates c left join facts f on f.id=c.fact_id
         where domain_slug=$1 and identity>$2 and disposition<>'removed' and (not $4::boolean or disposition='pending')
         and ($5='' or position(lower($5) in lower(concat_ws(' ',identity,details->>'path',f.public_name)))>0)
-        and ($6='' or disposition=$6 or ($6='hidden' and disposition in ('internal','staff_only','excluded')))
+        and ($6='' or disposition=$6 or ($6='comparisons' and exists(
+              select 1 from discovery_leads l join repositories doc on doc.bound_sha=l.docs_sha
+               where l.job_run_id=c.suggestion_job_id and l.identity=c.identity and doc.slug='PostHog/posthog.com')) or ($6='hidden' and disposition in ('internal','staff_only','excluded')))
         order by identity limit $3`,
         [slug, after, limit + 1, pending, query, filter]
     )

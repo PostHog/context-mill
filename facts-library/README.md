@@ -34,6 +34,12 @@ The first model-backed pass freezes its candidate set, suggestions, abstentions 
 
 Use the authenticated `GET /api/domains/{slug}/lineage` endpoint to follow jobs, approvals, claims, docs checks and drafts. Read the original answers at `GET /api/domains/{slug}/passes/{job_id}`. Keep both responses private.
 
+## Review a docs comparison
+
+After a rejected response, use **Retry rejected batches** to record just those registrations in another pass. Select **Check behavior** on an approved surface to retry its claims. Earlier passes and job outcomes remain visible.
+
+The worker checks related names in ordered lists. When the docs name fewer operations than the prose describes, it can propose a missing member from the source. A lead stays private under **Proposals**. Review the entire group before using related names in a claim. Changing a related approval also invalidates dependent work.
+
 ## Configure discovery
 
 [scopes.json](./scopes.json) contains starting points for the command palette, SQL, notebooks, and managed reverse proxy. `FACTS_SCOPES_PATH` can point to another JSON file. The outer keys are domain slugs. Each domain has `roots` and optional `context` ranges for surrounding access checks.

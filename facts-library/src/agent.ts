@@ -1,3 +1,4 @@
+import { discoverComparisons, saveComparisons } from './related-claims.js'
 import { discoveryPass } from './discovery-pass.js'
 import { enqueueRechecks, recheckClaim } from './recheck.js'
 import type { Sql } from './db.js'
@@ -61,16 +62,33 @@ async function scan(deps: AgentDeps, client: LlmClient | null, p: Payload, ctx: 
     const slug = domain(p)
     const scope = await scopeFor(sql, p)
     await ctx.setStep('read_registrations')
-    const result = await scanScope(sql, git, slug, scope, WORKER)
+    const retry = p.retryRejected === true
+    const result = retry ? await progress(sql, slug) : await scanScope(sql, git, slug, scope, WORKER)
+    if (retry && result.source_sha !== (await boundVersion(sql)))
+        throw new IncompleteJob('The source changed. Run new discovery.')
     const sha = result.source_sha
-    const { suggested, rejected, errors } =
+    const { publicItems, suggested, rejected, errors } =
         client && p.classify === true && result.pending
-            ? await discoveryPass(sql, slug, sha, client, await contextualize(git, sha, scope), ctx)
-            : { suggested: 0, rejected: 0, errors: [] }
+            ? await discoveryPass(sql, slug, sha, client, await contextualize(git, sha, scope), ctx, retry)
+            : { suggested: 0, rejected: 0, errors: [], publicItems: [] }
+    let comparisons = 0
+    if (!retry && client && publicItems.length > 2 && git.hasRepo(DEFAULT_DOCS_REPO)) {
+        await ctx.setStep('compare_documented_lists')
+        const docs = await boundVersion(sql, DEFAULT_DOCS_REPO)
+        const leads = await discoverComparisons(git, docs, client, publicItems, ctx.signal)
+        await sql.withTransaction(async (tx) => {
+            ctx.signal.throwIfAborted()
+            if (docs !== (await boundVersion(tx, DEFAULT_DOCS_REPO)) || sha !== (await boundVersion(tx)))
+                throw new IncompleteJob('Source changed during comparison')
+            await saveComparisons(tx, ctx.runId, docs, leads)
+        })
+        comparisons = leads.length
+    }
     const now = await progress(sql, slug)
     return {
         ...now,
         expected: now.total,
+        comparisons,
         rejected,
         suggested,
         errors,

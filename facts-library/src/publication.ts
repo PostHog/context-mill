@@ -1,3 +1,4 @@
+import { requireDependencies } from './peer-approval.js'
 import { requireTracked } from './tracking.js'
 import { execFile } from 'node:child_process'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -88,6 +89,7 @@ async function requireEvidence(sql: SqlTx, claims: EvidenceRequirement[]) {
 
 export async function publicFacts(sql: SqlTx, domain: string, codes: string[]) {
     await requireTracked(sql, [domain])
+    await requireDependencies(sql, domain, codes)
     const { rows } = await sql.query<PublicFact & { surface: EvidenceRequirement }>(
         `with eligible as not materialized (
             select f.* from facts f

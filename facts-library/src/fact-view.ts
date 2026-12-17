@@ -125,6 +125,16 @@ export function renderPerFactSidebar(fact: CatalogFactItem | null, domainSlug: s
       <button class="${fixBtnCls}" type="submit">${escapeHtml(fixBtnLabel)}</button>
     </form>`
 
+    const checkBehavior =
+        fact.fact_type === 'surface' && !isInternal && fact.status === 'active' && !fact.is_stale
+            ? `<form class="inline-act" method="post" action="/api/jobs">
+          <input type="hidden" name="queue" value="crawl_behavior" />
+          <input type="hidden" name="domain_slug" value="${escapeHtml(domainSlug)}" />
+          <input type="hidden" name="surface_code" value="${escapeHtml(fact.code)}" />
+          <button class="btn btn-sm" type="submit">Check behavior</button>
+        </form>`
+            : ''
+
     const staleBox = fact.is_stale
         ? `<div class="meta-box" style="background:#fffdf6;border-color:#edd7a8;">
   <div class="meta-title" style="color:var(--warn);">Out of date · Re-check needed</div>
@@ -163,7 +173,7 @@ export function renderPerFactSidebar(fact: CatalogFactItem | null, domainSlug: s
   </div>
   ${docsBox}
   <div class="actions">
-    <a class="btn btn-sm" href="/proof/${escapeHtml(fact.code)}">Inspect evidence</a>${fixFormHtml}
+    <a class="btn btn-sm" href="/proof/${escapeHtml(fact.code)}">Inspect evidence</a>${fixFormHtml}${checkBehavior}
     <button class="btn btn-subtle btn-sm" type="button" data-copy="${escapeHtml(mcpRef)}">Copy /mcp ref</button>
   </div>
 </aside>`

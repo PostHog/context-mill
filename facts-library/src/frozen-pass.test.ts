@@ -137,3 +137,51 @@ test('operator decisions cannot change the frozen population, including an abste
     await assert.rejects(sql.query("update discovery_passes set answers='[]'"), /immutable/)
     await assert.rejects(sql.query('delete from discovery_passes'), /immutable/)
 })
+
+test('a malformed response can be retried as a separate pass without rewriting a frozen answer', async (t) => {
+    const f = await trackedFixture(t)
+    const { sql, git, jobs, tools } = f
+    let calls = 0
+    registerJobHandlers(jobs, {
+        sql,
+        git,
+        tools,
+        llmClient: {
+            provider: 'fixture',
+            async complete() {
+                ++calls
+                if (calls === 1) return { text: '{"decisions":[{"index":0}}', toolCalls: [] }
+                return {
+                    toolCalls: [],
+                    text: JSON.stringify({
+                        decisions: [
+                            { index: 0, disposition: 'public', rationale: 'Documented input to a report.' },
+                            { index: 1, disposition: 'pending', rationale: 'No role information.' },
+                        ],
+                    }),
+                }
+            },
+        },
+    })
+    const first = await jobs.enqueue('discover_surfaces', { domain_slug: slug, classify: true, scope }, actor)
+    await jobs.stop()
+    const read = async (id: number | string) => JSON.parse(await f.page('/api/domains/' + slug + '/passes/' + id))
+    const before = await read(first.id)
+    assert.deepEqual(
+        before.answers.map((r: { reason: string }) => r.reason),
+        ['rejected', 'rejected']
+    )
+    await jobs.start()
+    const res = await f.post('/api/inventory/hogql/retry')
+    assert.equal(res.status, 303)
+    await jobs.stop()
+    const second = (await jobs.listRecent())[0]!
+    assert.notEqual(first.id, second.id)
+    assert.deepEqual(await read(first.id), before)
+    const retry = await read(second.id)
+    assert.deepEqual(
+        retry.answers.map((r: { reason: string }) => r.reason),
+        ['model', 'abstained']
+    )
+    assert.equal((await sql.query('select * from facts')).rows.length, 0)
+})

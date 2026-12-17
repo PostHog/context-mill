@@ -16,8 +16,16 @@ import {
     passage,
 } from './binding-store.js'
 import type { Sql, SqlTx } from './db.js'
-import { docReader, indexDocs, hitPages, searchDocs, searchInput, verifyDocExcerpt } from './docs-search.js'
-import type { GitReader, GitSearchMatch } from './git.js'
+import {
+    type HitWindow,
+    docReader,
+    indexDocs,
+    hitPages,
+    searchDocs,
+    searchInput,
+    verifyDocExcerpt,
+} from './docs-search.js'
+import type { GitReader } from './git.js'
 import { IncompleteJob } from './jobs.js'
 import type { FactsTool } from './tools.js'
 
@@ -77,7 +85,7 @@ function classify(
 interface Worker {
     jobId?: number
     signal: AbortSignal
-    judge: (hits: GitSearchMatch[]) => Promise<BindingInput['bindings']>
+    judge: (hits: HitWindow[]) => Promise<BindingInput['bindings']>
     check: (tx: SqlTx) => Promise<void>
 }
 
@@ -87,14 +95,35 @@ async function judgedPassages(
     index: Awaited<ReturnType<typeof indexDocs>>,
     worker: Worker
 ) {
-    const checked: Passage[] = []
+    const checked = new Map<string, Passage>()
     for await (const hits of hitPages(git, input.docs_sha, index, worker.signal)) {
         for (const item of await worker.judge(hits)) {
             const binding = passage.parse(item)
-            checked.push({ ...binding, end_line: binding.line })
+            const end_line = binding.end_line ?? binding.line
+            const original = hits.find(
+                (h) =>
+                    h.path === binding.path &&
+                    h.line >= binding.line &&
+                    h.line <= end_line &&
+                    binding.line >= h.first &&
+                    end_line < h.first + h.lines.length
+            )
+            if (
+                !original ||
+                original.lines
+                    .slice(binding.line - original.first, end_line - original.first + 1)
+                    .join('\n')
+                    .trim() !== binding.excerpt
+            )
+                throw new IncompleteJob('The judgment must cover its exact source window.')
+            const id = JSON.stringify([binding.path, binding.line, end_line])
+            const previous = checked.get(id)
+            if (previous && previous.verdict !== binding.verdict)
+                throw new IncompleteJob('One passage received contradictory judgments.')
+            checked.set(id, { ...binding, end_line })
         }
     }
-    return checked
+    return [...checked.values()]
 }
 
 function checkPassages(input: Judgment, verified: Passage[], hits: Map<string, Set<number>>) {
