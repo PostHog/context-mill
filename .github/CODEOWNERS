@@ -10,6 +10,8 @@
 /context/skills/error-tracking/                         @PostHog/team-error-tracking @PostHog/team-wizard-docs
 /context/skills/error-tracking-upload-source-maps/      @PostHog/team-error-tracking @PostHog/team-wizard-docs
 /context/skills/error-tracking-link-releases/           @PostHog/team-error-tracking @PostHog/team-wizard-docs
+/context/skills/omnibus/error-tracking-upload-source-maps/ @PostHog/team-error-tracking @PostHog/team-wizard-docs
+/context/skills/omnibus/error-tracking-link-releases/   @PostHog/team-error-tracking @PostHog/team-wizard-docs
 /context/skills/self-driving/                           @PostHog/team-self-driving @PostHog/team-wizard-docs
 /context/skills/data-warehouse-source/                  @PostHog/team-warehouse-sources @PostHog/team-wizard-docs
 /context/skills/data-warehouse-destination/             @PostHog/team-warehouse-sources @PostHog/team-wizard-docs
