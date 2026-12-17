@@ -127,6 +127,50 @@ npm run build      # Full build: emits dist/skills/<id>.zip + manifests
 npm run dev        # Partial-rebuild dev server with watch
 ```
 
+## Facts Library acceptance
+
+Apply this checklist to all work in `facts-library/`. Surface identification comes first. Keep acceptance incomplete whenever evidence is missing. Preserve the last benchmark separately.
+
+### Start with Track
+
+- [ ] Use an isolated, empty database. Before tracking, exercise the UI, API, MCP, workers and direct write helpers. An untracked domain must reject catalog writes, including surfaces, facts, docs judgments, references and patches. Check that no partial writes, cursor changes or follow-up jobs survive rejection.
+- [ ] Click **Track HogQL** in the UI. Use the ordinary product workflow and the weaker model through discovery, access classification, fact extraction, docs binding and local patch drafting. Never seed results, toggle database flags manually, supply expected answers or bypass permissions. Grade with an independent key only after the run.
+
+### Identify customer surfaces
+
+- [ ] Start a fresh unfamiliar domain from its name or folder. Use the same tools and prompts. Expanding a familiar pattern must require only configuration.
+- [ ] Search beyond configured registries. Check other entry points, generated names, variants, callers and changes after initialization. Compare the full set to an independent source or runtime observation.
+- [ ] Count missing, extra, unresolved and rejected candidates. Unknowns and partial scans block completion. Preserve exclusions with reasons and evidence.
+- [ ] Trace user access through roles, plans, flags in both directions, rollout limits and alternate routes. Separate technical reachability from eligibility for public docs. Withhold uncertain and internal claims.
+- [ ] Measure false-public decisions, incorrect exclusions and abstentions on fresh inputs. Report retries separately from the first attempt.
+
+### Prove and maintain each claim
+
+- [ ] Bind each behavior to its parent and exact source quotes at a fixed commit.
+- [ ] Judge all hits in the scoped docs search. A bare mention or zero results alone cannot establish coverage or a gap.
+- [ ] Record the method, date, setup, steps and observed evidence. Distinguish unproven, code-supported, independent review and reproduced. Request independent checks for conditional behavior.
+- [ ] Exercise edits, moves, removals, interrupted scans and per-domain replay. Keep stale or contested evidence out of drafts.
+- [ ] Deliberately break bindings and access conditions. Keep a regression for each failure.
+
+### Check the writer's workflow
+
+- [ ] Keep proposals separate from the grouped Catalog. Walk through the UI from surface to evidence to fix. Test with an uncoached writer.
+- [ ] Inspect all public text for internal details. Check each edit with `git apply --check` at the pinned docs commit. Keep fixes local until explicitly authorized to publish.
+- [ ] Run type checks, build and tests. Keep code small and changes reviewable. Describe the user problem, approach, evidence and limits in the PR body.
+- [ ] Report what passed, what remains open and the exact denominators. Never substitute a preloaded benchmark, a synthetic role or a unit test for the requested end-to-end run.
+
+### Release blockers for the product run
+
+Use Sonnet or stronger for the product, all acceptance runs and the weaker-agent baseline. Verify the returned identity on every response. No silent fallback, unrecognized model or unverified response qualifies. Keep local benchmark transports, model artifacts and below-floor references out of Git, patches, PR text, screenshots and comments. Check the entire diff and all PR text before publishing.
+
+1. Keep the grading key inaccessible to the worker. Freeze the weaker agent's entire output, including abstentions and failures, before grading. Report first-pass scores separately from retries and human decisions.
+2. Begin with an empty database and click Track. Prove that the actual product worker created the facts. Never inject claims, job IDs, success states or answers through scripts, direct SQL, manual tools or a special test path. Record each stage's job and input version.
+3. Require the worker to find and assess its own passages, including multiline context and contradictions where the missing name is absent. Check hourly rounding as a regression. Never supply handpicked search terms, excerpts, verdicts, expected counts or case-specific production branches.
+4. Require the product to generate each draft and brief from current eligible evidence and link it to the real worker job. No prewritten patches, suggested replacements or manually settled drafts count toward acceptance.
+5. Treat unknown evidence requirements and conditional claims as requiring reproduction. Keep drafts blocked until a distinct, independent reviewer supplies current evidence. Never self-verify, switch identities to create apparent independence, or mark a draft ready before verification.
+
+Report the empty state, Track action, job lineage, frozen outputs, separate scores and failures. Mark missing proof incomplete. An imported benchmark can supply test cases only.
+
 ## Repository conventions
 
 - Skill content lives in markdown, never in JS/TS. The build pipeline reads YAML configs and stitches markdown together; it doesn't generate prose.

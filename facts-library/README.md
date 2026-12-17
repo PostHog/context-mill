@@ -65,7 +65,7 @@ curl -s http://127.0.0.1:4321/mcp -H 'Content-Type: application/json' \
 
 An independent reviewer claims a request and returns the method and evidence under the same identity. A reproduction also needs setup, repeatable steps, expected and observed results. Store credentials outside prompts, screenshots, and reports. If evidence changes, the previous review stays in the history.
 
-For optional model work configure one of `LLM_GATEWAY_URL` with `LLM_MODEL` and `LLM_GATEWAY_API_KEY`, `ANTHROPIC_API_KEY` with `ANTHROPIC_MODEL`, or `GEMINI_API_KEY` with `GEMINI_MODEL`. The model receives selected source and docs excerpts. Only use an approved provider. Suggestions require a separate decision before they enter Catalog.
+For optional model work configure one of `LLM_GATEWAY_URL` with `LLM_MODEL` and `LLM_GATEWAY_API_KEY` or `ANTHROPIC_API_KEY` with `ANTHROPIC_MODEL`. Use a versioned Sonnet or Opus model. Every response must report the requested version. Missing or mismatched IDs leave work incomplete. The model receives selected source and docs excerpts. Only use an approved provider. Suggestions require a separate decision before they enter Catalog.
 
 ## Check the build
 

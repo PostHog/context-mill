@@ -73,7 +73,7 @@ export function buildAnthropicMessages(messages: LlmTurnMessage[]) {
 export function requireClient(client: LlmClient | null): LlmClient {
     if (!client)
         throw new AgentConfigError(
-            'LLM_UNCONFIGURED: Set ANTHROPIC_API_KEY, GEMINI_API_KEY, or LLM_GATEWAY_URL. You can still verify evidence via MCP.'
+            'LLM_UNCONFIGURED: Set ANTHROPIC_API_KEY or LLM_GATEWAY_URL. You can still verify evidence via MCP.'
         )
     return client
 }

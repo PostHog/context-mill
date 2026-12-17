@@ -1,3 +1,4 @@
+import { checkModel, selectModel } from './model-policy.js'
 import { z } from 'zod'
 import { IncompleteJob } from './job-types.js'
 import {
@@ -52,7 +53,7 @@ function createAnthropicClient(apiKey: string, baseUrl: string, model: string): 
                     ? tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }))
                     : undefined,
             }
-            return readAnthropic(await requestJson(endpoint, headers, payload, signal, 3))
+            return readAnthropic(checkModel(await requestJson(endpoint, headers, payload, signal, 3), model))
         },
     }
 }
@@ -126,13 +127,13 @@ function createOpenAiCompatClient(url: string, apiKey: string | undefined, model
                       }))
                     : undefined,
             }
-            return readGateway(await requestJson(endpoint, headers, payload, signal))
+            return readGateway(checkModel(await requestJson(endpoint, headers, payload, signal), model))
         },
     }
 }
 export function resolveEnvLlmClient(env: NodeJS.ProcessEnv = process.env): LlmClient | null {
     if (env.LLM_GATEWAY_URL) {
-        const model = env.LLM_MODEL || 'claude-sonnet-4-6'
+        const model = selectModel(env.LLM_MODEL)
         return createOpenAiCompatClient(
             env.LLM_GATEWAY_URL,
             env.LLM_GATEWAY_API_KEY || env.OPENAI_API_KEY,
@@ -142,17 +143,8 @@ export function resolveEnvLlmClient(env: NodeJS.ProcessEnv = process.env): LlmCl
     }
     if (env.ANTHROPIC_API_KEY) {
         const baseUrl = env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com'
-        const model = env.ANTHROPIC_MODEL || 'claude-sonnet-4-6'
+        const model = selectModel(env.ANTHROPIC_MODEL)
         return createAnthropicClient(env.ANTHROPIC_API_KEY, baseUrl, model)
-    }
-    if (env.GEMINI_API_KEY) {
-        const model = env.GEMINI_MODEL || 'gemini-2.5-flash'
-        return createOpenAiCompatClient(
-            'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-            env.GEMINI_API_KEY,
-            model,
-            'gemini'
-        )
     }
     return null
 }
