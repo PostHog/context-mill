@@ -410,21 +410,28 @@ describe('migrate-email skill', () => {
             expect(mapping).toMatch(/fails as a whole with the code `content_too_large`[^.]*every recipient result is `failed`, PostHog sent none of its emails/);
         });
 
-        it('validates the 1 to 100 entry limit before sending and preserves permissive partial success, ordering, suppression, and option rules', async () => {
+        it('validates the 1 to 100 entry limit before sending and preserves ordered batch outcome handling, compact IDs, suppression, and Elixir batch errors', async () => {
             const { mapping, rewrite, read } = await packaged();
 
             expect(mapping).toMatch(/Before grouping entries or making any send, check the original batch length and preserve Resend's rejection when the list has fewer than 1 or more than 100 entries/);
-            expect(mapping).toMatch(/gives its message ID in its entry's place, in the same order: a single send that succeeded, or a recipient result of a PostHog batch that is `queued`\. A result that is `failed` or `unconfirmed` gives no ID there/);
-            expect(mapping).toMatch(/For a `permissive` batch[^.]*preserve partial success and the successful return value/);
-            expect(mapping).toMatch(/Classify failures before adapting single-send errors: route client setup, authentication, quota, rate-limit, and server or request-level failures[^.]*through the old code's refused-batch handler/);
-            expect(mapping).toMatch(/batch SDK does not retry an `unconfirmed` recipient inside an HTTP 200 batch response/);
-            expect(rewrite).toMatch(/keep bounded retries for `unconfirmed` recipient results inside a PostHog batch answer/);
-            expect(mapping).toMatch(/A suppressed recipient fails its email with the code `recipient_suppressed`, in a single send and in a PostHog batch's result alike\. Handle it per email/);
             expect(mapping).toMatch(/Record the original validation mode before removing the batch validation option, `batchValidation` in Node\.js or the `x-batch-validation` header/);
+            expect(mapping).toMatch(/Build any returned Resend ID list \(such as `data\.data` in Node\.js\) as a compact array containing only the `queued` entries' message IDs, in their original relative order, with no empty slots for `failed` or `unconfirmed` entries/);
+            expect(mapping).toMatch(/Preserve each entry's original 0-based index separately for `permissive` `errors` and for any internal result mapping/);
+            expect(mapping).toMatch(/1\. \*\*Whole-batch fallbacks \(nothing sent\)\.\*\*[\s\S]*2\. \*\*Unknown outcomes\.\*\*[\s\S]*3\. \*\*Suppressed recipients\.\*\*[\s\S]*4\. \*\*Confirmed refusals \(`strict` and `permissive`\)\.\*\*/);
+            const confirmedRefusals = mapping.match(/4\. \*\*Confirmed refusals \(`strict` and `permissive`\)\.\*\*([\s\S]*?)- \*\*Message IDs and entry indices\.\*\*/)?.[1] ?? '';
+            expect(confirmedRefusals).toMatch(/Request-level refusals \(both modes\)/);
+            expect(confirmedRefusals).toMatch(/through the old code's refused-batch handler/);
+            expect(confirmedRefusals).toMatch(/For a `permissive` batch|for a `permissive` batch/);
+            expect(confirmedRefusals).toMatch(/preserve partial success and the successful return value/);
+            expect(confirmedRefusals).not.toContain('`service_unavailable`');
+            expect(mapping).toMatch(/batch SDK does not retry an `unconfirmed` recipient inside an HTTP 200 batch response/);
+            expect(rewrite).toMatch(/keep bounded retries for `unconfirmed` recipient results inside a PostHog batch answer \(with unchanged content and the same per-entry keys, or keep an unkeyed batch that retries on the provider, as `mapping\.md` says\)/);
+            expect(mapping).toMatch(/A suppressed recipient fails its email with the code `recipient_suppressed`, in a single send and in a PostHog batch's `failed` result alike\. Handle it per email/);
             expect(rewrite).toMatch(/When it lacks a batch, the batch's entries go as one send each, as `mapping\.md` says/);
             expect(read('rewrite-elixir.md')).toMatch(/`\{:ok, %PostHog\.Emails\.BatchResult\{\}\}`/);
             expect(read('rewrite-elixir.md')).toMatch(/`\{:error, %PostHog\.Emails\.BatchError\{\}\}`/);
-            expect(mapping).toMatch(/For `PostHog\.Emails\.batch\/2`, match `\{:ok, %PostHog\.Emails\.BatchResult\{\}\}` and `\{:error, %PostHog\.Emails\.BatchError\{results: \.\.\.\}\}`/);
+            expect(read('rewrite-elixir.md')).toMatch(/exhausted network retries \(whose `results` entries are `unconfirmed`, not `failed`\)/);
+            expect(mapping).toMatch(/For `PostHog\.Emails\.batch\/2`, match `\{:ok, %PostHog\.Emails\.BatchResult\{\}\}` and `\{:error, %PostHog\.Emails\.BatchError\{results: \.\.\.\}\}` \(inspecting its `results` for fallbacks and `unconfirmed` recipients\) alongside `\{:error, %PostHog\.Emails\.Error\{\}\}` for local preparation failures; individual recipient failures inside `results` carry `%PostHog\.Emails\.Error\{\}` values\./);
         });
 
         it.each(SDKS)('has Step 7 check that the installed %s SDK takes a scheduled time and a batch', async (sdk) => {
