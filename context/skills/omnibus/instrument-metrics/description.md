@@ -12,7 +12,7 @@ STEP 1: Analyze the codebase and detect the platform.
   - Detect the language, framework, and existing metrics setup.
   - Look for dependency files and project files (package.json, requirements.txt, pyproject.toml, go.mod, pom.xml, etc.).
   - Look for existing metrics instrumentation: Prometheus clients (prom-client, prometheus_client), StatsD/Datadog clients, OpenTelemetry meters, or an OpenTelemetry Collector config.
-  - Check whether a PostHog SDK (posthog-js, posthog-node, posthog-python) is already installed.
+  - Check whether a PostHog SDK (`@posthog/next`, `posthog-js`, `posthog-node`, `posthog-python`) is already installed.
 
 STEP 2: Choose the capture path.
   - If a PostHog SDK is installed (or the platform supports one), use the `posthog.metrics` API — no OpenTelemetry packages needed. Read the matching platform reference now.
