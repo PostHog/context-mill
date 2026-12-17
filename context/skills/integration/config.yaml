@@ -370,8 +370,24 @@ variants:
       feature-flags:
         - https://posthog.com/docs/feature-flags/installation/python.md
 
+  - id: bun
+    match: { framework: javascript_node, frameworkVariant: bun }
+    example_paths: example-apps/bun
+    display_name: Bun
+    description: PostHog integration for server-side applications that run on Bun, using posthog-node
+    tags: [bun, javascript_node, javascript]
+    docs_urls:
+      - https://posthog.com/docs/error-tracking/installation/bun.md
+      - https://posthog.com/docs/libraries/node.md
+    docs:
+      error-tracking:
+        - https://posthog.com/docs/error-tracking/installation/bun.md
+      feature-flags:
+        - https://posthog.com/docs/feature-flags/installation/nodejs.md
+
   - id: javascript_node
     match: { framework: javascript_node }
+    default: true
     example_path: example-apps/javascript-node
     display_name: JavaScript Node
     description: PostHog integration for server-side Node.js applications using posthog-node
