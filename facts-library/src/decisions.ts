@@ -20,6 +20,7 @@ export const FACT_KINDS = [
 export const EXPOSURE_LEVELS = ['public', 'flag_gated', 'staff_only', 'internal'] as const
 export const RELEASE_STAGES = ['alpha', 'beta', 'ga', 'deprecated'] as const
 export const LABEL_TIERS = ['platform', 'product', 'misc', 'category'] as const
+export const DISCOVERY_STAGES = ['intake', 'scope', 'interfaces', 'actions', 'review', 'evidence'] as const
 export const DECISION_KINDS = ['entrypoint', 'grouping', 'rule'] as const
 export const DECISION_STATUSES = ['proposed', 'active', 'rejected', 'superseded'] as const
 
@@ -39,6 +40,7 @@ const LabelSlugSchema = z
     .regex(/^[a-z0-9][a-z0-9-]*$/, 'Label slug must match ^[a-z0-9][a-z0-9-]*$')
 
 export const DecisionTriggersSchema = z.strictObject({
+    stages: z.array(z.enum(DISCOVERY_STAGES)).min(1).max(DISCOVERY_STAGES.length).optional(),
     match: z.enum(['any', 'all']).optional().default('any'),
     always: z.boolean().optional().default(false),
     id_patterns: z.array(GlobPatternSchema).max(32).optional(),
@@ -68,6 +70,7 @@ export const UpsertDecisionSchema = z.strictObject({
 })
 
 export const DecisionTargetSchema = z.strictObject({
+    stage: z.enum(DISCOVERY_STAGES).optional(),
     code: z.string().trim().optional(),
     kind: z.enum(FACT_KINDS).optional(),
     canonical_key: z.string().trim().optional(),
@@ -204,11 +207,12 @@ export function matchGlob(pattern: string, value: string): boolean {
 function hasSelectiveTrigger(t: DecisionTriggers): boolean {
     return Boolean(
         t.always ||
-            t.id_patterns?.length ||
-            t.kinds?.length ||
-            t.labels?.length ||
-            t.paths?.length ||
-            t.key_patterns?.length
+        t.stages?.length ||
+        t.id_patterns?.length ||
+        t.kinds?.length ||
+        t.labels?.length ||
+        t.paths?.length ||
+        t.key_patterns?.length
     )
 }
 
@@ -231,13 +235,18 @@ function matchesTriggers(t: DecisionTriggers, target: DecisionTarget): boolean {
     if (t.key_patterns?.length) {
         checks.push(Boolean(target.canonical_key && t.key_patterns.some((p) => matchGlob(p, target.canonical_key!))))
     }
-    if (checks.length === 0) return false
+    if (checks.length === 0) return Boolean(t.stages?.length)
     return t.match === 'all' ? checks.every(Boolean) : checks.some(Boolean)
 }
 
 export function evaluateDecisions(target: DecisionTarget, activeDecisions: DecisionRow[]): DecisionResolution {
     const sorted = [...activeDecisions]
-        .filter((d) => d.status === 'active')
+        // Stage limits both matches and cold-start suggestions, even for always-on rules.
+        .filter(
+            (d) =>
+                d.status === 'active' &&
+                (!d.triggers.stages || (target.stage !== undefined && d.triggers.stages.includes(target.stage)))
+        )
         .sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id))
 
     const matchedRows = sorted.filter((d) => matchesTriggers(d.triggers, target))
@@ -328,7 +337,7 @@ function assertActivatable(
     if (status !== 'active') return
     if ((kind === 'grouping' || kind === 'rule') && !hasSelectiveTrigger(triggers)) {
         throw new DecisionValidationError(
-            `Cannot activate ${kind} decision without at least one trigger (id_patterns, kinds, labels, paths, key_patterns, or always: true)`
+            `Cannot activate ${kind} decision without at least one trigger (stages, id_patterns, kinds, labels, paths, key_patterns, or always: true)`
         )
     }
     if (kind === 'entrypoint' && !triggers.paths?.length && bodyMd.trim().length === 0) {
