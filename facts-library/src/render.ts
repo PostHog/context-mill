@@ -147,6 +147,7 @@ export function renderJobsPage(jobs: JobRunRow[]): string {
 
 function summarizeTriggers(d: DecisionRow): string {
     const parts: string[] = []
+    if (d.triggers.stages?.length) parts.push(`stages:${d.triggers.stages.join(',')}`)
     if (d.triggers.always) parts.push('always')
     if (d.triggers.kinds?.length) parts.push(`kinds:${d.triggers.kinds.join(',')}`)
     if (d.triggers.paths?.length) parts.push(`paths:${d.triggers.paths.join(',')}`)

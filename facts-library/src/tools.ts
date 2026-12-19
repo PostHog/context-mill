@@ -87,7 +87,10 @@ export function createFactsTools(deps: { sql: Sql; jobs: JobScheduler }): FactsT
         name: 'resolve_decisions',
         title: 'Resolve Triggered Decisions for a target',
         description:
-            'Evaluate active Triggered Decisions for a fact or source file (`code`, `kind`, `canonical_key`, `labels`, `paths`). Call this BEFORE proposing or editing facts or entrypoints in an area. Tier 1 (`tier: "matched"`) returns matching rule bodies, deterministic `applied` labels/exposure/release_stage, and any equal-priority `conflicts` (conflicts block settlement until priorities or triggers are disambiguated). Tier 2 (`tier: "cold_start_index"`) returns a 1-line catalog when no domain decision matched.',
+            'Resolve active Decisions before proposing facts or entry points. Supply the current discovery `stage` ' +
+            'alongside any `code`, `kind`, `canonical_key`, `labels` or `paths`. Omitting the stage skips stage-specific rules. ' +
+            'Check matched guidance and applied values. Resolve conflicts before settlement. If no specific rule matches, ' +
+            'use the cold-start catalog to look for relevant Decisions.',
         inputSchema: DecisionTargetSchema,
         async execute(target) {
             const active = await listDecisions(sql, { status: 'active' })
