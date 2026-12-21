@@ -235,9 +235,9 @@ examples:
   
   # NOTE: for single-example skills the generator looks this section up by the
   # full skill id (see skill-generator.js), so the key is integration-flutter,
-  # not flutter. Several older sections below (react-native, android, ...) still
-  # use short keys and no longer match — kept as-is here; fixing them changes
-  # their shipped EXAMPLE.md and deserves its own PR.
+  # not flutter. Short keys (react-native, android, ...) apply only to skills
+  # with several examples, which look sections up by example directory name.
+  # The build fails on a key that applies to no example.
   integration-flutter: &flutter-skip-patterns
     includes:
       # Flutter tooling metadata and local state
