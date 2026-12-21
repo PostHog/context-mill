@@ -238,7 +238,7 @@ examples:
   # not flutter. Several older sections below (react-native, android, ...) still
   # use short keys and no longer match — kept as-is here; fixing them changes
   # their shipped EXAMPLE.md and deserves its own PR.
-  integration-flutter:
+  integration-flutter: &flutter-skip-patterns
     includes:
       # Flutter tooling metadata and local state
       - .metadata
@@ -281,6 +281,10 @@ examples:
       # Carries the PostHog minSdk requirement; rescue from the global
       # build/.gradle skips
       - app/build.gradle
+
+  # Multi-example (omnibus) skills look sections up by the example directory
+  # name, so share the Flutter patterns under that key too.
+  flutter: *flutter-skip-patterns
 
   react-native:
     includes:
