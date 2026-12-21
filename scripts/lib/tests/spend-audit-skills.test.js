@@ -58,4 +58,45 @@ describe('spend audit skills', () => {
         expect(template.startsWith('---'), `${key} must not open with frontmatter`).toBe(false);
         expect(template).not.toMatch(/^(allowedTools|disallowedTools|dependsOn|model_pi|model_sdk):/m);
     });
+
+    it('code-fixes documents @posthog/next ClientPostHogProvider, Server Component, SSR, cross-subdomain cookie, and Pages Router env caveats', () => {
+        const template = readFileSync(join(CONFIG_DIR, 'skills', 'spend-audit', 'code-fixes', 'description.md'), 'utf8');
+        expect(template).toMatch(/Server\s+Component/);
+        expect(template).toMatch(/before_send[\s\S]*RSC boundary/);
+        expect(template).toMatch(/Do not pass `before_send` inside App Router `<PostHogProvider clientOptions=/);
+        expect(template).toContain('<ClientPostHogProvider');
+        expect(template).toContain('app/providers.tsx');
+        expect(template).toMatch(/never nest both `<PostHogProvider>` and\s+`<ClientPostHogProvider>`/);
+        expect(template).toMatch(/Never evaluate `window\.location\.hostname` directly inside `<PostHogProvider clientOptions=/);
+        expect(template).toContain('ReferenceError: window is not defined');
+        expect(template).toMatch(/never call\s+`posthog\.opt_out_capturing\(\)`/i);
+        expect(template).toContain('cross_subdomain_cookie');
+        expect(template).toContain('NEXT_PUBLIC_VERCEL_ENV');
+        expect(template).not.toContain("VERCEL_ENV !== 'production'");
+        expect(template).toContain('@posthog/next/instrumentation');
+        expect(template).toContain('registerPostHog');
+        expect(template).toContain('@posthog/next/server');
+        expect(template).toContain('getServerPostHog');
+    });
+
+    it('flags skill includes @posthog/next in flags-server-no-local-eval', () => {
+        const flagsTemplate = readFileSync(join(CONFIG_DIR, 'skills', 'spend-audit', 'flags', 'description.md'), 'utf8');
+        expect(flagsTemplate).toMatch(/`flags-server-no-local-eval`.*`@posthog\/next`/);
+    });
+
+    it('errors and events skills align with code-fixes for @posthog/next App Router', () => {
+        const errorsTemplate = readFileSync(join(CONFIG_DIR, 'skills', 'spend-audit', 'errors', 'description.md'), 'utf8');
+        const eventsTemplate = readFileSync(join(CONFIG_DIR, 'skills', 'spend-audit', 'events', 'description.md'), 'utf8');
+        expect(errorsTemplate).toContain('<PostHogProvider');
+        expect(errorsTemplate).toContain('<ClientPostHogProvider');
+        expect(errorsTemplate).toContain('createPostHog\\(');
+        expect(errorsTemplate).toMatch(
+            /App Router `@posthog\/next`, replace server `<PostHogProvider>` with `<ClientPostHogProvider clientOptions=\{\{ before_send: \.\.\. \}\}>` inside a `'use client'` wrapper/,
+        );
+        expect(errorsTemplate).toContain('never nest both providers');
+        expect(eventsTemplate).toContain('<ClientPostHogProvider');
+        expect(eventsTemplate).toContain(
+            'if no env var separates a staging host in App Router, use `fixed_in: notebook`',
+        );
+    });
 });

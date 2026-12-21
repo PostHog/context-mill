@@ -20,9 +20,9 @@ Emit:
 Run **two `Grep` calls in parallel**, both with `output_mode: "files_with_matches"`:
 
 1. Flag API surface — any of:
-   `getFeatureFlag|isFeatureEnabled|useFeatureFlag|onFeatureFlags|reloadFeatureFlags|getFeatureFlagPayload|featureFlags\.|posthog\.feature_enabled`
+   `getFeatureFlag|isFeatureEnabled|useFeatureFlag|useActiveFeatureFlags|PostHogFeature|bootstrapFlags|evaluateFlags|onFeatureFlags|reloadFeatureFlags|getFeatureFlagPayload|featureFlags\.|posthog\.feature_enabled`
 2. Local-evaluation signals — any of:
-   `personal_api_key|getAllFlagsAndPayloads|getAllFlags`
+   `personalApiKey|personal_api_key|secretKey|getAllFlagsAndPayloads|getAllFlags`
 
 ## Decision
 
@@ -51,7 +51,7 @@ The ledger lives at `.posthog-audit-checks.json` and renders live in the wizard 
 
 ## Record local-evaluation detection
 
-Local evaluation is detected when the second grep returns **at least one hit** (the project either initializes a server SDK with `personal_api_key` / a feature-flags secure API key, or calls a local-evaluation-only API like `getAllFlagsAndPayloads` / `getAllFlags` on the server). Keep this signal in working memory — Step 3 uses it to decide whether to run two of the optimize subagents or skip them as `pass` with `details: "skip: local evaluation not detected"`.
+Local evaluation is detected when the second grep returns **at least one hit** (the project either initializes a server SDK with `personalApiKey` / `personal_api_key` / a feature-flags secure API key, or calls a local-evaluation-only API like `getAllFlagsAndPayloads` / `getAllFlags` on the server). Keep this signal in working memory — Step 3 uses it to decide whether to run two of the optimize subagents or skip them as `pass` with `details: "skip: local evaluation not detected"`.
 
 Do not read any files in this step. Do not call `audit_resolve_checks`. Do not preload future steps.
 

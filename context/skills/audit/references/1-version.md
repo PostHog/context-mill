@@ -21,7 +21,7 @@ Emit:
 
 `Glob` for the project's dependency manifests across every language PostHog ships an SDK for. The full list:
 
-- `package.json` — npm / pnpm / yarn (Node, web, React, Next.js, Nuxt, Vue, Svelte, Angular, React Native, Expo)
+- `package.json` — npm / pnpm / yarn (Node, web, React, Next.js, Nuxt, Vue, Svelte, Angular, React Native, Expo); check both unscoped (`posthog-js`, `posthog-node`, `posthog-react-native`) and scoped `@posthog/*` packages (such as `@posthog/next`, `@posthog/react`, `@posthog/nuxt`)
 - `requirements.txt`, `pyproject.toml`, `Pipfile`, `setup.py` — Python (Django, Flask, FastAPI, etc.)
 - `Gemfile` — Ruby / Ruby on Rails
 - `composer.json` — PHP / Laravel

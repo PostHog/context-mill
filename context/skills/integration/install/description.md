@@ -13,7 +13,10 @@ manifest install.
 Match the manager the project already uses (read the lockfile: `package-lock.json` →
 npm, `pnpm-lock.yaml` → pnpm, `yarn.lock` → yarn, `bun.lockb` → bun; `poetry.lock` →
 poetry, else pip; `composer.lock` → composer; `Gemfile.lock` → bundle). Add the
-client library, plus the server library if the app sends events server-side.
+package shown in the library doc: some full-stack frameworks ship a single unified
+package (such as `@posthog/next` for Next.js) that covers both client and server;
+otherwise add the client library, plus the server library if the app sends events
+server-side.
 
 Read the manifest first. If the SDK is already installed, leave it and say so.
 

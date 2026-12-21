@@ -22,7 +22,7 @@ Each finding has a **fix type**:
 
 ### `pageleave_coverage` — code
 
-Find the PostHog initialization (Grep for `posthog.init`, `new PostHog`, `PostHogProvider`, or `posthog/react`/`posthog-js/react` wrappers) and ensure pageleave capture is on:
+Find the PostHog initialization (Grep for `posthog.init`, `new PostHog`, `PostHogProvider`, `ClientPostHogProvider`, `PostHogPageView`, or `@posthog/next`/`@posthog/react`/`posthog-js/react` wrappers) and ensure pageleave capture is on:
 
 ```js
 posthog.init('<token>', {
@@ -32,14 +32,15 @@ posthog.init('<token>', {
 ```
 
 Notes:
-- `capture_pageleave` defaults to `'if_capture_pageview'`: `posthog-js` sends `$pageleave` only while `capture_pageview` is on (`true` or `'history_change'`), and no `defaults` date changes that. A low ratio usually means `capture_pageleave: false`, or `capture_pageview: false` with pageviews captured by hand. Fix it with `capture_pageleave: true`. `'history_change'` is not a `capture_pageleave` value.
+- `capture_pageleave` defaults to `'if_capture_pageview'`: standalone `posthog-js` sends `$pageleave` only while `capture_pageview` is on (`true` or `'history_change'`), and no `defaults` date changes that. A low ratio usually means `capture_pageleave: false`, or `capture_pageview: false` with pageviews captured by hand. Fix it with `capture_pageleave: true`. `'history_change'` is not a `capture_pageleave` value.
 - `$pageleave` fires when the page unloads, not on client-side route changes, so a single-page app sends fewer page leaves than pageviews even when correctly configured.
-- If the SDK is wrapped (Next.js `PostHogProvider`, a custom provider, etc.), edit the options object passed there.
+- In `@posthog/next`, `<PostHogPageView />` automatically enables `$pageleave` capture while mounted unless `clientOptions={{ capture_pageleave: false }}` is set — check that `<PostHogPageView />` is rendered inside `<PostHogProvider>` or `<ClientPostHogProvider>` and that `capture_pageleave: false` is not set in `clientOptions`.
+- If the SDK is wrapped (Next.js `<PostHogProvider clientOptions={...}>` / `<ClientPostHogProvider clientOptions={...}>`, a custom provider, etc.), edit the options object passed there.
 - Change only this one option. Do not touch unrelated init config.
 
 ### `web_vitals_coverage` — code (+ settings)
 
-Code: enable web vitals performance capture in the init:
+Code: enable web vitals performance capture in the init (or in `<PostHogProvider clientOptions={{ capture_performance: { web_vitals: true } }}>` / `<ClientPostHogProvider clientOptions={{ ... }}>` for `@posthog/next`):
 
 ```js
 posthog.init('<token>', {

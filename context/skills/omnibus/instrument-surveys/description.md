@@ -14,7 +14,7 @@ Follow these steps IN ORDER. STEPS 1 to 3 make sure the install is right, STEP 4
 
 STEP 1: Analyze the codebase and detect the platform.
   - Look for dependency files (package.json, pubspec.yaml, Podfile, Package.swift, build.gradle, etc.) and lockfiles to determine the framework and package manager.
-  - Find where PostHog starts: `posthog.init(` calls, `PostHogProvider`, an HTML snippet in a layout, or the mobile SDK's setup. Read the options it passes.
+  - Find where PostHog starts: `posthog.init(` calls, `<PostHogProvider>` / `<ClientPostHogProvider>`, an HTML snippet in a layout, or the mobile SDK's setup. Read the options it passes (including `clientOptions` for `@posthog/next`).
   - Note whether the app identifies users, and whether it sends a Content-Security-Policy.
   - If the user only wants a hosted form, skip to STEP 4: it needs no SDK. If PostHog is already installed and initialized, skip to STEP 3.
 
@@ -23,11 +23,11 @@ STEP 2: Install and initialize the PostHog SDK. (Skip if PostHog is already set 
   - Add the PostHog SDK package for the detected platform. Do not manually edit package.json — use the package manager's install command. For the HTML snippet, add it once to the layout every page renders.
   - If the project keeps more than one lockfile for the same manifest, such as a second Gemfile lock for another bundle, update each one.
   - Follow the framework reference for where and how to initialize.
-  - For posthog-js, set `defaults` to the preset the framework docs reference shows. The example projects can show an older preset.
-  - For posthog-js, if the framework reference documents a reverse proxy for this framework, set it up as part of this change. Otherwise, suggest one in your final message: a reverse proxy keeps ad blockers from dropping events, and the `instrument-reverse-proxy` skill sets one up (https://posthog.com/docs/advanced/proxy.md).
+  - For standalone `posthog-js`, set `defaults` to the preset the framework docs reference shows (the example projects can show an older preset). Unified framework SDKs such as `@posthog/next` apply their own framework defaults automatically (`<PostHogProvider>` / `<ClientPostHogProvider>` with `<PostHogPageView />`).
+  - For browser SDKs (`posthog-js`, `@posthog/next`), if the framework reference documents a reverse proxy for this framework (such as `postHogMiddleware({ proxy: true })` with `clientOptions={{ api_host: '/ingest' }}` in `@posthog/next`), set it up as part of this change. Otherwise, suggest one in your final message: a reverse proxy keeps ad blockers from dropping events, and the `instrument-reverse-proxy` skill sets one up (https://posthog.com/docs/advanced/proxy.md).
 
 STEP 3: Make sure the app and the project can show surveys.
-  - posthog-js shows surveys by default. Check the init sets none of these to `true`, and ask the user before changing one:
+  - `posthog-js` (including via `@posthog/next`'s `<PostHogProvider>` / `<ClientPostHogProvider>`) shows surveys by default. Check the init options (or `clientOptions`) set none of these to `true`, and ask the user before changing one:
     - `disable_surveys` turns surveys off.
     - `disable_surveys_automatic_display` stops popover and widget surveys from showing.
     - `advanced_disable_flags` and `advanced_disable_feature_flags` stop surveys too, since survey targeting runs on flags. An app that needs flags off can set `advanced_only_evaluate_survey_feature_flags: true` instead.
@@ -54,7 +54,7 @@ STEP 6: Set up environment variables.
   - Check if the project already has PostHog environment variables configured (e.g. in `.env`, `.env.local`, or framework-specific env files). If valid values already exist, skip this step.
   {{> project-token-and-host}}
   - Write these values to the appropriate env file using the framework's naming convention.
-  - Reference these environment variables in code instead of hardcoding them.
+  - Reference these environment variables in code instead of hardcoding them (or omit the token prop when the framework SDK, such as `@posthog/next`, reads its standard env vars automatically).
   - List the key names in `.env.example`, or the env template the project already uses, with placeholder values, so the next developer knows what to set. Create `.env.example` if the project has none. Never put real values in it.
   - Read the keys as optional: a missing key must never break the build or boot. Follow the missing-configuration rule in `references/COMMANDMENTS.md`.
 
