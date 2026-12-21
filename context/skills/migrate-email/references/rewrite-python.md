@@ -38,7 +38,8 @@ posthog = Posthog(
 - `reply_to` takes one address or a list of addresses.
 - Files: `attachments=[{"filename": ..., "content": ..., "content_type": ..., "content_id": ...}]`, a list of dicts, with `content_type` and `content_id` optional. `content` is `bytes`, or a Base64 `str` on one line with its padding. A `str` is always read as Base64, so pass a file's text as `text.encode()`, never as the `str` itself. The first release that takes files is in `file-attachments.md` under "SDK releases that take files".
 - Template send: `posthog.emails.send(to=..., template_id=..., template_data=..., distinct_id=..., idempotency_key=...)`.
-- Scheduled time: `scheduled_at=`, a `datetime` with a time zone or an ISO 8601 string with a UTC offset, in either form. It comes with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for it.
+- Scheduled time: `scheduled_at=`, a `datetime` with a time zone or an ISO 8601 string with a UTC offset, in either form.
+- Batch: `posthog.emails.batch(recipients=[...], ...)`, with the code form's arguments, or `template_id=` and `template_data=`, and each recipient a dict with `"to"` and optional `"distinct_id"`, `"template_data"`, and `"idempotency_key"`. It answers a result per recipient. On `AsyncPosthog`, await it. Both come with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for them, and read their exact arguments and answer there.
 
 ## A deadline
 

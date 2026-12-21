@@ -38,7 +38,8 @@ Give email a named instance of its own in the application's children, also when 
 - `reply_to:` takes one address or a list of addresses.
 - Files: `attachments: [%{filename: ..., content: ..., content_type: ..., content_id: ...}]`, a list of maps with atom keys, with `:content_type` and `:content_id` optional. `:content` is the file's raw binary, such as `File.read!/1` gives. Base64 content is sent as its text, so decode it first with `Base.decode64!/1`. The first release that takes files is in `file-attachments.md` under "SDK releases that take files".
 - Template send: `PostHog.Emails.send(MyApp.PostHogEmail, to: ..., template_id: ..., template_data: %{...}, distinct_id: ..., idempotency_key: ...)`.
-- Scheduled time: `scheduled_at:`, a `DateTime` or an ISO 8601 string with a UTC offset, in either form. It comes with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for it.
+- Scheduled time: `scheduled_at:`, a `DateTime` or an ISO 8601 string with a UTC offset, in either form.
+- Batch: `PostHog.Emails.batch(MyApp.PostHogEmail, ...)` with the code form's options, or `template_id:` and `template_data:`, and `recipients:`, each with `to` and optional `distinct_id`, `template_data`, and `idempotency_key`. It answers `{:ok, %PostHog.Emails.BatchResult{}}`, `{:error, %PostHog.Emails.BatchError{}}` (with `results`) for whole-request failures such as `batch_unavailable`, `content_too_large`, or exhausted network retries (whose `results` entries are `unconfirmed`, not `failed`), or `{:error, %PostHog.Emails.Error{}}` for local preparation failures. Both come with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for them, and read their exact arguments and answer there.
 
 ## A deadline
 
@@ -49,7 +50,7 @@ For a site whose request had its own deadline, as `7-rewrite.md` says under "Set
 
 ## The answer
 
-- The send returns `{:ok, result}`, and `result.id` is the message ID.
+- The send returns `{:ok, result}`, and `result.id` is the message ID. A batch returns `{:ok, %PostHog.Emails.BatchResult{}}` with `results`, `{:error, %PostHog.Emails.BatchError{}}` (with `results`, `code`, `name`, `status_code`, and `message`) for whole-request failures, or `{:error, %PostHog.Emails.Error{}}` for local preparation failures (individual recipient errors in `results` are also `%PostHog.Emails.Error{}`). Matching `%PostHog.Emails.Error{}` alone misses `%PostHog.Emails.BatchError{}`.
 - An API error is `{:error, %PostHog.Emails.Error{}}`. `code` is PostHog's error code, a string such as `"recipient_suppressed"`, and `name` is one of the coarse names that `7-rewrite.md` lists under "What every SDK's send takes and answers", as an atom, such as `:rate_limit_exceeded`.
 - Suppressed recipient: match `{:error, %PostHog.Emails.Error{code: "recipient_suppressed"}}`.
 - A send with files returns `{:error, %PostHog.Emails.Error{}}` with the code `"invalid_attachment"`, `"too_many_attachments"`, or `"message_too_large"` before any request, and with `"attachment_upload_failed"` when a file's upload failed. Its `status_code` is the storage's status when the storage answered, and `nil` when the storage can't be reached. Each sends nothing. Handle them as `file-attachments.md` says under "Errors": in Elixir, match the code before `status_code`.

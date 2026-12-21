@@ -33,7 +33,8 @@ POSTHOG = PostHog::Client.new({
 - `reply_to:` takes one address or a list of addresses.
 - Files: `attachments: [{ filename:, content:, content_type:, content_id: }]`, a list of hashes, with `content_type:` and `content_id:` optional. `content:` is a binary `String`, such as `File.binread(path)` gives, or Base64 text. Any other `String` is read as Base64, so a UTF-8 string, such as `File.read(path)` or a heredoc, fails with `invalid_attachment`: pass it as `text.b`. Base64 text held as a binary `String`, such as a `.b64` file read with `File.binread`, goes up as that text, not the file: pass it as `text.dup.force_encoding(Encoding::UTF_8)`. The first release that takes files is in `file-attachments.md` under "SDK releases that take files".
 - Template send: `POSTHOG.emails.send(to:, template_id:, template_data:, distinct_id:, idempotency_key:)`.
-- Scheduled time: `scheduled_at:`, a `Time` or an ISO 8601 string with a UTC offset, in either form. It comes with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for it.
+- Scheduled time: `scheduled_at:`, a `Time` or an ISO 8601 string with a UTC offset, in either form.
+- Batch: `POSTHOG.emails.batch(recipients:, ...)`, with the code form's keywords, or `template_id:` and `template_data:`, and each recipient a hash with `to` and optional `distinct_id`, `template_data`, and `idempotency_key`. It answers a result per recipient. Both come with newer releases, as `7-rewrite.md` says under "Set up the SDK": check the installed package for them, and read their exact arguments and answer there.
 
 ## A deadline
 
