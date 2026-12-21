@@ -98,7 +98,7 @@ The Gradle plugin is versioned separately from the `posthog-android` SDK: check 
 
 ### Apply build-config changes
 
-Wire source map or debug-symbol generation and upload into your **production build** so every deploy ships matching artifacts. Web builds use a bundler plugin, or `hog error-tracking process` after the build (it injects chunk IDs and uploads maps). Native and Flutter Dart AOT builds upload the build's debug symbols with `hog error-tracking upload`, or through the platform integration that runs hog for them. Follow the {display_name} reference for platform-native integrations.
+Wire source map or debug-symbol generation and upload into your **production build** so every deploy ships matching artifacts. Web builds use a bundler plugin, or `hog error-tracking process` after the build (it injects chunk IDs and uploads maps). Native and Flutter Dart AOT builds upload the build's debug symbols with `hog error-tracking upload`, or through the platform integration that runs hog for them. For platform-native integrations, follow the reference for {display_name}.
 
 #### Tips
 - If you run hog directly (no framework or bundler plugin), generating the maps is **your** responsibility. hog only injects chunk IDs into, and uploads, maps your build already produced. Two things must be true before `hog error-tracking process` works:
@@ -477,7 +477,7 @@ Confirm the upload landed and report what changed.
 - If you wired CI, list the pipeline files you changed (`Dockerfile`, workflow, pipeline config) and spell out every manual follow-up: install hog on each build machine that doesn't get it from the project; run `hog ci setup --scope error_tracking:write` in the repository and have an organization admin approve it, for OIDC; create each secret the pipeline reads, in the provider's settings, before the next deploy; delete the previous CLI's key secret once a run passes with hog; for a Docker or SSH build on GitHub Actions, GitLab.com or Depot CI, the option to upload from the runner and drop the key; or the note that the build path couldn't be traced.
 
 ## General tips
-- The reference files cover {display_name} platform integrations. Flutter Dart AOT symbol upload follows the `--split-debug-info` and `hog error-tracking upload` steps here.
+- The reference files cover the integrations for {display_name}. Flutter Dart AOT symbol upload follows the `--split-debug-info` and `hog error-tracking upload` steps here.
 - Two different credentials, two different jobs: a **login** (`hog auth login`, the CI job's OIDC token, or a personal API key) uploads maps at build time; the **public project token** powers the SDK at runtime. Don't swap them.
 - `posthog.json` names the host and project for hog, and is committed. Keys never go in it.
 - Keep build artifacts and uploaded maps in sync. Every deploy should inject and upload within the same build so stack traces always resolve.
