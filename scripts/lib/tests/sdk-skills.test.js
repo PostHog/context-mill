@@ -7,7 +7,12 @@ import {
     expandSkillGroups,
     extractMigrationChecklist,
     generateSkill,
+    loadSkillsConfig,
+    serializeSkill,
 } from '../skill-generator.js';
+import { writeManifestAndMenu } from '../build-phases.js';
+
+const REPO_CONFIG_DIR = path.join(import.meta.dirname, '..', '..', '..', 'context');
 
 const SAMPLE_MIGRATION = `# Migrate the Python SDK from 7.x.x to 8.0.0
 
@@ -50,6 +55,37 @@ describe('extractMigrationChecklist', () => {
         expect(checklist).toContain('- You call Client or AsyncPosthog constructor arguments');
         expect(checklist).not.toContain('Long prose that must not be inlined');
         expect(checklist).not.toContain('Read the checklist first');
+    });
+});
+
+describe('the SDK skill menu', () => {
+    /** The menu entries a build publishes for the repo's SDK skill groups. */
+    function sdkMenuEntries() {
+        const config = loadSkillsConfig(REPO_CONFIG_DIR);
+        const sdkGroups = Object.fromEntries(Object.entries(config).filter(([key]) => key.startsWith('sdk/')));
+        writeManifestAndMenu({
+            allSkills: expandSkillGroups(sdkGroups, REPO_CONFIG_DIR).map(serializeSkill),
+            docContents: {},
+            distDir: path.join(dir, 'dist'),
+            configDir: REPO_CONFIG_DIR,
+            version: 'test',
+        });
+        const menu = JSON.parse(fs.readFileSync(path.join(dir, 'dist', 'skills', 'skill-menu.json'), 'utf8'));
+        return Object.values(menu.categories).flat();
+    }
+
+    // The wizard installs the entries tagged `posthogSdks:<sdk>` for each SDK a project declares,
+    // and reports the SDKs no entry claims as `unmatched_sdks`.
+    it.each([
+        ['npm:posthog-react-native@1', 'sdk-posthog-react-native-v4', false],
+        ['npm:posthog-react-native@2', 'sdk-posthog-react-native-v4', false],
+        ['npm:posthog-react-native@3', 'sdk-posthog-react-native-v4', false],
+        ['npm:posthog-react-native@4', 'sdk-posthog-react-native-v4', false],
+        ['npm:posthog-react-native@5', 'sdk-posthog-react-native-v5', true],
+    ])('serves %s with %s alone', (sdk, id, isDefault) => {
+        const claimants = sdkMenuEntries().filter(entry => entry.tags.includes(`posthogSdks:${sdk}`));
+        expect(claimants.map(entry => entry.id)).toEqual([id]);
+        expect(claimants[0].tags.includes('default')).toBe(isDefault);
     });
 });
 
