@@ -57,7 +57,9 @@ jobs:
     - name: Lint env var naming conventions
       run: bash scripts/lint-env-naming.sh
 
-      # No individual skill should be larger than 1MB, and the bundle should be less than 24MB.
+      # No individual skill should be larger than 1.5MB, and the bundle should be less than 24MB.
+      # Omnibus skills bundle SDK references fetched from posthog.com at build time,
+      # so they grow when those docs grow, even with no change in this repo.
     - name: Check bundle and skill sizes
       run: |
         set -e
@@ -83,8 +85,8 @@ jobs:
             [ -e "$file" ] || continue
             size_bytes=$(stat -c%s "$file" 2>/dev/null || stat -f%z "$file")
             echo "$(basename "$file") size: ${size_bytes} bytes"
-            if [ "$size_bytes" -gt $((1 * 1024 * 1024)) ]; then
-              echo "::error::Skill archive $file is larger than 1MB (current: ${size_bytes} bytes)"
+            if [ "$size_bytes" -gt $((3 * 1024 * 1024 / 2)) ]; then
+              echo "::error::Skill archive $file is larger than 1.5MB (current: ${size_bytes} bytes)"
               exit 1
             fi
           done
