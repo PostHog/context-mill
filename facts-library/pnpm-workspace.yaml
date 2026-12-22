@@ -1,0 +1,5 @@
+# This app installs on its own, apart from the rest of the repo.
+savePrefix: ''
+minimumReleaseAge: 10080
+blockExoticSubdeps: true
+trustPolicy: no-downgrade
