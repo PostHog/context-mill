@@ -134,14 +134,15 @@ commandments:
 
   # Keyed `java-server` (not `java`) so these backend rules never fold into the Android skill, which carries the `java` tag. The Java variant is tagged [java, java-server].
   java-server:
-    - posthog-server is the PostHog Java server SDK; add the `com.posthog:posthog-server` dependency via Gradle or Maven and import from `com.posthog.server`
-    - Build one client per process with `PostHogConfig.builder(token).host(host).build()` then `PostHog.with(config)`; share the returned `PostHogInterface` (for example as a singleton Spring `@Bean`), never per request
+    - In Spring Boot 3.5 or later, or 4.x, add `com.posthog:posthog-spring-boot-starter` instead of `posthog-server`; it creates the client bean from the `posthog.project-token` and `posthog.host` properties, closes it on shutdown, and captures unhandled exceptions, so write no client bean and no exception handler for PostHog
+    - posthog-server is the PostHog Java server SDK; elsewhere, add the `com.posthog:posthog-server` dependency via Gradle or Maven and import from `com.posthog.server`
+    - Without the starter, build one client per process with `PostHogConfig.builder(token).host(host).build()` then `PostHog.with(config)`; share the returned `PostHogInterface`, never per request
     - Read the project token and host from the environment or configuration; never hardcode PostHog secrets
-    - Flush and close on shutdown with `posthog.flush()` and `posthog.close()` (for a Spring `@Bean`, use `destroyMethod = "close"`) so queued events are delivered before exit
+    - Without the starter, call `posthog.close()` in a JVM shutdown hook (`Runtime.getRuntime().addShutdownHook`) so queued events are delivered before exit; never in a `finally` of `main`, which closes the client before a crash in `main` reaches the uncaught handler
     - Server-side captures must pass a stable `distinctId` as the first argument to `capture(...)` that matches frontend identify calls; avoid anonymous or literal IDs for business events
     - Identify users by attaching person properties to a capture via `PostHogCaptureOptions.builder().userProperty(...)` / `.userPropertySetOnce(...)`; keep PII in person properties, not event properties
     - For feature flags, call `posthog.evaluateFlags(distinctId)` once per request, then read values from the snapshot with `isEnabled("flag-key")` / `getFlagPayload("flag-key")`
-    - For error tracking, set `captureUncaughtExceptions(true)` on the config and call `captureException` in the framework's error handler (a Spring `@RestControllerAdvice` / `@ControllerAdvice` `Exception` handler); frameworks catch request exceptions, so they never reach the uncaught handler
+    - For error tracking without the starter, set `captureUncaughtExceptions(true)` on the config and call `captureException` in the framework's error handler; frameworks catch request exceptions, so they never reach the uncaught handler
     - The Java server SDK has no surveys or session replay; do not promise or scaffold those features
 
   elixir:
