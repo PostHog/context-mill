@@ -11,7 +11,7 @@ if (!DATABASE_URL && !dev) throw new Error('DATABASE_URL is required, unless NOD
 
 const db = DATABASE_URL
     ? openPostgres(DATABASE_URL)
-    : await openPglite(process.env.PGLITE_DIR ?? join(import.meta.dirname, '../.data/pglite'))
+    : await openPglite(join(import.meta.dirname, '../.data/pglite'))
 const applied = await migrate(db)
 if (applied.length) console.log('Applied migrations', applied)
 

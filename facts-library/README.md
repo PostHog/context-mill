@@ -4,7 +4,7 @@ A web app on HostHog. For now it holds what the rest is built on: the server, th
 
 ```bash
 pnpm install
-pnpm dev    # http://localhost:4321, with its data in .data/
+pnpm dev    # http://localhost:4321, with its data in .data/. DEV_EMAIL sets who you are
 pnpm test   # PGlite only
 ```
 

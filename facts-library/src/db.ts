@@ -26,6 +26,8 @@ export function inTx(tx: Tx): { db: NonNullable<ConstructorOptions['db']> } {
  * Node doesn't trust that certificate. This gives `require` its Postgres meaning: encrypt, don't check.
  */
 export function postgresUrl(raw: string): string {
+    // Node's own error would print the whole URL, with the password.
+    if (!URL.canParse(raw)) throw new Error('DATABASE_URL is not a valid URL')
     const url = new URL(raw)
     if (url.searchParams.get('sslmode') === 'require') url.searchParams.set('uselibpqcompat', 'true')
     return url.toString()

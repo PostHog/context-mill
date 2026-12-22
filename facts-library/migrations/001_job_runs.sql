@@ -2,7 +2,7 @@
 -- A job that's put back becomes a new pg-boss job, so other tables point at this id.
 create table job_runs (
     id integer generated always as identity primary key,
-    queue text not null,
+    kind text not null,
     payload jsonb not null,
     requested_by text not null,
     boss_id uuid not null unique,

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { type JobAttempt, type JobWithMetadata, PgBoss } from 'pg-boss'
 import type { z } from 'zod'
 import { type Db, type Tx, inTx } from './db.ts'
@@ -8,33 +9,33 @@ export type Runner = 'app' | 'agents'
 /** What a person sees. pg-boss's own states map onto these in `statusOf`. */
 export type Status = 'waiting' | 'running' | 'done' | 'failed'
 
-/** A job someone holds right now. `attempt` proves it, so an old holder can't end a job that has moved on. */
-export interface HeldJob<Payload = unknown> {
+/** Proof of holding a job. An old holder's proof stops working once the job has moved on. */
+export interface Hold {
     id: number
-    queue: string
-    payload: Payload
-    /** Pass this on when adding a follow-up job, so it goes to the same side. */
-    runner: Runner
     attempt: JobAttempt
 }
 
-export interface Done {
-    result: object
-    /** Writes that must land together with the finished job. A job can run twice, so save here and nowhere else. */
-    save?: (tx: Tx) => Promise<void>
+/** A job someone holds right now. */
+export interface HeldJob<Payload = unknown> extends Hold {
+    kind: string
+    payload: Payload
+    /** Pass this on when adding a follow-up job, so it goes to the same side. */
+    runner: Runner
 }
 
-export interface Queue<Payload = any> {
+/** What a job of this kind asks for, how the app does it, and how its result is saved, whoever did it. */
+export interface Kind<Payload = any, Result extends object = any> {
     payload: z.ZodType<Payload>
+    result: z.ZodType<Result>
     /** Does one job in the app. Must stop when `signal` aborts, since the job is no longer its own. */
-    work: (job: HeldJob<Payload>, signal: AbortSignal) => Promise<Done>
-    /** How many jobs the app does at once. 1 by default, and 0 leaves them all to agents. */
-    workers?: number
+    work: (job: HeldJob<Payload>, signal: AbortSignal) => Promise<Result>
+    /** Writes that must land together with the finished job. `work` can run twice, so save here and nowhere else. */
+    save?: (tx: Tx, result: Result, job: { id: number; payload: Payload }) => Promise<void>
 }
 
 export interface JobView {
     id: number
-    queue: string
+    kind: string
     payload: unknown
     requestedBy: string
     runner: Runner
@@ -73,17 +74,22 @@ export const TIMING = {
     sweepSeconds: 60,
 }
 
+// One pg-boss queue holds every kind of job, so the app has one worker, and one rest after a refusal.
+const QUEUE = 'jobs'
 const RETRIES = 2
 const KEEP_WAITING_SECONDS = 10 * 365 * 24 * 60 * 60
 const STOP_MS = 5_000
+const LOCK_TIMEOUT = '55P03'
 
-// The side a job is on is its pg-boss priority, because pg-boss can change that on a waiting job without
-// touching its tries, and lets a worker ask for a range of it.
-const PRIORITY: Record<Runner, number> = { app: 0, agents: -1 }
+// pg-boss takes the highest priority first. A job's priority holds its side and its place in line, which is its
+// id. So it keeps its place when it's tried again, put back or handed over.
+const AGENTS_FROM = -1_000_000_000
+const priorityOf = (id: number, runner: Runner): number => (runner === 'agents' ? AGENTS_FROM : 0) - id
+const runnerOf = (job: { priority: number }): Runner => (job.priority > AGENTS_FROM ? 'app' : 'agents')
 
 interface Row {
     id: number
-    queue: string
+    kind: string
     payload: unknown
     requested_by: string
     boss_id: string
@@ -97,9 +103,9 @@ export class Jobs {
     #db: Db
     #timing: typeof TIMING
     #boss: PgBoss
-    #queues = new Map<string, Queue>()
+    #kinds = new Map<string, Kind>()
     #running = new Map<string, HeldJob>()
-    #rests = new Map<string, NodeJS.Timeout>()
+    #rest: NodeJS.Timeout | undefined
     #stopping = new AbortController()
 
     constructor(db: Db, timing: Partial<typeof TIMING> = {}) {
@@ -115,11 +121,12 @@ export class Jobs {
     }
 
     /** Call before `start`. */
-    register<Payload>(name: string, queue: Queue<Payload>): void {
-        this.#queues.set(name, queue)
+    register<Payload, Result extends object>(name: string, kind: Kind<Payload, Result>): void {
+        this.#kinds.set(name, kind)
     }
 
-    async start(): Promise<void> {
+    /** Without the worker, this copy of the app does no jobs itself, and agents still can. */
+    async start({ worker = true } = {}): Promise<void> {
         await this.#boss.start()
         const options = {
             retryLimit: RETRIES,
@@ -130,109 +137,131 @@ export class Jobs {
             deleteAfterSeconds: 0,
             retentionSeconds: KEEP_WAITING_SECONDS,
         }
-        for (const name of this.#queues.keys()) {
-            await this.#boss.createQueue(name, options)
-            // createQueue leaves an existing queue as it is.
-            await this.#boss.updateQueue(name, options)
-            await this.#startWorkers(name)
-        }
+        await this.#boss.createQueue(QUEUE, options)
+        // createQueue leaves an existing queue as it is.
+        await this.#boss.updateQueue(QUEUE, options)
+        if (worker) await this.#startWorker()
     }
 
-    /** Puts the app's running jobs back without using a try, so the next version can take them at once. */
+    /** Puts the app's running job back without using a try, so the next version can take it at once. */
     async stop(): Promise<void> {
         this.#stopping.abort(new Error('The app is stopping'))
-        for (const rest of this.#rests.values()) clearTimeout(rest)
-        for (const name of this.#queues.keys()) await this.#boss.offWork(name, { wait: false })
+        clearTimeout(this.#rest)
+        await this.#boss.offWork(QUEUE, { wait: false })
         await Promise.all([...this.#running.values()].map((job) => this.#putBackForStop(job)))
         await this.#boss.stop({ timeout: STOP_MS })
     }
 
     /** Pass `tx` to add the job together with other writes. */
     async add(
-        name: string,
+        kind: string,
         payload: unknown,
         { by, runner = 'app', tx }: { by: string; runner?: Runner; tx?: Tx }
     ): Promise<number> {
-        const valid = this.#queue(name).payload.parse(payload)
+        this.#kind(kind).payload.parse(payload)
         const insert = async (tx: Tx): Promise<number> => {
-            const bossId = await this.#boss.send(name, null, { priority: PRIORITY[runner], ...inTx(tx) })
+            const bossId = randomUUID()
             const { rows } = await tx.query<{ id: number }>(
-                'insert into job_runs (queue, payload, requested_by, boss_id) values ($1, $2, $3, $4) returning id',
-                [name, JSON.stringify(valid), by, bossId]
+                'insert into job_runs (kind, payload, requested_by, boss_id) values ($1, $2, $3, $4) returning id',
+                [kind, JSON.stringify(payload), by, bossId]
             )
-            return rows[0]!.id
+            const { id } = rows[0]!
+            await this.#boss.send(QUEUE, null, { id: bossId, priority: priorityOf(id, runner), ...inTx(tx) })
+            return id
         }
         return tx ? insert(tx) : this.#db.tx(insert)
     }
 
     /** The next job for an agent, or null when nothing is waiting. `by` is the email of the agent's person. */
-    async take(name: string, by: string): Promise<HeldJob | null> {
-        const held = await this.#db.tx(async (tx) => {
-            const options = { includeMetadata: true, ...inTx(tx) } as const
-            const [forAgents] = await this.#boss.fetch(name, { ...options, maxPriority: PRIORITY.agents })
-            const job = forAgents ?? (await this.#boss.fetch(name, options))[0]
-            if (!job) return null
-            await tx.query('update job_runs set agent = $2, agent_try = $3 where boss_id = $1', [
-                job.id,
-                by,
-                job.retryCount,
-            ])
-            return this.#held(tx, job)
-        })
-        return held && this.#checked(held)
+    async take(by: string): Promise<HeldJob | null> {
+        for (;;) {
+            const held = await this.#db.tx(async (tx) => {
+                const options = { includeMetadata: true, ...inTx(tx) } as const
+                const [forAgents] = await this.#boss.fetch(QUEUE, { ...options, maxPriority: AGENTS_FROM })
+                const job = forAgents ?? (await this.#boss.fetch(QUEUE, options))[0]
+                if (!job) return null
+                await tx.query('update job_runs set agent = $2, agent_try = $3 where boss_id = $1', [
+                    job.id,
+                    by,
+                    job.retryCount,
+                ])
+                return this.#held(tx, job)
+            })
+            if (!held) return null
+            const job = await this.#readable(held)
+            if (job) return job
+        }
     }
 
     /** An agent's sign of life. Throws LostJob when the job has moved on. */
-    async keep(job: HeldJob): Promise<void> {
-        const { affected } = await this.#boss.touch(job.queue, job.attempt)
+    async keep(job: Hold): Promise<void> {
+        const { affected } = await this.#boss.touch(QUEUE, job.attempt)
         if (!affected) throw new LostJob(job.id)
     }
 
-    /** Finishing twice is fine, since the first reply can get lost. The first result stays and `save` runs once. */
-    async finish(job: HeldJob, { result, save }: Done): Promise<void> {
+    /** Finishing twice is fine, since the first reply can get lost. The first result stays and is saved once. */
+    async finish(job: Hold, result: unknown): Promise<void> {
         await this.#db.tx(async (tx) => {
-            const { affected } = await this.#boss.complete(job.queue, job.attempt, result, inTx(tx))
-            if (affected) return save?.(tx)
-            if (!(await this.#finishedBy(tx, job))) throw new LostJob(job.id)
+            const row = await this.#rowOf(tx, job)
+            if (!row) throw new LostJob(job.id)
+            const kind = this.#kind(row.kind)
+            const valid = kind.result.parse(result)
+            const { affected } = await this.#boss.complete(QUEUE, job.attempt, valid, inTx(tx))
+            if (affected) return kind.save?.(tx, valid, { id: row.id, payload: kind.payload.parse(row.payload) })
+
+            // A put back also completes the pg-boss job, but then the row points at a new one.
+            const old = await this.#boss.getJobById(QUEUE, job.attempt.id, inTx(tx))
+            const finished = old?.state === 'completed' && old.retryCount === job.attempt.retryCount
+            if (!finished || !(await this.#rowOf(tx, job))) throw new LostJob(job.id)
         })
     }
 
     /** Uses a try. The job waits and is taken again, or has failed after the third. */
-    async fail(job: HeldJob, why: string): Promise<void> {
-        const { affected } = await this.#boss.fail(job.queue, job.attempt, { message: why })
+    async fail(job: Hold, why: string): Promise<void> {
+        const { affected } = await this.#boss.fail(QUEUE, job.attempt, { message: why })
         if (!affected) throw new LostJob(job.id)
     }
 
     /** Gives a job back without using a try. */
-    async putBack(job: HeldJob, why: string): Promise<void> {
-        const replaced = await this.#db.tx((tx) => this.#replace(tx, job.queue, job.attempt, job.runner, why))
+    async putBack(job: Hold, why: string): Promise<void> {
+        const replaced = await this.#db.tx((tx) => this.#replace(tx, job, why))
         if (!replaced) throw new LostJob(job.id)
     }
 
     /**
      * Hands jobs to the app or to agents, one or many, whatever they're doing. A waiting job changes sides. A
      * running one is taken from its holder without using a try, unless the right side already has it. A failed one
-     * gets one more try. Returns the ids that are now with `to`. A missing id is unknown, finished, or was moving
-     * at that very moment, so asking again is safe.
+     * gets one more try. Returns the ids that are now with `to`. A missing id is unknown, finished, or was busy at
+     * that very moment, so asking again is safe.
      */
     async assign(ids: number[], to: Runner): Promise<number[]> {
         const assigned: number[] = []
         for (const id of ids) {
-            if (await this.#db.tx((tx) => this.#assign(tx, id, to))) assigned.push(id)
+            try {
+                if (await this.#db.tx((tx) => this.#assign(tx, id, to))) assigned.push(id)
+            } catch (error) {
+                // One busy job mustn't stop the others.
+                if ((error as { code?: string }).code !== LOCK_TIMEOUT) throw error
+            }
         }
         return assigned
     }
 
     async get(id: number): Promise<JobView | null> {
-        const { rows } = await this.#db.query<Row>('select * from job_runs where id = $1', [id])
-        const row = rows[0]
-        if (!row) return null
-        const job = await this.#boss.getJobById<unknown>(row.queue, row.boss_id)
+        const found = await this.#db.tx(async (tx) => {
+            // Both reads see the same moment, or a job put back in between would look done.
+            await tx.query('set transaction isolation level repeatable read')
+            const { rows } = await tx.query<Row>('select * from job_runs where id = $1', [id])
+            const row = rows[0]
+            return row && { row, job: await this.#boss.getJobById<unknown>(QUEUE, row.boss_id, inTx(tx)) }
+        })
+        if (!found) return null
+        const { row, job } = found
         if (!job) throw new Error(`Job ${id} is missing from pg-boss`)
         const status = statusOf(job)
         return {
             id,
-            queue: row.queue,
+            kind: row.kind,
             payload: row.payload,
             requestedBy: row.requested_by,
             runner: runnerOf(job),
@@ -243,17 +272,14 @@ export class Jobs {
         }
     }
 
-    async #startWorkers(name: string): Promise<void> {
-        const { workers = 1 } = this.#queue(name)
-        if (!workers) return
+    async #startWorker(): Promise<void> {
         const options = {
             includeMetadata: true,
-            minPriority: PRIORITY.app,
-            localConcurrency: workers,
+            minPriority: AGENTS_FROM + 1,
             pollingIntervalSeconds: this.#timing.pollSeconds,
             heartbeatRefreshSeconds: this.#timing.checkSeconds,
         } as const
-        await this.#boss.work<unknown, void, typeof options>(name, options, async ([job]) => this.#work(job!))
+        await this.#boss.work<unknown, void, typeof options>(QUEUE, options, async ([job]) => this.#work(job!))
     }
 
     /** One job in the app. Throwing makes pg-boss fail the job, which uses a try. */
@@ -263,18 +289,19 @@ export class Jobs {
         this.#running.set(held.attempt.id, held)
         try {
             if (this.#stopping.signal.aborted) return await this.#putBackForStop(held)
-            const job = await this.#checked(held)
+            const job = await this.#readable(held)
+            if (!job) return
             const signal = AbortSignal.any([bossJob.signal, this.#stopping.signal])
-            await this.finish(job, await this.#queue(job.queue).work(job, signal))
+            await this.finish(job, await this.#kind(job.kind).work(job, signal))
         } catch (error) {
             // Someone else has the job, or pg-boss already failed it for running too long.
             if (error instanceof LostJob || bossJob.signal.aborted) return
             if (this.#stopping.signal.aborted) return await this.#putBackForStop(held)
             if (error instanceof Refused) {
-                this.#rest(held.queue)
+                this.#startRest()
                 return await this.putBack(held, error.message)
             }
-            console.error('Job failed', { id: held.id, queue: held.queue, error })
+            console.error('Job failed', { id: held.id, kind: held.kind, error })
             throw error
         } finally {
             this.#running.delete(held.attempt.id)
@@ -287,28 +314,27 @@ export class Jobs {
         const row = rows[0]
         if (!row) return null
         const attempt = { id: job.id, retryCount: job.retryCount }
-        return { id: row.id, queue: row.queue, payload: row.payload, runner: runnerOf(job), attempt }
+        return { id: row.id, kind: row.kind, payload: row.payload, runner: runnerOf(job), attempt }
     }
 
-    /** An older version of the app may have added the job, so its payload is checked again when it's taken. */
-    async #checked(job: HeldJob): Promise<HeldJob> {
-        const parsed = this.#queue(job.queue).payload.safeParse(job.payload)
-        if (parsed.success) return { ...job, payload: parsed.data }
-        await this.fail(job, `The request doesn't fit this version of the app: ${parsed.error.message}`)
-        throw new LostJob(job.id)
+    /** The job with its payload checked. Null when this version can't do it, and then the job has failed. */
+    async #readable(job: HeldJob): Promise<HeldJob | null> {
+        // Another version of the app may have added the job.
+        const parsed = this.#kinds.get(job.kind)?.payload.safeParse(job.payload)
+        if (parsed?.success) return { ...job, payload: parsed.data }
+        const why = parsed ? parsed.error.message : `unknown kind ${job.kind}`
+        await this.#boss.fail(QUEUE, job.attempt, { message: `This version of the app can't do the job: ${why}` })
+        return null
     }
 
-    #rest(name: string): void {
-        if (this.#rests.has(name)) return
-        void this.#boss.offWork(name, { wait: false })
-        const wake = () => {
-            this.#rests.delete(name)
-            this.#startWorkers(name).catch((error) => console.error('Could not start again after a rest', error))
-        }
-        this.#rests.set(name, setTimeout(wake, this.#timing.restSeconds * 1000))
+    #startRest(): void {
+        void this.#boss.offWork(QUEUE, { wait: false })
+        this.#rest = setTimeout(() => {
+            this.#startWorker().catch((error) => console.error('Could not start again after a rest', error))
+        }, this.#timing.restSeconds * 1000)
     }
 
-    async #putBackForStop(job: HeldJob): Promise<void> {
+    async #putBackForStop(job: Hold): Promise<void> {
         try {
             await this.putBack(job, 'The app restarted')
         } catch (error) {
@@ -316,38 +342,43 @@ export class Jobs {
         }
     }
 
-    async #finishedBy(tx: Tx, { id, queue, attempt }: HeldJob): Promise<boolean> {
-        const { rows } = await tx.query('select 1 from job_runs where id = $1 and boss_id = $2', [id, attempt.id])
-        const job = await this.#boss.getJobById(queue, attempt.id, inTx(tx))
-        return rows.length === 1 && job?.state === 'completed' && job.retryCount === attempt.retryCount
+    /** The job's row, or null when `attempt` belongs to another job or an earlier pg-boss job. */
+    async #rowOf(tx: Tx, { id, attempt }: Hold): Promise<Row | null> {
+        const { rows } = await tx.query<Row>('select * from job_runs where id = $1 and boss_id = $2', [id, attempt.id])
+        return rows[0] ?? null
     }
 
     async #assign(tx: Tx, id: number, to: Runner): Promise<boolean> {
         const { rows } = await tx.query<Row>('select * from job_runs where id = $1', [id])
-        const row = rows[0]
-        if (!row) return false
+        if (!rows[0]) return false
+        const bossId = rows[0].boss_id
+        const priority = priorityOf(id, to)
         // Each does nothing unless the job is in the state it's for.
-        await this.#boss.retry(row.queue, row.boss_id, inTx(tx))
-        const moved = await this.#boss.update(row.queue, undefined, {
-            id: row.boss_id,
-            priority: PRIORITY[to],
-            ...inTx(tx),
-        })
-        if (moved.updated) return true
+        await this.#boss.retry(QUEUE, bossId, inTx(tx))
+        const { updated } = await this.#boss.update(QUEUE, undefined, { id: bossId, priority, ...inTx(tx) })
+        if (updated) return true
 
-        const job = await this.#boss.getJobById(row.queue, row.boss_id, inTx(tx))
-        if (job?.state !== 'active') return false
-        if ((agentOf(row, job) ? 'agents' : 'app') === to) return true
-        return this.#replace(tx, row.queue, { id: job.id, retryCount: job.retryCount }, to, `Handed to ${to}`)
+        // Running or done. pg-boss can't change the side of a running job, so this does, and it locks the job.
+        const { rows: running } = await tx.query<{ retryCount: number }>(
+            `update pgboss.job set priority = $3 where name = $1 and id = $2 and state = 'active'
+            returning retry_count as "retryCount"`,
+            [QUEUE, bossId, priority]
+        )
+        if (!running[0]) return false
+        const hold = { id, attempt: { id: bossId, retryCount: running[0].retryCount } }
+        // Read again, since someone may have taken the job while this waited for it.
+        const row = await this.#rowOf(tx, hold)
+        if (row && (agentOf(row, hold.attempt) ? 'agents' : 'app') === to) return true
+        return this.#replace(tx, hold, `Handed to ${to}`)
     }
 
     /** Ends this attempt and queues a new pg-boss job with only the tries that are left. False if it has moved on. */
-    async #replace(tx: Tx, queue: string, attempt: JobAttempt, runner: Runner, why: string): Promise<boolean> {
-        const old = await this.#boss.getJobById(queue, attempt.id, inTx(tx))
-        const { affected } = await this.#boss.complete(queue, attempt, { putBack: why }, inTx(tx))
+    async #replace(tx: Tx, { attempt }: Hold, why: string): Promise<boolean> {
+        const { affected } = await this.#boss.complete(QUEUE, attempt, { putBack: why }, inTx(tx))
+        const old = await this.#boss.getJobById(QUEUE, attempt.id, inTx(tx))
         if (!affected || !old) return false
-        const bossId = await this.#boss.send(queue, null, {
-            priority: PRIORITY[runner],
+        const bossId = await this.#boss.send(QUEUE, null, {
+            priority: old.priority,
             retryLimit: old.retryLimit - attempt.retryCount,
             ...inTx(tx),
         })
@@ -358,15 +389,11 @@ export class Jobs {
         return true
     }
 
-    #queue(name: string): Queue {
-        const queue = this.#queues.get(name)
-        if (!queue) throw new Error(`Unknown queue ${name}`)
-        return queue
+    #kind(name: string): Kind {
+        const kind = this.#kinds.get(name)
+        if (!kind) throw new Error(`Unknown kind of job ${name}`)
+        return kind
     }
-}
-
-function runnerOf(job: { priority: number }): Runner {
-    return job.priority === PRIORITY.agents ? 'agents' : 'app'
 }
 
 /** The person whose agent holds a running job, or null when the app holds it. */

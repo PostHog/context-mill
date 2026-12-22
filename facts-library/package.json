@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "NODE_ENV=development node src/server.ts",
     "start": "node src/server.ts",
-    "test": "node --test 'tests/*.test.ts'",
+    "test": "node --test --test-timeout=60000 'tests/*.test.ts'",
     "typecheck": "tsc"
   },
   "dependencies": {
