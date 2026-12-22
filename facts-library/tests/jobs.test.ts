@@ -164,6 +164,7 @@ onBoth('Jobs', (open) => {
         assert.equal(await status(jobs, second), 'waiting')
         letGo()
         await until('both are done', async () => (await status(jobs, second)) === 'done')
+        await new Promise((resolve) => setTimeout(resolve, 1_500)) // Time for the app to look again.
         assert.deepEqual(started, [first, second])
         assert.equal(await status(jobs, forAgents), 'waiting')
     })
@@ -258,23 +259,19 @@ describe('Jobs with several workers on Postgres', needsPostgres, () => {
     })
 
     // Taking and handing over lock the same two rows. In opposite orders they would block each other.
-    test('many agents take while jobs change hands, and each job is finished once', async (t) => {
+    test('a job can be handed over while someone is taking it', async (t) => {
         const db = openPostgres(await emptyDatabase())
         const jobs = await start(t, db)
-        const ids: number[] = []
-        for (let i = 0; i < 40; i++) ids.push(await add(jobs))
-        const finished: number[] = []
-        const agent = async () => {
-            for (let job; (job = await jobs.take('scan', ME)); ) {
-                await jobs.finish(job, { result: {} }).then(
-                    () => finished.push(job!.id),
-                    (error) => assert.ok(error instanceof LostJob, error)
-                )
-            }
-        }
-        await Promise.all([agent(), agent(), agent(), jobs.assign(ids, 'agents'), jobs.assign(ids, 'app')])
-        await agent()
-        assert.deepEqual(finished.toSorted((a, b) => a - b), ids)
+        const id = await add(jobs)
+        const assigned = await db.tx(async (tx) => {
+            await tx.query('select 1 from pgboss.job for update') // What a take locks first.
+            const assigned = jobs.assign([id], 'agents')
+            const waiting = "select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"
+            await until('the hand-over waits', async () => (await db.query(waiting)).rows.length)
+            await tx.query('update job_runs set agent = agent') // What a take locks next.
+            return { assigned }
+        })
+        assert.deepEqual(await assigned.assigned, [id])
     })
 
     // A connection cut in the middle must not leave half a finish, or a broken connection in the pool.
