@@ -8,7 +8,7 @@ const SERVER = process.env.TEST_DATABASE_URL
 if (!SERVER && process.env.CI) throw new Error('CI must set TEST_DATABASE_URL, or the Postgres tests would be skipped')
 
 /** For `describe` and `test`. Two workers at once need real Postgres, since PGlite has one connection. */
-export const needsPostgres = { concurrency: 4, skip: SERVER ? false : 'Set TEST_DATABASE_URL to run this' }
+export const needsPostgres = { concurrency: 8, skip: SERVER ? false : 'Set TEST_DATABASE_URL to run this' }
 
 const created: string[] = []
 after(() => admin(...created.map((name) => `drop database ${name} with (force)`)))
@@ -33,7 +33,7 @@ export async function emptyDatabase(): Promise<string> {
 
 /** Runs the same tests on what a laptop uses and on what HostHog uses. */
 export function onBoth(name: string, tests: (open: () => Promise<Db>) => void): void {
-    describe(`${name} on PGlite`, { concurrency: 4 }, () => tests(() => openPglite()))
+    describe(`${name} on PGlite`, { concurrency: 8 }, () => tests(() => openPglite()))
     describe(`${name} on Postgres`, needsPostgres, () => tests(async () => openPostgres(await emptyDatabase())))
 }
 
