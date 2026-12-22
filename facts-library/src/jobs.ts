@@ -19,18 +19,19 @@ export interface Hold {
 export interface HeldJob<Payload = unknown> extends Hold {
     kind: string
     payload: Payload
-    /** Pass this on when adding a follow-up job, so it goes to the same side. */
-    runner: Runner
 }
 
 /** What a job of this kind asks for, how the app does it, and how its result is saved, whoever did it. */
-export interface Kind<Payload = any, Result extends object = any> {
+export interface Kind<Payload = any, Result extends Record<string, unknown> = any> {
     payload: z.ZodType<Payload>
     result: z.ZodType<Result>
     /** Does one job in the app. Must stop when `signal` aborts, since the job is no longer its own. */
     work: (job: HeldJob<Payload>, signal: AbortSignal) => Promise<Result>
-    /** Writes that must land together with the finished job. `work` can run twice, so save here and nowhere else. */
-    save?: (tx: Tx, result: Result, job: { id: number; payload: Payload }) => Promise<void>
+    /**
+     * Writes that must land together with the finished job. `work` can run twice, so save here and nowhere else.
+     * Pass `runner` on when adding a follow-up job, so it goes to the same side.
+     */
+    save?: (tx: Tx, result: Result, job: { id: number; payload: Payload; runner: Runner }) => Promise<void>
 }
 
 export interface JobView {
@@ -64,7 +65,7 @@ export const TIMING = {
     limitSeconds: 60 * 60,
     /** The wait after a failure. */
     retrySeconds: 30,
-    /** How long the app takes no jobs after a refusal. */
+    /** How long the app takes no jobs after a refusal, and how long a job waits that this version can't do. */
     restSeconds: 15 * 60,
     /** How often the app looks for its next job. */
     pollSeconds: 2,
@@ -121,7 +122,7 @@ export class Jobs {
     }
 
     /** Call before `start`. */
-    register<Payload, Result extends object>(name: string, kind: Kind<Payload, Result>): void {
+    register<Payload, Result extends Record<string, unknown>>(name: string, kind: Kind<Payload, Result>): void {
         this.#kinds.set(name, kind)
     }
 
@@ -207,11 +208,13 @@ export class Jobs {
             const kind = this.#kind(row.kind)
             const valid = kind.result.parse(result)
             const { affected } = await this.#boss.complete(QUEUE, job.attempt, valid, inTx(tx))
-            if (affected) return kind.save?.(tx, valid, { id: row.id, payload: kind.payload.parse(row.payload) })
-
+            const bossJob = await this.#boss.getJobById(QUEUE, job.attempt.id, inTx(tx))
+            if (affected && bossJob) {
+                const payload = kind.payload.parse(row.payload)
+                return kind.save?.(tx, valid, { id: row.id, payload, runner: runnerOf(bossJob) })
+            }
             // A put back also completes the pg-boss job, but then the row points at a new one.
-            const old = await this.#boss.getJobById(QUEUE, job.attempt.id, inTx(tx))
-            const finished = old?.state === 'completed' && old.retryCount === job.attempt.retryCount
+            const finished = bossJob?.state === 'completed' && bossJob.retryCount === job.attempt.retryCount
             if (!finished || !(await this.#rowOf(tx, job))) throw new LostJob(job.id)
         })
     }
@@ -314,16 +317,20 @@ export class Jobs {
         const row = rows[0]
         if (!row) return null
         const attempt = { id: job.id, retryCount: job.retryCount }
-        return { id: row.id, kind: row.kind, payload: row.payload, runner: runnerOf(job), attempt }
+        return { id: row.id, kind: row.kind, payload: row.payload, attempt }
     }
 
-    /** The job with its payload checked. Null when this version can't do it, and then the job has failed. */
+    /**
+     * The job with its payload checked. Null when this version can't do it, because a newer or older one added it.
+     * Then it waits for a version that can, without using a try.
+     */
     async #readable(job: HeldJob): Promise<HeldJob | null> {
-        // Another version of the app may have added the job.
         const parsed = this.#kinds.get(job.kind)?.payload.safeParse(job.payload)
         if (parsed?.success) return { ...job, payload: parsed.data }
         const why = parsed ? parsed.error.message : `unknown kind ${job.kind}`
-        await this.#boss.fail(QUEUE, job.attempt, { message: `This version of the app can't do the job: ${why}` })
+        console.error("This version of the app can't do a job", { id: job.id, why })
+        const note = `This version of the app can't do the job: ${why}`
+        await this.#db.tx((tx) => this.#replace(tx, job, note, this.#timing.restSeconds))
         return null
     }
 
@@ -373,13 +380,14 @@ export class Jobs {
     }
 
     /** Ends this attempt and queues a new pg-boss job with only the tries that are left. False if it has moved on. */
-    async #replace(tx: Tx, { attempt }: Hold, why: string): Promise<boolean> {
+    async #replace(tx: Tx, { attempt }: Hold, why: string, startAfter = 0): Promise<boolean> {
         const { affected } = await this.#boss.complete(QUEUE, attempt, { putBack: why }, inTx(tx))
         const old = await this.#boss.getJobById(QUEUE, attempt.id, inTx(tx))
         if (!affected || !old) return false
         const bossId = await this.#boss.send(QUEUE, null, {
             priority: old.priority,
             retryLimit: old.retryLimit - attempt.retryCount,
+            startAfter,
             ...inTx(tx),
         })
         await tx.query(
