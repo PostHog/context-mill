@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { type TestContext, test } from 'node:test'
 import { createApp } from '../src/app.ts'
+import { openPostgres } from '../src/db.ts'
 import { emptyDatabase, needsPostgres, until } from './support.ts'
 
 /** Runs the real server on a free port, until it listens or exits. */
@@ -32,13 +33,19 @@ test('only the health check works without a signed-in email', async () => {
 
 // HostHog stops the old version on each deploy, and kills it if it doesn't leave by itself.
 test('the server starts, answers and stops cleanly', needsPostgres, async (t) => {
-    const { child, exited, output } = await run(t, { DATABASE_URL: await emptyDatabase(), DEV_EMAIL: 'dev@posthog.com' })
+    const url = await emptyDatabase()
+    const { child, exited, output } = await run(t, { DATABASE_URL: url, DEV_EMAIL: 'dev@posthog.com' })
     const port = output.match(/port (\d+)/)?.[1]
     assert.equal((await fetch(`http://localhost:${port}/healthz`)).status, 200)
     // DEV_EMAIL must do nothing in production.
     assert.equal((await fetch(`http://localhost:${port}/`)).status, 401)
     child.kill('SIGTERM')
     assert.deepEqual(await exited, [0, null])
+    // The app would answer without its tables or its queue, and only fail once someone used them.
+    const db = openPostgres(url)
+    t.after(() => db.close())
+    await db.query('select 1 from job_runs')
+    assert.equal((await db.query("select 1 from pgboss.queue where name = 'jobs'")).rows.length, 1)
 })
 
 // A version that opened its port without a database would replace one that works. A broken address used to be

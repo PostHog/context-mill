@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { type TestContext, describe, test } from 'node:test'
 import { z } from 'zod'
 import { type Db, type Tx, openPostgres } from '../src/db.ts'
-import { type HeldJob, Jobs, LostJob, Refused, TIMING } from '../src/jobs.ts'
+import { type HeldJob, Jobs, LostJob, Refused, type Runner, TIMING } from '../src/jobs.ts'
 import { migrate } from '../src/migrate.ts'
 import { emptyDatabase, needsPostgres, onBoth, until } from './support.ts'
 
@@ -12,8 +12,8 @@ const FAST = { quietSeconds: 10, retrySeconds: 0, pollSeconds: 0.5, checkSeconds
 type Payload = z.infer<typeof payload>
 interface Options {
     /** Without it, the app takes nothing and the test acts as the agent. */
-    work?: (job: HeldJob<Payload>, signal: AbortSignal) => Promise<object>
-    save?: (tx: Tx, result: object, job: { payload: Payload }) => Promise<void>
+    work?: (job: HeldJob<Payload>, signal: AbortSignal) => Promise<Record<string, unknown>>
+    save?: (tx: Tx, result: object, job: { payload: Payload; runner: Runner }) => Promise<void>
     timing?: Partial<typeof TIMING>
 }
 
@@ -51,7 +51,7 @@ function after(db: Db, text: string, then: () => Promise<unknown>): Db {
         }
         return result
     }
-    return { ...db, tx: (fn) => db.tx((tx) => fn({ ...tx, query: wrap(tx) })) }
+    return { ...db, query: wrap(db), tx: (fn) => db.tx((tx) => fn({ ...tx, query: wrap(tx) })) }
 }
 
 /** A handler that waits until the test lets it go, or until the app tells it to stop. */
@@ -139,18 +139,30 @@ onBoth('Jobs', (open) => {
         })
     }
 
-    // An old worker's late answer used to be accepted after a put back, and then lost.
-    test('someone who lost a job can no longer change it', async (t) => {
-        const jobs = await start(t, await open())
-        await add(jobs)
-        const old = await take(jobs)
-        await jobs.putBack(old, 'no credit')
-        const now = await take(jobs)
-        const lost = [() => jobs.finish(old, {}), () => jobs.fail(old, ''), () => jobs.putBack(old, ''), () => jobs.keep(old)]
-        for (const change of lost) await assert.rejects(change, LostJob)
-        await jobs.finish(now, { by: 'new' })
-        await assert.rejects(jobs.finish(old, { by: 'old' }), LostJob)
-        assert.deepEqual((await jobs.get(old.id))?.result, { by: 'new' })
+    // An old worker's late answer used to be accepted after a put back, and then lost. After a failure, the next try
+    // is the same pg-boss job, so only the try count tells the two holders apart.
+    for (const move of ['putBack', 'fail'] as const) {
+        test(`someone who lost a job through ${move} can no longer change it`, async (t) => {
+            const jobs = await start(t, await open())
+            await add(jobs)
+            const old = await take(jobs)
+            await jobs[move](old, 'moved on')
+            const now = await take(jobs)
+            const lost = [() => jobs.finish(old, {}), () => jobs.fail(old, ''), () => jobs.putBack(old, ''), () => jobs.keep(old)]
+            for (const change of lost) await assert.rejects(change, LostJob)
+            await jobs.finish(now, { by: 'new' })
+            for (const change of lost) await assert.rejects(change, LostJob)
+            assert.deepEqual((await jobs.get(old.id))?.result, { by: 'new' })
+        })
+    }
+
+    // A swallowed error would show a job as done that never was.
+    test("a job fails for good after the app's third error", async (t) => {
+        let calls = 0
+        const jobs = await start(t, await open(), { work: () => Promise.reject(new Error(`error ${++calls}`)) })
+        const id = await add(jobs)
+        await until('the job has failed', async () => (await status(jobs, id)) === 'failed')
+        assert.deepEqual([calls, (await jobs.get(id))?.note], [3, 'error 3'])
     })
 
     // An agent that dies without a word, or never ends, would otherwise hold its job forever.
@@ -173,18 +185,21 @@ onBoth('Jobs', (open) => {
         })
     }
 
-    // A payload from another version could reach a handler that can't read it. An agent asking for work used to be
-    // told that it had lost a job.
-    test("a job this version can't do fails with a reason, and the next one is taken", async (t) => {
+    // After a rollback, the old version used up the tries of every newer job it didn't know. An agent asking for work
+    // was told that it had lost a job.
+    test("a job this version can't do waits with a reason, and the next one is taken", async (t) => {
         const db = await open()
-        const jobs = await start(t, db, { timing: { retrySeconds: 30 } })
+        const jobs = await start(t, db)
         const [badPayload, badKind, good] = [await add(jobs), await add(jobs), await add(jobs)]
         await assert.rejects(jobs.add('scan', { part: 1 }, { by: ME }), z.ZodError)
         await db.query(`update job_runs set payload = '{"old":true}' where id = $1`, [badPayload])
         await db.query(`update job_runs set kind = 'later' where id = $1`, [badKind])
         assert.equal((await take(jobs)).id, good)
+        assert.equal(await jobs.take(ME), null)
         assert.match((await jobs.get(badPayload))!.note!, /can't do the job.*part/s)
         assert.match((await jobs.get(badKind))!.note!, /unknown kind later/)
+        const { rows } = await db.query("select retry_limit from pgboss.job where state = 'created'")
+        assert.deepEqual(rows, [{ retry_limit: 2 }, { retry_limit: 2 }])
     })
 
     // Work queued by a change that was rolled back would run on data that doesn't exist.
@@ -258,15 +273,21 @@ onBoth('Jobs', (open) => {
         for (const id of ids) assert.equal((await take(jobs)).id, id)
     })
 
-    // Agents used to lose the job to the app after its next failure, although the hand-over said it was theirs.
+    // Agents used to lose the job to the app after its next failure, although the hand-over said it was theirs. Its
+    // follow-up jobs would go to the app as well.
     test('a job an agent already took from the app stays with agents', async (t) => {
-        const jobs = await start(t, await open())
+        const runners: Runner[] = []
+        const jobs = await start(t, await open(), { save: async (_tx, _result, job) => void runners.push(job.runner) })
         const id = await add(jobs)
         const job = await take(jobs)
         assert.deepEqual(await jobs.assign([id], 'agents'), [id])
         await jobs.keep(job)
         await jobs.fail(job, 'broken')
         assert.equal((await jobs.get(id))?.runner, 'agents')
+        const again = await take(jobs)
+        await jobs.assign([id], 'agents')
+        await jobs.finish(again, {})
+        assert.deepEqual(runners, ['agents'])
     })
 
     // A failed job had no way back, and a finished one must not run again.
@@ -279,7 +300,7 @@ onBoth('Jobs', (open) => {
 
         assert.deepEqual(await jobs.assign([failed, done, 999], 'agents'), [failed])
         const again = await take(jobs)
-        assert.deepEqual([again.id, again.runner], [failed, 'agents'])
+        assert.deepEqual([again.id, (await jobs.get(failed))?.runner], [failed, 'agents'])
         await jobs.fail(again, 'still broken')
         assert.equal(await status(jobs, failed), 'failed')
         assert.equal(await status(jobs, done), 'done')
@@ -323,6 +344,50 @@ describe('Jobs with several workers on Postgres', needsPostgres, () => {
         next.open()
         await until('it is done', async () => (await status(app, id)) === 'done')
     })
+
+    // Without these settings pg-boss deletes finished jobs after 7 days and waiting ones after 14, and gives a try 15
+    // minutes. A queue that already exists used to keep its old settings.
+    test('a new version updates the settings of the queue', async (t) => {
+        const url = await emptyDatabase()
+        await start(t, openPostgres(url), { timing: { limitSeconds: 5 } })
+        const db = openPostgres(url)
+        await add(await start(t, db, { timing: TIMING }))
+        const { rows } = await db.query(`select deletion_seconds, expire_seconds, heartbeat_seconds, retry_delay,
+            extract(year from age(keep_until, created_on))::int as years from pgboss.job`)
+        const expected = { deletion_seconds: 0, expire_seconds: 3600, heartbeat_seconds: 900, retry_delay: 30, years: 9 }
+        assert.deepEqual(rows, [expected])
+    })
+
+    // A job the worker picked up during a stop would start, and then be cut off by the end of the process.
+    test('a job taken while the app stops is put back', async (t) => {
+        const db = openPostgres(await emptyDatabase())
+        let worked = false
+        const work = async () => ({ worked: (worked = true) })
+        const stopping = after(db, 'where boss_id', async () => void jobs.stop())
+        const jobs = await start(t, stopping, { work })
+        const id = await add(jobs)
+        const note = async () => (await db.query<{ note: string }>('select note from job_runs where id = $1', [id])).rows[0]?.note
+        await until('the job is put back', async () => (await note()) === 'The app restarted')
+        assert.equal(worked, false)
+    })
+
+    // The app used to be mistaken for the agent that had the job before. Then a hand-over to agents did nothing.
+    for (const move of ['fail', 'putBack'] as const) {
+        test(`agents can take back a job the app took after an agent's ${move}`, async (t) => {
+            const url = await emptyDatabase()
+            const jobs = await start(t, openPostgres(url))
+            const id = await add(jobs)
+            await jobs[move](await take(jobs), 'your turn')
+            const { work, started, stopped } = held()
+            await start(t, openPostgres(url), { work })
+            await until('the app has it', () => started.length)
+            assert.equal((await jobs.get(id))?.holder, 'app')
+            await jobs.assign([id], 'agents')
+            await until('the app stops', () => stopped.length)
+            await jobs.putBack(await take(jobs), 'later')
+            assert.equal((await jobs.get(id))?.runner, 'agents')
+        })
+    }
 
     // Taking and handing over lock the same two rows. In opposite orders they would block each other.
     test('a job can be handed over while someone is taking it', async (t) => {
