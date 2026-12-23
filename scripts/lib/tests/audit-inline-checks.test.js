@@ -13,7 +13,7 @@ const dispatchSteps = readdirSync(SKILLS_DIR)
         readdirSync(join(SKILLS_DIR, skill, 'references')).map((file) => join(skill, 'references', file)),
     )
     .map((path) => [path, expandPartials(readFileSync(join(SKILLS_DIR, path), 'utf8'), CONFIG_DIR)])
-    .filter(([, step]) => step.includes('`Agent` tool call'));
+    .filter(([, step]) => step.includes('You are an audit subagent.'));
 
 describe('audit steps that fan out to subagents', () => {
     it('finds the steps', () => {
@@ -24,8 +24,8 @@ describe('audit steps that fan out to subagents', () => {
     // A step that only says "dispatch" leaves its checks unresolved there, so the inline route
     // has to come before the dispatch instruction.
     it.each(dispatchSteps)('%s gives the inline route before the dispatch instruction', (_path, step) => {
-        const inline = step.indexOf('do every task yourself');
+        const inline = step.search(/do every task yourself.*resolve its check with your own `audit_resolve_checks`/);
         expect(inline).toBeGreaterThan(-1);
-        expect(inline).toBeLessThan(step.indexOf('`Agent` tool call'));
+        expect(inline).toBeLessThan(step.indexOf('Make **'));
     });
 });
