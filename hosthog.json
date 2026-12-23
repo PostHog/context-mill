@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "rootDirectory": "facts-library",
+  "identityPassthrough": true,
+  "runtime": {
+    "minInstances": 1,
+    "maxInstances": 1
+  }
+}
