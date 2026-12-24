@@ -22,8 +22,6 @@ Emit before dispatching:
 
 {{> audit-inline-checks}}
 
-Make **three `Agent` tool calls in a single message** so they run concurrently. Wait for all three to return, then continue to `4-report.md`. Do not run any other tools between dispatch and the next step.
-
 The bundled `config.md` (posthog-js config reference) and `data-collection.md` (privacy / cookieless) references hold the canonical settings. Both are typically at `.claude/skills/audit-attribution/references/`. Each subagent reads only what its check needs.
 
 ### Task A — `attribution-cross-subdomain-cookie`

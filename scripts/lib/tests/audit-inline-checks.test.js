@@ -20,12 +20,22 @@ describe('audit steps that fan out to subagents', () => {
         expect(dispatchSteps.length).toBeGreaterThan(0);
     });
 
-    // The wizard's Pi runtime has no `Agent` tool and its subagents can't reach the audit ledger.
-    // A step that only says "dispatch" leaves its checks unresolved there, so the inline route
-    // has to come before the dispatch instruction.
-    it.each(dispatchSteps)('%s gives the inline route before the dispatch instruction', (_path, step) => {
-        const inline = step.search(/do every task yourself.*resolve its check with your own `audit_resolve_checks`/);
-        expect(inline).toBeGreaterThan(-1);
-        expect(inline).toBeLessThan(step.indexOf('Make **'));
+    // Each route ends in a saved result only on the runtimes it names. A `dispatch_agent` without `checks`
+    // loses results, and its subagents have no PostHog access, so a check that queries PostHog stays with the agent.
+    it.each(dispatchSteps)('%s names a route for each runtime before its first task', (_path, step) => {
+        const routes = [
+            /^- \*\*`dispatch_agent` with a `checks` parameter:\*\* make one call per task.*its check ids in `checks`.*Do every task that queries PostHog yourself.*If a call fails, resolve any of its checks still pending yourself\.$/m,
+            /^- \*\*`Agent`, whose subagents can call `audit_resolve_checks`:\*\* make one call per task/m,
+            /^- \*\*Anything else, such as a `dispatch_agent` without `checks`:\*\* do every task yourself\.$/m,
+            /^To do a task yourself, follow its `prompt`, then resolve its check with your own `audit_resolve_checks` call\./m,
+            /^### /m,
+        ].map((route) => step.search(route));
+        expect(routes).not.toContain(-1);
+        expect(routes).toEqual([...routes].sort((a, b) => a - b));
+    });
+
+    // A second dispatch instruction in the step would override the route for the runtime.
+    it.each(dispatchSteps)('%s leaves how to dispatch to the shared instruction', (_path, step) => {
+        expect(step).not.toMatch(/`Agent` tool calls?\b/);
     });
 });
