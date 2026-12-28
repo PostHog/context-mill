@@ -158,5 +158,5 @@ When `POSTHOG_PROJECT_TOKEN` is unset, the CLI logs a warning to `stderr` outsid
 ## Learn More
 
 - [PostHog Python SDK Documentation](https://posthog.com/docs/libraries/python)
-- [PostHog Python SDK API Reference](https://posthog.com/docs/references/posthog-python)
+- [PostHog Python SDK API Reference](https://posthog.com/docs/libraries/python)
 - [PostHog Product Analytics](https://posthog.com/docs/product-analytics)

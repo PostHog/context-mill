@@ -877,6 +877,20 @@ function writeDocCache(url, { content, title }) {
     }
 }
 
+/**
+ * posthog.com prepends an "AI agents" signpost blockquote to every `.md` page for agents that land on
+ * one page of the site. A skill bundles dozens of those pages, so the signpost repeats in every reference
+ * and tells the agent to install hog. Drop that leading blockquote and the blank lines after it.
+ */
+function stripAgentSignpost(content) {
+    if (!content.startsWith('> AI agents:')) return content;
+    const lines = content.split('\n');
+    let start = 0;
+    while (start < lines.length && lines[start].startsWith('>')) start++;
+    while (start < lines.length && lines[start].trim() === '') start++;
+    return lines.slice(start).join('\n');
+}
+
 async function fetchDocOnce(url) {
     const response = await fetch(url);
     if (!response.ok) {
@@ -885,7 +899,7 @@ async function fetchDocOnce(url) {
         error.retryable = response.status === 429 || response.status >= 500;
         throw error;
     }
-    const content = await response.text();
+    const content = stripAgentSignpost(await response.text());
     const title = extractTitle(content) || inferDescription(url);
     return { content, title };
 }
@@ -913,7 +927,7 @@ function extractMigrationChecklist(markdown) {
 async function fetchDoc(url) {
     const cached = readDocCache(url);
     if (cached?.fresh) {
-        return { content: cached.content, title: cached.title };
+        return { content: stripAgentSignpost(cached.content), title: cached.title };
     }
 
     console.log(`  Fetching doc: ${url}`);
@@ -937,7 +951,7 @@ async function fetchDoc(url) {
     if (cached) {
         const ageMinutes = Math.round((Date.now() - cached.fetchedAt) / 60_000);
         console.warn(`    WARN: using stale cached copy (${ageMinutes}m old) after fetch failure: ${url}`);
-        return { content: cached.content, title: cached.title };
+        return { content: stripAgentSignpost(cached.content), title: cached.title };
     }
     throw lastError;
 }
@@ -1085,7 +1099,7 @@ async function generateSkill({
                 displayName: isSingle ? skill.display_name : dirName,
                 id: skill.id,
                 repoRoot,
-                skipPatterns: mergeSkipPatterns(skipPatterns.global, skipPatterns.examples[isSingle ? skill.id : dirName]),
+                skipPatterns: mergeSkipPatterns(skipPatterns.global, skipPatterns.examples[skipPatternsKey(skill, examplePath)]),
                 plugins: defaultPlugins,
             });
 
@@ -1342,6 +1356,36 @@ function serializeSkill(s) {
 }
 
 /**
+ * The `examples:` key in skip-patterns.yaml that applies to one example of a
+ * skill: the skill id when the skill has a single example, otherwise the
+ * example's directory name.
+ */
+function skipPatternsKey(skill, examplePath) {
+    return skill._examplePaths.length === 1 ? skill.id : path.basename(examplePath);
+}
+
+/**
+ * Throw when an `examples:` key in skip-patterns.yaml applies to no example.
+ * The lookup returns undefined for an unknown key, so without this check a
+ * renamed skill or example directory silently drops its skip patterns.
+ */
+function assertSkipPatternKeysMatch(skills, examplePatterns = {}) {
+    const keys = new Set();
+    for (const skill of skills) {
+        for (const examplePath of skill._examplePaths || []) {
+            keys.add(skipPatternsKey(skill, examplePath));
+        }
+    }
+    const unmatched = Object.keys(examplePatterns).filter(key => !keys.has(key));
+    if (unmatched.length > 0) {
+        throw new Error(
+            `skip-patterns.yaml: examples key(s) ${unmatched.join(', ')} apply to no example. ` +
+            'Use the skill id for a skill with one example, or the example directory name for a skill with several.'
+        );
+    }
+}
+
+/**
  * Load and expand skills config. Cheap; no I/O beyond reading YAML.
  */
 function loadAndExpandSkills({ configDir }) {
@@ -1349,6 +1393,7 @@ function loadAndExpandSkills({ configDir }) {
     const commandmentsConfig = loadCommandments(configDir);
     const skipPatterns = loadSkipPatterns(path.join(configDir, 'skip-patterns.yaml'));
     const skills = expandSkillGroups(skillsConfig, configDir);
+    assertSkipPatternKeysMatch(skills, skipPatterns.examples);
     return { skills, commandmentsConfig, skipPatterns };
 }
 
@@ -1471,10 +1516,12 @@ export {
     generateSkill,
     generateAllSkills,
     loadAndExpandSkills,
+    assertSkipPatternKeysMatch,
     runGenerate,
     generateSkillsByIds,
     serializeSkill,
     fetchDoc,
+    stripAgentSignpost,
     extractMigrationChecklist,
     parseCliBlock,
     parseAudience,

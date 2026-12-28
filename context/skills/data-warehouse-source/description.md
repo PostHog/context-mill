@@ -22,7 +22,10 @@ You have the wizard's local tools available, and the PostHog tools below:
 
 - **`mcp__wizard-tools__connect_sources`** — shows the user a "Connect your data sources" screen with PostHog's connect page for each kind, and waits while they open them. Pass `kinds`: 1 to 12 kinds, each once. The wizard fetches every link itself, so you never see, write, or repeat a URL. It returns `{ "outcome": "done" | "skipped" | "unavailable", "sources": [{ "kind", "opened" }], "failed": [{ "kind", "reason" }] }`. `opened` means the user opened or copied the page, not that they saved it.
 - **`external-data-sources-list`** — the sources the project has. A source counts as created only when it is in this list.
+- **`external-data-sources-retrieve`** and **`external-data-schemas-retrieve`** — one source's tables, and one table's columns. The catalog hints step uses them, with `external-data-sources-list`, to choose tables and to find joins to other sources.
 - **`external-data-sources-wizard`** — the fields a source type needs. Call it only when you need a field's caption to word a hint in your report, and always pass `source_type`. The unfiltered response describes every source and is hundreds of KB, so never call it without `source_type`.
+- **`external-data-sources-catalog-hints-create`** — sends table and column descriptions from the project's code for a database source that exists in PostHog. Only the catalog hints step uses it. `references/catalog-hints.md` tells you how. Most projects do not have this tool yet.
+- **`data-catalog-join-candidates-create`** — sends the joins that the project's code states. Only the catalog hints step uses it. Most projects do not have this tool yet.
 - **`mcp__wizard-tools__check_env_keys`** — tells you which `.env` keys EXIST, and in which file. Call it with `keys` and **no `filePath`**. It then scans every `.env` file in the project, including `.env.local` and nested files such as `apps/api/.env`. Pass `filePath` only to limit the check to one file. It answers `{ "status": "present" | "missing", "foundIn": [file paths] }` for each key. It never returns values.
 
 ## Guiding tenets
@@ -35,7 +38,7 @@ You have the wizard's local tools available, and the PostHog tools below:
 
 4. **Report what was created, not what was opened.** An opened page is a handoff, not a created source. Never claim a source is connected unless `external-data-sources-list` shows it. The exact wording for each case is in **Report** and **Task status** below.
 
-5. **Don't modify project code.** This skill connects external data; it does not edit the user's application. Make no source-code changes.
+5. **Don't modify project code.** This skill connects external data; it does not edit the user's application. Make no source-code changes. The catalog hints step reads the project's models. Reading code is allowed. Changing it is not.
 
 ## Workflow
 
@@ -53,6 +56,14 @@ If your tools have no `connect_sources`, follow the connect step your prompt giv
    - **`unavailable`** — nobody can answer in this run (CI / headless). Create nothing, and list every source in your report as waiting to be connected in PostHog.
    - Any other kind in **`failed`** is skipped with the `reason` the tool gives.
 
+### Catalog hints for each connected database source
+
+Run this step after `connect_sources` returns and you have read the result, so the user finishes every source before you start to read code.
+
+Run it once for each source that `external-data-sources-list` shows and that was not in the first list, with an app database kind. The kinds are `Postgres`, `Supabase`, `MySQL`, `MSSQL`, `CockroachDB`, and `Oracle`. Skip SaaS sources such as `Stripe`, because their canonical descriptions are better than descriptions from code. Follow `references/catalog-hints.md`. You choose the synced tables. Subagents find, read, and describe their models in batches of about 10 tables, and they send the descriptions.
+
+Skip the step when no such database source exists, or when the `## Catalog hints` section of your prompt says to skip it. When the tool is not available, skip the step and report `Code descriptions are not available for this project yet.` A skipped or refused catalog hints step is not a failure. It never changes the count of created sources, the abort cases, or the task status.
+
 ## Report
 
 After the connect step, write the report file requested by the wizard.
@@ -66,6 +77,7 @@ Count a source as created only when `external-data-sources-list` shows it. An op
 - Which sources were created in PostHog. Say that the first sync can take a while, and that the user can turn tables off in the app.
 - Which sources are left to finish in PostHog, with the hint below that applies to each.
 - Any source that was skipped, and why.
+- The catalog hints result for each connected database source. Report only the counts that the tool saved, and say that they apply after the first sync. Say how many refused descriptions you dropped, and how many tables you described when the 50-table limit applied. Add a coverage line for each source. For example: `Postgres: 42 column descriptions from the code apply after the first sync.` and `Postgres: checked 41 synced tables, found a model for 39, and described 31.` `references/catalog-hints.md` has the other lines.
 
 Hints for a source left to finish, the top reasons a first attempt fails:
 
@@ -78,7 +90,7 @@ When no source was created, say so in the first line and give the reason. For ex
 
 ## Status
 
-Report progress with `[STATUS]` prefixed messages (e.g. `Connecting data sources`, `Connected Postgres`).
+Report progress with `[STATUS]` prefixed messages (e.g. `Connecting data sources`, `Connected Postgres`, `Reading models for Postgres`, `Sent 42 code descriptions for Postgres`).
 
 Emit a final `[STATUS]` line that carries the same count as the report, e.g. `[STATUS] Created 2 of 5 sources; 3 left to finish in PostHog`.
 
@@ -91,6 +103,8 @@ When the wizard gives you a `complete_task` tool, pick the status from what was 
 - **`failed`** — you created no source because every kind is in `failed` with a reason a retry could clear. Put the reasons in the handoff. Never use it for a user who skipped.
 
 Without a `complete_task` tool, the report's first line carries this outcome instead.
+
+The catalog hints step never changes the status. Pick the status from the created sources only. Add the catalog hints result to the handoff, such as `42 code descriptions for Postgres apply after the first sync` or `Code descriptions are not available for this project yet`.
 
 ## Abort statuses
 

@@ -1,0 +1,18 @@
+# The release-linking steps of error-tracking-link-releases, the skill the wizard installs per language, as one skill
+# for coding agents. It reads that skill's template and carries every language's page, so the agent reads the page for
+# its app. Each page of a variant there belongs here too: a test checks it.
+type: skill
+template: ../../error-tracking-link-releases/description.md
+category: error-tracking
+description: Link each production deploy of a Python, Ruby or PHP app to a PostHog Error Tracking release, the steps PostHog's wizard follows, so every exception names the release, version and commit it came from. Use when exceptions from such an app arrive without a release, the user wants to know which deploy caused an issue, or asks to set up releases for error tracking.
+tags: [error-tracking, releases]
+audience: customer
+shared_docs:
+  - https://posthog.com/docs/error-tracking/releases.md
+variants:
+  - id: all
+    display_name: Python, Ruby or PHP
+    docs_urls:
+      - https://posthog.com/docs/error-tracking/link-releases/python.md
+      - https://posthog.com/docs/error-tracking/link-releases/ruby.md
+      - https://posthog.com/docs/error-tracking/link-releases/php.md

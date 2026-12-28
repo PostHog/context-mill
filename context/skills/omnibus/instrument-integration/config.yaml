@@ -91,7 +91,7 @@ variants:
       - https://posthog.com/docs/libraries/angular.md
       # JavaScript / Server + Client
       - https://posthog.com/docs/libraries/js.md
-      - https://posthog.com/docs/references/posthog-js.md
+      - https://posthog.com/docs/libraries/js/1.x.x.md
       - https://posthog.com/docs/libraries/node.md
       - https://posthog.com/docs/libraries/nestjs.md
       - https://posthog.com/docs/libraries/fastify.md

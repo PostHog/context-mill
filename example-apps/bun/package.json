@@ -1,0 +1,18 @@
+{
+  "name": "posthog-bun-example",
+  "version": "1.0.0",
+  "description": "Minimal Bun.serve API with PostHog",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build ./src/index.ts --target=bun --minify --sourcemap=external --outdir=dist && hog error-tracking process ./dist --delete-after --no-fail",
+    "start": "bun dist/index.js"
+  },
+  "dependencies": {
+    "posthog-node": "^6.9.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "hog": "^1.3.0"
+  }
+}

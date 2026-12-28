@@ -154,5 +154,5 @@ process.on('SIGTERM', shutdown);
 ## Learn more
 
 - [PostHog Node.js SDK Documentation](https://posthog.com/docs/libraries/node)
-- [PostHog Node.js SDK API Reference](https://posthog.com/docs/references/posthog-node)
+- [PostHog Node.js SDK API Reference](https://posthog.com/docs/libraries/node)
 - [PostHog Product Analytics](https://posthog.com/docs/product-analytics)

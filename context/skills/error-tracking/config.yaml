@@ -34,6 +34,12 @@ variants:
     docs_urls:
       - https://posthog.com/docs/error-tracking/installation/node.md
 
+  - id: bun
+    display_name: Bun
+    tags: [bun, javascript]
+    docs_urls:
+      - https://posthog.com/docs/error-tracking/installation/bun.md
+
   - id: python
     display_name: Python
     tags: [python]
@@ -98,6 +104,12 @@ variants:
     tags: [rust]
     docs_urls:
       - https://posthog.com/docs/error-tracking/installation/rust.md
+
+  - id: java
+    display_name: Java
+    tags: [java, java-server]
+    docs_urls:
+      - https://posthog.com/docs/error-tracking/installation/java.md
 
   - id: dotnet
     display_name: .NET / ASP.NET Core

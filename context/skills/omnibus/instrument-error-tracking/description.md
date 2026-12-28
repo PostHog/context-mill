@@ -37,9 +37,10 @@ STEP 5: Add manual error captures.
   - Do not alter the fundamental architecture of existing error handling. Make additions minimal and targeted.
   - You must read a file immediately before attempting to write it.
 
-STEP 6: Upload source maps (frontend/mobile only).
-  - Configure source map uploads so stack traces resolve to original source code, not minified bundles.
-  - Follow the platform-specific reference for upload configuration (build plugins, CI scripts, etc.).
+STEP 6: Make stack traces readable and link them to releases.
+  - An app that ships minified bundles or compiled binaries (browser JavaScript, a Node.js or Bun service that a build compiles or bundles, React Native, Flutter, iOS, Android, Go, Rust) needs its source maps or debug symbols uploaded. A Java or Kotlin server uploads its sources, so frames show code. Load the `error-tracking-upload-source-maps` skill and follow it: its first reference picks the page for this project, and its steps cover hog, `posthog.json`, the build config, the credentials and CI.
+  - A Python, Ruby or PHP app runs its source as is, so it has nothing to upload. Load the `error-tracking-link-releases` skill instead and follow it, so each production deploy links its exceptions to a release.
+  - Elixir and .NET have readable stack traces and no release step yet: skip this step.
 
 STEP 7: Set up environment variables.
   - Check if the project already has PostHog environment variables configured (e.g. in `.env`, `.env.local`, or framework-specific env files). If valid values already exist, skip this step.
@@ -65,5 +66,5 @@ Each platform reference contains SDK-specific installation and manual capture pa
 - **Environment variables**: Always use environment variables for PostHog keys. Never hardcode them.
 - **Minimal changes**: Add error tracking alongside existing error handling. Don't replace or restructure existing code.
 - **Autocapture first**: Enable exception autocapture before adding manual captures.
-- **Source maps**: Upload source maps so stack traces resolve to original source code, not minified bundles.
+- **Source maps**: Upload source maps with hog so stack traces resolve to original source code, not minified bundles. `posthog.json` names the host and project for the upload.
 - **Manual capture for boundaries**: Use `captureException()` at error boundaries and catch blocks for errors that don't propagate to the global handler.

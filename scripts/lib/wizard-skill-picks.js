@@ -40,7 +40,8 @@ const WIZARD_FRAMEWORKS = [
  * give it: the traits with `matchKey: true` in the wizard's
  * `src/services/project-discovery/traits/registry.ts`. `frameworkVariant` is
  * each framework's `getVariant` in `src/services/frameworks/<framework>/`.
- * Nuxt's is its major version, so it lists each major in use.
+ * Nuxt's is its major version, so it lists each major in use. Node's is `bun`
+ * for apps that run on Bun, and unset otherwise.
  */
 const WIZARD_MATCH_KEYS = {
     frameworkVariant: {
@@ -50,6 +51,7 @@ const WIZARD_MATCH_KEYS = {
         'tanstack-router': ['file-based', 'code-based'],
         'react-native': ['expo', 'react-native'],
         astro: ['static', 'ssr', 'hybrid', 'view-transitions'],
+        javascript_node: ['bun'],
     },
 };
 

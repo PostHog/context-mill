@@ -4,6 +4,7 @@ import com.posthog.server.PostHogCaptureOptions;
 import com.posthog.server.PostHogFeatureFlagEvaluations;
 import com.posthog.server.PostHogInterface;
 import jakarta.servlet.http.HttpSession;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -154,11 +155,11 @@ public class BurritoController {
     }
 
     /**
-     * Error reporting.
+     * Error reporting for an exception the page handles itself.
      *
-     * <p>Note: the PostHog Java server SDK does not have automatic exception capture, so
-     * we report failures as an explicit event with the exception details. Do not promise
-     * or scaffold error-tracking features the SDK does not support.
+     * <p>The page still renders, so capture the exception explicitly with
+     * {@code captureException}. Exceptions that no code handles are captured once, in
+     * {@link com.posthog.example.controller.GlobalExceptionHandler}.
      */
     @GetMapping("/profile")
     public String profile(HttpSession session, Model model) {
@@ -169,12 +170,12 @@ public class BurritoController {
         } catch (RuntimeException e) {
             log.warn("profile risky_operation failed", e);
             if (posthog != null) {
-                PostHogCaptureOptions.Builder options = PostHogCaptureOptions
-                        .builder()
-                        .property("error_type", e.getClass().getSimpleName())
-                        .property("error_message", e.getMessage())
-                        .property("source", "profile_view");
-                posthog.capture(userId, "error_occurred", withPersonProfile(options, visitor).build());
+                Map<String, Object> properties = new HashMap<>();
+                properties.put("source", "profile_view");
+                if (visitor.anonymous()) {
+                    properties.put("$process_person_profile", false);
+                }
+                posthog.captureException(e, userId, properties);
             }
             model.addAttribute("error", e.getMessage());
         }

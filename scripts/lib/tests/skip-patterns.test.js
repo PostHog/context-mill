@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { mergeSkipPatterns, shouldSkip } from '../example-processor.js';
+import { assertSkipPatternKeysMatch } from '../skill-generator.js';
 
 const globalPatterns = {
     includes: ['.yml', '.gitignore', 'node_modules'],
@@ -57,5 +58,35 @@ describe('mergeSkipPatterns', () => {
         const merged = mergeSkipPatterns(globalPatterns);
         expect(merged.allow).toEqual([]);
         expect(merged.regex).toHaveLength(1);
+    });
+});
+
+describe('assertSkipPatternKeysMatch', () => {
+    const skills = [
+        { id: 'integration-flutter', _examplePaths: ['example-apps/flutter'] },
+        { id: 'omnibus-instrument-integration', _examplePaths: ['example-apps/flutter', 'example-apps/android'] },
+        { id: 'audit', _examplePaths: [] },
+    ];
+
+    it('accepts a skill id for a single-example skill and a directory name for a multi-example skill', () => {
+        expect(() => assertSkipPatternKeysMatch(skills, {
+            'integration-flutter': {},
+            flutter: {},
+            android: {},
+        })).not.toThrow();
+    });
+
+    it('accepts no examples section', () => {
+        expect(() => assertSkipPatternKeysMatch(skills, undefined)).not.toThrow();
+    });
+
+    it('rejects a key that applies to no example', () => {
+        expect(() => assertSkipPatternKeysMatch(skills, { 'integration-flutter-old': {} }))
+            .toThrow(/integration-flutter-old/);
+    });
+
+    it('rejects a directory name used only by a single-example skill', () => {
+        const single = [{ id: 'integration-flutter', _examplePaths: ['example-apps/flutter'] }];
+        expect(() => assertSkipPatternKeysMatch(single, { flutter: {} })).toThrow(/flutter/);
     });
 });
