@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.75.0](https://github.com/PostHog/context-mill/compare/v1.74.0...v1.75.0) (2026-12-28)
+
+
+### Features
+
+* **skills:** connect warehouse sources through the wizard's connect_sources tool ([#611](https://github.com/PostHog/context-mill/issues/611)) ([0a0643b](https://github.com/PostHog/context-mill/commit/0a0643bf15e8f0d718f984930a002c78df8b9661))
+
 ## [1.74.0](https://github.com/PostHog/context-mill/compare/v1.73.0...v1.74.0) (2026-12-21)
 
 
