@@ -60,7 +60,7 @@ If your tools have no `connect_sources`, follow the connect step your prompt giv
 
 Run this step after `connect_sources` returns and you have read the result, so the user finishes every source before you start to read code.
 
-Run it once for each source that `external-data-sources-list` shows and that was not in the first list, with an app database kind. The kinds are `Postgres`, `Supabase`, `MySQL`, `MSSQL`, `CockroachDB`, and `Oracle`. Skip SaaS sources such as `Stripe`, because their canonical descriptions are better than descriptions from code. Follow `references/catalog-hints.md`. You choose the synced tables. Subagents find, read, and describe their models in batches of about 10 tables, and they send the descriptions.
+Run it once for each source with an app database kind that `references/catalog-hints.md` counts as existing in PostHog. The kinds are `Postgres`, `Supabase`, `MySQL`, `MSSQL`, `CockroachDB`, and `Oracle`. Skip SaaS sources such as `Stripe`, because their canonical descriptions are better than descriptions from code. Follow `references/catalog-hints.md`. You choose the synced tables. Subagents find, read, and describe their models in batches of about 10 tables, and they send the descriptions.
 
 Skip the step when no such database source exists, or when the `## Catalog hints` section of your prompt says to skip it. When the tool is not available, skip the step and report `Code descriptions are not available for this project yet.` A skipped or refused catalog hints step is not a failure. It never changes the count of created sources, the abort cases, or the task status.
 
