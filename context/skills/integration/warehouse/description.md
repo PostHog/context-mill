@@ -33,14 +33,18 @@ Consult the source docs above for per-source requirements and sync behavior.
   ```json
   {
     "outcome": "done" | "skipped" | "unavailable",
-    "sources": [{ "kind": "Stripe", "opened": true }],
+    "sources": [{ "kind": "Stripe", "opened": true, "connected": true }],
+    "connectedChecked": true,
     "failed": [{ "kind": "Postgres", "reason": "PostHog denied access" }]
   }
   ```
 
   `opened` means the user opened or copied the page, not that they saved it.
-- **`external-data-sources-list`** — the sources the project has. A source
-  counts as connected only when it is in this list.
+  `connected` is true only when PostHog lists a new source of that kind,
+  created while the screen was open. `connectedChecked: false` means the
+  wizard could not read the source list, so `connected` tells you nothing.
+- **`external-data-sources-list`** — the sources the project has. It decides
+  which sources were connected only when `connectedChecked` is false.
 - **`external-data-sources-wizard`** — the fields a source type needs. Call it
   only when you need a field's caption to word a hint in your report, and
   always pass `source_type`. The unfiltered response describes every source
@@ -61,8 +65,9 @@ Consult the source docs above for per-source requirements and sync behavior.
    new-source URL, and do not put one in your report or handoff.
 
 4. **Opening is not connecting.** An opened page is a handoff, not a
-   connection. Never claim a source is connected unless
-   `external-data-sources-list` shows it.
+   connection. Never claim a source is connected unless `connect_sources`
+   marks it `connected`, or, when `connectedChecked` is false,
+   `external-data-sources-list` shows it as new.
 
 5. **Change no project code.** This step connects external data. It edits
    nothing in the app.
@@ -74,20 +79,22 @@ prompt gives instead of this workflow.
 
 1. `[STATUS] Connecting data sources`
 2. Call `external-data-sources-list` and note the `id` of every source that
-   already exists.
+   already exists. You need these only when `connectedChecked` is false.
 3. Call `connect_sources` once with the kinds in your task input, in the order
    it lists them. The tool takes at most 12 kinds: past 12, pass the first 12
    and report the rest as left to finish in PostHog.
 4. Read the result:
    - **Every kind in `failed`** — no screen was shown, whatever the `outcome`
      says. Connect nothing, and report each kind with its `reason`.
-   - **`done`** — the user finished the screen. Call
-     `external-data-sources-list` again. A source whose `id` was not in the
-     first list is connected. Any other kind is left for the user to finish in
-     PostHog.
-   - **`skipped`** — the user skipped the screen. Call
-     `external-data-sources-list` once anyway, since a source saved before the
-     skip still counts. Every other kind is skipped by the user.
+   - **`done`** — the user finished the screen. A kind whose `connected` is
+     true is connected. When `connectedChecked` is false, call
+     `external-data-sources-list` again instead: a source whose `id` was not
+     in the first list is connected. Any other kind is left for the user to
+     finish in PostHog.
+   - **`skipped`** — the user skipped the screen. A kind whose `connected` is
+     true still counts, since a source saved before the skip was connected.
+     When `connectedChecked` is false, call `external-data-sources-list` once
+     to find them by `id`. Every other kind is skipped by the user.
    - **`unavailable`** — nobody can answer in this run, such as a CI or
      headless run. Connect nothing, and list every source in your report as
      waiting to be connected in PostHog.
@@ -105,7 +112,7 @@ connected:
 
 Then write one line per source saying which end it reached:
 
-- **connected** — it is in `external-data-sources-list`. Say that the first
+- **connected** — step 4 of the workflow counts it. Say that the first
   sync can take a while, and that the user can turn tables off in the app.
 - **left to finish in PostHog** — the user can still connect it from the data
   warehouse in PostHog. Add the hint for the kind below, if one applies.

@@ -20,8 +20,8 @@ You have the wizard's local tools available, and the PostHog tools below:
 
 {{> mcp-tool-calling}}
 
-- **`mcp__wizard-tools__connect_sources`** — shows the user a "Connect your data sources" screen with PostHog's connect page for each kind, and waits while they open them. Pass `kinds`: 1 to 12 kinds, each once. The wizard fetches every link itself, so you never see, write, or repeat a URL. It returns `{ "outcome": "done" | "skipped" | "unavailable", "sources": [{ "kind", "opened" }], "failed": [{ "kind", "reason" }] }`. `opened` means the user opened or copied the page, not that they saved it.
-- **`external-data-sources-list`** — the sources the project has. A source counts as created only when it is in this list.
+- **`mcp__wizard-tools__connect_sources`** — shows the user a "Connect your data sources" screen with PostHog's connect page for each kind, and waits while they open them. Pass `kinds`: 1 to 12 kinds, each once. The wizard fetches every link itself, so you never see, write, or repeat a URL. It returns `{ "outcome": "done" | "skipped" | "unavailable", "sources": [{ "kind", "opened", "connected" }], "connectedChecked", "failed": [{ "kind", "reason" }] }`. `opened` means the user opened or copied the page, not that they saved it. `connected` is true only when PostHog lists a new source of that kind, created while the screen was open. `connectedChecked: false` means the wizard could not read the source list, so `connected` tells you nothing.
+- **`external-data-sources-list`** — the sources the project has. It decides which sources were created only when `connectedChecked` is false.
 - **`external-data-sources-retrieve`** and **`external-data-schemas-retrieve`** — one source's tables, and one table's columns. The catalog hints step uses them, with `external-data-sources-list`, to choose tables and to find joins to other sources.
 - **`external-data-sources-wizard`** — the fields a source type needs. Call it only when you need a field's caption to word a hint in your report, and always pass `source_type`. The unfiltered response describes every source and is hundreds of KB, so never call it without `source_type`.
 - **`external-data-sources-catalog-hints-create`** — sends table and column descriptions from the project's code for a database source that exists in PostHog. Only the catalog hints step uses it. `references/catalog-hints.md` tells you how. Most projects do not have this tool yet.
@@ -36,7 +36,7 @@ You have the wizard's local tools available, and the PostHog tools below:
 
 3. **Write no URL.** The tool never gives you a link. Do not build a connect or new-source URL, and do not put one in your report.
 
-4. **Report what was created, not what was opened.** An opened page is a handoff, not a created source. Never claim a source is connected unless `external-data-sources-list` shows it. The exact wording for each case is in **Report** and **Task status** below.
+4. **Report what was created, not what was opened.** An opened page is a handoff, not a created source. Never claim a source is connected unless `connect_sources` marks it `connected`, or, when `connectedChecked` is false, `external-data-sources-list` shows it as new. The exact wording for each case is in **Report** and **Task status** below.
 
 5. **Don't modify project code.** This skill connects external data; it does not edit the user's application. Make no source-code changes. The catalog hints step reads the project's models. Reading code is allowed. Changing it is not.
 
@@ -47,12 +47,12 @@ If your prompt lists no detected sources, emit `[ABORT] No data source detected`
 If your tools have no `connect_sources`, follow the connect step your prompt gives instead of this workflow.
 
 1. `[STATUS] Connecting data sources`
-2. Call `external-data-sources-list` and note the `id` of every source that already exists.
+2. Call `external-data-sources-list` and note the `id` of every source that already exists. You need these only when `connectedChecked` is false.
 3. Call `mcp__wizard-tools__connect_sources` once with the kinds in your prompt, in the order it lists them. The tool takes at most 12 kinds: past 12, pass the first 12 and report the rest as left to finish in PostHog.
 4. Read the result:
    - **Every kind in `failed`** — no screen was shown, whatever the `outcome` says. Create nothing, emit `[ABORT] Source creation failed`, and report each kind with its `reason`.
-   - **`done`** — the user finished the screen. Call `external-data-sources-list` again. A source whose `id` was not in the first list was created. Any other kind is left for the user to finish in PostHog.
-   - **`skipped`** — the user skipped the screen. Call `external-data-sources-list` once anyway, since a source saved before the skip still counts. Every other kind is skipped by the user.
+   - **`done`** — the user finished the screen. A kind whose `connected` is true was created. When `connectedChecked` is false, call `external-data-sources-list` again instead: a source whose `id` was not in the first list was created. Any other kind is left for the user to finish in PostHog.
+   - **`skipped`** — the user skipped the screen. A kind whose `connected` is true still counts, since a source saved before the skip was created. When `connectedChecked` is false, call `external-data-sources-list` once to find them by `id`. Every other kind is skipped by the user.
    - **`unavailable`** — nobody can answer in this run (CI / headless). Create nothing, and list every source in your report as waiting to be connected in PostHog.
    - Any other kind in **`failed`** is skipped with the `reason` the tool gives.
 
@@ -72,7 +72,7 @@ Start the report with one line that counts what was created:
 
 - `Created N of M detected sources in PostHog.`
 
-Count a source as created only when `external-data-sources-list` shows it. An opened page is a handoff, not a created source. Then summarize:
+Count a source as created only by the rule in step 4 of the workflow. An opened page is a handoff, not a created source. Then summarize:
 
 - Which sources were created in PostHog. Say that the first sync can take a while, and that the user can turn tables off in the app.
 - Which sources are left to finish in PostHog, with the hint below that applies to each.
