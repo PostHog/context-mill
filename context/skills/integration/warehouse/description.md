@@ -75,7 +75,11 @@ Consult the source docs above for per-source requirements and sync behavior.
 ## Workflow
 
 If your tools have no `connect_sources`, follow the connect step your task
-prompt gives instead of this workflow.
+prompt gives instead of this workflow. When your task prompt gives no connect
+step of its own, this wizard is too old to connect sources. Do not improvise a
+connect step: connect nothing, list every source as left to finish in PostHog,
+tell the user to rerun with `npx @posthog/wizard@latest`, and use the `failed`
+status below.
 
 1. `[STATUS] Connecting data sources`
 2. Call `external-data-sources-list` and note the `id` of every source that
@@ -156,8 +160,9 @@ the tool accepts:
   a retry cannot clear, such as an unknown source kind. Say which reason
   applies.
 - **`failed`** — you connected no source because every kind is in `failed`
-  with a reason a retry could clear, such as `the request to PostHog failed`.
-  Put the reasons in the handoff. Never use it for a user who skipped.
+  with a reason a retry could clear, such as `the request to PostHog failed`,
+  or because your tools have no `connect_sources` and your task prompt gives no
+  connect step. Put the reasons in the handoff. Never use it for a user who skipped.
 
 ## Status
 

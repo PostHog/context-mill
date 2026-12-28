@@ -44,7 +44,7 @@ You have the wizard's local tools available, and the PostHog tools below:
 
 If your prompt lists no detected sources, emit `[ABORT] No data source detected` and stop. The wizard middleware catches `[ABORT]` and terminates the run.
 
-If your tools have no `connect_sources`, follow the connect step your prompt gives instead of this workflow.
+If your tools have no `connect_sources`, follow the connect step your prompt gives instead of this workflow. When your prompt gives no connect step of its own, this wizard is too old to connect sources. Do not improvise a connect step: create nothing, list every source as left to finish in PostHog, tell the user to rerun with `npx @posthog/wizard@latest warehouse`, and use the `failed` status below.
 
 1. `[STATUS] Connecting data sources`
 2. Call `external-data-sources-list` and note the `id` of every source that already exists. You need these only when `connectedChecked` is false.
@@ -100,7 +100,7 @@ When the wizard gives you a `complete_task` tool, pick the status from what was 
 
 - **`done`** — you created at least one source in PostHog. Name the created sources in the handoff. Also name each source left to finish in PostHog.
 - **`not needed`** — you created no source, and a retry cannot change that. Use this when the user skipped, when the outcome was `unavailable`, when the user opened pages but saved none, or when every kind failed for a reason a retry cannot clear, such as an unknown source kind. Say which reason applies in the handoff.
-- **`failed`** — you created no source because every kind is in `failed` with a reason a retry could clear. Put the reasons in the handoff. Never use it for a user who skipped.
+- **`failed`** — you created no source because every kind is in `failed` with a reason a retry could clear, or because your tools have no `connect_sources` and your prompt gives no connect step. Put the reasons in the handoff. Never use it for a user who skipped.
 
 Without a `complete_task` tool, the report's first line carries this outcome instead.
 
