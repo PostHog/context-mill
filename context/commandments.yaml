@@ -138,7 +138,7 @@ commandments:
     - posthog-server is the PostHog Java server SDK; elsewhere, add the `com.posthog:posthog-server` dependency via Gradle or Maven and import from `com.posthog.server`
     - Without the starter, build one client per process with `PostHogConfig.builder(token).host(host).build()` then `PostHog.with(config)`; share the returned `PostHogInterface`, never per request
     - Read the project token and host from the environment or configuration; never hardcode PostHog secrets
-    - Without the starter, call `posthog.close()` in a JVM shutdown hook (`Runtime.getRuntime().addShutdownHook`) so queued events are delivered before exit; never in a `finally` of `main`, which closes the client before a crash in `main` reaches the uncaught handler
+    - Without the starter, close the client on shutdown so queued events are delivered before exit. In Spring, including Spring Boot before 3.5, make it a singleton `@Bean(destroyMethod = "close")` and add no shutdown hook. Elsewhere, call `posthog.close()` in a JVM shutdown hook (`Runtime.getRuntime().addShutdownHook`); never in a `finally` of `main`, which closes the client before a crash in `main` reaches the uncaught handler
     - Server-side captures must pass a stable `distinctId` as the first argument to `capture(...)` that matches frontend identify calls; avoid anonymous or literal IDs for business events
     - Identify users by attaching person properties to a capture via `PostHogCaptureOptions.builder().userProperty(...)` / `.userPropertySetOnce(...)`; keep PII in person properties, not event properties
     - For feature flags, call `posthog.evaluateFlags(distinctId)` once per request, then read values from the snapshot with `isEnabled("flag-key")` / `getFlagPayload("flag-key")`
