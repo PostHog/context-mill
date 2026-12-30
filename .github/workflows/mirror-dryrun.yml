@@ -15,9 +15,14 @@ name: Mirror dry run
 # This calls the SAME composite action build-release.yml does, so the two
 # cannot drift. It writes to a throwaway prefix and never touches releases.
 #
-# Cleanup: the release role deliberately has no s3:DeleteObject, so dry-run
-# prefixes accumulate. They are a few MB each, nothing references them, and
-# /latest never points at them. Sweep with SSO credentials if they pile up:
+# It runs as its own dry-run role, not the release role. That role can only
+# write and list under v0.0.0-dryrun-*, has no GetObject (verification is over
+# HTTPS) and no key-value store access, so a dry run can never touch a real
+# release prefix or /latest. kvs-arn is therefore not passed.
+#
+# Cleanup: the dry-run role has no s3:DeleteObject, so dry-run prefixes
+# accumulate. They are a few MB each, nothing references them, and /latest
+# never points at them. Sweep with SSO credentials if they pile up:
 #   aws s3 rm --recursive s3://$BUCKET/v0.0.0-dryrun-<run_id>/
 
 on:
@@ -30,6 +35,11 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # Pinned like build-release.yml; keep the two in step.
+  NODE_VERSION: '26.15.0'
+  PNPM_VERSION: '12.31.0'
 
 jobs:
   dry-run:
@@ -45,19 +55,21 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 'lts/*'
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
-          version: latest
+          version: ${{ env.PNPM_VERSION }}
 
       - name: Install dependencies
-        run: pnpm install
+        run: pnpm install --frozen-lockfile
 
       - name: Build skills
         env:
@@ -70,11 +82,11 @@ jobs:
         with:
           version: ${{ inputs.version }}
           prefix: ${{ env.DRYRUN_PREFIX }}
-          role-to-assume: ${{ secrets.AWS_CONTEXT_MILL_RELEASES_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_CONTEXT_MILL_DRYRUN_ROLE_ARN }}
           bucket: ${{ secrets.AWS_CONTEXT_MILL_RELEASES_BUCKET }}
           aws-region: ${{ secrets.AWS_CONTEXT_MILL_RELEASES_REGION }}
-          # Permissions probe only — flip-latest stays false here.
-          kvs-arn: ${{ secrets.AWS_CONTEXT_MILL_RELEASES_KVS_ARN }}
+          # No kvs-arn: the dry-run role has no key-value store access, and
+          # flip-latest stays false.
 
       - name: Dry run summary
         env:
