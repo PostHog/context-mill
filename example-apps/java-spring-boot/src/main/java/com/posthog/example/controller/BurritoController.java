@@ -11,7 +11,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 /**
  * A tiny "burrito" app that mirrors the other PostHog example apps.
  *
- * <p>Each handler shows one integration point. The optional PostHog client is injected
+ * <p>Each handler shows one integration point. The PostHog client is injected
  * once via constructor injection and reused across requests.
  */
 @Controller
@@ -29,12 +28,11 @@ public class BurritoController {
 
     private static final Logger log = LoggerFactory.getLogger(BurritoController.class);
 
-    @Nullable
     private final PostHogInterface posthog;
 
     private final Map<String, String> usersByAccount = new ConcurrentHashMap<>();
 
-    public BurritoController(@Nullable PostHogInterface posthog) {
+    public BurritoController(PostHogInterface posthog) {
         this.posthog = posthog;
     }
 
@@ -76,19 +74,17 @@ public class BurritoController {
                 ignored -> UUID.randomUUID().toString());
         session.setAttribute("userId", distinctId);
 
-        if (posthog != null) {
-            String loginMethod = !trimmedEmail.isEmpty() ? "email" : "username";
-            PostHogCaptureOptions.Builder options = PostHogCaptureOptions
-                    .builder()
-                    .property("login_method", loginMethod);
-            if (!trimmedEmail.isEmpty()) {
-                options.userProperty("email", trimmedEmail);
-            }
-            if (!trimmedUsername.isEmpty()) {
-                options.userProperty("username", trimmedUsername);
-            }
-            posthog.capture(distinctId, "user_logged_in", options.build());
+        String loginMethod = !trimmedEmail.isEmpty() ? "email" : "username";
+        PostHogCaptureOptions.Builder options = PostHogCaptureOptions
+                .builder()
+                .property("login_method", loginMethod);
+        if (!trimmedEmail.isEmpty()) {
+            options.userProperty("email", trimmedEmail);
         }
+        if (!trimmedUsername.isEmpty()) {
+            options.userProperty("username", trimmedUsername);
+        }
+        posthog.capture(distinctId, "user_logged_in", options.build());
 
         return "redirect:/";
     }
@@ -97,7 +93,7 @@ public class BurritoController {
     public String logout(HttpSession session) {
         Object existing = session.getAttribute("userId");
         // Only capture user_logged_out when an authenticated user session actually exists.
-        if (existing != null && !existing.toString().isBlank() && posthog != null) {
+        if (existing != null && !existing.toString().isBlank()) {
             posthog.capture(existing.toString().trim(), "user_logged_out");
         }
         session.removeAttribute("userId");
@@ -117,12 +113,10 @@ public class BurritoController {
         int count = (previous == null ? 0 : (int) previous) + 1;
         session.setAttribute("burritoCount", count);
 
-        if (posthog != null) {
-            PostHogCaptureOptions.Builder options = PostHogCaptureOptions
-                    .builder()
-                    .property("total_considerations", count);
-            posthog.capture(visitor.id(), "burrito_considered", withPersonProfile(options, visitor).build());
-        }
+        PostHogCaptureOptions.Builder options = PostHogCaptureOptions
+                .builder()
+                .property("total_considerations", count);
+        posthog.capture(visitor.id(), "burrito_considered", withPersonProfile(options, visitor).build());
 
         model.addAttribute("count", count);
         return "burrito";
@@ -141,13 +135,11 @@ public class BurritoController {
         // evaluateFlags makes a network call, and if PostHog is slow or down it can throw.
         // Never let flag evaluation take the page down, so fall back to false on failure.
         boolean showNewFeature = false;
-        if (posthog != null) {
-            try {
-                PostHogFeatureFlagEvaluations flags = posthog.evaluateFlags(userId);
-                showNewFeature = flags.isEnabled("new-dashboard-feature");
-            } catch (RuntimeException e) {
-                log.warn("feature flag evaluation failed", e);
-            }
+        try {
+            PostHogFeatureFlagEvaluations flags = posthog.evaluateFlags(userId);
+            showNewFeature = flags.isEnabled("new-dashboard-feature");
+        } catch (RuntimeException e) {
+            log.warn("feature flag evaluation failed", e);
         }
 
         model.addAttribute("showNewFeature", showNewFeature);
@@ -158,8 +150,7 @@ public class BurritoController {
      * Error reporting for an exception the page handles itself.
      *
      * <p>The page still renders, so capture the exception explicitly with
-     * {@code captureException}. Exceptions that no code handles are captured once, in
-     * {@link com.posthog.example.controller.GlobalExceptionHandler}.
+     * {@code captureException}. The starter captures the exceptions that no code handles.
      */
     @GetMapping("/profile")
     public String profile(HttpSession session, Model model) {
@@ -169,14 +160,12 @@ public class BurritoController {
             riskyOperation();
         } catch (RuntimeException e) {
             log.warn("profile risky_operation failed", e);
-            if (posthog != null) {
-                Map<String, Object> properties = new HashMap<>();
-                properties.put("source", "profile_view");
-                if (visitor.anonymous()) {
-                    properties.put("$process_person_profile", false);
-                }
-                posthog.captureException(e, userId, properties);
+            Map<String, Object> properties = new HashMap<>();
+            properties.put("source", "profile_view");
+            if (visitor.anonymous()) {
+                properties.put("$process_person_profile", false);
             }
+            posthog.captureException(e, userId, properties);
             model.addAttribute("error", e.getMessage());
         }
         model.addAttribute("userId", userId);
