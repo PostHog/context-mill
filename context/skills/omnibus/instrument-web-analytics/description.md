@@ -22,7 +22,7 @@ Follow these steps IN ORDER:
 
 STEP 1: Analyze the codebase and detect the platform.
   - Look for dependency files (package.json, composer.json, mix.exs, Gemfile, etc.) and lockfiles (pnpm-lock.yaml, package-lock.json, yarn.lock, bun.lockb) to determine the framework and package manager.
-  - Find where posthog-js starts: `posthog.init(` calls, `PostHogProvider`, `instrumentation-client.ts`, an HTML snippet in a layout, or a Google Tag Manager tag. Read the options it passes.
+  - Find where PostHog starts: `posthog.init(` calls, `<PostHogProvider>` / `<ClientPostHogProvider>` (with `<PostHogPageView />` in `@posthog/next`), `instrumentation-client.ts`, an HTML snippet in a layout, or a Google Tag Manager tag. Read the options it passes (including `clientOptions` for `@posthog/next`).
   - Note whether pages change by full page loads or by client-side routing, and find any code that captures `$pageview` by hand.
   - Note any cookie banner or consent management platform, and the domains the site runs on.
   - If PostHog is already installed and initialized, skip to STEP 4. If no page loads in a browser, skip to STEP 8.
@@ -34,20 +34,21 @@ STEP 2: Research integration. (Skip if PostHog is already set up.)
 STEP 3: Install and initialize the PostHog SDK. (Skip if PostHog is already set up.)
   - Add the PostHog SDK package for the detected platform. Do not manually edit package.json — use the package manager's install command. For the HTML snippet, add it once to the layout every page renders.
   - Follow the framework reference for where and how to initialize.
-  - For posthog-js, set `defaults` to the preset the framework docs reference shows.
-  - For posthog-js, if the framework reference documents a reverse proxy for this framework, set it up as part of this change. Otherwise, suggest one in your final message: a reverse proxy keeps ad blockers from dropping events, and the `instrument-reverse-proxy` skill sets one up (https://posthog.com/docs/advanced/proxy.md).
+  - For standalone `posthog-js`, set `defaults` to the preset the framework docs reference shows. Unified framework SDKs such as `@posthog/next` apply their own framework defaults automatically (`<PostHogProvider>` / `<ClientPostHogProvider>` with `<PostHogPageView />`).
+  - For browser SDKs (`posthog-js`, `@posthog/next`), if the framework reference documents a reverse proxy for this framework (such as `postHogMiddleware({ proxy: true })` with `clientOptions={{ api_host: '/ingest' }}` in `@posthog/next`), set it up as part of this change. Otherwise, suggest one in your final message: a reverse proxy keeps ad blockers from dropping events, and the `instrument-reverse-proxy` skill sets one up (https://posthog.com/docs/advanced/proxy.md).
 
 STEP 4: Capture each pageview once.
   - `capture_pageview: true` captures only the first page load, which is enough when every navigation loads a new page.
   - `capture_pageview: 'history_change'` also captures each pathname change, which single-page apps need. It is the default when `defaults` is `'2025-05-24'` or later.
+  - In Next.js with `@posthog/next`, `<PostHogProvider>` / `<ClientPostHogProvider>` sets `capture_pageview: false` internally and relies on `<PostHogPageView />` to capture `$pageview` once per route change — keep `<PostHogPageView />` mounted and do not override `capture_pageview` or stack a second manual `$pageview` capture alongside it.
   - If the app captures `$pageview` by hand on route changes, keep one mechanism: the manual capture with `capture_pageview: false`, or `'history_change'` without it. Both together count every navigation twice. So does a server-side `$pageview` for a page that loads posthog-js.
 
 STEP 5: Keep page leaves and autocapture on.
-  - Session duration and bounce rate need page leaves. `capture_pageleave` defaults to `'if_capture_pageview'`. Never set it to `false`. If STEP 4 set `capture_pageview: false`, set `capture_pageleave: true`.
+  - Session duration and bounce rate need page leaves. In standalone `posthog-js`, `capture_pageleave` defaults to `'if_capture_pageview'`; never set it to `false`, and if STEP 4 set `capture_pageview: false`, set `capture_pageleave: true`. In `@posthog/next`, `<PostHogPageView />` automatically enables `$pageleave` while mounted unless `clientOptions={{ capture_pageleave: false }}` is set — ensure `<PostHogPageView />` is mounted and `capture_pageleave: false` is not set.
   - Keep autocapture on. Bounce rate reads `$autocapture` events.
 
 STEP 6: Configure web vitals.
-  - Without `capture_performance`, posthog-js follows the project's web vitals autocapture setting. To turn web vitals on in code, set `capture_performance: { web_vitals: true }`, keeping any other keys the object already has.
+  - Without `capture_performance`, posthog-js follows the project's web vitals autocapture setting. To turn web vitals on in code, set `capture_performance: { web_vitals: true }` (in `clientOptions` for `@posthog/next`), keeping any other keys the object already has.
   - Never set `capture_performance: false`: it also turns off the network timing session replay uses.
 
 STEP 7: Match consent, domains, and traffic filters.
@@ -65,7 +66,7 @@ STEP 9: Set up environment variables.
   - Check if the project already has PostHog environment variables configured (e.g. in `.env`, `.env.local`, or framework-specific env files). If valid values already exist, skip this step.
   {{> project-token-and-host}}
   - Write these values to the appropriate env file using the framework's naming convention.
-  - Reference these environment variables in code instead of hardcoding them.
+  - Reference these environment variables in code instead of hardcoding them (or omit the token prop when the framework SDK, such as `@posthog/next`, reads its standard env vars automatically).
   - List the key names in `.env.example`, or the env template the project already uses, with placeholder values, so the next developer knows what to set. Create `.env.example` if the project has none. Never put real values in it.
   - Read the keys as optional: a missing key must never break the build or boot. Follow the missing-configuration rule in `references/COMMANDMENTS.md`.
 
