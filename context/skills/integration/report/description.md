@@ -51,9 +51,7 @@ claim survive into the report.
   review reverted the instrumentation over a version pin or toolchain, say what
   to raise before running that command. On a STDIO server, say to set the env
   variables in the `env` block of the MCP client's server config, because the
-  client starts the server and nothing there reads the env file. For a Ruby or
-  Rust server, say plainly that the SDK is experimental and not officially
-  supported.
+  client starts the server and nothing there reads the env file.
 - The dashboard link.
 - Any build conflict, in full.
 - Clear next steps for the user.
