@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.76.0](https://github.com/PostHog/context-mill/compare/v1.75.0...v1.76.0) (2026-12-30)
+
+
+### Features
+
+* **java:** move the Spring Boot example to posthog-spring-boot-starter ([#658](https://github.com/PostHog/context-mill/issues/658)) ([aed2025](https://github.com/PostHog/context-mill/commit/aed2025c3ab67cca29d80a4fd8bc980fd7174452))
+
 ## [1.75.0](https://github.com/PostHog/context-mill/compare/v1.74.0...v1.75.0) (2026-12-28)
 
 
