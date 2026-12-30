@@ -27,7 +27,7 @@ Emit before dispatching:
 
 Make **four `Agent` tool calls in a single message** so they run concurrently. Wait for all four to return, then continue to `5-report.md`. Do not run any other tools between dispatch and the next step.
 
-The bundled `cutting-costs.md` reference holds PostHog's authoritative cost-reduction guidance. It's typically at `.claude/skills/audit-identify/references/cutting-costs.md`; if that path doesn't exist, discover it with `Glob` `**/skills/audit-identify/references/cutting-costs.md`. Each subagent reads it once before judging.
+The bundled `cutting-costs.md` reference holds PostHog's authoritative cost-reduction guidance. It's at `<skill-dir>/references/cutting-costs.md`; if you can't read it there, discover it with `Glob` `**/skills/audit-identify/references/cutting-costs.md`. Each subagent reads it once before judging. Before you dispatch, replace `<skill-dir>` in each prompt below with the path of this skill's folder, the one that holds its `SKILL.md`.
 
 ### Task A — `identify-person-profiles-mode`
 
@@ -37,7 +37,7 @@ The bundled `cutting-costs.md` reference holds PostHog's authoritative cost-redu
 ````
 You are an audit subagent. Resolve exactly one rule and return: identify-person-profiles-mode.
 
-Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/skills/audit-identify/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/cutting-costs.md`). Focus on the `person_profiles` section — anonymous events are roughly 4x cheaper than identified events, so `'identified_only'` is the right default when most traffic is anonymous, and `'always'` is only justified when nearly all traffic is identified.
+Read this skill's bundled `cutting-costs.md` reference once (`<skill-dir>/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/cutting-costs.md`). Focus on the `person_profiles` section — anonymous events are roughly 4x cheaper than identified events, so `'identified_only'` is the right default when most traffic is anonymous, and `'always'` is only justified when nearly all traffic is identified.
 
 Step 1 — codebase pass:
 Run **one** Grep: `person_profiles`. Read each file that contains a hit, once. Record:
@@ -89,7 +89,7 @@ Return when the call completes. Do not write the audit report.
 ````
 You are an audit subagent. Resolve exactly one rule and return: identify-isidentified-guard.
 
-Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/skills/audit-identify/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/cutting-costs.md`). Focus on the section that recommends guarding `identify()` with `_isIdentified()` to avoid emitting a `$identify` event on every page load / re-render.
+Read this skill's bundled `cutting-costs.md` reference once (`<skill-dir>/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/cutting-costs.md`). Focus on the section that recommends guarding `identify()` with `_isIdentified()` to avoid emitting a `$identify` event on every page load / re-render.
 
 Run **two** Greps in parallel:
 - `posthog\.identify\(` — every identify call site.
@@ -127,7 +127,7 @@ You are an audit subagent. Resolve exactly one rule and return: identify-duplica
 
 This check requires PostHog MCP access. If the MCP server is unavailable, auth fails, or any call errors after one retry: resolve with `suggestion` and `details: "PostHog MCP unavailable — could not measure duplicate $identify events"`. Do not block the audit.
 
-Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/skills/audit-identify/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/cutting-costs.md`).
+Read this skill's bundled `cutting-costs.md` reference once (`<skill-dir>/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/cutting-costs.md`).
 
 Call `execute-sql` with:
 
@@ -193,7 +193,7 @@ You are an audit subagent. Resolve exactly one rule and return: identify-duplica
 
 This check requires PostHog MCP access. If the MCP server is unavailable, auth fails, or any call errors after one retry: resolve with `suggestion` and `details: "PostHog MCP unavailable — could not measure duplicate $groupidentify events"`. Do not block the audit.
 
-Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/skills/audit-identify/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/cutting-costs.md`). The PostHog docs include the canonical SQL for this check.
+Read this skill's bundled `cutting-costs.md` reference once (`<skill-dir>/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/cutting-costs.md`). The PostHog docs include the canonical SQL for this check.
 
 First, verify the project actually uses groups. Run **one** Grep on the codebase: `posthog\.group\(|posthog\.groupIdentify\(|\$groupidentify`. If no matches AND a quick MCP probe returns zero `$groupidentify` events in the last 7 days, resolve `pass` with `details: "skip: project does not use group analytics"` and return.
 

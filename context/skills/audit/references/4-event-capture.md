@@ -24,7 +24,7 @@ Emit before dispatching:
 
 Make **three `Agent` tool calls in a single message** so they run concurrently. Wait for all three to return, then continue to `5-live-data.md`. Do not run any other tools between dispatch and the next step.
 
-The bundled `best-practices.md` reference holds PostHog's authoritative guidance on event-name shape, reverse-proxy setup, and growth-event coverage. It's typically at `.claude/skills/audit/references/best-practices.md`; if that path doesn't exist, discover it with `Glob` `**/skills/audit/references/best-practices.md`. Each subagent reads it once before judging.
+The bundled `best-practices.md` reference holds PostHog's authoritative guidance on event-name shape, reverse-proxy setup, and growth-event coverage. It's at `<skill-dir>/references/best-practices.md`; if you can't read it there, discover it with `Glob` `**/skills/audit/references/best-practices.md`. Each subagent reads it once before judging. Before you dispatch, replace `<skill-dir>` in each prompt below with the path of this skill's folder, the one that holds its `SKILL.md`.
 
 ### Task A — `capture-event-names-static`
 
@@ -34,7 +34,7 @@ The bundled `best-practices.md` reference holds PostHog's authoritative guidance
 ```
 You are an audit subagent. Resolve exactly one rule and return: capture-event-names-static.
 
-Read this skill's bundled `best-practices.md` reference once (typically `.claude/skills/audit/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit/references/best-practices.md`).
+Read this skill's bundled `best-practices.md` reference once (`<skill-dir>/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit/references/best-practices.md`).
 
 Run **one** Grep: `posthog\.capture\(`. Read each file that contains a hit, once. Inspect the first argument of every capture() call.
 
@@ -54,7 +54,7 @@ Emit one `mcp__wizard-tools__audit_resolve_checks` call with a single update for
 ```
 You are an audit subagent. Resolve exactly one rule and return: capture-uses-proxy.
 
-Read this skill's bundled `best-practices.md` reference once (typically `.claude/skills/audit/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit/references/best-practices.md`).
+Read this skill's bundled `best-practices.md` reference once (`<skill-dir>/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit/references/best-practices.md`).
 
 Run **one** Grep: `api_host`. Read each file that contains a hit, once. Determine the configured ingest host the SDK posts to, and whether any browser runtime initializes PostHog at all.
 
@@ -75,7 +75,7 @@ Emit one `mcp__wizard-tools__audit_resolve_checks` call with a single update for
 ```
 You are an audit subagent. Resolve exactly one rule and return: capture-growth-events.
 
-Read this skill's bundled `best-practices.md` reference once (typically `.claude/skills/audit/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit/references/best-practices.md`).
+Read this skill's bundled `best-practices.md` reference once (`<skill-dir>/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit/references/best-practices.md`).
 
 Run **two** Greps in parallel:
 - `posthog\.capture\(` — explicit capture calls

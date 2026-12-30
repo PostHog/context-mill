@@ -31,7 +31,7 @@ Emit before dispatching:
 
 Make **one `Agent` tool call per check that actually runs** in a single message so they run concurrently. For each local-eval-gated check that is skipping, emit its `audit_resolve_checks` update directly (as a `pass` with skip details) instead of dispatching a subagent. Wait for all dispatched subagents to return, then continue to `4-report.md`. Do not run any other tools between dispatch and the next step.
 
-The bundled `cutting-costs.md` reference holds PostHog's authoritative cost-reduction guidance. It's typically at `.claude/skills/audit-feature-flags/references/cutting-costs.md`; if that path doesn't exist, discover it with `Glob` `**/skills/audit-feature-flags/references/cutting-costs.md`. Each subagent reads it once before judging.
+The bundled `cutting-costs.md` reference holds PostHog's authoritative cost-reduction guidance. It's at `<skill-dir>/references/cutting-costs.md`; if you can't read it there, discover it with `Glob` `**/skills/audit-feature-flags/references/cutting-costs.md`. Each subagent reads it once before judging. Before you dispatch, replace `<skill-dir>` in each prompt below with the path of this skill's folder, the one that holds its `SKILL.md`.
 
 ### Task A — `ff-active-but-unreferenced`
 
@@ -43,7 +43,7 @@ You are an audit subagent. Resolve exactly one rule and return: ff-active-but-un
 
 This check requires PostHog MCP access. If the MCP server is unavailable, auth fails, or any call errors after one retry: resolve with `suggestion`, with `details` set to compact JSON `{"mcp_skipped": true, "reason": "PostHog MCP unavailable — could not list active flags"}`. Do not block the audit.
 
-Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/skills/audit-feature-flags/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-feature-flags/references/cutting-costs.md`). Focus on the "unused flags still incur charges" callout — active flags continue to evaluate (and bill) even with zero code references, because survey targeting and the `/flags` endpoint evaluate all active flags. The only way to stop charges is to disable, delete, or archive the flag in PostHog (removing it from code is not enough).
+Read this skill's bundled `cutting-costs.md` reference once (`<skill-dir>/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-feature-flags/references/cutting-costs.md`). Focus on the "unused flags still incur charges" callout — active flags continue to evaluate (and bill) even with zero code references, because survey targeting and the `/flags` endpoint evaluate all active flags. The only way to stop charges is to disable, delete, or archive the flag in PostHog (removing it from code is not enough).
 
 Step 1 — list active flags from PostHog. Prefer `feature-flag-get-all` or the equivalent listing tool. If only `execute-sql` is available, fall back to:
 
@@ -83,7 +83,7 @@ Return when the call completes. Do not write the audit report.
 ```
 You are an audit subagent. Resolve exactly one rule and return: ff-local-eval-polling-interval.
 
-Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/skills/audit-feature-flags/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-feature-flags/references/cutting-costs.md`). Focus on the "reducing local evaluation costs" section — by default, PostHog fetches flag definitions every 30 seconds. Each request is billed as 10 credits, so a constantly-running server makes `10 * 2 * 60 * 24 * 30 = 864,000` credits / month at the default. Increasing the polling interval (e.g. to 5 minutes) cuts that proportionally, at the cost of slower propagation of flag changes.
+Read this skill's bundled `cutting-costs.md` reference once (`<skill-dir>/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-feature-flags/references/cutting-costs.md`). Focus on the "reducing local evaluation costs" section — by default, PostHog fetches flag definitions every 30 seconds. Each request is billed as 10 credits, so a constantly-running server makes `10 * 2 * 60 * 24 * 30 = 864,000` credits / month at the default. Increasing the polling interval (e.g. to 5 minutes) cuts that proportionally, at the cost of slower propagation of flag changes.
 
 Run **one** Grep: `featureFlagsPollingInterval|feature_flags_polling_interval|featureFlagsRequestTimeoutMs|feature_flag_request_timeout_ms`.
 
@@ -120,7 +120,7 @@ Return when the call completes. Do not write the audit report.
 ```
 You are an audit subagent. Resolve exactly one rule and return: ff-local-eval-in-edge-handlers.
 
-Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/skills/audit-feature-flags/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-feature-flags/references/cutting-costs.md`). Focus on the edge/Lambda callout — local evaluation in an edge or Lambda environment initializes a PostHog instance on every invocation, which defeats the polling cache and inflates cost drastically. For these environments, use regular flag evaluation, or share flag definitions via an external cache (see local-evaluation/distributed-environments).
+Read this skill's bundled `cutting-costs.md` reference once (`<skill-dir>/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-feature-flags/references/cutting-costs.md`). Focus on the edge/Lambda callout — local evaluation in an edge or Lambda environment initializes a PostHog instance on every invocation, which defeats the polling cache and inflates cost drastically. For these environments, use regular flag evaluation, or share flag definitions via an external cache (see local-evaluation/distributed-environments).
 
 Run **two** Greps in parallel:
 - `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(` — every PostHog init site.
@@ -156,7 +156,7 @@ Return when the call completes. Do not write the audit report.
 ```
 You are an audit subagent. Resolve exactly one rule and return: ff-test-ci-gating.
 
-Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/skills/audit-feature-flags/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-feature-flags/references/cutting-costs.md`). Focus on the "configuring test and CI environments" section — test runners, CI pipelines, and staging environments often don't need real-time flag evaluation but silently rack up `/flags` requests on every init. The recommended pattern is to detect the test/CI environment (`process.env.NODE_ENV === 'test'`, `process.env.CI`, `BuildConfig.DEBUG`, etc.) and either skip init, disable flags (`advanced_disable_feature_flags: true`), or bootstrap deterministically.
+Read this skill's bundled `cutting-costs.md` reference once (`<skill-dir>/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-feature-flags/references/cutting-costs.md`). Focus on the "configuring test and CI environments" section — test runners, CI pipelines, and staging environments often don't need real-time flag evaluation but silently rack up `/flags` requests on every init. The recommended pattern is to detect the test/CI environment (`process.env.NODE_ENV === 'test'`, `process.env.CI`, `BuildConfig.DEBUG`, etc.) and either skip init, disable flags (`advanced_disable_feature_flags: true`), or bootstrap deterministically.
 
 Run **three** Greps in parallel:
 - `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(` — every PostHog init site.

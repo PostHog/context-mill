@@ -26,7 +26,7 @@ Emit before dispatching:
 
 Make **three `Agent` tool calls in a single message** so they run concurrently. Wait for all three to return, then continue to `3-autocapture-optimize.md`. Do not run any other tools between dispatch and the next step.
 
-The bundled `autocapture.md` reference holds PostHog's authoritative guidance on autocapture config, allowlists, ignorelists, and PII handling. It's typically at `.claude/skills/audit-autocapture/references/autocapture.md`; if that path doesn't exist, discover it with `Glob` `**/skills/audit-autocapture/references/autocapture.md`. Each subagent reads it once before judging.
+The bundled `autocapture.md` reference holds PostHog's authoritative guidance on autocapture config, allowlists, ignorelists, and PII handling. It's at `<skill-dir>/references/autocapture.md`; if you can't read it there, discover it with `Glob` `**/skills/audit-autocapture/references/autocapture.md`. Each subagent reads it once before judging. Before you dispatch, replace `<skill-dir>` in each prompt below with the path of this skill's folder, the one that holds its `SKILL.md`.
 
 ### Task A — `autocapture-intentional`
 
@@ -36,7 +36,7 @@ The bundled `autocapture.md` reference holds PostHog's authoritative guidance on
 ```
 You are an audit subagent. Resolve exactly one rule and return: autocapture-intentional.
 
-Read this skill's bundled `autocapture.md` reference once (typically `.claude/skills/audit-autocapture/references/autocapture.md`; otherwise discover with `Glob` `**/skills/audit-autocapture/references/autocapture.md`).
+Read this skill's bundled `autocapture.md` reference once (`<skill-dir>/references/autocapture.md`; otherwise discover with `Glob` `**/skills/audit-autocapture/references/autocapture.md`).
 
 Run **two** Greps in parallel:
 - `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(` — every init site.
@@ -73,7 +73,7 @@ Return when the call completes. Do not write the audit report.
 ```
 You are an audit subagent. Resolve exactly one rule and return: autocapture-mask-config.
 
-Read this skill's bundled `autocapture.md` reference once (typically `.claude/skills/audit-autocapture/references/autocapture.md`; otherwise discover with `Glob` `**/skills/audit-autocapture/references/autocapture.md`). Focus on PII handling: autocapture sanitizes `password`, `credit-card`, and OTP fields by default and respects `mask_all_text` / `mask_all_element_attributes`. Explicitly setting either to `false` opens the door to capturing visible PII in form fields and attributes.
+Read this skill's bundled `autocapture.md` reference once (`<skill-dir>/references/autocapture.md`; otherwise discover with `Glob` `**/skills/audit-autocapture/references/autocapture.md`). Focus on PII handling: autocapture sanitizes `password`, `credit-card`, and OTP fields by default and respects `mask_all_text` / `mask_all_element_attributes`. Explicitly setting either to `false` opens the door to capturing visible PII in form fields and attributes.
 
 Run **two** Greps in parallel:
 - `mask_all_text\s*:|mask_all_element_attributes\s*:` — look for explicit mask config.
@@ -108,7 +108,7 @@ Return when the call completes. Do not write the audit report.
 ```
 You are an audit subagent. Resolve exactly one rule and return: autocapture-allowlists.
 
-Read this skill's bundled `autocapture.md` reference once (typically `.claude/skills/audit-autocapture/references/autocapture.md`; otherwise discover with `Glob` `**/skills/audit-autocapture/references/autocapture.md`). Focus on the autocapture allow/ignorelist section: `url_allowlist`, `url_ignorelist`, `element_allowlist`, and `css_selector_allowlist` are the main levers for scoping `$autocapture` event volume on high-traffic projects.
+Read this skill's bundled `autocapture.md` reference once (`<skill-dir>/references/autocapture.md`; otherwise discover with `Glob` `**/skills/audit-autocapture/references/autocapture.md`). Focus on the autocapture allow/ignorelist section: `url_allowlist`, `url_ignorelist`, `element_allowlist`, and `css_selector_allowlist` are the main levers for scoping `$autocapture` event volume on high-traffic projects.
 
 Run **one** Grep: `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(`. Read each init file once. Determine:
 - Is `autocapture: true` or `autocapture: { ... }` set?

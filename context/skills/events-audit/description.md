@@ -15,7 +15,7 @@ The audit runs as a 6-step chain (the dashboard step also uploads the report to 
 
 Each step file points to the next. Run them in order. Don't explore the source tree on your own.
 
-**Start by reading `references/1-detect.md`** (relative to this skill's directory – typically `.claude/skills/events-audit/references/1-detect.md`). Don't read ahead. Don't re-read a step once you've passed it. Don't re-read SKILL.md.
+**Start by reading `references/1-detect.md`** (relative to this skill's directory). Don't read ahead. Don't re-read a step once you've passed it. Don't re-read SKILL.md.
 
 Step 1 seeds the audit checklist as its first action. Don't assume the runtime pre-seeds it.
 

@@ -27,7 +27,7 @@ Emit before dispatching:
 
 Make **four `Agent` tool calls in a single message** so they run concurrently. Wait for all four to return, then continue to `3-events-optimize.md`. Do not run any other tools between dispatch and the next step.
 
-The bundled `best-practices.md` reference holds PostHog's authoritative guidance on event-name shape, naming consistency, duplication, and event-quality patterns. It's typically at `.claude/skills/audit-events/references/best-practices.md`; if that path doesn't exist, discover it with `Glob` `**/skills/audit-events/references/best-practices.md`. Each subagent reads it once before judging.
+The bundled `best-practices.md` reference holds PostHog's authoritative guidance on event-name shape, naming consistency, duplication, and event-quality patterns. It's at `<skill-dir>/references/best-practices.md`; if you can't read it there, discover it with `Glob` `**/skills/audit-events/references/best-practices.md`. Each subagent reads it once before judging. Before you dispatch, replace `<skill-dir>` in each prompt below with the path of this skill's folder, the one that holds its `SKILL.md`.
 
 ### Task A — `capture-event-names-static`
 
@@ -37,7 +37,7 @@ The bundled `best-practices.md` reference holds PostHog's authoritative guidance
 ```
 You are an audit subagent. Resolve exactly one rule and return: capture-event-names-static.
 
-Read this skill's bundled `best-practices.md` reference once (typically `.claude/skills/audit-events/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit-events/references/best-practices.md`).
+Read this skill's bundled `best-practices.md` reference once (`<skill-dir>/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit-events/references/best-practices.md`).
 
 Run **one** Grep: `posthog\.capture\(`. Read each file that contains a hit, once. Inspect the first argument of every capture() call.
 
@@ -57,7 +57,7 @@ Emit one `mcp__wizard-tools__audit_resolve_checks` call with a single update for
 ```
 You are an audit subagent. Resolve exactly one rule and return: event-naming-standardization.
 
-Read this skill's bundled `best-practices.md` reference once (typically `.claude/skills/audit-events/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit-events/references/best-practices.md`). Pay attention to PostHog's recommended event-naming convention (snake_case, `noun_verb` shape, descriptive over generic).
+Read this skill's bundled `best-practices.md` reference once (`<skill-dir>/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit-events/references/best-practices.md`). Pay attention to PostHog's recommended event-naming convention (snake_case, `noun_verb` shape, descriptive over generic).
 
 Run **one** Grep: `posthog\.capture\(` (and any framework-specific variants the project uses, e.g. `capture(` in React Native, `analytics.capture(` in wrapper utils). Read each file that contains a hit, once. Collect every static event name passed to `capture()`.
 
@@ -99,7 +99,7 @@ Return when the call completes. Do not write the audit report.
 ```
 You are an audit subagent. Resolve exactly one rule and return: event-duplicates-and-bloat.
 
-Read this skill's bundled `best-practices.md` reference once (typically `.claude/skills/audit-events/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit-events/references/best-practices.md`).
+Read this skill's bundled `best-practices.md` reference once (`<skill-dir>/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit-events/references/best-practices.md`).
 
 Run **one** Grep: `posthog\.capture\(`. Read each file that contains a hit, once. For each capture call, record: event name, file:line, property keys passed (the object shape, not values).
 
@@ -142,7 +142,7 @@ You are an audit subagent. Resolve exactly one rule and return: event-quality-co
 
 This check is intentionally open-ended. Different projects have different constraints — some can't change their taxonomy, some operate under regulatory restrictions, some are server-only with no browser captures, etc. Your job is to read THIS codebase's capture calls and flag what's notable for this specific project, not to fill a checklist with invented findings.
 
-Read this skill's bundled `best-practices.md` reference once (typically `.claude/skills/audit-events/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit-events/references/best-practices.md`).
+Read this skill's bundled `best-practices.md` reference once (`<skill-dir>/references/best-practices.md`; otherwise discover with `Glob` `**/skills/audit-events/references/best-practices.md`).
 
 Run **one** Grep: `posthog\.capture\(`. Read each file that contains a hit, once. Look across the captures for the following classes of issues, but only report those that are actually present:
 

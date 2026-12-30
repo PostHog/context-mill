@@ -27,7 +27,7 @@ Emit before dispatching:
 
 Make **four `Agent` tool calls in a single message** so they run concurrently. Wait for all four to return, then continue to `4-report.md`. Do not run any other tools between dispatch and the next step.
 
-The bundled `network-recording.md` reference holds PostHog's guidance on network/performance recording cost trade-offs, and `how-to-control-which-sessions-you-record.md` covers sampling and triggers. Both are typically under `.claude/skills/audit-session-replay/references/`; if those paths don't exist, discover with `Glob` `**/skills/audit-session-replay/references/<name>.md`. Each subagent reads the reference(s) relevant to its check once before judging.
+The bundled `network-recording.md` reference holds PostHog's guidance on network/performance recording cost trade-offs, and `how-to-control-which-sessions-you-record.md` covers sampling and triggers. Both are in `<skill-dir>/references/`; if you can't read them there, discover with `Glob` `**/skills/audit-session-replay/references/<name>.md`. Each subagent reads the reference(s) relevant to its check once before judging. Before you dispatch, replace `<skill-dir>` in each prompt below with the path of this skill's folder, the one that holds its `SKILL.md`.
 
 ### Task A — `replay-sampling-rate`
 
@@ -39,7 +39,7 @@ You are an audit subagent. Resolve exactly one rule and return: replay-sampling-
 
 This check requires PostHog MCP access. If the MCP server is unavailable, auth fails, or any call errors after one retry: resolve with `suggestion` and `details: "PostHog MCP unavailable — could not measure replay sampling rate"` plus `"mcp_skipped": true` in the JSON. Do not block the audit.
 
-Read this skill's bundled `how-to-control-which-sessions-you-record.md` reference once (typically `.claude/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`). Focus on the "Sampling" section: sample rate is the deterministic per-session probability of recording. At 100% you record everything; large projects often cut volume meaningfully by sampling to 10-50%.
+Read this skill's bundled `how-to-control-which-sessions-you-record.md` reference once (`<skill-dir>/references/how-to-control-which-sessions-you-record.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`). Focus on the "Sampling" section: sample rate is the deterministic per-session probability of recording. At 100% you record everything; large projects often cut volume meaningfully by sampling to 10-50%.
 
 Step 1 — read the active project's replay settings with `project-get`, called without an ID. `session_recording_sample_rate` is the sample rate; a missing or null value means 1.0. When the rate is 1.0 or the read fails, estimate recording volume with `execute-sql`:
 
@@ -79,7 +79,7 @@ You are an audit subagent. Resolve exactly one rule and return: replay-triggers-
 
 This check requires PostHog MCP access. If the MCP server is unavailable, auth fails, or any call errors after one retry: resolve with `suggestion` and `details: "PostHog MCP unavailable — could not measure replay triggers"` plus `"mcp_skipped": true` in the JSON. Do not block the audit.
 
-Read this skill's bundled `how-to-control-which-sessions-you-record.md` reference once (typically `.claude/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`). Focus on the "URL trigger conditions", "Event trigger conditions", and "With feature flags" sections. Triggers let you record only sessions that hit a particular page, fire a particular event (like an exception), or match a feature flag — far cheaper than recording 100% of sessions for a high-volume project.
+Read this skill's bundled `how-to-control-which-sessions-you-record.md` reference once (`<skill-dir>/references/how-to-control-which-sessions-you-record.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`). Focus on the "URL trigger conditions", "Event trigger conditions", and "With feature flags" sections. Triggers let you record only sessions that hit a particular page, fire a particular event (like an exception), or match a feature flag — far cheaper than recording 100% of sessions for a high-volume project.
 
 Step 1 — read the active project's replay-trigger settings with `project-get`, called without an ID: `session_recording_url_trigger_config` (URL triggers), `session_recording_event_trigger_config` (event triggers), and `session_recording_linked_flag` (the linked feature flag for recordings).
 
@@ -122,7 +122,7 @@ Return when the call completes. Do not write the audit report.
 ```
 You are an audit subagent. Resolve exactly one rule and return: replay-network-recording-filtered.
 
-Read this skill's bundled `network-recording.md` reference once (typically `.claude/skills/audit-session-replay/references/network-recording.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/network-recording.md`). Capturing network requests and responses inside replay can be very useful for debugging, but unfiltered payloads can balloon recording size (especially when the project's XHR/fetch responses are large JSON blobs).
+Read this skill's bundled `network-recording.md` reference once (`<skill-dir>/references/network-recording.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/network-recording.md`). Capturing network requests and responses inside replay can be very useful for debugging, but unfiltered payloads can balloon recording size (especially when the project's XHR/fetch responses are large JSON blobs).
 
 Run **two** Greps in parallel:
 - `captureNetworkRequests|capturePerformance|recordHeaders|recordBody|capture_network_telemetry` — any network/performance recording flags.
@@ -157,7 +157,7 @@ Return when the call completes. Do not write the audit report.
 ```
 You are an audit subagent. Resolve exactly one rule and return: replay-mobile-sampling.
 
-Read this skill's bundled `how-to-control-which-sessions-you-record.md` reference once (typically `.claude/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`). Focus on the sampling support matrix — iOS 3.42.0+, Android 3.34.0+, React Native 4.37.0+ all support session-level sampling. Mobile session replays are larger per-session than web; running 100% sampling on mobile is usually the most expensive surface in a multi-runtime PostHog setup.
+Read this skill's bundled `how-to-control-which-sessions-you-record.md` reference once (`<skill-dir>/references/how-to-control-which-sessions-you-record.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`). Focus on the sampling support matrix — iOS 3.42.0+, Android 3.34.0+, React Native 4.37.0+ all support session-level sampling. Mobile session replays are larger per-session than web; running 100% sampling on mobile is usually the most expensive surface in a multi-runtime PostHog setup.
 
 Run **two** Greps in parallel:
 - `sessionReplay\s*[:=]\s*true|enableSessionReplay\s*[:=]\s*true|session_replay_config|PostHogConfig\(|PostHogReactNative` — mobile SDK replay-enable sites (iOS / Android / RN naming conventions).

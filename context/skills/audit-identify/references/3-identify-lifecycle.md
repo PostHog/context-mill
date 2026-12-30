@@ -26,7 +26,7 @@ Emit before dispatching:
 
 Make **three `Agent` tool calls in a single message** so they run concurrently. Wait for all three to return, then continue to `4-identify-optimize.md`. Do not run any other tools between dispatch and the next step.
 
-The bundled `identify-users.md` reference holds PostHog's authoritative guidance on `identify()`, `$set` / `$set_once`, `alias()`, and `groupIdentify()`. It's typically at `.claude/skills/audit-identify/references/identify-users.md`; if that path doesn't exist, discover it with `Glob` `**/skills/audit-identify/references/identify-users.md`. Each subagent reads it once before judging.
+The bundled `identify-users.md` reference holds PostHog's authoritative guidance on `identify()`, `$set` / `$set_once`, `alias()`, and `groupIdentify()`. It's at `<skill-dir>/references/identify-users.md`; if you can't read it there, discover it with `Glob` `**/skills/audit-identify/references/identify-users.md`. Each subagent reads it once before judging. Before you dispatch, replace `<skill-dir>` in each prompt below with the path of this skill's folder, the one that holds its `SKILL.md`.
 
 ### Task A — `identify-set-discipline`
 
@@ -36,7 +36,7 @@ The bundled `identify-users.md` reference holds PostHog's authoritative guidance
 ````
 You are an audit subagent. Resolve exactly one rule and return: identify-set-discipline.
 
-Read this skill's bundled `identify-users.md` reference once (typically `.claude/skills/audit-identify/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`). Focus on the `$set` vs `$set_once` guidance: `$set` overwrites every time and should be reserved for properties that genuinely change (plan tier, last_seen_app_version). `$set_once` is for first-touch attributes that should never be overwritten (initial_referrer, signup_date, first_seen_country). Calling `$set` on every `capture()` inflates person-property version count and is the most common form of "person property bloat".
+Read this skill's bundled `identify-users.md` reference once (`<skill-dir>/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`). Focus on the `$set` vs `$set_once` guidance: `$set` overwrites every time and should be reserved for properties that genuinely change (plan tier, last_seen_app_version). `$set_once` is for first-touch attributes that should never be overwritten (initial_referrer, signup_date, first_seen_country). Calling `$set` on every `capture()` inflates person-property version count and is the most common form of "person property bloat".
 
 Run **two** Greps in parallel:
 - `posthog\.identify\(` — identify call sites (where $set / $set_once belong).
@@ -80,7 +80,7 @@ Return when the call completes. Do not write the audit report.
 ````
 You are an audit subagent. Resolve exactly one rule and return: identify-alias-usage.
 
-Read this skill's bundled `identify-users.md` reference once (typically `.claude/skills/audit-identify/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`). Focus on the `alias()` guidance: modern PostHog SDKs handle the anonymous → identified merge automatically when `identify()` is called for the first time. `alias()` is mostly legacy. **Backend `alias()` is particularly hazardous**: when a server aliases a browser's anonymous UUID to a user id, that UUID becomes "identified" in PostHog. When the web SDK later tries to `identify()` with the same UUID as `$anon_distinct_id`, the merge is blocked. This pattern has caused 80–100k blocked merges/day at multi-SDK SaaS customers and is almost never what the operator intended.
+Read this skill's bundled `identify-users.md` reference once (`<skill-dir>/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`). Focus on the `alias()` guidance: modern PostHog SDKs handle the anonymous → identified merge automatically when `identify()` is called for the first time. `alias()` is mostly legacy. **Backend `alias()` is particularly hazardous**: when a server aliases a browser's anonymous UUID to a user id, that UUID becomes "identified" in PostHog. When the web SDK later tries to `identify()` with the same UUID as `$anon_distinct_id`, the merge is blocked. This pattern has caused 80–100k blocked merges/day at multi-SDK SaaS customers and is almost never what the operator intended.
 
 Run **one** Grep: `posthog\.alias\(|posthog\.createAlias\(`. If zero matches, resolve `pass` with `details: "no alias() usage detected"` and return — this is the healthy default.
 
@@ -123,7 +123,7 @@ Return when the call completes. Do not write the audit report.
 ````
 You are an audit subagent. Resolve exactly one rule and return: identify-groupidentify-correctness.
 
-Read this skill's bundled `identify-users.md` reference once (typically `.claude/skills/audit-identify/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`). Focus on the group analytics section: `posthog.group(type, key, properties?)` sets the active group context (so subsequent events are attributed to that group) and may call `groupIdentify` internally to set group properties. `posthog.groupIdentify(type, key, properties)` is the lower-level API that emits a `$groupidentify` event to set group properties without changing the active context.
+Read this skill's bundled `identify-users.md` reference once (`<skill-dir>/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`). Focus on the group analytics section: `posthog.group(type, key, properties?)` sets the active group context (so subsequent events are attributed to that group) and may call `groupIdentify` internally to set group properties. `posthog.groupIdentify(type, key, properties)` is the lower-level API that emits a `$groupidentify` event to set group properties without changing the active context.
 
 Run **one** Grep: `posthog\.group\(|posthog\.groupIdentify\(|\$groupidentify`. If zero matches, resolve `pass` with `details: "skip: project does not use group analytics"` and return.
 

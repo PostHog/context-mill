@@ -122,8 +122,8 @@ Subagent prompt template:
 You find and read ORM models and write column descriptions. Do not change any file.
 
 Read these files first:
-- <the path of this file, such as .claude/skills/data-warehouse-source-setup/references/catalog-hints.md>. Do the "Each batch has these steps" list of its step 5, and follow its rules in step 6.
-- <the path of each recipe that you read, such as .claude/skills/data-warehouse-source-setup/references/catalog-hints-django.md>.
+- <the path of this file, as you opened it>. Do the "Each batch has these steps" list of its step 5, and follow its rules in step 6.
+- <the path of each recipe that you read, as you opened it, such as the one that ends in references/catalog-hints-django.md>.
 
 Source id: <the source id from external-data-sources-list>
 

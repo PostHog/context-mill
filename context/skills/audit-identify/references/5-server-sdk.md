@@ -28,7 +28,7 @@ Emit before dispatching:
 
 Make **three `Agent` tool calls in a single message** so they run concurrently. Wait for all three to return, then continue to `6-report.md`. Do not run any other tools between dispatch and the next step.
 
-The bundled `anonymous-vs-identified-events.md` reference holds PostHog's authoritative guidance on `$process_person_profile`, person-mode selection, and when person processing should be disabled. It's typically at `.claude/skills/audit-identify/references/anonymous-vs-identified-events.md`; if that path doesn't exist, discover it with `Glob` `**/skills/audit-identify/references/anonymous-vs-identified-events.md`. Each subagent reads it once before judging.
+The bundled `anonymous-vs-identified-events.md` reference holds PostHog's authoritative guidance on `$process_person_profile`, person-mode selection, and when person processing should be disabled. It's at `<skill-dir>/references/anonymous-vs-identified-events.md`; if you can't read it there, discover it with `Glob` `**/skills/audit-identify/references/anonymous-vs-identified-events.md`. Each subagent reads it once before judging. Before you dispatch, replace `<skill-dir>` in each prompt below with the path of this skill's folder, the one that holds its `SKILL.md`.
 
 ### Task A — `server-process-person-profile`
 
@@ -38,7 +38,7 @@ The bundled `anonymous-vs-identified-events.md` reference holds PostHog's author
 ````
 You are an audit subagent. Resolve exactly one rule and return: server-process-person-profile.
 
-Read this skill's bundled `anonymous-vs-identified-events.md` reference once (typically `.claude/skills/audit-identify/references/anonymous-vs-identified-events.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/anonymous-vs-identified-events.md`).
+Read this skill's bundled `anonymous-vs-identified-events.md` reference once (`<skill-dir>/references/anonymous-vs-identified-events.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/anonymous-vs-identified-events.md`).
 
 Background: posthog-node, posthog-python, and other backend SDKs default to processing person profiles on every `capture()` call. The SDK auto-attaches runtime metadata (`$os`, `$lib`, `$lib_version`, etc.) that overwrites whatever the client SDK previously set on the same person. The canonical failure pattern: a backend captures `subscription_upgraded` from a Linux server; the user's profile gets `$os = "Linux"` even though they're a macOS user, because the server SDK's `$os` overrode the client's. The fix is to set `$process_person_profile: false` on backend events that aren't supposed to update person properties (most server-side capture calls fit this).
 
@@ -118,7 +118,7 @@ Return when the call completes. Do not write the audit report.
 ````
 You are an audit subagent. Resolve exactly one rule and return: server-set-without-identify.
 
-Read this skill's bundled `identify-users.md` reference once (typically `.claude/skills/audit-identify/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`).
+Read this skill's bundled `identify-users.md` reference once (`<skill-dir>/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`).
 
 Background: a backend `posthog.capture()` with `$set` / `$set_once` properties on a user-scoped distinct_id makes that person *appear* identified in PostHog — the profile shows the properties — but no canonical `$identify` event fired and no anonymous → identified merge happened. Anonymous activity from that user's earlier sessions stays orphaned. The fix is either to call `posthog.identify(userId, properties)` (which fires the canonical merge event) instead of `posthog.capture(event, { $set: ... })`, or to ensure a prior `posthog.identify()` call from the client SDK preceded this capture for the same distinct_id.
 
