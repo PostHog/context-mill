@@ -156,3 +156,22 @@ describe('non-framework SDK skill groups', () => {
         expect(rendered).toContain('Title with `$&`');
     });
 });
+
+// A product skill's minimum inside the declared major goes into the manifest, or a lockfile
+// that resolves below it crashes at import time (posthog.mcp needs posthog 7.62.0).
+describe('existing-major SDK skill template', () => {
+    const template = fs.readFileSync(
+        path.join(process.cwd(), 'context', 'skills', 'sdk', 'non-default-major.md'),
+        'utf8',
+    );
+
+    it('raises an open range floor to a product minimum inside the major', () => {
+        expect(template).toContain('raise only the range\'s floor to that minimum and keep its upper bound');
+        expect(template).toContain('`posthog>=7.40.0,<8` to `posthog>=7.62.0,<8`');
+    });
+
+    it('still keeps the major and exact pins', () => {
+        expect(template).toContain('Leave the declared major and any exact pin in place');
+        expect(template).not.toContain('never change its declaration');
+    });
+});
