@@ -1,0 +1,76 @@
+name: "Point the mirror's /latest at a prefix"
+description: >-
+  Move the CloudFront key-value store's `latest` key to an uploaded version
+  prefix, then check /latest serves that version over HTTPS.
+
+# Used by two callers so they move the pointer the same way:
+#   - mirror-to-s3, when build-release.yml publishes a release
+#   - rollback-release.yml, to point /latest back at an earlier release
+#
+# The caller has already assumed an AWS role that can call PutKey on the store,
+# checked out the repo and installed its dependencies (verify-mirror.js needs
+# them). The prefix must already be uploaded and verified: this action only
+# moves the pointer.
+
+inputs:
+  kvs-arn:
+    description: "CloudFront KeyValueStore holding the `latest` key (secrets.AWS_CONTEXT_MILL_RELEASES_KVS_ARN)"
+    required: true
+  prefix:
+    description: "Prefix to point /latest at, without a trailing slash, e.g. v1.46.0"
+    required: true
+  version:
+    description: "Version that prefix serves, without the leading v, e.g. 1.46.0"
+    required: true
+  latest-base:
+    description: "URL of /latest to verify, without a trailing slash, e.g. https://context-mill.posthog.com/latest"
+    required: true
+  expect-host:
+    description: "Host the served URLs must declare, when latest-base is a different origin. Empty means latest-base's host."
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Point /latest at the prefix
+      shell: bash
+      env:
+        KVS_ARN: ${{ inputs.kvs-arn }}
+        PREFIX: ${{ inputs.prefix }}
+      run: |
+        set -euo pipefail
+        if [ -z "$KVS_ARN" ]; then
+          echo "::error::kvs-arn is empty — /latest would silently not move"
+          exit 1
+        fi
+        # --if-match: two writers racing means the loser gets a 412 and fails
+        # loudly, rather than last-write-wins leaving /latest on the wrong one.
+        ETAG=$(aws cloudfront-keyvaluestore describe-key-value-store \
+          --kvs-arn "$KVS_ARN" --query ETag --output text)
+        aws cloudfront-keyvaluestore put-key \
+          --kvs-arn "$KVS_ARN" --key latest --value "$PREFIX" --if-match "$ETAG"
+        echo "/latest now points at $PREFIX"
+
+    - name: Verify /latest serves the version
+      shell: bash
+      env:
+        LATEST_BASE: ${{ inputs.latest-base }}
+        EXPECT_HOST: ${{ inputs.expect-host }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        # The write reaches edges in seconds, so an immediate check can race it and
+        # see the old version — a skew, not a torn read. Retry rather than fail.
+        # Checksums are skipped: the caller already verified the versioned prefix.
+        for attempt in 1 2 3 4 5 6; do
+          if node scripts/verify-mirror.js "$LATEST_BASE" \
+               --expect-version "$VERSION" --expect-host "$EXPECT_HOST" \
+               --checksum-sample 0; then
+            exit 0
+          fi
+          echo "attempt ${attempt}: /latest has not caught up yet, retrying in 10s"
+          sleep 10
+        done
+        echo "::error::/latest did not serve ${VERSION} within 60s of the flip"
+        exit 1
