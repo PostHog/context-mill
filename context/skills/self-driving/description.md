@@ -10,7 +10,7 @@ The setup runs as a 10-step chain:
 
 {workflow}
 
-Each step file points to the next. Run them in order. **Start by reading `references/1-check-access.md`** (relative to this skill's directory — typically `.claude/skills/self-driving-setup/references/1-check-access.md`). Don't read ahead. Don't re-read a step once you've passed it. Don't re-read SKILL.md.
+Each step file points to the next. Run them in order. **Start by reading `references/1-check-access.md`** (relative to this skill's directory). Don't read ahead. Don't re-read a step once you've passed it. Don't re-read SKILL.md.
 
 ## Ground rules
 

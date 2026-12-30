@@ -28,7 +28,7 @@ Emit before dispatching:
 
 Make **five `Agent` tool calls in a single message** so they run concurrently. Wait for all five to return, then continue to `3-identify-optimize.md`. Do not run any other tools between dispatch and the next step.
 
-The bundled `identify-users.md` reference holds PostHog's authoritative guidance on `distinct_id`, `identify()` ordering, and cross-runtime identity. It's typically at `.claude/skills/audit-identify/references/identify-users.md`; if that path doesn't exist, discover it with `Glob` `**/skills/audit-identify/references/identify-users.md`. Each subagent reads it once before judging.
+The bundled `identify-users.md` reference holds PostHog's authoritative guidance on `distinct_id`, `identify()` ordering, and cross-runtime identity. It's at `<skill-dir>/references/identify-users.md`; if you can't read it there, discover it with `Glob` `**/skills/audit-identify/references/identify-users.md`. Each subagent reads it once before judging. Before you dispatch, replace `<skill-dir>` in each prompt below with the path of this skill's folder, the one that holds its `SKILL.md`.
 
 ### Task A — `identify-stable-distinct-id`
 
@@ -38,7 +38,7 @@ The bundled `identify-users.md` reference holds PostHog's authoritative guidance
 ```
 You are an audit subagent. Resolve exactly one rule and return: identify-stable-distinct-id.
 
-Read this skill's bundled `identify-users.md` reference once (typically `.claude/skills/audit-identify/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`).
+Read this skill's bundled `identify-users.md` reference once (`<skill-dir>/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`).
 
 Run **one** Grep: `posthog\.identify\(`. Read each file that contains a hit, once. Inspect the first argument passed to identify().
 
@@ -59,7 +59,7 @@ Emit one `mcp__wizard-tools__audit_resolve_checks` call with a single update for
 ```
 You are an audit subagent. Resolve exactly one rule and return: identify-not-late.
 
-Read this skill's bundled `identify-users.md` reference once (typically `.claude/skills/audit-identify/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`).
+Read this skill's bundled `identify-users.md` reference once (`<skill-dir>/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`).
 
 Run **two** Greps in parallel:
 - `posthog\.identify\(` — where identity is established
@@ -83,7 +83,7 @@ Emit one `mcp__wizard-tools__audit_resolve_checks` call with a single update for
 ```
 You are an audit subagent. Resolve exactly one rule and return: cross-runtime-distinct-id.
 
-Read this skill's bundled `identify-users.md` reference once (typically `.claude/skills/audit-identify/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`).
+Read this skill's bundled `identify-users.md` reference once (`<skill-dir>/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`).
 
 Run **one** Grep: `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(` — locate every PostHog initialization across runtimes. Read each file that contains a hit, once. Determine whether both client and server runtimes initialize PostHog, and if so, how distinct_id flows between them.
 
@@ -104,7 +104,7 @@ Emit one `mcp__wizard-tools__audit_resolve_checks` call with a single update for
 ```
 You are an audit subagent. Resolve exactly one rule and return: identify-reset-on-logout.
 
-Read this skill's bundled `identify-users.md` reference once (typically `.claude/skills/audit-identify/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`).
+Read this skill's bundled `identify-users.md` reference once (`<skill-dir>/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`).
 
 Locate logout, sign-out, and account-switching flows by issuing whatever `Grep` and `Read` calls are needed in parallel. Determine whether those flows clear PostHog state with `posthog.reset()`.
 
@@ -126,7 +126,7 @@ Emit one `mcp__wizard-tools__audit_resolve_checks` call with a single update for
 ````
 You are an audit subagent. Resolve exactly one rule and return: identify-sequential-calls.
 
-Read this skill's bundled `identify-users.md` reference once (typically `.claude/skills/audit-identify/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`).
+Read this skill's bundled `identify-users.md` reference once (`<skill-dir>/references/identify-users.md`; otherwise discover with `Glob` `**/skills/audit-identify/references/identify-users.md`).
 
 Background: a common identity-merge failure is two `posthog.identify()` calls firing back-to-back in the same auth flow with different first arguments — for example, `posthog.identify(authProviderUid)` followed by `posthog.identify(internalUserId)`. The first call stamps the auth provider id as the device identity. By the time the second call runs, the SDK considers the device already-identified, so the merge from the *anonymous* distinct id to `internalUserId` is blocked. The user is now split across two profiles: the anon profile correctly merged to `authProviderUid`, and `internalUserId` as a brand-new profile with no anonymous activity. This pattern has caused 30k+ blocked merges/day at multi-SDK SaaS customers.
 

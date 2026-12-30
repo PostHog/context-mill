@@ -26,7 +26,7 @@ Emit before dispatching:
 
 Make **three `Agent` tool calls in a single message** so they run concurrently. Wait for all three to return, then continue to `4-report.md`. Do not run any other tools between dispatch and the next step.
 
-The bundled `cutting-costs.md` reference holds PostHog's authoritative cost-reduction guidance. It's typically at `.claude/skills/audit-autocapture/references/cutting-costs.md`; if that path doesn't exist, discover it with `Glob` `**/skills/audit-autocapture/references/cutting-costs.md`. Each subagent reads it once before judging.
+The bundled `cutting-costs.md` reference holds PostHog's authoritative cost-reduction guidance. It's at `<skill-dir>/references/cutting-costs.md`; if you can't read it there, discover it with `Glob` `**/skills/audit-autocapture/references/cutting-costs.md`. Each subagent reads it once before judging. Before you dispatch, replace `<skill-dir>` in each prompt below with the path of this skill's folder, the one that holds its `SKILL.md`.
 
 ### Task A — `autocapture-ratio-to-custom`
 
@@ -38,7 +38,7 @@ You are an audit subagent. Resolve exactly one rule and return: autocapture-rati
 
 This check requires PostHog MCP access. If the MCP server is unavailable, auth fails, or any call errors after one retry: resolve with `suggestion` and `details: "PostHog MCP unavailable — could not measure $autocapture ratio"`. Do not block the audit.
 
-Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/skills/audit-autocapture/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-autocapture/references/cutting-costs.md`). Focus on the "Configure autocapture" section — when `$autocapture` dominates event volume and few high-value custom events exist, the project is paying for noisy click data instead of meaningful product signals.
+Read this skill's bundled `cutting-costs.md` reference once (`<skill-dir>/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-autocapture/references/cutting-costs.md`). Focus on the "Configure autocapture" section — when `$autocapture` dominates event volume and few high-value custom events exist, the project is paying for noisy click data instead of meaningful product signals.
 
 Call `execute-sql` with:
 
@@ -81,7 +81,7 @@ Return when the call completes. Do not write the audit report.
 ```
 You are an audit subagent. Resolve exactly one rule and return: autocapture-copied-text.
 
-Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/skills/audit-autocapture/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-autocapture/references/cutting-costs.md`). `capture_copied_text: true` emits a `$copy_autocapture` event every time a user copies or cuts text. On a high-traffic site this can balloon event volume without delivering proportional product insight.
+Read this skill's bundled `cutting-costs.md` reference once (`<skill-dir>/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-autocapture/references/cutting-costs.md`). `capture_copied_text: true` emits a `$copy_autocapture` event every time a user copies or cuts text. On a high-traffic site this can balloon event volume without delivering proportional product insight.
 
 Run **one** Grep: `capture_copied_text`. Read each file that contains a hit, once.
 
@@ -114,7 +114,7 @@ Return when the call completes. Do not write the audit report.
 ```
 You are an audit subagent. Resolve exactly one rule and return: autocapture-dead-clicks-vs-heatmap.
 
-Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/skills/audit-autocapture/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-autocapture/references/cutting-costs.md`). Focus on the autocapture section. Per PostHog docs, "The PostHog heatmap captures dead clicks for free, collecting only the coordinates of dead clicks to display in heatmaps. Enabling the autocapture of dead clicks here allows for deeper analysis and is priced as a standard product analytics event." If heatmap coordinates are enough for the operator, `capture_dead_clicks: true` is paying twice.
+Read this skill's bundled `cutting-costs.md` reference once (`<skill-dir>/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-autocapture/references/cutting-costs.md`). Focus on the autocapture section. Per PostHog docs, "The PostHog heatmap captures dead clicks for free, collecting only the coordinates of dead clicks to display in heatmaps. Enabling the autocapture of dead clicks here allows for deeper analysis and is priced as a standard product analytics event." If heatmap coordinates are enough for the operator, `capture_dead_clicks: true` is paying twice.
 
 Step 1 — codebase pass:
 Run **one** Grep: `capture_dead_clicks`. Read each file that contains a hit, once. Record whether it's set to `true`, `false`, or unset.

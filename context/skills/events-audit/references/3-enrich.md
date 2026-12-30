@@ -28,7 +28,7 @@ Load `Read`, `Write`, and `Bash` via `ToolSearch select:Read,Write,Bash` once at
 
 This step uses two supporting reference files (not part of the chain):
 
-- `references/3-enrich-subagent-prompt.md` — verbatim subagent prompt template. Orchestrator reads it once at phase 2 start, substitutes `{{N}}` and `{{ROW_IDS}}`, passes the result to each `Agent` invocation.
+- `references/3-enrich-subagent-prompt.md` — verbatim subagent prompt template. Orchestrator reads it once at phase 2 start, substitutes `{{N}}`, `{{ROW_IDS}}` and `{{SKILL_DIR}}`, passes the result to each `Agent` invocation.
 - `references/3-enrich-reference.md` — per-SDK call signatures, identification surfaces, `package` / `area` / `route` / `enclosing` rules. Subagents read it once during enrichment; the orchestrator does not.
 
 ## Status
@@ -60,6 +60,7 @@ Read `references/3-enrich-subagent-prompt.md`, then substitute:
 
 - `{{N}}` — the partition number for that subagent (`1`, `2`, ..., up to N)
 - `{{ROW_IDS}}` — JSON array of the row IDs assigned to that subagent
+- `{{SKILL_DIR}}` — the path of this skill's folder, the one that holds its `SKILL.md`
 
 The substituted text is the full prompt for that subagent.
 

@@ -24,7 +24,7 @@ Emit before dispatching:
 
 Make **five `Agent` tool calls in a single message** so they run concurrently. Wait for all five to return, then continue to `3-attribution-config.md`. Do not run any other tools between dispatch and the next step.
 
-The bundled `utm-segmentation.md` reference holds PostHog's authoritative guidance on UTM auto-capture and campaign properties. It's typically at `.claude/skills/audit-attribution/references/utm-segmentation.md`; if that path doesn't exist, discover it with `Glob` `**/skills/audit-attribution/references/utm-segmentation.md`. The bundled `identify-users.md` reference covers first-touch person properties. Each subagent reads only the references relevant to its check.
+The bundled `utm-segmentation.md` reference holds PostHog's authoritative guidance on UTM auto-capture and campaign properties. It's at `<skill-dir>/references/utm-segmentation.md`; if you can't read it there, discover it with `Glob` `**/skills/audit-attribution/references/utm-segmentation.md`. The bundled `identify-users.md` reference covers first-touch person properties. Each subagent reads only the references relevant to its check. Before you dispatch, replace `<skill-dir>` in each prompt below with the path of this skill's folder, the one that holds its `SKILL.md`.
 
 ### Task A — `attribution-utm-survives-landing`
 
@@ -34,7 +34,7 @@ The bundled `utm-segmentation.md` reference holds PostHog's authoritative guidan
 ````
 You are an audit subagent. Resolve exactly one rule and return: attribution-utm-survives-landing.
 
-Read this skill's bundled `utm-segmentation.md` reference once (typically `.claude/skills/audit-attribution/references/utm-segmentation.md`).
+Read this skill's bundled `utm-segmentation.md` reference once (`<skill-dir>/references/utm-segmentation.md`).
 
 Background: PostHog auto-captures the standard `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` URL parameters from the page URL at PostHog init time. Several common patterns silently drop those params before PostHog gets to read them:
 - Client-side router redirects (Next.js middleware redirects, locale rewrites, `www` → root redirects) that drop the query string.
@@ -75,7 +75,7 @@ Return when the call completes. Do not write the audit report.
 ````
 You are an audit subagent. Resolve exactly one rule and return: attribution-survives-auth-redirect.
 
-Read this skill's bundled `utm-segmentation.md` reference once (typically `.claude/skills/audit-attribution/references/utm-segmentation.md`).
+Read this skill's bundled `utm-segmentation.md` reference once (`<skill-dir>/references/utm-segmentation.md`).
 
 Background: OAuth / SSO authentication redirects the user away from the site (to Auth0 / Clerk / WorkOS / Supabase / Firebase / Google / GitHub / etc.) and back via a callback URL. UTM parameters present on the click that started the signup flow do NOT survive this redirect unless the application deliberately preserves them. Three preservation patterns are valid:
 1. **sessionStorage / localStorage stash**: read `utm_*` before redirecting, store, restore on callback before firing `posthog.identify()` or the signup event.
@@ -120,7 +120,7 @@ Return when the call completes. Do not write the audit report.
 ````
 You are an audit subagent. Resolve exactly one rule and return: attribution-first-touch-set-once.
 
-Read this skill's bundled `identify-users.md` reference once (typically `.claude/skills/audit-attribution/references/identify-users.md`).
+Read this skill's bundled `identify-users.md` reference once (`<skill-dir>/references/identify-users.md`).
 
 Background: first-touch attribution properties — `$initial_referrer`, `$initial_referring_domain`, `$initial_utm_*`, `signup_date`, `first_seen_*`, `original_*` — should be written with `$set_once`, not `$set`. PostHog's own `$initial_*` properties are managed by the SDK and use `$set_once` automatically; the risk is project-defined first-touch attrs (e.g. `original_partner_id`, `signup_landing_page`, `first_seen_plan_intent`) being written with `$set`, which overwrites the first-touch value on every subsequent identify and corrupts attribution analytics.
 
@@ -160,7 +160,7 @@ Return when the call completes. Do not write the audit report.
 ````
 You are an audit subagent. Resolve exactly one rule and return: attribution-custom-click-ids.
 
-Read this skill's bundled `utm-segmentation.md` reference once (typically `.claude/skills/audit-attribution/references/utm-segmentation.md`).
+Read this skill's bundled `utm-segmentation.md` reference once (`<skill-dir>/references/utm-segmentation.md`).
 
 Background: PostHog auto-captures the standard UTM parameters but does NOT auto-capture ad-platform click identifiers: `gclid` (Google Ads), `fbclid` (Facebook / Meta), `msclkid` (Microsoft / Bing), `ttclid` (TikTok), `twclid` (Twitter / X), `li_fat_id` (LinkedIn), `pinterest_click_id`, etc. These click ids are what enable downstream conversion APIs (Google Ads "Enhanced Conversions", Meta CAPI, etc.) and revenue-attribution platforms to credit specific ad clicks for specific conversions. Without them, paid acquisition campaigns can't measure ROAS accurately.
 
@@ -201,7 +201,7 @@ Return when the call completes. Do not write the audit report.
 ````
 You are an audit subagent. Resolve exactly one rule and return: attribution-on-conversion-events.
 
-Read this skill's bundled `utm-segmentation.md` reference once (typically `.claude/skills/audit-attribution/references/utm-segmentation.md`).
+Read this skill's bundled `utm-segmentation.md` reference once (`<skill-dir>/references/utm-segmentation.md`).
 
 Background: PostHog's auto-captured `$initial_utm_*` and `$initial_referrer` person properties get set on the first pageview and persist on the person profile. But the signup / activation / purchase EVENT itself — the conversion event used in funnel analytics and revenue attribution — does not automatically carry those values. Without explicit attribution properties on the conversion event, you can't slice "signups by utm_campaign" or "MRR by referring_domain" in event-side insights; you can only do it via person-property breakdown, which loses event-time fidelity.
 

@@ -70,5 +70,5 @@ When you have all enriched rows, `Write` `.posthog-events-inventory.part-{{N}}.j
 Final message: respond with exactly one line — `"wrote part-{{N}} with M rows"` — where `M` is the count. Do NOT include the rows in your message. Do NOT recap. Just the one line.
 
 References to read once at the start of your run:
-- `.claude/skills/events-audit/references/3-enrich-reference.md` — identification surfaces, `package` / `area` / `route` / `enclosing` rules.
-- `.claude/skills/events-audit/references/2-scan.md` — only the "Per-SDK call signatures" table, for extracting `event_name` and `properties` from each SDK's call shape.
+- `{{SKILL_DIR}}/references/3-enrich-reference.md` — identification surfaces, `package` / `area` / `route` / `enclosing` rules.
+- `{{SKILL_DIR}}/references/2-scan.md` — only the "Per-SDK call signatures" table, for extracting `event_name` and `properties` from each SDK's call shape.

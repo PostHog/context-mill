@@ -23,7 +23,7 @@ Emit before dispatching:
 
 Make **four `Agent` tool calls in a single message** so they run concurrently. Wait for all four to return, then continue to `3-session-replay-optimize.md`. Do not run any other tools between dispatch and the next step.
 
-The bundled `how-to-control-which-sessions-you-record.md` reference holds PostHog's authoritative guidance on minimum duration, strict mode, sampling, and triggers. It's typically at `.claude/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`; if that path doesn't exist, discover it with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`. Each subagent reads it once before judging.
+The bundled `how-to-control-which-sessions-you-record.md` reference holds PostHog's authoritative guidance on minimum duration, strict mode, sampling, and triggers. It's at `<skill-dir>/references/how-to-control-which-sessions-you-record.md`; if you can't read it there, discover it with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`. Each subagent reads it once before judging. Before you dispatch, replace `<skill-dir>` in each prompt below with the path of this skill's folder, the one that holds its `SKILL.md`.
 
 ### Task A — `replay-minimum-duration-set`
 
@@ -33,7 +33,7 @@ The bundled `how-to-control-which-sessions-you-record.md` reference holds PostHo
 ```
 You are an audit subagent. Resolve exactly one rule and return: replay-minimum-duration-set.
 
-Read this skill's bundled `how-to-control-which-sessions-you-record.md` reference once (typically `.claude/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`). Focus on the "Minimum duration" section — without a minimum, every bounce session is recorded, inflating ingestion and storage costs while producing recordings that are too short to be useful.
+Read this skill's bundled `how-to-control-which-sessions-you-record.md` reference once (`<skill-dir>/references/how-to-control-which-sessions-you-record.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`). Focus on the "Minimum duration" section — without a minimum, every bounce session is recorded, inflating ingestion and storage costs while producing recordings that are too short to be useful.
 
 Run **two** Greps in parallel:
 - `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(` — locate every PostHog initialization.
@@ -57,7 +57,7 @@ Emit one `mcp__wizard-tools__audit_resolve_checks` call with a single update for
 ```
 You are an audit subagent. Resolve exactly one rule and return: replay-mask-config.
 
-Read this skill's bundled `how-to-control-which-sessions-you-record.md` reference once (typically `.claude/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`). The default in posthog-js is `maskAllInputs: true`, which masks every `<input>` value. Explicitly setting `maskAllInputs: false` on a project that handles PII (forms, signup, payment, account) is a privacy / compliance risk.
+Read this skill's bundled `how-to-control-which-sessions-you-record.md` reference once (`<skill-dir>/references/how-to-control-which-sessions-you-record.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`). The default in posthog-js is `maskAllInputs: true`, which masks every `<input>` value. Explicitly setting `maskAllInputs: false` on a project that handles PII (forms, signup, payment, account) is a privacy / compliance risk.
 
 Run **two** Greps in parallel:
 - `maskAllInputs|maskTextSelector|maskInputOptions|mask_all_inputs` — any mask configuration site.
@@ -81,7 +81,7 @@ Emit one `mcp__wizard-tools__audit_resolve_checks` call with a single update for
 ```
 You are an audit subagent. Resolve exactly one rule and return: replay-disabled-in-test-envs.
 
-Read this skill's bundled `how-to-control-which-sessions-you-record.md` reference once (typically `.claude/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`). Test and CI runs that leave session replay enabled flood the recording pipeline with synthetic, useless sessions that consume your replay quota.
+Read this skill's bundled `how-to-control-which-sessions-you-record.md` reference once (`<skill-dir>/references/how-to-control-which-sessions-you-record.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`). Test and CI runs that leave session replay enabled flood the recording pipeline with synthetic, useless sessions that consume your replay quota.
 
 Run **three** Greps in parallel:
 - `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(` — every PostHog initialization.
@@ -106,7 +106,7 @@ Emit one `mcp__wizard-tools__audit_resolve_checks` call with a single update for
 ```
 You are an audit subagent. Resolve exactly one rule and return: replay-strict-minimum-duration.
 
-Read this skill's bundled `how-to-control-which-sessions-you-record.md` reference once (typically `.claude/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`). Focus on the "Strict mode" section: in `strictMinimumDuration: true` mode, minimum duration is checked against actual buffered continuous data, not session age. This better filters short bouncing sessions across page refreshes. It's currently opt-in and likely to become the default in a future SDK release.
+Read this skill's bundled `how-to-control-which-sessions-you-record.md` reference once (`<skill-dir>/references/how-to-control-which-sessions-you-record.md`; otherwise discover with `Glob` `**/skills/audit-session-replay/references/how-to-control-which-sessions-you-record.md`). Focus on the "Strict mode" section: in `strictMinimumDuration: true` mode, minimum duration is checked against actual buffered continuous data, not session age. This better filters short bouncing sessions across page refreshes. It's currently opt-in and likely to become the default in a future SDK release.
 
 Run **one** Grep: `strictMinimumDuration|strict_minimum_duration`. Also re-grep `posthog\.init\(|new PostHog\(|posthog\.Posthog\(|Posthog\(` to locate init files.
 

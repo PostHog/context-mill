@@ -22,7 +22,7 @@ Emit before dispatching:
 
 Make **three `Agent` tool calls in a single message** so they run concurrently. Wait for all three to return, then continue to `4-report.md`. Do not run any other tools between dispatch and the next step.
 
-The bundled `config.md` (posthog-js config reference) and `data-collection.md` (privacy / cookieless) references hold the canonical settings. Both are typically at `.claude/skills/audit-attribution/references/`. Each subagent reads only what its check needs.
+The bundled `config.md` (posthog-js config reference) and `data-collection.md` (privacy / cookieless) references hold the canonical settings. Both are in `<skill-dir>/references/`. Each subagent reads only what its check needs. Before you dispatch, replace `<skill-dir>` in each prompt below with the path of this skill's folder, the one that holds its `SKILL.md`.
 
 ### Task A — `attribution-cross-subdomain-cookie`
 
@@ -32,7 +32,7 @@ The bundled `config.md` (posthog-js config reference) and `data-collection.md` (
 ````
 You are an audit subagent. Resolve exactly one rule and return: attribution-cross-subdomain-cookie.
 
-Read this skill's bundled `config.md` reference once (typically `.claude/skills/audit-attribution/references/config.md`).
+Read this skill's bundled `config.md` reference once (`<skill-dir>/references/config.md`).
 
 Background: when a project spans subdomains (e.g. `example.com` marketing site, `app.example.com` product, `dashboard.example.com` admin), PostHog's anonymous distinct_id by default lives in a cookie scoped to the exact subdomain. A user visiting `example.com?utm_source=google`, then clicking through to `app.example.com/signup`, gets two separate anonymous person profiles — the UTM-tagged one on the marketing host, and a fresh one on the app host. The cross-subdomain conversion isn't visible until they identify, and the initial UTMs never propagate to the app-side anonymous profile. The fix is `cross_subdomain_cookie: true` in the init config, which scopes the cookie to the registrable parent domain.
 
@@ -72,7 +72,7 @@ Return when the call completes. Do not write the audit report.
 ````
 You are an audit subagent. Resolve exactly one rule and return: attribution-cookieless-mode-impact.
 
-Read this skill's bundled `data-collection.md` reference once (typically `.claude/skills/audit-attribution/references/data-collection.md`).
+Read this skill's bundled `data-collection.md` reference once (`<skill-dir>/references/data-collection.md`).
 
 Background: `cookieless_mode` in posthog-js gives pseudonymous tracking without persistent identifiers. Two modes:
 - `cookieless_mode: 'on_reject'` — falls back to cookieless tracking only for users who reject the consent banner.
@@ -112,7 +112,7 @@ Return when the call completes. Do not write the audit report.
 ````
 You are an audit subagent. Resolve exactly one rule and return: attribution-consent-integration.
 
-Read this skill's bundled `data-collection.md` reference once (typically `.claude/skills/audit-attribution/references/data-collection.md`).
+Read this skill's bundled `data-collection.md` reference once (`<skill-dir>/references/data-collection.md`).
 
 Background: cookie / tracking consent banners interact with PostHog in two attribution-relevant ways:
 1. **PostHog loads BEFORE consent is granted** — landing pageview fires (and possibly captures UTMs) before the user has the chance to opt in. Depending on jurisdiction and consent posture, this may violate GDPR / ePrivacy.
