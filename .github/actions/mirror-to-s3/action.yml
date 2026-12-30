@@ -49,8 +49,9 @@ inputs:
     default: ""
   flip-latest:
     description: >-
-      Move the /latest pointer to this prefix once it verifies. The one
-      irreversible step, so only build-release.yml sets it.
+      Move the /latest pointer to this prefix once it verifies. Only
+      build-release.yml sets it; rollback-release.yml moves the pointer back
+      through the same point-mirror-latest action.
     required: false
     default: "false"
   kvs-arn:
@@ -192,47 +193,14 @@ runs:
         echo "Key-value store reachable; PutKey rides the same policy statement"
 
     # The publishing step. Everything above is invisible, so a failure there
-    # leaves /latest on the previous good release.
+    # leaves /latest on the previous good release. Shared with
+    # rollback-release.yml, so both move the pointer the same way.
     - name: Point /latest at this release
       if: ${{ inputs.flip-latest == 'true' }}
-      shell: bash
-      env:
-        KVS_ARN: ${{ inputs.kvs-arn }}
-        PREFIX: ${{ steps.resolve.outputs.prefix }}
-      run: |
-        set -euo pipefail
-        if [ -z "$KVS_ARN" ]; then
-          echo "::error::flip-latest is true but kvs-arn is empty — /latest would silently not move"
-          exit 1
-        fi
-        # --if-match: two releases racing means the loser gets a 412 and fails
-        # loudly, rather than last-write-wins leaving /latest on the older one.
-        ETAG=$(aws cloudfront-keyvaluestore describe-key-value-store \
-          --kvs-arn "$KVS_ARN" --query ETag --output text)
-        aws cloudfront-keyvaluestore put-key \
-          --kvs-arn "$KVS_ARN" --key latest --value "$PREFIX" --if-match "$ETAG"
-        echo "/latest now points at $PREFIX"
-
-    - name: Verify /latest serves this release
-      if: ${{ inputs.flip-latest == 'true' }}
-      shell: bash
-      env:
-        LATEST_BASE: ${{ steps.resolve.outputs.latest-base }}
-        EXPECT_HOST: ${{ steps.resolve.outputs.expect-host }}
-        VERSION: ${{ inputs.version }}
-      run: |
-        set -euo pipefail
-        # The write reaches edges in seconds, so an immediate check can race it and
-        # see the old version — a skew, not a torn read. Retry rather than fail.
-        # Checksums are skipped: same objects the versioned run just hashed.
-        for attempt in 1 2 3 4 5 6; do
-          if node scripts/verify-mirror.js "$LATEST_BASE" \
-               --expect-version "$VERSION" --expect-host "$EXPECT_HOST" \
-               --checksum-sample 0; then
-            exit 0
-          fi
-          echo "attempt ${attempt}: /latest has not caught up yet, retrying in 10s"
-          sleep 10
-        done
-        echo "::error::/latest did not serve ${VERSION} within 60s of the flip"
-        exit 1
+      uses: ./.github/actions/point-mirror-latest
+      with:
+        kvs-arn: ${{ inputs.kvs-arn }}
+        prefix: ${{ steps.resolve.outputs.prefix }}
+        version: ${{ inputs.version }}
+        latest-base: ${{ steps.resolve.outputs.latest-base }}
+        expect-host: ${{ steps.resolve.outputs.expect-host }}

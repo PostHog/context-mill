@@ -1,0 +1,231 @@
+name: Roll back release
+
+# Points every consumer surface back at an earlier published release, in one
+# run: the GitHub "latest" release, the `latest` git tag and the S3 mirror's
+# /latest pointer. It uploads and builds nothing; the target release and its
+# mirror prefix must already exist.
+#
+# The rolled-back-from version stays published, and build-release.yml refuses
+# to release a version that is already published, so the fix ships as a new
+# version.
+#
+# The AWS role this assumes can read the release prefixes and move the pointer,
+# but IAM cannot limit which value it writes. The checks below are what keep the
+# pointer on a published release: strict X.Y.Z, never 0.0.0 or a dry-run
+# prefix, a published non-prerelease GitHub release with skill-menu.json, and a
+# mirror prefix that verifies over HTTPS. All of them run before anything moves.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Published version to roll back to, without the leading v, e.g. 1.74.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  # Pinned like build-release.yml; keep them in step.
+  NODE_VERSION: '26.15.0'
+  PNPM_VERSION: '12.31.0'
+  MIRROR_BASE: https://context-mill.posthog.com
+
+jobs:
+  rollback:
+    name: Roll back release
+    # Only main's copy of this workflow can move `latest`.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Shared with build-release.yml's publish job, so a rollback never races a
+    # release. Never cancel a rollback in flight.
+    concurrency:
+      group: context-mill-release
+      cancel-in-progress: false
+    permissions:
+      contents: write # mark the release latest, move the `latest` tag
+      id-token: write # OIDC for the rollback AWS role
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Validate the version
+        id: target
+        run: |
+          set -euo pipefail
+          # Plain X.Y.Z only: no v, no prerelease or build suffix, no leading
+          # zeros. That also rules out every dry-run prefix (v0.0.0-dryrun-*).
+          if ! [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::version must be X.Y.Z, e.g. 1.74.0 (got an invalid value)"
+            exit 1
+          fi
+          if [ "$VERSION" = "0.0.0" ]; then
+            echo "::error::0.0.0 is the dry-run version, not a release"
+            exit 1
+          fi
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "prefix=v${VERSION}" >> "$GITHUB_OUTPUT"
+
+      # /releases/tags/<tag> never returns a draft, but check anyway.
+      - name: Check the GitHub release
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.target.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if ! RELEASE=$(gh api "repos/${GH_REPO}/releases/tags/${TAG}"); then
+            echo "::error::No published GitHub release ${TAG}"
+            exit 1
+          fi
+          if [ "$(jq -r '.draft' <<< "$RELEASE")" != "false" ]; then
+            echo "::error::${TAG} is a draft, not a published release"
+            exit 1
+          fi
+          if [ "$(jq -r '.prerelease' <<< "$RELEASE")" != "false" ]; then
+            echo "::error::${TAG} is a prerelease"
+            exit 1
+          fi
+          if ! jq -e '.assets | any(.name == "skill-menu.json")' <<< "$RELEASE" > /dev/null; then
+            echo "::error::${TAG} has no skill-menu.json asset, so the wizard could not use it"
+            exit 1
+          fi
+
+          # The tag may be lightweight (what build-release.yml makes) or annotated.
+          REF=$(gh api "repos/${GH_REPO}/git/ref/tags/${TAG}")
+          SHA=$(jq -r '.object.sha' <<< "$REF")
+          if [ "$(jq -r '.object.type' <<< "$REF")" = "tag" ]; then
+            SHA=$(gh api "repos/${GH_REPO}/git/tags/${SHA}" --jq '.object.sha')
+          fi
+          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Could not resolve ${TAG} to a commit"
+            exit 1
+          fi
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+
+          PREVIOUS=$(gh api "repos/${GH_REPO}/releases/latest" --jq '.tag_name' 2>/dev/null || echo "none")
+          echo "previous=${PREVIOUS}" >> "$GITHUB_OUTPUT"
+          echo "${TAG} is published at ${SHA}; latest is ${PREVIOUS}"
+
+      # verify-mirror.js and the pointer action run from main's checkout.
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      # --ignore-scripts: no dependency code runs at install time in a job that
+      # holds write tokens.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # The whole versioned prefix, the same check build-release.yml runs before
+      # it first moves the pointer: the menu, every asset URL, and a checksum
+      # sample against SHA256SUMS.
+      - name: Check the mirror copy
+        env:
+          PREFIX: ${{ steps.target.outputs.prefix }}
+        run: node scripts/verify-mirror.js "${MIRROR_BASE}/${PREFIX}" --expect-version "$VERSION"
+
+      # Before any write, so a role or trust-policy problem fails the run while
+      # every surface is still on the current release.
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+        with:
+          role-to-assume: ${{ secrets.AWS_CONTEXT_MILL_ROLLBACK_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_CONTEXT_MILL_RELEASES_REGION }}
+          mask-aws-account-id: true
+          unset-current-credentials: true
+
+      - name: Check the rollback role can reach the key-value store
+        env:
+          KVS_ARN: ${{ secrets.AWS_CONTEXT_MILL_RELEASES_KVS_ARN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KVS_ARN" ]; then
+            echo "::error::AWS_CONTEXT_MILL_RELEASES_KVS_ARN is empty"
+            exit 1
+          fi
+          aws cloudfront-keyvaluestore describe-key-value-store \
+            --kvs-arn "$KVS_ARN" --query ETag --output text > /dev/null
+          echo "Key-value store reachable"
+
+      # Writes start here. GitHub first: it is the wizard's primary origin.
+      - name: Mark the release latest on GitHub
+        id: github-latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.target.outputs.tag }}
+        run: gh release edit "$TAG" --latest
+
+      # Through the API, so nothing depends on git credentials in the checkout.
+      - name: Move the latest tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/${GH_REPO}/git/ref/tags/latest" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/latest" \
+              -f sha="$SHA" -F force=true > /dev/null
+          else
+            gh api -X POST "repos/${GH_REPO}/git/refs" \
+              -f ref=refs/tags/latest -f sha="$SHA" > /dev/null
+          fi
+          echo "latest -> ${SHA}"
+
+      # Runs even if a GitHub step above failed: the mirror is checked and
+      # independent, and the summary reports each surface.
+      - name: Point the mirror's /latest at the release
+        id: mirror
+        if: ${{ !cancelled() && steps.github-latest.conclusion != 'skipped' }}
+        uses: ./.github/actions/point-mirror-latest
+        with:
+          kvs-arn: ${{ secrets.AWS_CONTEXT_MILL_RELEASES_KVS_ARN }}
+          prefix: ${{ steps.target.outputs.prefix }}
+          version: ${{ env.VERSION }}
+          latest-base: ${{ env.MIRROR_BASE }}/latest
+
+      - name: Summary
+        if: always()
+        env:
+          TAG: ${{ steps.target.outputs.tag }}
+          PREVIOUS: ${{ steps.release.outputs.previous }}
+          SHA: ${{ steps.release.outputs.sha }}
+          GITHUB_LATEST: ${{ steps.github-latest.outcome }}
+          TAG_MOVE: ${{ steps.tag.outcome }}
+          MIRROR: ${{ steps.mirror.outcome }}
+        run: |
+          {
+            echo "## Rollback"
+            echo ""
+            echo "- **Target:** ${TAG:-invalid version}"
+            echo "- **Was latest:** ${PREVIOUS:-unknown}"
+            echo "- **Commit:** ${SHA:-unresolved}"
+            echo ""
+            echo "| Surface | Result |"
+            echo "| --- | --- |"
+            echo "| GitHub latest release | ${GITHUB_LATEST:-not run} |"
+            echo "| \`latest\` git tag | ${TAG_MOVE:-not run} |"
+            echo "| Mirror \`/latest\` (verified over HTTPS) | ${MIRROR:-not run} |"
+            echo ""
+            if [ "$GITHUB_LATEST" = "success" ] && [ "$TAG_MOVE" = "success" ] && [ "$MIRROR" = "success" ]; then
+              echo "Every surface now serves ${TAG}. Ship the fix as a new version; ${PREVIOUS} cannot be released again."
+            elif [ -z "$GITHUB_LATEST" ] || [ "$GITHUB_LATEST" = "skipped" ]; then
+              echo "Nothing was moved: a check failed before any write."
+            else
+              echo ":warning: The surfaces may now disagree. Re-run this workflow with the same version; every step is safe to repeat."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
