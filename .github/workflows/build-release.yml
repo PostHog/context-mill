@@ -16,12 +16,17 @@ on:
       - 'CHANGELOG.md'
   workflow_dispatch:
 
-# Minimal default; jobs scope up only what they need. build-and-release needs
-# `contents: write` to create/edit the GitHub release and force-push the
-# `latest` tag; check-version only reads the checkout and calls the read-only
-# `/releases/latest` API.
+# Minimal default; each job scopes up only what it needs. Only `publish` can
+# write, and it runs in the `release` environment, so nothing ships until a
+# reviewer approves the run.
 permissions:
   contents: read
+
+env:
+  # package.json has no `packageManager` or `.nvmrc`, so both are pinned here.
+  # Keep them in step with mirror-dryrun.yml.
+  NODE_VERSION: '26.15.0'
+  PNPM_VERSION: '12.31.0'
 
 jobs:
   check-version:
@@ -37,6 +42,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
 
       # Compare package.json's version to the tag of the latest PUBLISHED
       # (non-draft, non-prerelease) GitHub release. release-please only bumps
@@ -45,78 +52,88 @@ jobs:
       # release for this version" — even on a workflow_dispatch retry after a
       # partially-failed run, this still evaluates true because the release
       # never got flipped out of draft.
-      - name: Compare package.json to latest published release
+      - name: Compare package.json to published releases
         id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         run: |
+          set -euo pipefail
           VERSION=$(jq -r '.version' package.json)
-          LATEST_PUBLISHED_TAG=$(gh api "repos/${{ github.repository }}/releases/latest" --jq '.tag_name' 2>/dev/null || echo "v0.0.0")
+          TAG="v${VERSION}"
+          LATEST_PUBLISHED_TAG=$(gh api "repos/${REPO}/releases/latest" --jq '.tag_name' 2>/dev/null || echo "v0.0.0")
           LATEST_PUBLISHED_VERSION=${LATEST_PUBLISHED_TAG#v}
           echo "package.json version: ${VERSION}"
           echo "latest published release: ${LATEST_PUBLISHED_TAG}"
           # Compare versions, don't just test inequality. A bare `!=` treats a
           # BACKWARDS version as releasable, and releasing backwards is
-          # destructive: "Create or reuse draft release" reuses the existing
-          # release, every asset is re-uploaded with --clobber, `latest` moves
-          # back to the older version, and the S3 mirror prefix is overwritten.
-          # A reverted release-please commit or a merge conflict resolved toward
-          # the older side is enough to trigger it.
+          # destructive: the draft step would reuse the existing release, every
+          # asset is re-uploaded with --clobber, `latest` moves back to the
+          # older version, and the S3 mirror prefix is overwritten. A reverted
+          # release-please commit or a merge conflict resolved toward the older
+          # side is enough to trigger it.
           #
           # `sort -V` orders plain X.Y.Z correctly. It disagrees with semver on
           # prereleases (it ranks 1.0.0-rc1 above 1.0.0), which can't bite here:
           # /releases/latest never returns a prerelease, and we don't publish
-          # any. If that changes, the miss is benign anyway — a prerelease tag is
-          # a new tag and a new prefix, so it can't overwrite a published one.
+          # any.
           NEWEST=$(printf '%s\n%s\n' "$VERSION" "$LATEST_PUBLISHED_VERSION" | sort -V | tail -1)
           if [ "$VERSION" = "$LATEST_PUBLISHED_VERSION" ]; then
             echo "is-new-version=false" >> "$GITHUB_OUTPUT"
           elif [ "$NEWEST" != "$VERSION" ]; then
             echo "::error::package.json is ${VERSION} but ${LATEST_PUBLISHED_VERSION} is already published — refusing to release backwards"
             exit 1
+          # Any published release for this version, latest or not, is final.
+          # After a rollback, `latest` points at an older release while this
+          # version is still published; releasing it again would overwrite the
+          # assets and the mirror prefix the rollback moved away from. A DRAFT
+          # for this version is fine: that is a partial run being retried.
+          elif gh api --paginate "repos/${REPO}/releases" --jq '.[] | select(.draft == false) | .tag_name' | grep -Fqx "$TAG"; then
+            echo "::error::${TAG} is already published (latest is ${LATEST_PUBLISHED_TAG}, so it was probably rolled back) — refusing to release it again. Bump the version instead."
+            exit 1
           else
             echo "is-new-version=true" >> "$GITHUB_OUTPUT"
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
-  build-and-release:
-    name: Build, tag, upload assets, publish release
+  # Builds and scans with no write token, no OIDC and no environment. Its only
+  # way to hand anything to `publish` is the artifact, which `publish` checks
+  # against the manifest hash this job outputs.
+  build:
+    name: Build and scan
     needs: check-version
     # Releases are cut from main; a run on another ref builds and publishes nothing.
     if: needs.check-version.outputs.is-new-version == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
-      contents: write        # create/edit releases, push `latest` tag
-      pull-requests: write   # relabel release-please's PR after publish
-      issues: write          # create the "autorelease: tagged" label if missing
-      id-token: write        # OIDC for the S3 mirror upload
-    env:
-      RELEASE_VERSION: ${{ needs.check-version.outputs.version }}
-      RELEASE_TAG: ${{ needs.check-version.outputs.tag }}
-
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      manifest-sha256: ${{ steps.manifest.outputs.sha256 }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 'lts/*'
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
-          version: latest
+          version: ${{ env.PNPM_VERSION }}
 
       - name: Install dependencies
-        run: pnpm install
+        run: pnpm install --frozen-lockfile
 
       - name: Build skills
         env:
-          BUILD_VERSION: ${{ env.RELEASE_VERSION }}
+          BUILD_VERSION: ${{ needs.check-version.outputs.version }}
         run: pnpm run build
 
       - name: Write gateway token
@@ -129,12 +146,160 @@ jobs:
           CONTEXT_MILL_WARLOCK_GATEWAY_TOKEN_FILE: ${{ runner.temp }}/gateway-token
         run: node scripts/scan-warlock.js dist/skills
 
+      - name: Remove gateway token
+        if: always()
+        run: rm -f "$RUNNER_TEMP/gateway-token"
+
       - name: List build artifacts
         run: |
           echo "=== dist/ ==="
           ls -lh dist/
           echo "=== dist/skills/ ==="
           ls -lh dist/skills/
+
+      - name: Write release manifest
+        id: manifest
+        run: |
+          set -euo pipefail
+          bash scripts/release-manifest.sh dist > dist/release-files.sha256
+          echo "Release files: $(wc -l < dist/release-files.sha256)"
+          echo "sha256=$(sha256sum dist/release-files.sha256 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      # The paths share the root dist/, so the artifact holds them relative to
+      # it and `publish` restores them by downloading into dist/.
+      - name: Upload release files
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: |
+            dist/skills-mcp-resources.zip
+            dist/skills/*.zip
+            dist/skills/*.md
+            dist/skills/skill-menu.json
+            dist/skills/manifest.json
+            dist/release-files.sha256
+          if-no-files-found: error
+          # Matches the longest an environment approval can wait.
+          retention-days: 30
+          # The files are zips already.
+          compression-level: 0
+
+  # Tells the release channel a release is waiting for approval. Runs once the
+  # build passes, which is when `publish` starts waiting for a reviewer.
+  notify:
+    name: Ask for release approval
+    needs: [check-version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # A Slack or GitHub API outage must never block a release.
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: read # PRs in the push, for the approval guard's report
+    steps:
+      # Report mode only names who can't approve; `publish` enforces it.
+      - name: List who can't approve
+        id: guard
+        uses: PostHog/.github/.github/actions/release-approval-guard@3e59620993fa17d8988063d0b6f9ae53d2b5f07f # main
+        with:
+          mode: report
+
+      - name: Notify Slack
+        env:
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_WIZARD_RELEASES }}
+          RELEASE_TAG: ${{ needs.check-version.outputs.tag }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BLOCKED: ${{ steps.guard.outputs.blocked_mrkdwn }}
+        run: |
+          set -euo pipefail
+          TEXT=":hourglass_flowing_sand: context-mill *${RELEASE_TAG}* is waiting for release approval: <${RUN_URL}|review the run>"
+          if [ -n "$BLOCKED" ]; then
+            TEXT="${TEXT}"$'\n'"Can't approve: ${BLOCKED}"
+          fi
+          jq -n --arg text "$TEXT" '{text: $text}' \
+            | curl -sS --fail --max-time 15 -X POST -H 'Content-Type: application/json' \
+                --data @- "$SLACK_WEBHOOK"
+
+  publish:
+    name: Publish release
+    needs: [check-version, build]
+    if: needs.check-version.outputs.is-new-version == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Required reviewers and a main-only branch policy. The mirror's AWS role
+    # trusts only this environment.
+    environment: release
+    # Shared with rollback-release.yml, so a release and a rollback never move
+    # `latest` at the same time. Never cancel: a half-published release is
+    # worse than a queued one.
+    concurrency:
+      group: context-mill-release
+      cancel-in-progress: false
+    permissions:
+      contents: write        # create/edit releases, move the `latest` tag
+      pull-requests: write   # relabel release-please's PR after publish
+      issues: write          # create the "autorelease: tagged" label if missing
+      actions: read          # approvals of this run, for the approval guard
+      id-token: write        # OIDC for attestations and the S3 mirror upload
+      attestations: write    # provenance for the release files
+    env:
+      RELEASE_VERSION: ${{ needs.check-version.outputs.version }}
+      RELEASE_TAG: ${{ needs.check-version.outputs.tag }}
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      # Before anything uses a secret or a write token. Fails if an approver
+      # authored or queued a PR in this push, or if the run has no approval.
+      - name: Check release approvers
+        uses: PostHog/.github/.github/actions/release-approval-guard@3e59620993fa17d8988063d0b6f9ae53d2b5f07f # main
+        with:
+          environment: release
+
+      # For CHANGELOG.md, scripts/ and the mirror action. Nothing from this
+      # checkout is released; the release files come from the build artifact.
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Download release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: dist
+
+      # The artifact's own digest is checked on download. This also proves the
+      # files are the ones the build job hashed, and that none are missing or
+      # added.
+      - name: Verify release files against the build manifest
+        env:
+          EXPECTED: ${{ needs.build.outputs.manifest-sha256 }}
+        run: |
+          set -euo pipefail
+          bash scripts/release-manifest.sh dist > "$RUNNER_TEMP/release-files.sha256"
+          ACTUAL=$(sha256sum "$RUNNER_TEMP/release-files.sha256" | cut -d' ' -f1)
+          if [ -z "$EXPECTED" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::Release files do not match the build job's manifest (expected ${EXPECTED:-<empty>}, got ${ACTUAL})"
+            diff -u dist/release-files.sha256 "$RUNNER_TEMP/release-files.sha256" || true
+            exit 1
+          fi
+          echo "Verified $(wc -l < "$RUNNER_TEMP/release-files.sha256") release files (manifest ${ACTUAL})"
+
+      # mirror-dist.js needs the repo's JS dependencies. --ignore-scripts: no
+      # dependency code runs at install time in a job that holds write tokens.
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       # Extract the CHANGELOG.md section for this version. release-please's
       # release PR appended a "## [X.Y.Z] (date)" block at the top; slice from
@@ -147,32 +312,39 @@ jobs:
               if ($0 ~ "^## \\[" version "\\]") { in_section = 1; next }
             }
             in_section { print }
-          ' CHANGELOG.md > /tmp/release-notes.md
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
           echo "=== extracted release notes ==="
-          cat /tmp/release-notes.md
-          if [ ! -s /tmp/release-notes.md ]; then
+          cat "$RUNNER_TEMP/release-notes.md"
+          if [ ! -s "$RUNNER_TEMP/release-notes.md" ]; then
             echo "WARN: no CHANGELOG.md section found for v${RELEASE_VERSION}; falling back to a stub body"
-            printf 'Automated release of PostHog integration resources for AI agents.\n\n**Version:** %s\n**SHA:** %s\n' "$RELEASE_VERSION" "$GITHUB_SHA" > /tmp/release-notes.md
+            printf 'Automated release of PostHog integration resources for AI agents.\n\n**Version:** %s\n**SHA:** %s\n' "$RELEASE_VERSION" "$GITHUB_SHA" > "$RUNNER_TEMP/release-notes.md"
           fi
 
       # Idempotent: if a draft release for RELEASE_TAG already exists (from a
-      # previous partial run), reuse it. Otherwise create a fresh draft. Either
-      # way, the tag is created if it doesn't yet exist — release-please stopped
-      # doing that when we set skip-github-release, so build-release is the sole
-      # tag writer for RELEASE_TAG.
+      # previous partial run), reuse it. Otherwise create a fresh draft. The tag
+      # is created when the draft is published — release-please stopped doing
+      # that when we set skip-github-release, so this job is the sole tag
+      # writer for RELEASE_TAG.
       - name: Create or reuse draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "Release $RELEASE_TAG already exists — reusing."
+          set -euo pipefail
+          if IS_DRAFT=$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft' 2>/dev/null); then
+            # check-version refuses a published version; this catches one
+            # published since then.
+            if [ "$IS_DRAFT" != "true" ]; then
+              echo "::error::$RELEASE_TAG is already published — refusing to overwrite it"
+              exit 1
+            fi
+            echo "Draft release $RELEASE_TAG already exists — reusing."
           else
             echo "Creating draft release $RELEASE_TAG at ${GITHUB_SHA}..."
             gh release create "$RELEASE_TAG" \
               --draft \
               --target "$GITHUB_SHA" \
               --title "Release $RELEASE_TAG" \
-              --notes-file /tmp/release-notes.md
+              --notes-file "$RUNNER_TEMP/release-notes.md"
           fi
 
       - name: Upload skills bundle
@@ -184,6 +356,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           # Upload each skill ZIP as a release asset
           for file in dist/skills/*.zip; do
             filename=$(basename "$file")
@@ -201,6 +374,17 @@ jobs:
             gh release upload "$RELEASE_TAG" "$file" --clobber
           done
 
+      # Signed provenance for every release asset, so a consumer can check a
+      # download with `gh attestation verify <file> --repo PostHog/context-mill`.
+      - name: Attest release files
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/skills-mcp-resources.zip
+            dist/skills/*.zip
+            dist/skills/*.md
+            dist/skills/skill-menu.json
+
       - name: Publish release
         id: publish
         # Every asset (bundle, skill ZIPs, skill-menu.json, docs) is now uploaded,
@@ -211,12 +395,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release edit "$RELEASE_TAG" --draft=false --latest
 
+      # Through the API, so no step depends on git credentials left in the
+      # checkout. `latest` is a lightweight tag on the release commit.
       - name: Update latest tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -f latest
-          git push -f origin latest
+          set -euo pipefail
+          if gh api "repos/${GH_REPO}/git/ref/tags/latest" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/latest" \
+              -f sha="$GITHUB_SHA" -F force=true > /dev/null
+          else
+            gh api -X POST "repos/${GH_REPO}/git/refs" \
+              -f ref=refs/tags/latest -f sha="$GITHUB_SHA" > /dev/null
+          fi
+          echo "latest -> ${GITHUB_SHA}"
 
       # release-please labels every release PR `autorelease: pending` and expects
       # its own release step to flip that label to `autorelease: tagged`. Since
@@ -291,7 +484,8 @@ jobs:
           role-to-assume: ${{ secrets.AWS_CONTEXT_MILL_RELEASES_ROLE_ARN }}
           bucket: ${{ secrets.AWS_CONTEXT_MILL_RELEASES_BUCKET }}
           aws-region: ${{ secrets.AWS_CONTEXT_MILL_RELEASES_REGION }}
-          # The only caller that moves the pointer.
+          # The only caller that moves the pointer forward; rollback-release.yml
+          # moves it back.
           flip-latest: "true"
           kvs-arn: ${{ secrets.AWS_CONTEXT_MILL_RELEASES_KVS_ARN }}
 
@@ -303,25 +497,31 @@ jobs:
         env:
           MIRROR_PREFIX: ${{ steps.mirror.outputs.prefix }}
           MIRROR_COUNT: ${{ steps.mirror.outputs.object-count }}
+          MANIFEST_SHA256: ${{ needs.build.outputs.manifest-sha256 }}
         run: |
-          echo "## Release Summary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "- **Version:** $RELEASE_VERSION" >> $GITHUB_STEP_SUMMARY
-          echo "- **Tag:** $RELEASE_TAG" >> $GITHUB_STEP_SUMMARY
-          echo "- **Bundle:** skills-mcp-resources.zip" >> $GITHUB_STEP_SUMMARY
-          # Bucket name comes from a secret, so it would render as *** here. The
-          # prefix and object count are the useful parts anyway.
-          if [ -n "$MIRROR_PREFIX" ]; then
-            echo "- **S3 mirror:** \`$MIRROR_PREFIX/\` ($MIRROR_COUNT objects)" >> $GITHUB_STEP_SUMMARY
-            echo "- **Mirror URL:** https://context-mill.posthog.com/latest/skill-menu.json" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "- **S3 mirror:** :warning: did not complete — the GitHub release above is published and unaffected" >> $GITHUB_STEP_SUMMARY
-          fi
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "### Skills Manifest" >> $GITHUB_STEP_SUMMARY
-          echo '```json' >> $GITHUB_STEP_SUMMARY
-          cat dist/skills/manifest.json | jq '{version, buildVersion, buildTimestamp, skillCount: (.skills | length)}' >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "### Individual Skills" >> $GITHUB_STEP_SUMMARY
-          ls -lh dist/skills/*.zip >> $GITHUB_STEP_SUMMARY
+          {
+            echo "## Release Summary"
+            echo ""
+            echo "- **Version:** $RELEASE_VERSION"
+            echo "- **Tag:** $RELEASE_TAG"
+            echo "- **Bundle:** skills-mcp-resources.zip"
+            echo "- **Release manifest sha256:** \`$MANIFEST_SHA256\`"
+            # Bucket name comes from a secret, so it would render as *** here. The
+            # prefix and object count are the useful parts anyway.
+            if [ -n "$MIRROR_PREFIX" ]; then
+              echo "- **S3 mirror:** \`$MIRROR_PREFIX/\` ($MIRROR_COUNT objects)"
+              echo "- **Mirror URL:** https://context-mill.posthog.com/latest/skill-menu.json"
+            else
+              echo "- **S3 mirror:** :warning: did not complete — check whether the GitHub release above was published"
+            fi
+            if [ -f dist/skills/manifest.json ]; then
+              echo ""
+              echo "### Skills Manifest"
+              echo '```json'
+              jq '{version, buildVersion, buildTimestamp, skillCount: (.skills | length)}' dist/skills/manifest.json
+              echo '```'
+              echo ""
+              echo "### Individual Skills"
+              ls -lh dist/skills/*.zip
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
