@@ -11,6 +11,7 @@ If the installed version (major or minor) is older than the reference ({referenc
 1. **Find the installed package.** Take the exact version from the project's lockfile, then read the package source at that version:
    - **Python:** `site-packages/posthog` in the project's `.venv` or `venv`.
    - **Node:** `node_modules/posthog-node`.
+   - **React Native:** `node_modules/posthog-react-native`.
    - **Go:** `vendor/github.com/posthog/posthog-go`, else `$(go env GOMODCACHE)/github.com/posthog/posthog-go[/v2]@<version from go.sum>`.
    - **Rust:** `vendor/`, else `~/.cargo/registry/src/*/posthog-rs-<version>` or `posthog-<version>`, with the version from `Cargo.lock`.
    - **iOS:** `Pods/PostHog` for CocoaPods; for Swift Package Manager, `SourcePackages/checkouts/posthog-ios` in the project's DerivedData, at the version in `Package.resolved`.

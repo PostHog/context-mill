@@ -1,0 +1,22 @@
+# PostHog React Native SDK — exact-major reference & migration skills
+type: docs-only
+category: sdk
+cli:
+  role: internal
+description: PostHog React Native SDK {display_name} reference
+variants:
+  - id: v4
+    display_name: 4.x.x
+    template: ../non-default-major.md
+    match: { posthogSdks: ["npm:posthog-react-native@1", "npm:posthog-react-native@2", "npm:posthog-react-native@3", "npm:posthog-react-native@4"] }
+    docs_urls:
+      - https://posthog.com/docs/libraries/react-native/4.x.x.md
+      - https://posthog.com/docs/libraries/react-native/migration.md
+
+  - id: v5
+    default: true
+    display_name: 5.x.x
+    template: ../default-major.md
+    match: { posthogSdks: ["npm:posthog-react-native@5"] }
+    docs_urls:
+      - https://posthog.com/docs/libraries/react-native/5.x.x.md
