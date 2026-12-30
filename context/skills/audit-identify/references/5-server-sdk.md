@@ -26,6 +26,8 @@ Emit before dispatching:
 
 ## Action — dispatch three subagents in one message
 
+{{> audit-inline-checks}}
+
 Make **three `Agent` tool calls in a single message** so they run concurrently. Wait for all three to return, then continue to `6-report.md`. Do not run any other tools between dispatch and the next step.
 
 The bundled `anonymous-vs-identified-events.md` reference holds PostHog's authoritative guidance on `$process_person_profile`, person-mode selection, and when person processing should be disabled. It's typically at `.claude/skills/audit-identify/references/anonymous-vs-identified-events.md`; if that path doesn't exist, discover it with `Glob` `**/skills/audit-identify/references/anonymous-vs-identified-events.md`. Each subagent reads it once before judging.

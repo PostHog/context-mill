@@ -25,6 +25,8 @@ Emit before dispatching:
 
 ## Action — dispatch four subagents in one message
 
+{{> audit-inline-checks}}
+
 Make **four `Agent` tool calls in a single message** so they run concurrently. Wait for all four to return, then continue to `4-report.md`. Do not run any other tools between dispatch and the next step.
 
 The bundled `network-recording.md` reference holds PostHog's guidance on network/performance recording cost trade-offs, and `how-to-control-which-sessions-you-record.md` covers sampling and triggers. Both are typically under `.claude/skills/audit-session-replay/references/`; if those paths don't exist, discover with `Glob` `**/skills/audit-session-replay/references/<name>.md`. Each subagent reads the reference(s) relevant to its check once before judging.

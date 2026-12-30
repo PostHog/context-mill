@@ -22,6 +22,8 @@ Emit before dispatching:
 
 ## Action — dispatch five subagents in one message
 
+{{> audit-inline-checks}}
+
 Make **five `Agent` tool calls in a single message** so they run concurrently. Wait for all five to return, then continue to `3-attribution-config.md`. Do not run any other tools between dispatch and the next step.
 
 The bundled `utm-segmentation.md` reference holds PostHog's authoritative guidance on UTM auto-capture and campaign properties. It's typically at `.claude/skills/audit-attribution/references/utm-segmentation.md`; if that path doesn't exist, discover it with `Glob` `**/skills/audit-attribution/references/utm-segmentation.md`. The bundled `identify-users.md` reference covers first-touch person properties. Each subagent reads only the references relevant to its check.
